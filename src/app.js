@@ -647,7 +647,7 @@
 <div class="grp"><div class="gl">Modus</div><div class="seg"><button class="${modus === 'light' ? 'act' : ''}" data-modus="light">☀ Hell</button><button class="${modus === 'dark' ? 'act' : ''}" data-modus="dark">☾ Dunkel</button><button class="${modus === '' ? 'act' : ''}" data-modus="">◐ Automatisch</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Automatisch = wie das Gerät eingestellt ist</div></div>
 <div class="grp"><div class="gl">Aufbau</div><div class="seg"><button class="${d === 'a' ? 'act' : ''}" data-des="a">▥ Seitenleiste</button><button class="${d === 'b' ? 'act' : ''}" data-des="b">▤ Leiste oben</button></div></div>
 <div class="grp"><div class="gl">Monate <span class="muted">(Aufbau „Leiste oben“)</span></div><div class="seg"><button class="${state.ui.mreiter !== 'aus' ? 'act' : ''}" data-mreiter="">▤ Reiterzeile + Auswahlfeld</button><button class="${state.ui.mreiter === 'aus' ? 'act' : ''}" data-mreiter="aus">▾ Nur Auswahlfeld (schmaler)</button></div></div>
-<div class="grp"><div class="gl">Reiter <span class="muted">(Reise · Kfz · Belege · Druck)</span></div><div class="seg"><button class="${state.ui.reiter !== 'rechts' ? 'act' : ''}" data-reiter="">▭ Eigene Zeile</button><button class="${state.ui.reiter === 'rechts' ? 'act' : ''}" data-reiter="rechts">⇥ Rechts im Kopf, schmal</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Spart eine Zeile über der Tabelle (am Handy bleiben die Reiter wie gewohnt).</div></div>
+<div class="grp"><div class="gl">Reiter <span class="muted">(Reise · Kfz · Belege · Druck)</span></div><div class="seg"><button class="${state.ui.reiter !== 'rechts' ? 'act' : ''}" data-reiter="">▭ Eigene Zeile</button><button class="${state.ui.reiter === 'rechts' ? 'act' : ''}" data-reiter="rechts">⇥ Rechts neben der Tabelle, schmal</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Spart eine Zeile über der Tabelle (am Handy bleiben die Reiter wie gewohnt).</div></div>
 <div class="grp"><div class="gl">Hintergrund – zart</div><div class="sws">${sw('bg', '', 'Standard', '#f3f5fa', farben.bg)}${row('bg', BG_ZART, 'z:', farben.bg)}</div></div>
 <div class="grp"><div class="gl">Hintergrund – kräftig <span class="muted">(Seite rund um die Inhalte, Eingabefelder bleiben hell)</span></div><div class="sws">${row('bg', BG_KRAFT, 'k:', farben.bg)}</div></div>
 <div class="grp"><div class="gl">Samstag</div><div class="sws">${sw('sa', '', 'Standard', '#f4f5f8', farben.sa)}${row('sa', WE_FARBEN, '', farben.sa)}</div></div>
@@ -777,7 +777,7 @@
     const tab = state.ui.tab || 'reise';
     const main = $('#main');
     const nRec = monthReceipts(state.current, m).length;
-    // Reiter wahlweise schmal rechts im Kopf (Symbol + Kurzname, voller Name als Hinweis) statt in eigener Zeile
+    // Reiter wahlweise als schmale senkrechte Leiste rechts neben der Tabelle (Symbol + Kurzname, voller Name als Hinweis)
     const tabsR = state.ui.reiter === 'rechts' && !isMobile();
     const tabsHtml = `<div class="tabs${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
   <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit"><span class="ti">🗓</span><span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
@@ -786,7 +786,7 @@
   <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht"><span class="ti">🖨</span><span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
 </div>`;
     main.innerHTML = `
-<header class="mhead${tabsR ? ' mit-tabs' : ''}">
+<header class="mhead">
   <div>
     <h1>${esc(m)} <span class="yr">${esc(state.current)}</span></h1>
     <div class="period" id="period"></div>
@@ -797,11 +797,9 @@
     <button class="btn ghost" id="nextM" title="Folgemonat">›</button>
     <button class="btn" id="btnScan"><span>📷</span> Beleg scannen</button>
     <button class="btn primary" id="btnPrint"><span>🖨</span> ${ARTIFACT ? 'PDF / Drucken' : 'Drucken / PDF'}</button>
-    ${tabsR ? tabsHtml : ''}
   </div>
 </header>
-${tabsR ? '' : tabsHtml}
-<section id="tabbody"></section>
+${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + '<section id="tabbody"></section>'}
 <section class="kpis" id="kpis"></section>
 <button class="fab" id="fabScan" aria-label="Beleg scannen">📷</button>`;
     $$('.tabs button', main).forEach(b => b.onclick = () => { state.ui.tab = b.dataset.tab; save(); renderMonth(); });
@@ -857,6 +855,8 @@ ${tabsR ? '' : tabsHtml}
     const tl = tab === 'reise' ? 'Reise &amp; Arbeitszeit' : 'Fahrzeug &amp; Kosten';
     let h = `<div class="tblbox${tblMax ? ' max' : ''}" id="tblBox"><div class="maxbar"><b>${esc(m)} ${esc(state.current)}</b><span class="muted">${tl}</span><span class="sp"></span><button class="btn sm ghost" id="mxPrev" title="Vormonat" aria-label="Vormonat">‹</button><button class="btn sm ghost" id="mxNext" title="Folgemonat" aria-label="Folgemonat">›</button><button class="btn sm" id="tblMin" title="Zurück zur normalen Ansicht (Esc)">⤡ Verkleinern</button></div>
 <button class="maxbtn" id="tblMax" title="Tabelle maximieren – nur die Tabelle im Fenster (Esc beendet)" aria-label="Tabelle maximieren">⤢</button>
+<button class="tipbtn" id="tblTipps" title="Tipps zur Eingabe" aria-label="Tipps zur Eingabe" aria-expanded="false" aria-controls="tippPop">💡</button>
+<div class="tippop hidden" id="tippPop" role="note"><b>Tipps</b> ${tippsDesktop()}</div>
 <div class="tablewrap"><table class="days ${tab}"><thead><tr class="g"><th class="dcol" rowspan="2">Datum</th>`;
     const gs = new Set(); fields.forEach((f, i) => { if (i === 0 || GROUPS[f.key] !== GROUPS[fields[i - 1].key]) gs.add(f.key); });
     for (let i = 0; i < fields.length;) { const g = GROUPS[fields[i].key]; let n = 0; while (i + n < fields.length && GROUPS[fields[i + n].key] === g) n++; h += `<th colspan="${n}" class="gs ${GCLS[g] || ''}">${esc(g || '')}</th>`; i += n; }
@@ -882,6 +882,11 @@ ${tabsR ? '' : tabsHtml}
     body.innerHTML = h;
     wireInputs(body);
     $('#tblMax').onclick = () => setTblMax(true);
+    const tb = $('#tblTipps'), tp = $('#tippPop');
+    const tipp = (auf) => { tp.classList.toggle('hidden', !auf); tb.setAttribute('aria-expanded', String(auf)); tb.classList.toggle('act', auf); };
+    tb.onclick = (e) => { e.stopPropagation(); tipp(tp.classList.contains('hidden')); };
+    tp.onclick = (e) => e.stopPropagation();
+    tb.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !tp.classList.contains('hidden')) { e.stopPropagation(); tipp(false); } });
     $('#tblMin').onclick = () => setTblMax(false);
     const go = d => { const i = MONTHS.indexOf(m) + d; if (i >= 0 && i < 12) { state.ui.month = MONTHS[i]; save(); render(); } };
     $('#mxPrev').onclick = () => go(-1); $('#mxNext').onclick = () => go(1);
@@ -920,14 +925,17 @@ ${tabsR ? '' : tabsHtml}
     body.innerHTML = h;
     wireInputs(body);
   }
+  function tippsDesktop() { return `Uhrzeiten als <code>7</code>, <code>715</code> oder <code>7:15</code> eingeben · <kbd>Enter</kbd> springt zum nächsten Tag · Über <b>▾</b> Urlaub, Krank, Ü-frei oder Bereitschaft eintragen · Felder mit <span class="fx">ƒ</span> werden automatisch berechnet und können überschrieben werden (leeren = wieder automatisch).`; }
   function notesHtml(tab) {
     let h = '';
     if (tab === 'kfz') h += `<div class="card odo" id="odoCard"></div>`;
     if (tab === 'kfz') h += `<div class="card notes"><label>Bemerkung (Kfz-Blatt)<textarea class="in" data-ref="Y69" data-kind="text" rows="3"></textarea></label><label>Überstunden auf Zeitkonto<input class="in" data-ref="D73" data-kind="num"></label><label>Tacho-Startwert des Monats<input class="in" data-ref="W5" data-kind="num" data-formula="1"></label></div>`;
-    else if (!isMobile()) h += `<details class="card tipps"${state.ui.tippsZu ? '' : ' open'}><summary title="Tipps ein- oder ausklappen">💡 Tipps</summary><div class="hint">Uhrzeiten als <code>7</code>, <code>715</code> oder <code>7:15</code> eingeben · <kbd>Enter</kbd> springt zum nächsten Tag · Über <b>▾</b> Urlaub, Krank, Ü-frei oder Bereitschaft eintragen · Felder mit <span class="fx">ƒ</span> werden automatisch berechnet und können überschrieben werden (leeren = wieder automatisch).</div></details>`;
+    else if (!isMobile()) { /* Desktop: Tipps am 💡-Knopf oben rechts an der Tabelle */ }
     else h += `<details class="card tipps"${state.ui.tippsZu ? '' : ' open'}><summary title="Tipps ein- oder ausklappen">💡 Tipps</summary><div class="hint">Uhrzeiten als <code>7</code>, <code>715</code>, <code>7,30</code> oder <code>7,5</code> (= 7:30) eingeben · Über <b>▾</b> Urlaub, Krank, Ü-frei oder Bereitschaft eintragen · Felder mit <span class="fx">ƒ</span> werden automatisch berechnet (leeren = wieder automatisch).</div></details>`;
     return h;
   }
+  // Tipp-Fenster an der Tabelle: Klick daneben schließt es
+  document.addEventListener('click', () => { const tp = $('#tippPop'), tb = $('#tblTipps'); if (tp && !tp.classList.contains('hidden')) { tp.classList.add('hidden'); if (tb) { tb.setAttribute('aria-expanded', 'false'); tb.classList.remove('act'); } } });
   // Tipps ein-/ausklappen (je Gerät gemerkt)
   document.addEventListener('toggle', e => { const t = e.target; if (t && t.classList && t.classList.contains('tipps')) { const zu = !t.open; if (!!state.ui.tippsZu !== zu) { state.ui.tippsZu = zu; save(); } } }, true);
   function wireInputs(body) {

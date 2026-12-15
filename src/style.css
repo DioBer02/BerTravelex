@@ -779,15 +779,16 @@ label.filebtn:focus-visible,label.opt:focus-visible{outline:2px solid var(--acc)
 .ulsum ul{margin:6px 0 0;padding-left:18px;color:var(--ink2)}
 .ulnew{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600;margin:0 0 8px}
 
-/* ---- Reiter wahlweise schmal rechts im Kopf (v1.6) ---- */
-.mhead.mit-tabs .actions{flex-wrap:wrap;justify-content:flex-end;align-items:center}
-.mhead .tabs.tabs-r{display:inline-flex;width:auto;flex:0 0 auto;margin:0 0 0 6px;padding:3px;gap:2px;background:var(--tabbg);border-radius:11px}
-.mhead .tabs.tabs-r button{flex:0 0 auto;display:inline-flex;flex-direction:row;align-items:center;gap:5px;padding:7px 10px;font-size:13px;border:0;border-radius:8px;box-shadow:none;position:static}
-.mhead .tabs.tabs-r button:not(.act){background:transparent;color:var(--ink2)}
-.mhead .tabs.tabs-r button:not(.act):hover{background:var(--card);color:var(--ink)}
-.mhead .tabs.tabs-r .tl{display:none}.mhead .tabs.tabs-r .ts,.mhead .tabs.tabs-r .ti{display:inline}
-.mhead .tabs.tabs-r .ti{font-size:14px}
-.mhead .tabs.tabs-r .cnt{margin-left:2px}
+/* ---- Reiter wahlweise als schmale senkrechte Leiste rechts neben der Tabelle (v1.7) ---- */
+.tabsplit{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start}
+.tabsplit>.tabs.tabs-r{position:sticky;top:10px;display:flex;flex-direction:column;width:auto;margin:0;padding:4px;gap:4px;background:var(--tabbg);border-radius:12px}
+.tabsplit>.tabs.tabs-r button{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:54px;padding:8px 5px 7px;font-size:11.5px;line-height:1.2;border:0;border-radius:9px;box-shadow:none;position:relative}
+.tabsplit>.tabs.tabs-r button:not(.act){background:transparent;color:var(--ink2)}
+.tabsplit>.tabs.tabs-r button:not(.act):hover{background:var(--card);color:var(--ink)}
+.tabsplit>.tabs.tabs-r .tl{display:none}.tabsplit>.tabs.tabs-r .ts,.tabsplit>.tabs.tabs-r .ti{display:inline}
+.tabsplit>.tabs.tabs-r .ti{font-size:17px}
+.tabsplit>.tabs.tabs-r .cnt{position:absolute;top:2px;right:2px;margin:0;min-width:16px;line-height:16px;font-size:10px;padding:0 4px}
+.tabsplit>#tabbody>.tblbox:first-child,.tabsplit>#tabbody>.card:first-child{margin-top:0}
 /* Spaltenüberschriften immer mittig über den Eingabefeldern (v1.7) */
 .days thead tr.l th:not(.dcol){text-align:center}
 
@@ -828,3 +829,23 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
   .d2 .side{grid-template-columns:auto auto auto 1fr;grid-template-areas:"brand year month foot" "nav nav nav nav"}
   .d2 .side .yearbox,.d2 .side .monthbox{min-width:140px}
 }
+
+/* Leiste oben: Knopftexte nie umbrechen; bis 1700 px nur Symbole (Text als Hinweis beim Darüberfahren) */
+@media (min-width:761px){ .d2 .side .navbtn{white-space:nowrap} }
+@media (min-width:761px) and (max-width:1700px){ .d2 .side .navbtn span:not(.ico){display:none} .d2 .side .navbtn{padding:6px 10px} .d2 .side .navbtn .ico{font-size:15px} }
+
+/* ---- Tipps am 💡-Knopf oben rechts an der Tabelle (v1.8) ---- */
+.tblbox .tipbtn{position:absolute;right:54px;top:9px;z-index:4;width:28px;height:26px;border-radius:7px;border:1px solid var(--line);background:var(--card);font-size:14px;line-height:1;cursor:pointer;box-shadow:var(--sh);padding:0}
+.tblbox .tipbtn:hover,.tblbox .tipbtn.act{border-color:var(--acc)}
+.tblbox.max .tipbtn{display:none}
+.tippop{position:absolute;right:20px;top:42px;z-index:7;max-width:560px;background:var(--card);color:var(--ink2);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.22);padding:12px 14px;font-size:13px;line-height:1.6}
+.tippop.hidden{display:none}
+.tippop b:first-child{display:block;color:var(--ink);margin-bottom:2px}
+/* ---- Samstag/Sonntag: Datum und Hinweis in roter Schrift (v1.8, nur Bildschirm) ---- */
+.days tbody tr.sa .dcol .dd,.days tbody tr.so .dcol .dd,.days tbody tr.sa .dcol .dd b,.days tbody tr.so .dcol .dd b,.dcard.sa .dd,.dcard.so .dd,.dcard.sa .dd b,.dcard.so .dd b{color:#dc2626}
+.days tbody tr.sa .dcol .tag,.days tbody tr.so .dcol .tag,.dcard.sa .tag,.dcard.so .tag{color:#ef4444}
+:root[data-theme=dark] .days tbody tr.sa .dcol .dd,:root[data-theme=dark] .days tbody tr.so .dcol .dd,:root[data-theme=dark] .days tbody tr.sa .dcol .dd b,:root[data-theme=dark] .days tbody tr.so .dcol .dd b,:root[data-theme=dark] .dcard.sa .dd,:root[data-theme=dark] .dcard.so .dd,:root[data-theme=dark] .dcard.sa .dd b,:root[data-theme=dark] .dcard.so .dd b{color:#f87171}
+:root[data-theme=dark] .days tbody tr.sa .dcol .tag,:root[data-theme=dark] .days tbody tr.so .dcol .tag,:root[data-theme=dark] .dcard.sa .tag,:root[data-theme=dark] .dcard.so .tag{color:#fca5a5}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .days tbody tr.sa .dcol .dd,:root:not([data-theme=light]) .days tbody tr.so .dcol .dd,:root:not([data-theme=light]) .days tbody tr.sa .dcol .dd b,:root:not([data-theme=light]) .days tbody tr.so .dcol .dd b,:root:not([data-theme=light]) .dcard.sa .dd,:root:not([data-theme=light]) .dcard.so .dd,:root:not([data-theme=light]) .dcard.sa .dd b,:root:not([data-theme=light]) .dcard.so .dd b{color:#f87171}:root:not([data-theme=light]) .days tbody tr.sa .dcol .tag,:root:not([data-theme=light]) .days tbody tr.so .dcol .tag,:root:not([data-theme=light]) .dcard.sa .tag,:root:not([data-theme=light]) .dcard.so .tag{color:#fca5a5}}
+/* heute bleibt weiß auf orange */
+.days tbody tr.today .dcol .dd,.days tbody tr.today .dcol .dd b,.days tbody tr.today .dcol .tag{color:#fff!important}
