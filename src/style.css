@@ -788,6 +788,11 @@ label.filebtn:focus-visible,label.opt:focus-visible{outline:2px solid var(--acc)
 .tabsplit>.tabs.tabs-r .tl{display:none}.tabsplit>.tabs.tabs-r .ts,.tabsplit>.tabs.tabs-r .ti{display:inline}
 .tabsplit>.tabs.tabs-r .ti{font-size:17px}
 .tabsplit>.tabs.tabs-r .cnt{position:absolute;top:2px;right:2px;margin:0;min-width:16px;line-height:16px;font-size:10px;padding:0 4px}
+.tabsplit>.tabs.tabs-r .tsep{display:block;height:1px;margin:4px 6px;background:var(--line)}
+.tabsplit>.tabs.tabs-r button.tact{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(15,23,42,.12)}
+.tabsplit>.tabs.tabs-r button.tact:hover{filter:brightness(.96)}
+.tabsplit>.tabs.tabs-r button.tact.prim{background:linear-gradient(135deg,var(--g1,var(--acc)),var(--g2,var(--acc)));color:#fff}
+.tabsplit>.tabs.tabs-r button.tact.prim:hover{filter:brightness(1.08)}
 .tabsplit>#tabbody>.tblbox:first-child,.tabsplit>#tabbody>.card:first-child{margin-top:0}
 /* Spaltenüberschriften immer mittig über den Eingabefeldern (v1.7) */
 .days thead tr.l th:not(.dcol){text-align:center}
@@ -849,3 +854,60 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .days tbody tr.sa .dcol .dd,:root:not([data-theme=light]) .days tbody tr.so .dcol .dd,:root:not([data-theme=light]) .days tbody tr.sa .dcol .dd b,:root:not([data-theme=light]) .days tbody tr.so .dcol .dd b,:root:not([data-theme=light]) .dcard.sa .dd,:root:not([data-theme=light]) .dcard.so .dd,:root:not([data-theme=light]) .dcard.sa .dd b,:root:not([data-theme=light]) .dcard.so .dd b{color:#f87171}:root:not([data-theme=light]) .days tbody tr.sa .dcol .tag,:root:not([data-theme=light]) .days tbody tr.so .dcol .tag,:root:not([data-theme=light]) .dcard.sa .tag,:root:not([data-theme=light]) .dcard.so .tag{color:#fca5a5}}
 /* heute bleibt weiß auf orange */
 .days tbody tr.today .dcol .dd,.days tbody tr.today .dcol .dd b,.days tbody tr.today .dcol .tag{color:#fff!important}
+
+/* Tabellenhöhe passend zum Fenster (fitTable setzt --tblh) */
+.tblbox:not(.max) .tablewrap.fit{max-height:var(--tblh)}
+
+/* Urlaub: Feld zum Einfügen eines Screenshots (Rechtsklick → Einfügen, Strg+V, Ziehen) */
+.pastezone{margin-top:10px;min-height:58px;padding:12px 14px;border:2px dashed var(--line);border-radius:12px;background:var(--surf,var(--bg));color:transparent;caret-color:transparent;cursor:copy;outline:none;white-space:nowrap;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center}
+.pastezone::before{content:"📋 " attr(data-ph);color:var(--ink2);font-size:13px;white-space:normal;pointer-events:none}
+.pastezone:focus,.pastezone.over{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,var(--card))}
+.pastezone>*{display:none}
+
+/* Moderne Auswahl Jahr/Monat (ab v1.9): Knopf im Kästchen + Kachel-Auswahl */
+.dd-native{display:none!important}
+.dd-btn{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:7px;border:0;background:transparent;color:inherit;font:inherit;font-weight:700;font-size:15px;letter-spacing:.01em;padding:5px 8px;border-radius:9px;cursor:pointer;transition:background .15s}
+.dd-btn:hover,.dd-btn.open{background:color-mix(in srgb,currentColor 14%,transparent)}
+.dd-btn:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+.dd-btn .dd-v{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dd-chev{flex:0 0 auto;opacity:.8;transition:transform .18s}
+.dd-btn.open .dd-chev{transform:rotate(180deg)}
+.d1 .side .dd-btn,.d2 .side .dd-btn{color:#fff}
+.dd-pan{position:fixed;z-index:400;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 18px 50px rgba(15,23,42,.22),0 3px 10px rgba(15,23,42,.08);animation:ddIn .14s ease-out;transform-origin:top center}
+@keyframes ddIn{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+.dd-h{display:flex;justify-content:space-between;align-items:baseline;padding:2px 6px 8px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.dd-h span{color:var(--ink2);letter-spacing:0;font-size:12.5px}
+.dd-g{display:grid;grid-template-columns:repeat(var(--ddcols,3),minmax(0,1fr));gap:6px}
+.dd-mon{width:min(392px,calc(100vw - 16px))}
+.dd-yr{width:min(300px,calc(100vw - 16px))}
+.dd-o{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:44px;padding:8px 10px;border:1px solid transparent;border-radius:11px;background:var(--bg);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:background .12s,transform .12s,border-color .12s}
+.dd-yr .dd-o{align-items:center;justify-content:center;text-align:center}
+.dd-o:hover{border-color:var(--line);background:color-mix(in srgb,var(--acc) 9%,var(--card))}
+.dd-o:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.dd-o:active{transform:scale(.97)}
+.dd-n{font-weight:700;font-size:14px;line-height:1.2}
+.dd-s{font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.dd-e{font-size:11px;font-weight:600;color:var(--acc);font-variant-numeric:tabular-nums}
+.dd-o.has::after{content:"";position:absolute;bottom:10px;right:10px;width:6px;height:6px;border-radius:50%;background:#10b981}
+.dd-o.heute{border-color:#f97316;box-shadow:inset 0 0 0 1px #f97316}
+.dd-t{position:absolute;right:8px;top:8px;width:9px;height:9px;border-radius:50%;background:#f97316;box-shadow:0 0 0 2px var(--card);font-size:0;overflow:hidden}
+.dd-yr .dd-t{width:auto;height:auto;border-radius:0;background:none;box-shadow:none;font-size:9.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#ea580c}
+.dd-o.sel .dd-t{box-shadow:0 0 0 2px #fff}
+.dd-yr .dd-t{position:static;margin-top:1px}
+.dd-o.sel{background:linear-gradient(135deg,var(--g1,var(--acc)),var(--g2,var(--acc)));border-color:transparent;color:#fff;box-shadow:0 6px 16px rgba(99,70,229,.32)}
+.dd-o.sel .dd-s,.dd-o.sel .dd-e,.dd-yr .dd-o.sel .dd-t{color:rgba(255,255,255,.88)}
+.dd-o.sel.has::after{background:#fff}
+.dd-o.neu{grid-column:1/-1;min-height:38px;border:1.5px dashed var(--line);background:transparent;color:var(--ink2)}
+.dd-o.neu:hover{color:var(--acc);border-color:var(--acc)}
+:root[data-theme=dark] .dd-pan{box-shadow:0 18px 50px rgba(0,0,0,.55)}
+:root[data-theme=dark] .dd-t{color:#fb923c}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .dd-pan{box-shadow:0 18px 50px rgba(0,0,0,.55)}:root:not([data-theme=light]) .dd-t{color:#fb923c}}
+.dd-o.sel.heute{box-shadow:0 0 0 2px var(--card),0 0 0 4px #f97316,0 6px 16px rgba(99,70,229,.32)}
+/* Spalten sichtbarer getrennt (ab v1.9): feine Linie zwischen jeder Spalte, kräftigere zwischen den Gruppen */
+:root{--colline:#d6dce9;--gline:#a8b3cc;--rowline:#e4e8f1}
+:root[data-theme=dark]{--colline:#333d5e;--gline:#56628f;--rowline:#283150}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--colline:#333d5e;--gline:#56628f;--rowline:#283150}}
+.days tbody td:not(.dcol):not(.gs),.days thead tr.l th:not(.dcol):not(.gs){border-left:1px solid var(--colline)}
+.days th.gs,.days td.gs{border-left:2px solid var(--gline)}
+.days tbody td{border-bottom-color:var(--rowline)}
+.days tfoot td:not(.dcol):not(.gs){border-left:1px solid var(--colline)}

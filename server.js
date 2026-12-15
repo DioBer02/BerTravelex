@@ -172,28 +172,48 @@ function readingOf(iso, which) {
   const doc = store.get('odo/odo-' + iso.slice(0, 7)); const day = doc && doc.d && doc.d[iso.slice(8, 10)];
   return day && day[which] ? day[which] : null;
 }
-function writeReading(iso, which, km, at) {
+function writeReading(iso, which, km, at, vorl) {
   const p = 'odo/odo-' + iso.slice(0, 7); const dd = iso.slice(8, 10);
-  const reading = { km, at, src: 'renault' };
+  // vorl ausdrücklich setzen: „update“ führt Felder zusammen, ein endgültiger Stand muss das alte vorl: true überschreiben
+  const reading = { km, at, src: 'renault', vorl: !!vorl };
   if (store.get(p)) store.apply({ op: 'update', path: p, data: { d: { [dd]: { [which]: reading } } } });
   else store.apply({ op: 'set', path: p, data: { v: 1, d: { [dd]: { [which]: reading } } } });
 }
 // Für Tests lässt sich die Uhr des Zeitplans verstellen (BT_JETZT = ISO-Zeit); im Betrieb nie gesetzt.
 const jetzt = () => (env.BT_JETZT && !PROD ? new Date(env.BT_JETZT) : new Date());
+// Vorläufiger Stand: nur ein eigener vorläufiger Renault-Stand darf ersetzt werden – nie ein endgültiger oder einer von Hand.
+const ersetzbar = (r) => !r || (r.src === 'renault' && r.vorl === true);
+const ZWISCHEN_MS = () => Math.max(1000, Number(env.RENAULT_ZWISCHEN_MS) || 30 * 60000);
 async function rnTick(now = jetzt()) {
   if (RN.busy || !rnConfigured()) return;
+  // 1. feste Ablesung (05:00 Anfang, 23:59 Ende) – ersetzt am Abend den vorläufigen Stand des Tages
+  let ziel = null;
   const due = zeit.faellig(now);
-  if (!due || readingOf(due.iso, due.which)) return; // schon da (auch eine eigene Eingabe von Hand bleibt)
+  if (due && (due.which === 'e' ? ersetzbar(readingOf(due.iso, 'e')) : !readingOf(due.iso, due.which))) ziel = { iso: due.iso, which: due.which, vorl: false };
+  // 2. sonst tagsüber: Tacho Ende als vorläufigen Stand nachführen (alle 30 Minuten, sofort nach dem Aufwachen des Servers)
+  if (!ziel) {
+    const z = zeit.zwischen(now);
+    if (z && ersetzbar(readingOf(z.iso, 'e')) && !(RN.zw && RN.zw.iso === z.iso && Date.now() - RN.zw.t < ZWISCHEN_MS())) ziel = { iso: z.iso, which: 'e', vorl: true };
+  }
+  if (!ziel) return; // schon da (auch eine eigene Eingabe von Hand bleibt)
   if (RN.badKey === credKey()) return;                 // falsches Passwort: erst nach Änderung bei Render wieder
   if (Date.now() < RN.nextTry) return;
   RN.busy = true;
   try {
     const r = await rnRead();
-    if (readingOf(due.iso, due.which)) return; // inzwischen von Hand eingetragen
-    writeReading(due.iso, due.which, r.km, now.toISOString());
-    setStatus(true, `Renault: ${deKm(r.km)} km um ${hhmm(now)} als Tacho ${due.which === 's' ? 'Anfang' : 'Ende'} vom ${ddmm(due.iso)} übernommen`, { km: r.km });
+    if (ziel.vorl) RN.zw = { iso: ziel.iso, t: Date.now() };
+    const da = readingOf(ziel.iso, ziel.which);
+    if (ziel.which === 's' ? da : !ersetzbar(da)) return; // inzwischen von Hand (oder endgültig) eingetragen
+    const wort = ziel.which === 's' ? 'Anfang' : 'Ende';
+    if (ziel.vorl) {
+      if (!(da && da.km === r.km)) writeReading(ziel.iso, 'e', r.km, now.toISOString(), true); // nur bei geänderter km-Zahl schreiben
+      setStatus(true, `Renault: ${deKm(r.km)} km um ${hhmm(now)} – vorläufiges Tacho Ende vom ${ddmm(ziel.iso)}, endgültig um 23:59`, { km: r.km });
+    } else {
+      writeReading(ziel.iso, ziel.which, r.km, now.toISOString());
+      setStatus(true, `Renault: ${deKm(r.km)} km um ${hhmm(now)} als Tacho ${wort} vom ${ddmm(ziel.iso)} übernommen`, { km: r.km });
+    }
     RN.nextTry = 0; RN.fails = 0;
-    console.log('km-Stand', due.iso, due.which, r.km);
+    console.log('km-Stand', ziel.iso, ziel.which + (ziel.vorl ? ' (vorläufig)' : ''), r.km);
   } catch (e) {
     RN.fails = (RN.fails || 0) + 1;
     if (e.badLogin) RN.badKey = credKey();

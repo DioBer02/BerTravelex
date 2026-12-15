@@ -558,6 +558,7 @@
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 <datalist id="dlAnlass"></datalist>`;
     $('#yearSel').addEventListener('change', e => switchYear(e.target.value));
+    ddEnhance($('#yearSel'), { cols: 3, title: 'Jahr wählen' }); ddEnhance($('#monthSel'), { cols: 3, title: 'Monat wählen', months: true });
     // Monat per Auswahlfeld (Leiste oben)
     $('#monthSel').addEventListener('change', e => { if (!MONTHS.includes(e.target.value)) return; state.ui.month = e.target.value; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
     $('#mbPrev').onclick = () => stepMonth(-1); $('#mbNext').onclick = () => stepMonth(1);
@@ -694,9 +695,16 @@
       $('#who').textContent = ''; $('#monthNav').innerHTML = ''; $('#monthSel').innerHTML = ''; $('#mTitle').textContent = 'Reisekosten';
       return;
     }
-    $('#yearSel').innerHTML = years.map(y => `<option ${y === state.current ? 'selected' : ''}>${y}</option>`).join('') + `<option value="__new">+ Neues Jahr…</option>`;
+    const jetzt = String(new Date().getFullYear());
+    $('#yearSel').innerHTML = years.map(y => `<option ${y === state.current ? 'selected' : ''}${y === jetzt ? ' data-heute="1"' : ''}>${y}</option>`).join('') + `<option value="__new">+ Neues Jahr…</option>`;
     const inInfo = state.ui.view === 'info';
-    $('#monthSel').innerHTML = (inInfo ? '<option value="" selected>Stammdaten</option>' : '') + MONTHS.map(m => `<option value="${esc(m)}" ${!inInfo && state.ui.month === m ? 'selected' : ''}>${esc(m)}</option>`).join('');
+    const heuteM = todayMonth();
+    $('#monthSel').innerHTML = (inInfo ? '<option value="" selected>Stammdaten</option>' : '') + MONTHS.map(m => {
+      const p1 = val(m, 'N2'), p2 = val(m, 'R2'), sp = val(m, 'M73');
+      const per = typeof p1 === 'number' ? E.formatValue(p1, 'dd.mm.').text + '–' + E.formatValue(p2, 'dd.mm.').text : '';
+      const sum = typeof sp === 'number' && sp ? E.formatValue(sp, '#,##0.00 "€"').text : '';
+      return `<option value="${esc(m)}" data-sub="${esc(per)}" data-sum="${esc(sum)}"${Object.keys(ovs(m)).length ? ' data-has="1"' : ''}${m === heuteM ? ' data-heute="1"' : ''} ${!inInfo && state.ui.month === m ? 'selected' : ''}>${esc(m)}</option>`;
+    }).join('');
     $('#who').textContent = disp('Info', 'B3') || '';
     const nav = $('#monthNav');
     nav.innerHTML = MONTHS.map((m, i) => {
@@ -731,10 +739,11 @@
     const box = $('#tblBox'); if (box) box.classList.toggle('max', tblMax);
     document.documentElement.classList.toggle('tblmax', tblMax && !!box);
     const b = $('#tblMax'); if (b && !tblMax) b.focus();
+    if (!tblMax) fitTable();
   }
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !tblMax || !$('#tblBox')) return;
-    if ($('.menu') || $('#scan.open') || !$('#dlg').classList.contains('hidden') || !$('#modal').classList.contains('hidden')) return;
+    if ($('.menu') || $('.dd-pan') || $('#scan.open') || !$('#dlg').classList.contains('hidden') || !$('#modal').classList.contains('hidden')) return;
     if (document.activeElement && document.activeElement.classList.contains('editing')) return; // Esc bricht zuerst die Eingabe ab
     e.preventDefault(); setTblMax(false);
   });
@@ -779,12 +788,17 @@
     const nRec = monthReceipts(state.current, m).length;
     // Reiter wahlweise als schmale senkrechte Leiste rechts neben der Tabelle (Symbol + Kurzname, voller Name als Hinweis)
     const tabsR = state.ui.reiter === 'rechts' && !isMobile();
+    // bei Reitern rechts wandern „Beleg scannen“ und „Drucken“ in dieselbe Leiste unter die Reiter
+    const printLbl = ARTIFACT ? 'PDF / Drucken' : 'Drucken / PDF';
+    const actHtml = `<span class="tsep" aria-hidden="true"></span>
+  <button class="tact" id="btnScan" title="Beleg scannen"><span class="ti">📷</span><span class="ts">Scannen</span></button>
+  <button class="tact prim" id="btnPrint" title="${printLbl}"><span class="ti">🖨</span><span class="ts">${ARTIFACT ? 'PDF' : 'Drucken'}</span></button>`;
     const tabsHtml = `<div class="tabs${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
   <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit"><span class="ti">🗓</span><span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten"><span class="ti">🚗</span><span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
   <button data-tab="belege" class="t-belege ${tab === 'belege' ? 'act' : ''}" title="Belege"><span class="ti">🧾</span><span class="tl">Belege</span><span class="ts">Belege</span>${nRec ? ` <span class="cnt">${nRec}</span>` : ''}</button>
   <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht"><span class="ti">🖨</span><span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
-</div>`;
+${tabsR ? actHtml : ''}</div>`;
     main.innerHTML = `
 <header class="mhead">
   <div>
@@ -795,14 +809,14 @@
     <button class="btn ghost heute" id="btnHeute" title="Zum heutigen Tag springen">Heute</button>
     <button class="btn ghost" id="prevM" title="Vormonat">‹</button>
     <button class="btn ghost" id="nextM" title="Folgemonat">›</button>
-    <button class="btn" id="btnScan"><span>📷</span> Beleg scannen</button>
-    <button class="btn primary" id="btnPrint"><span>🖨</span> ${ARTIFACT ? 'PDF / Drucken' : 'Drucken / PDF'}</button>
-  </div>
+${tabsR ? '' : `    <button class="btn" id="btnScan"><span>📷</span> Beleg scannen</button>
+    <button class="btn primary" id="btnPrint"><span>🖨</span> ${printLbl}</button>
+`}  </div>
 </header>
 ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + '<section id="tabbody"></section>'}
 <section class="kpis" id="kpis"></section>
 <button class="fab" id="fabScan" aria-label="Beleg scannen">📷</button>`;
-    $$('.tabs button', main).forEach(b => b.onclick = () => { state.ui.tab = b.dataset.tab; save(); renderMonth(); });
+    $$('.tabs button[data-tab]', main).forEach(b => b.onclick = () => { state.ui.tab = b.dataset.tab; save(); renderMonth(); });
     $('#prevM').onclick = () => { const i = MONTHS.indexOf(m); if (i > 0) { state.ui.month = MONTHS[i - 1]; save(); render(); } };
     $('#nextM').onclick = () => { const i = MONTHS.indexOf(m); if (i < 11) { state.ui.month = MONTHS[i + 1]; save(); render(); } };
     $('#btnPrint').onclick = () => openPrintDialog();
@@ -811,8 +825,21 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if (tab === 'belege') { renderReceipts(); refreshMonth(); return; }
     if (tab === 'druck') renderPreview(); else if (isMobile()) renderCards(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab); else renderTable(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab);
     refreshMonth();
+    fitTable();
     if (tab !== 'druck') scrollToday(false);
   }
+  // Tabelle füllt den Platz bis zu den Kennzahlen unten (statt fester Höhe); bei Größenänderung neu
+  function fitTable() {
+    const wrap = $('#tabbody .tblbox:not(.max) .tablewrap'); if (!wrap) return;
+    const kp = $('#kpis'); const d2 = document.body.classList.contains('d2');
+    const top = wrap.getBoundingClientRect().top + window.scrollY;
+    // Leiste oben: Kennzahlen kleben unten am Fenster; Seitenleiste: Kennzahlen folgen unter der Tabelle
+    const unten = kp && kp.offsetHeight ? kp.offsetHeight + (d2 ? 12 : 30) : 16;
+    const h = Math.max(260, Math.floor(window.innerHeight - top - unten));
+    wrap.style.setProperty('--tblh', h + 'px'); wrap.classList.add('fit');
+  }
+  let fitT = null;
+  window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitTable, 80); });
   // Heute: beim Öffnen eines Monats (und auf Knopfdruck) zum heutigen Tag scrollen
   let todayKey = '';
   function scrollToday(force) {
@@ -1016,7 +1043,75 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     setTimeout(() => document.addEventListener('pointerdown', outside), 0);
     function outside(e) { if (!menu.contains(e.target)) { closeMenus(); document.removeEventListener('pointerdown', outside); } }
   }
-  function closeMenus() { $$('.menu').forEach(x => x.remove()); }
+  function closeMenus() { $$('.menu').forEach(x => x.remove()); ddClose(); }
+  // ---- Moderne Auswahl für Jahr und Monat: Knopf + Kachel-Auswahl; das echte <select> bleibt (unsichtbar) die Quelle ----
+  let ddOpen = null;
+  function ddEnhance(sel, opt) {
+    if (!sel || sel._dd) return;
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'dd-btn'; btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-label', sel.getAttribute('aria-label') || '');
+    btn.innerHTML = '<span class="dd-v"></span><svg class="dd-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    sel.classList.add('dd-native'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
+    sel.after(btn); sel._dd = { btn, opt };
+    const lbl = () => { const o = sel.selectedOptions[0]; $('.dd-v', btn).textContent = o ? o.textContent : '–'; };
+    lbl(); new MutationObserver(lbl).observe(sel, { childList: true, subtree: true, attributes: true }); sel.addEventListener('change', lbl);
+    btn.onclick = e => { e.stopPropagation(); if (ddOpen && ddOpen.sel === sel) ddClose(); else ddShow(sel); };
+    btn.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); ddShow(sel); } });
+  }
+  function ddClose(fokus) {
+    if (!ddOpen) return;
+    const { pan, btn } = ddOpen; ddOpen = null;
+    pan.remove(); btn.setAttribute('aria-expanded', 'false'); btn.classList.remove('open');
+    if (fokus) btn.focus();
+  }
+  function ddShow(sel) {
+    ddClose();
+    const { btn, opt } = sel._dd;
+    const pan = document.createElement('div');
+    pan.className = 'dd-pan' + (opt.months ? ' dd-mon' : ' dd-yr'); pan.setAttribute('role', 'listbox'); pan.setAttribute('aria-label', opt.title);
+    pan.style.setProperty('--ddcols', opt.cols);
+    const items = [...sel.options].filter(o => o.value !== '' || !opt.months);
+    const jahr = opt.months ? (state.current || '') : '';
+    pan.innerHTML = `<div class="dd-h">${esc(opt.title)}${jahr ? ` <span>${esc(jahr)}</span>` : ''}</div><div class="dd-g">` + items.map(o => {
+      const neu = o.value === '__new', d = o.dataset;
+      const cls = ['dd-o', o.selected && o.value ? 'sel' : '', d.heute ? 'heute' : '', d.has ? 'has' : '', neu ? 'neu' : ''].filter(Boolean).join(' ');
+      return `<button type="button" role="option" class="${cls}" data-v="${esc(o.value)}" aria-selected="${o.selected && o.value ? 'true' : 'false'}" tabindex="-1">` +
+        `<span class="dd-n">${esc(neu ? '+ Neues Jahr' : o.textContent)}</span>` +
+        (d.sub ? `<span class="dd-s">${esc(d.sub)}</span>` : '') + (d.sum ? `<span class="dd-e">${esc(d.sum)}</span>` : '') +
+        (d.heute ? `<span class="dd-t" title="${opt.months ? 'Heute' : 'Aktuelles Jahr'}">${opt.months ? 'Heute' : 'Aktuell'}</span>` : '') + '</button>';
+    }).join('') + '</div>';
+    document.body.appendChild(pan);
+    btn.setAttribute('aria-expanded', 'true'); btn.classList.add('open');
+    ddOpen = { sel, pan, btn };
+    ddPlace();
+    const opts = $$('.dd-o', pan);
+    const pick = b => { ddClose(true); if (sel.value !== b.dataset.v || b.dataset.v === '__new') { sel.value = b.dataset.v; sel.dispatchEvent(new Event('change', { bubbles: true })); } };
+    opts.forEach(b => b.onclick = e => { e.stopPropagation(); pick(b); });
+    pan.addEventListener('click', e => e.stopPropagation());
+    pan.addEventListener('keydown', e => {
+      const i = opts.indexOf(document.activeElement), n = opts.length, c = opt.cols;
+      const go = j => { e.preventDefault(); opts[Math.max(0, Math.min(n - 1, j))].focus(); };
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ddClose(true); }
+      else if (e.key === 'Tab') ddClose();
+      else if (e.key === 'ArrowRight') go(i + 1); else if (e.key === 'ArrowLeft') go(i - 1);
+      else if (e.key === 'ArrowDown') go(i < 0 ? 0 : i + c); else if (e.key === 'ArrowUp') go(i < 0 ? 0 : i - c);
+      else if (e.key === 'Home') go(0); else if (e.key === 'End') go(n - 1);
+      else if ((e.key === 'Enter' || e.key === ' ') && i >= 0) { e.preventDefault(); pick(opts[i]); }
+    });
+    (pan.querySelector('.dd-o.sel') || opts[0]).focus({ preventScroll: true });
+  }
+  function ddPlace() {
+    if (!ddOpen) return;
+    const { pan, btn } = ddOpen; const r = btn.closest('.yearbox') ? btn.closest('.yearbox').getBoundingClientRect() : btn.getBoundingClientRect();
+    const w = pan.offsetWidth, h = pan.offsetHeight;
+    const left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    let top = r.bottom + 8; if (top + h > innerHeight - 8 && r.top - h - 8 > 8) top = r.top - h - 8;
+    pan.style.left = left + 'px'; pan.style.top = Math.max(8, top) + 'px';
+  }
+  document.addEventListener('click', () => ddClose());
+  window.addEventListener('resize', () => ddClose());
+  window.addEventListener('scroll', e => { if (ddOpen && !ddOpen.pan.contains(e.target)) ddPlace(); }, true);
   window.addEventListener('scroll', () => {
     // Menü bleibt am Knopf; erst wenn der Knopf aus dem Bild scrollt, schließt es
     for (const mn of $$('.menu:not(.celled)')) {
@@ -1064,7 +1159,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       const c1 = String(val(m, 'C' + r) || '');
       let tag = holName || '';
       if (!tag) { const st = STATUS.find(s => c1.toLowerCase().startsWith(s.toLowerCase())); if (st) tag = st; }
-      if (!tag && fill === '#D9D9D9') tag = 'Wochenende';
+      // Wochenende ohne eigene Bezeichnung (Wunsch des Nutzers): Sa/So sind an Farbe und roter Schrift erkennbar
       $('[data-tag]', tr).textContent = tag;
       const sx = $('[data-sx]', tr);
       if (sx) {
@@ -1401,8 +1496,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 <p class="muted">Eine Excel-Abrechnung (z. B. „RK - 2026.xlsx“) einlesen. Alle Einträge der 12 Monatsblätter und das Blatt „Info“ werden übernommen; das Jahr wird aus der Datei gelesen und ersetzt ein vorhandenes gleiches Jahr.</p>
 <label class="btn filebtn">⤒ Excel-Datei (.xlsx) einlesen<input type="file" accept=".xlsx" id="imXlsx" hidden></label></div>
 <div class="grp"><div class="gl">Urlaub importieren</div>
-<p class="muted">Screenshot der Urlaubsübersicht (Jahreskalender, genehmigter Urlaub blau mit „UL“) wählen oder mit Strg+V einfügen. Die Urlaubstage kommen in die passende Abrechnung; Tage, an denen schon Urlaub eingetragen ist, bleiben unverändert. Vor dem Eintragen sehen Sie alles in einer Vorschau.</p>
-<div class="row"><label class="ulyr">Kalenderjahr <select id="ulYear" class="in2">${ulYearOptions(+state.current || new Date().getFullYear())}</select></label><label class="btn filebtn">🏖 Urlaub aus Screenshot<input type="file" accept="image/*" id="imUrlaub" hidden></label></div></div>
+<p class="muted">Screenshot der Urlaubsübersicht (Jahreskalender, genehmigter Urlaub blau mit „UL“) wählen, ins Feld ziehen oder einfügen (Rechtsklick → Einfügen, Strg+V oder „Aus Zwischenablage“). Die Urlaubstage kommen in die passende Abrechnung; Tage, an denen schon Urlaub eingetragen ist, bleiben unverändert. Vor dem Eintragen sehen Sie alles in einer Vorschau.</p>
+<div class="row"><label class="ulyr">Kalenderjahr <select id="ulYear" class="in2">${ulYearOptions(+state.current || new Date().getFullYear())}</select></label><label class="btn filebtn">🏖 Urlaub aus Screenshot<input type="file" accept="image/*" id="imUrlaub" hidden></label><button class="btn ghost" id="ulClip" type="button">📋 Aus Zwischenablage</button></div><div class="pastezone" id="ulPaste" contenteditable="true" role="textbox" aria-label="Screenshot hier einfügen" spellcheck="false" data-ph="Screenshot hier einfügen: Rechtsklick → Einfügen, Strg+V – oder Bild hierher ziehen"></div></div>
 <div class="mact"><button class="btn ghost" data-x>Schließen</button></div></div>`;
     modal.classList.remove('hidden');
     $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
@@ -1415,13 +1510,38 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     $('#imJson').onchange = e => importJsonFile(e.target);
     $('#imXlsx').onchange = e => importXlsxFile(e.target);
     $('#imUrlaub').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importUrlaub(f, +$('#ulYear').value); };
+    // Screenshot einfügen: Feld für Rechtsklick → Einfügen (nimmt nur Bilder an), Knopf liest die Zwischenablage, Bild hineinziehen
+    const zone = $('#ulPaste');
+    zone.addEventListener('beforeinput', e => { if (e.inputType !== 'insertFromPaste') e.preventDefault(); });
+    zone.addEventListener('drop', e => {
+      e.preventDefault(); zone.classList.remove('over');
+      const f = [...((e.dataTransfer && e.dataTransfer.files) || [])].find(x => /^image\//.test(x.type));
+      if (f) importUrlaub(f, +$('#ulYear').value); else toast('Bitte ein Bild (Screenshot) hierher ziehen.', true);
+    });
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('over'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+    $('#ulClip').onclick = async () => {
+      try {
+        if (!navigator.clipboard || !navigator.clipboard.read) throw new Error('nicht verfügbar');
+        for (const it of await navigator.clipboard.read()) {
+          const t = it.types.find(x => /^image\//.test(x));
+          if (t) { const b = await it.getType(t); importUrlaub(new File([b], 'screenshot.' + (t.split('/')[1] || 'png'), { type: t }), +$('#ulYear').value); return; }
+        }
+        toast('In der Zwischenablage ist kein Bild. Erst einen Screenshot kopieren.', true);
+      } catch (e) {
+        toast('Die Zwischenablage darf hier nicht direkt gelesen werden – bitte ins Feld klicken und Strg+V oder Rechtsklick → Einfügen.', true);
+        zone.focus();
+      }
+    };
   }
-  // Strg+V mit einem Bild, solange „Import / Export“ offen ist → Urlaub importieren
+  // Strg+V / Rechtsklick → Einfügen mit einem Bild, solange „Import / Export“ offen ist → Urlaub importieren
   document.addEventListener('paste', e => {
     const sel = $('#ulYear'); if (!sel || $('#modal').classList.contains('hidden')) return;
-    const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(x => x.kind === 'file' && /^image\//.test(x.type));
-    if (!it) return;
-    e.preventDefault(); importUrlaub(it.getAsFile(), +sel.value);
+    const cd = e.clipboardData;
+    const it = [...((cd && cd.items) || [])].find(x => x.kind === 'file' && /^image\//.test(x.type));
+    const f = (it && it.getAsFile()) || [...((cd && cd.files) || [])].find(x => /^image\//.test(x.type));
+    if (!f) { if (e.target && e.target.id === 'ulPaste') { e.preventDefault(); toast('In der Zwischenablage ist kein Bild. Erst einen Screenshot kopieren.', true); } return; }
+    e.preventDefault(); importUrlaub(f, +sel.value);
   });
   // ---- Urlaub aus einem Screenshot der Urlaubsübersicht übernehmen ----
   function ulYearOptions(def) {
@@ -1738,6 +1858,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     let s = odoKm(t.s), e = odoKm(t.e), sFrom = 's', eFrom = 'e';
     if (s === null) { s = odoKm((odoDay(isoAddDays(iso, -1)) || {}).e); sFrom = 'prev'; }
     if (e === null) { e = odoKm((odoDay(isoAddDays(iso, 1)) || {}).s); eFrom = 'next'; }
+    // vorläufiges Ende (tagsüber gelesen) und der 23:59-Stand fehlt: der Anfang des Folgetags ist genauer, sobald es ihn gibt
+    if (e !== null && t.e && t.e.vorl) { const n = odoKm((odoDay(isoAddDays(iso, 1)) || {}).s); if (n !== null && n >= e) { e = n; eFrom = 'next'; } }
     return { s, e, sFrom, eFrom, off: !!t.off };
   }
   // Datum → Jahr/Blatt/Zeile, je Jahr einmal berechnet
@@ -1838,7 +1960,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     let h = `<h3><span class="oi">⛽</span> Kilometerstand automatisch <span class="muted">(Renault)</span></h3>`;
     if (st && st.msg) h += `<div class="ost ${st.ok ? 'ok' : 'bad'}">${esc(st.msg)}${st.at ? ` <span class="muted">· ${esc(when(st.at))}</span>` : ''}</div>`;
     else if (!st) h += `<div class="ost">${ARTIFACT && !window.BT_SERVER ? 'In dieser Ansicht gibt es keinen automatischen Abruf – km-Stand unten von Hand eintragen. Automatisch geht es mit der leoBerTravelex-App (eigener Server).' : 'Noch kein Abruf vom Renault-Server.'}</div>`;
-    h += `<p class="muted small">Morgens 05:00 = Tacho Anfang, abends 23:59 = Tacho Ende. Tage ohne Fahrt bleiben leer. Eigene Eingaben haben immer Vorrang. Felder mit <span class="odot">R</span> stammen aus dem km-Stand.</p>`;
+    h += `<p class="muted small">Morgens 05:00 = Tacho Anfang, abends 23:59 = Tacho Ende; tagsüber wird Tacho Ende laufend vorläufig nachgeführt (<span class="muted">≈</span>). Tage ohne Fahrt bleiben leer. Eigene Eingaben haben immer Vorrang. Felder mit <span class="odot">R</span> stammen aus dem km-Stand.</p>`;
     const cs = odoInfo.conflicts.filter(inMonth), es = odoInfo.errors.filter(inMonth), os = odoInfo.off.filter(inMonth);
     // Tachostand stimmig? (Ende < Anfang oder Rücksprung gegenüber dem Vortag)
     const tw = []; let lastE = null;
@@ -1856,7 +1978,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     // Ablesungen dieses Abrechnungsmonats
     const rows = [];
     if (from && to) for (let iso = from; iso <= to; iso = isoAddDays(iso, 1)) { const t = odoDay(iso); if (t && (t.s || t.e)) rows.push([iso, t]); }
-    const cell = x => x && odoKm(x) !== null ? `${kmFmt(x.km)}${x.src === 'hand' ? ' <span class="muted" title="von Hand">✎</span>' : ''}` : '–';
+    const cell = x => x && odoKm(x) !== null ? `${kmFmt(x.km)}${x.src === 'hand' ? ' <span class="muted" title="von Hand">✎</span>' : x.vorl ? ` <span class="muted" title="vorläufig, endgültig um 23:59">≈ ${esc(new Date(x.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }))}</span>` : ''}` : '–';
     if (rows.length) h += `<details class="olist"><summary>Ablesungen in diesem Monat (${rows.length} Tage)</summary><table><thead><tr><th>Tag</th><th>05:00</th><th>23:59</th></tr></thead><tbody>${rows.map(([iso, t]) => `<tr><td>${day(iso)}</td><td>${cell(t.s)}</td><td>${cell(t.e)}</td></tr>`).join('')}</tbody></table></details>`;
     const today = isoLocal(new Date());
     h += `<div class="oform"><label>Tag<input type="date" class="in2" id="oDate" value="${today}" max="${today}"></label><label>Zeitpunkt<select class="in2" id="oWhich"><option value="s">Anfang (morgens)</option><option value="e">Ende (abends)</option></select></label><label>km-Stand<input class="in2" id="oKm" inputmode="numeric" placeholder="z. B. 48213" autocomplete="off"></label><button class="btn" id="oSave">Eintragen</button></div>`;
