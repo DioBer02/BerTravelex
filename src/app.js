@@ -806,6 +806,7 @@ ${tabsR ? actHtml : ''}</div>`;
     <div class="period" id="period"></div>
   </div>
   <div class="actions">
+    ${tab === 'kfz' && kmKnopf() ? '<button class="btn ghost kmjetzt" id="btnKm" title="Aktuellen km-Stand vom Renault holen – als vorläufiges Tacho Ende von heute (endgültig um 23:59)">⟳ km-Stand</button>' : ''}
     <button class="btn ghost heute" id="btnHeute" title="Zum heutigen Tag springen">Heute</button>
     <button class="btn ghost" id="prevM" title="Vormonat">‹</button>
     <button class="btn ghost" id="nextM" title="Folgemonat">›</button>
@@ -821,6 +822,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     $('#nextM').onclick = () => { const i = MONTHS.indexOf(m); if (i < 11) { state.ui.month = MONTHS[i + 1]; save(); render(); } };
     $('#btnPrint').onclick = () => openPrintDialog();
     $('#btnHeute').onclick = goToday;
+    if ($('#btnKm')) $('#btnKm').onclick = e => kmHolen(e.currentTarget);
     $('#btnScan').onclick = startScan; $('#fabScan').onclick = startScan;
     if (tab === 'belege') { renderReceipts(); refreshMonth(); return; }
     if (tab === 'druck') renderPreview(); else if (isMobile()) renderCards(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab); else renderTable(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab);
@@ -1947,6 +1949,19 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (Object.keys(day).length) state.odo[ym][dd] = day; else delete state.odo[ym][dd];
     applyOdo(); rebuild(); save(); render();
   }
+  // Tagsüber km-Stand per Knopf holen (nur mit eigenem Server); automatisch kommen nur 05:00 und 23:59
+  function kmKnopf() { return !!(window.BT_SHIM && window.BT_SHIM.kmJetzt); }
+  let kmLaeuft = false;
+  async function kmHolen(btn) {
+    if (kmLaeuft || !kmKnopf()) return;
+    kmLaeuft = true; const alt = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '⟳ frage Renault …'; btn.classList.add('busy'); }
+    try {
+      const r = await window.BT_SHIM.kmJetzt();
+      toast(r && r.msg ? r.msg : 'km-Stand geholt.', !(r && r.ok));
+    } catch (e) { toast('km-Stand nicht abrufbar: ' + (e.message || e) + (navigator.onLine === false ? ' (offline)' : ''), true); }
+    finally { kmLaeuft = false; if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = alt; btn.classList.remove('busy'); } }
+  }
   function renderOdoCard() {
     const el = $('#odoCard'); if (!el || !Y()) return;
     if (el.contains(document.activeElement)) return; // nicht beim Eintippen neu aufbauen
@@ -1960,7 +1975,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     let h = `<h3><span class="oi">⛽</span> Kilometerstand automatisch <span class="muted">(Renault)</span></h3>`;
     if (st && st.msg) h += `<div class="ost ${st.ok ? 'ok' : 'bad'}">${esc(st.msg)}${st.at ? ` <span class="muted">· ${esc(when(st.at))}</span>` : ''}</div>`;
     else if (!st) h += `<div class="ost">${ARTIFACT && !window.BT_SERVER ? 'In dieser Ansicht gibt es keinen automatischen Abruf – km-Stand unten von Hand eintragen. Automatisch geht es mit der leoBerTravelex-App (eigener Server).' : 'Noch kein Abruf vom Renault-Server.'}</div>`;
-    h += `<p class="muted small">Morgens 05:00 = Tacho Anfang, abends 23:59 = Tacho Ende; tagsüber wird Tacho Ende laufend vorläufig nachgeführt (<span class="muted">≈</span>). Tage ohne Fahrt bleiben leer. Eigene Eingaben haben immer Vorrang. Felder mit <span class="odot">R</span> stammen aus dem km-Stand.</p>`;
+    h += `<p class="muted small">Automatisch: morgens 05:00 = Tacho Anfang, abends 23:59 = Tacho Ende. Tagsüber holt der Knopf „⟳ km-Stand“ den aktuellen Stand als vorläufiges Tacho Ende (<span class="muted">≈</span>). Tage ohne Fahrt bleiben leer. Eigene Eingaben haben immer Vorrang. Felder mit <span class="odot">R</span> stammen aus dem km-Stand.</p>`;
     const cs = odoInfo.conflicts.filter(inMonth), es = odoInfo.errors.filter(inMonth), os = odoInfo.off.filter(inMonth);
     // Tachostand stimmig? (Ende < Anfang oder Rücksprung gegenüber dem Vortag)
     const tw = []; let lastE = null;

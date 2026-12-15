@@ -196,20 +196,20 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   ok('05:00 → Tacho Anfang 15.12. gelesen', odo && odo.km === 12345 && odo.src === 'renault', odo);
   const st = (dbDatei('odo') || {})['odo-status'];
   ok('Status für die App', st && st.ok && /12\.345 km/.test(st.msg), st && st.msg);
-  // tagsüber: Tacho Ende wird vorläufig nachgeführt, 23:59 ersetzt es endgültig
+  // tagsüber: kein automatischer Abruf von Tacho Ende – nur per Knopf „km-Stand“ (vorläufig), 23:59 ersetzt es endgültig
   const odoE = (dd) => { const d = dbDatei('odo'); return d && d['odo-2026-12'] && d['odo-2026-12'].d[dd] && d['odo-2026-12'].d[dd].e; };
-  let zw = await bis(() => { const e = odoE('15'); return e && e.vorl ? e : null; }, 15000);
-  ok('05:03 → zugleich vorläufiges Tacho Ende', zw && zw.km === 12345 && zw.src === 'renault', zw);
   await serverStop(); R.st.km = 12400;
-  await serverStart({ BT_JETZT: '2026-12-15T13:00:00Z', RENAULT_ZWISCHEN_MS: '1500' }); // 14:00 deutsche Zeit
-  zw = await bis(() => { const e = odoE('15'); return e && e.km === 12400 ? e : null; }, 15000);
-  ok('14:00 → Tacho Ende vorläufig aktualisiert', zw && zw.vorl === true, zw);
-  R.st.km = 12420;
-  zw = await bis(() => { const e = odoE('15'); return e && e.km === 12420 ? e : null; }, 15000);
-  ok('tagsüber erneut aktualisiert (Takt im Test 1,5 s)', zw && zw.vorl === true, zw || odoE('15'));
-  ok('Tacho Anfang bleibt beim Nachführen', (dbDatei('odo')['odo-2026-12'].d['15'].s || {}).km === 12345);
-  const st15 = (dbDatei('odo') || {})['odo-status'];
-  ok('Status nennt den vorläufigen Stand', st15 && /vorläufig/.test(st15.msg), st15 && st15.msg);
+  await serverStart({ BT_JETZT: '2026-12-15T13:00:00Z' }); // 14:00 deutsche Zeit
+  await warte(2500);
+  ok('tagsüber kein automatischer Abruf von Tacho Ende', !odoE('15'), odoE('15'));
+  let kr = await A.p.evaluate(() => window.BT_SHIM.kmJetzt());
+  ok('Knopf km-Stand: Antwort mit Meldung', kr && kr.ok && kr.km === 12400 && /vorläufiges Tacho Ende vom 15\.12\./.test(kr.msg), kr);
+  let zw = await bis(() => { const e = odoE('15'); return e && e.km === 12400 ? e : null; }, 10000);
+  ok('Knopf km-Stand: vorläufiges Tacho Ende eingetragen', zw && zw.vorl === true && zw.src === 'renault', zw);
+  R.st.km = 12420; kr = await A.p.evaluate(() => window.BT_SHIM.kmJetzt());
+  zw = await bis(() => { const e = odoE('15'); return e && e.km === 12420 ? e : null; }, 10000);
+  ok('Knopf erneut: vorläufigen Stand aktualisiert', zw && zw.vorl === true, zw || odoE('15'));
+  ok('Tacho Anfang bleibt', (dbDatei('odo')['odo-2026-12'].d['15'].s || {}).km === 12345);
   const logins1 = R.st.logins;
   await serverStop(); R.st.km = 12460;
   await serverStart({ BT_JETZT: '2026-12-15T22:59:10Z' }); // 23:59 deutsche Zeit
@@ -242,13 +242,14 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   ok('falsches Passwort: verständliche Meldung', st2 && !st2.ok && /Passwort falsch/.test(st2.msg), st2 && st2.msg);
   ok('falsches Passwort: keine Dauerschleife', R.st.logins - l0 <= 1, (R.st.logins - l0) + ' Versuche');
   R.st.password = 'rn-pw';
-  // Tacho Ende von Hand wird tagsüber nicht überschrieben
+  // Tacho Ende von Hand wird auch per Knopf nicht überschrieben
   await A.p.evaluate(async () => { const db = await window.claude.use('db'); await db.collection('data/users/owner').doc('odo-2026-12').update({ d: { 17: { e: { km: 13100, at: new Date().toISOString(), src: 'hand' } } } }); });
   await bis(() => ((odoE('17') || {}).src === 'hand'), 10000);
   await serverStop(); R.st.km = 13050;
-  await serverStart({ BT_JETZT: '2026-12-17T10:00:00Z', RENAULT_ZWISCHEN_MS: '1000' });
-  await warte(2500);
-  ok('Tacho Ende von Hand bleibt tagsüber', (odoE('17') || {}).km === 13100 && odoE('17').src === 'hand', odoE('17'));
+  await serverStart({ BT_JETZT: '2026-12-17T10:00:00Z' });
+  kr = await A.p.evaluate(() => window.BT_SHIM.kmJetzt());
+  ok('Knopf bei Eingabe von Hand: Hinweis, nichts ersetzt', kr && kr.kept && /von Hand/.test(kr.msg), kr);
+  ok('Tacho Ende von Hand bleibt', (odoE('17') || {}).km === 13100 && odoE('17').src === 'hand', odoE('17'));
 
   // ---------- 6. Abmelden ----------
   console.log('6. Sonstiges');

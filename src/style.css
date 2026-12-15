@@ -911,3 +911,8 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 .days th.gs,.days td.gs{border-left:2px solid var(--gline)}
 .days tbody td{border-bottom-color:var(--rowline)}
 .days tfoot td:not(.dcol):not(.gs){border-left:1px solid var(--colline)}
+/* Knopf „⟳ km-Stand“ (Reiter Kfz, nur eigener Server) */
+.btn.kmjetzt{color:#0f766e;font-weight:700}
+.btn.kmjetzt.busy{opacity:.75;cursor:progress}
+:root[data-theme=dark] .btn.kmjetzt{color:#5eead4}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .btn.kmjetzt{color:#5eead4}}
