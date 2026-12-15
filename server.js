@@ -366,8 +366,16 @@ async function versionsSicherung() {
   if (n) console.log('Sicherung vor Version ' + VERSION + ': ' + ordner + ' (' + n + ' Datei(en))');
 }
 async function start() {
-  try { await store.init(['odo', 'bilder']); await loadSecrets(); await versionsSicherung(); }
-  catch (e) { console.error('Speicher nicht erreichbar:', e.message); if (PROD) process.exit(1); throw e; }
+  // Beim Umschalten auf eine neue Version schreibt die alte Instanz evtl. gerade – kurze Fehler abwarten statt aufzugeben
+  for (let versuch = 1; ; versuch++) {
+    try { await store.init(['odo', 'bilder']); await loadSecrets(); await versionsSicherung(); break; }
+    catch (e) {
+      const nochmal = versuch < 5 && e.code !== 'auth' && !/beschädigt/.test(e.message);
+      console.error('Speicher nicht erreichbar' + (nochmal ? ' (Versuch ' + versuch + ' von 5)' : '') + ':', e.message);
+      if (nochmal) { await new Promise((r) => setTimeout(r, 4000 * versuch)); continue; }
+      if (PROD) process.exit(1); throw e;
+    }
+  }
   await new Promise((r) => server.listen(PORT, r));
   console.log('leoBerTravelex ' + VERSION + ' läuft auf http://localhost:' + PORT + ' · Speicher: ' + backend.kind + (LOCAL_OPEN ? ' · lokal ohne Passwort' : '') + (rnConfigured() ? ' · Renault an' : ''));
   timers.push(setInterval(() => rnTick().catch(() => {}), Number(env.RENAULT_TAKT_MS) || 20000));
