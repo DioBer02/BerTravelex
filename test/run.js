@@ -11,6 +11,7 @@ const TMP = path.join(__dirname, 'tmp', 'lauf-' + process.pid);
 const PORT = 3960, RPORT = 3961, URL0 = 'http://127.0.0.1:' + PORT;
 const PW = 'test-passwort';
 let fehler = 0;
+const o2 = (o, r) => (o && o[r] ? o[r].v : undefined);
 const ok = (name, cond, info) => { console.log((cond ? '  ✓ ' : '  ✗ ') + name + (info !== undefined ? ' – ' + (typeof info === 'string' ? info : JSON.stringify(info)) : '')); if (!cond) fehler++; };
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 async function bis(fn, ms = 15000, step = 200) { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) return v; await warte(step); } }
@@ -99,14 +100,28 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   await tippe(A.p, 'C19', 'Sofort weg');
   await A.p.reload(); await A.p.waitForSelector('#app'); await A.p.click('.mbtn[data-m="Dezember"]').catch(() => {});
   await A.p.waitForSelector('input[data-ref="C19"]');
-  ok('Eingabe direkt vor dem Schließen bleibt erhalten', (await zelle(A.p, 'Dezember', 'C19') || {}).v === 'Sofort weg', await zelle(A.p, 'Dezember', 'C19'));
+  const c19 = await bis(async () => ((await zelle(A.p, 'Dezember', 'C19')) || {}).v === 'Sofort weg', 5000);
+  ok('Eingabe direkt vor dem Schließen bleibt erhalten', c19, c19 ? undefined : await A.p.evaluate(() => JSON.stringify({ c19: (RKApp.state.years['2026'].months.Dezember || {}).C19, q: BT_SHIM.state.queue.map((o) => [o.n, o.op, o.id, Object.keys((o.data && o.data.ov) || {})]), ls: (localStorage.getItem('bt-warteschlange') || '').slice(0, 400) })));
+  // mehrmals hintereinander: tippen und sofort schließen (Änderungen am selben Monat werden zusammengefasst)
+  let mehrmals = true;
+  for (let i = 0; i < 5; i++) {
+    const ref = 'C' + (21 + 2 * i);
+    await tippe(A.p, ref, 'Schnell ' + i);
+    await A.p.reload(); await A.p.waitForSelector('#app'); await A.p.click('.mbtn[data-m="Dezember"]').catch(() => {});
+    await A.p.waitForSelector(`input[data-ref="${ref}"]`);
+    const da = await bis(async () => ((await zelle(A.p, 'Dezember', ref)) || {}).v === 'Schnell ' + i, 5000);
+    if (!da) { mehrmals = false; console.log('    fehlt nach Runde ' + i + ': ' + ref); }
+  }
+  ok('5× tippen und sofort schließen: nichts verloren', mehrmals);
   // währenddessen Gerät B online
   await tippe(B.p, 'C17', 'Von Gerät B');
   await bis(() => { const d = dbDatei('y2026'); return d && d['y2026-m12'].ov.C17; }, 10000);
   await A.ctx.setOffline(false);
   await A.p.evaluate(() => window.dispatchEvent(new Event('online')));
-  const beide = await bis(() => { const d = dbDatei('y2026'); const o = d && d['y2026-m12'].ov; return o && o.C15 && o.C17 && o.C19 ? o : null; }, 20000);
-  ok('nach dem Wiederverbinden: Offline-Einträge hochgeladen, nichts verloren', !!beide && beide.C13.v === 'München - Augsburg' && beide.C15.v === 'Offline-Eintrag Kempten' && beide.C17.v === 'Von Gerät B' && beide.C19.v === 'Sofort weg');
+  const erwartet = { C13: 'München - Augsburg', C15: 'Offline-Eintrag Kempten', C17: 'Von Gerät B', C19: 'Sofort weg', C21: 'Schnell 0', C23: 'Schnell 1', C25: 'Schnell 2', C27: 'Schnell 3', C29: 'Schnell 4' };
+  const serverOv = () => { const d = dbDatei('y2026'); return (d && d['y2026-m12'] && d['y2026-m12'].ov) || {}; };
+  const beide = await bis(() => Object.entries(erwartet).every(([r, v]) => o2(serverOv(), r) === v), 30000);
+  ok('nach dem Wiederverbinden: Offline-Einträge hochgeladen, nichts verloren', beide, beide ? undefined : { server: Object.fromEntries(Object.keys(erwartet).map((r) => [r, o2(serverOv(), r)])), q: await A.p.evaluate(() => BT_SHIM.state.queue.map((o) => [o.n, o.op, o.id, !!o.sending, Object.keys((o.data && o.data.ov) || {})])), pill: await A.p.textContent('#btPill').catch(() => '') });
   ok('Gerät A sieht den Eintrag von B', await bis(async () => (await zelle(A.p, 'Dezember', 'C17') || {}).v === 'Von Gerät B', 20000));
   ok('Gerät B sieht den Offline-Eintrag von A', await bis(async () => (await zelle(B.p, 'Dezember', 'C15') || {}).v === 'Offline-Eintrag Kempten', 25000));
 
@@ -130,6 +145,48 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   ok('nach dem Wiederverbinden hochgeladen', await bis(() => fs.existsSync(path.join(TMP, 'daten', 'belege', 'bel0002')), 30000));
   await A.p.evaluate(async () => { const db = await window.claude.use('db'); await db.collection('data/users/owner/lists/belege').doc('bel0002').delete(); });
   ok('Bild löschen löscht auf dem Server', await bis(() => !fs.existsSync(path.join(TMP, 'daten', 'belege', 'bel0002')), 15000));
+
+  // ---------- 4b. Sonderfälle der Warteschlange ----------
+  console.log('4b. Zwei Fenster, Jahr neu anlegen, Schließen direkt nach dem Hochladen');
+  // zweites Fenster desselben Browsers
+  const A2 = await A.ctx.newPage(); A2.errs = []; A2.on('pageerror', (e) => A2.errs.push('A2: ' + e.message));
+  await A2.goto(A.p.url());
+  const h1 = await bis(async () => (await A2.textContent('#btFenster').catch(() => '')) || '', 10000);
+  ok('zweites Fenster: Hinweis „schon in einem anderen Fenster geöffnet“', /anderen Fenster/.test(h1), h1);
+  await A2.click('#btFenster button'); await A2.waitForSelector('#app'); await A2.click('.mbtn[data-m="Dezember"]').catch(() => {});
+  await A2.waitForSelector('input[data-ref="C33"]', { timeout: 20000 });
+  const h2 = await bis(async () => (await A.p.textContent('#btFenster').catch(() => '')) || '', 10000);
+  ok('erstes Fenster ruht nach der Übernahme', /anderen Fenster/.test(h2), h2);
+  await tippe(A2, 'C33', 'Aus Fenster 2');
+  ok('Eingabe im übernommenen Fenster kommt an', !!(await bis(() => o2(serverOv(), 'C33') === 'Aus Fenster 2', 15000)));
+  await A.p.click('#btFenster button'); await A.p.waitForSelector('#app'); await A.p.click('.mbtn[data-m="Dezember"]').catch(() => {});
+  ok('erstes Fenster zurückgeholt, sieht die Eingabe', await bis(async () => ((await zelle(A.p, 'Dezember', 'C33')) || {}).v === 'Aus Fenster 2', 15000));
+  ok('zweites Fenster ruht jetzt', /anderen Fenster/.test(await bis(async () => (await A2.textContent('#btFenster').catch(() => '')) || '', 10000)));
+  A.p.errs.push(...A2.errs); await A2.close();
+  await A.p.waitForSelector('input[data-ref="C35"]');
+  await tippe(A.p, 'C35', 'Wieder Fenster 1');
+  ok('erstes Fenster speichert wieder', !!(await bis(() => o2(serverOv(), 'C35') === 'Wieder Fenster 1', 15000)));
+  // Jahr löschen und in derselben Sitzung neu anlegen
+  const jahrNeu = async (text) => {
+    A.p.evaluate(() => RKApp.newYear(2028)); await A.p.click('.mact [data-y]');
+    await A.p.waitForSelector('input[data-ref="C13"]'); await tippe(A.p, 'C13', text);
+    return bis(() => { const d = dbDatei('y2028'); return d && d['y2028-m01'] && d['y2028-m01'].ov && d['y2028-m01'].ov.C13 && d['y2028-m01'].ov.C13.v === text; }, 15000);
+  };
+  ok('Jahr 2028 angelegt und gespeichert', !!(await jahrNeu('Erster Versuch')));
+  A.p.evaluate(() => RKApp.deleteYear('2028')); await A.p.click('.mact [data-y]');
+  ok('Jahr 2028 gelöscht (auch auf dem Server)', !!(await bis(() => { const d = dbDatei('y2028'); return !(d && d['y2028-m01']); }, 15000)));
+  ok('Jahr 2028 neu angelegt: Eingaben werden wieder gespeichert', !!(await jahrNeu('Zweiter Versuch')));
+  await A.p.evaluate(() => { RKApp.state.current = '2026'; RKApp.render(); });
+  // hochgeladen, aber der Abruf danach scheitert – dann sofort ohne Netz neu öffnen
+  await B.p.route('**/api/sync**', (r) => r.abort());
+  await tippe(B.p, 'C31', 'Ohne Abruf');
+  ok('B: Eingabe auf dem Server', !!(await bis(() => o2(serverOv(), 'C31') === 'Ohne Abruf', 15000)));
+  await bis(() => B.p.evaluate(() => BT_SHIM.state.queue.length === 0), 10000);
+  await B.p.unroute('**/api/sync**'); await B.ctx.setOffline(true);
+  await B.p.reload(); await B.p.waitForSelector('#app', { timeout: 20000 }); await B.p.click('.mbtn[data-m="Dezember"]').catch(() => {});
+  await B.p.waitForSelector('input[data-ref="C31"]', { timeout: 20000 });
+  ok('B: nach Hochladen ohne Abruf bleibt die Eingabe auch offline sichtbar', await bis(async () => ((await zelle(B.p, 'Dezember', 'C31')) || {}).v === 'Ohne Abruf', 5000));
+  await B.ctx.setOffline(false); await B.p.evaluate(() => window.dispatchEvent(new Event('online')));
 
   // ---------- 5. km-Stand ----------
   console.log('5. km-Stand vom Renault');

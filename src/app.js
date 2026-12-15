@@ -229,7 +229,7 @@
       body = JSON.parse(JSON.stringify(body)); // Kopie: Daten aus dem Speicher sind schreibgeschützt
       if (p.kind === 'legacy') { legacy.push({ p, body }); continue; }
       if (p.kind === 'odost') { const js = JSON.stringify(body); if (js !== JSON.stringify(state.odoStatus || null)) { state.odoStatus = body; odoTouched = true; } continue; }
-      if (cloud.deleted[d.id]) { if (cloud.failed[d.id] !== 'delete' && !cloud.inflight[d.id]) { cloud.failed[d.id] = 'delete'; cloud.col.doc(d.id).delete().then(() => { delete cloud.failed[d.id]; syncStatus(); }, () => {}); } continue; }
+      if (cloud.deleted[d.id] && !revived(d.id)) { if (cloud.failed[d.id] !== 'delete' && !cloud.inflight[d.id]) { cloud.failed[d.id] = 'delete'; cloud.col.doc(d.id).delete().then(() => { delete cloud.failed[d.id]; syncStatus(); }, () => {}); } continue; }
       if (nullCells(body.ov || body.info) > 400) cloud.compact[d.id] = true; // viele Lösch-Markierungen: beim nächsten Schreiben aufräumen
       const norm = normBody(p, body); if (!norm) continue;
       const js = JSON.stringify(norm);
@@ -309,8 +309,14 @@
     }
     syncStatus();
   }
+  // Ein gelöschtes Dokument, das es hier wieder gibt (Jahr neu angelegt, Sicherung geladen), gilt nicht mehr als gelöscht
+  function revived(id) {
+    if (!cloud.deleted[id] || !docBody(id)) return false;
+    delete cloud.deleted[id]; if (cloud.failed[id] === 'delete') delete cloud.failed[id];
+    return true;
+  }
   async function cloudWrite(id, body, js, retry) {
-    if (cloud.deleted[id]) return;
+    if (cloud.deleted[id] && !revived(id)) return;
     if (cloud.inflight[id]) { cloud.queued[id] = true; return; } // höchstens ein Schreibvorgang je Dokument
     cloud.inflight[id] = true; syncStatus();
     let again = false;
@@ -525,7 +531,7 @@
   <div class="mstrip" id="mStrip"></div>
   <div class="scrim" id="scrim"></div>
   <aside class="side">
-    <div class="brand" title="leoBerTravelex ${APP_VERSION}"><div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7" width="17" height="12.5" rx="2.6"/><path d="M9 7V5.4A1.4 1.4 0 0 1 10.4 4h3.2A1.4 1.4 0 0 1 15 5.4V7"/><path d="M8 11.2v4.6M16 11.2v4.6"/><path d="M3.5 12.2h3M17.5 12.2h3"/></svg></div><div class="bt"><div class="b1"><span class="wm"><span class="wm1"><span class="wl">leo</span><span class="wb">Ber</span></span><span class="wm2">Travelex</span></span><span class="ver">${APP_VERSION}</span></div><div class="b2">supported by DioMar</div></div></div>
+    <div class="brand" title="leoBerTravelex ${APP_VERSION}"><div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7" width="17" height="12.5" rx="2.6"/><path d="M9 7V5.4A1.4 1.4 0 0 1 10.4 4h3.2A1.4 1.4 0 0 1 15 5.4V7"/><path d="M8 11.2v4.6M16 11.2v4.6"/><path d="M3.5 12.2h3M17.5 12.2h3"/></svg></div><div class="bt"><div class="b1"><span class="wm"><span class="wm1"><span class="wl">leo</span><span class="wb">Ber</span></span><span class="wm2">TravelEx</span></span><span class="ver">${APP_VERSION}</span></div><div class="b2">supported by DioMar</div></div></div>
     <div class="who" id="who"></div>
     <div class="yearbox"><button class="ib" id="yPrev" title="Vorjahr">‹</button><select id="yearSel" aria-label="Abrechnungsjahr"></select><button class="ib" id="yNext" title="Folgejahr">›</button></div>
     <nav id="monthNav"></nav>
@@ -2566,5 +2572,5 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, get cloud() { return cloud; }, openScan, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign };
+  window.RKApp = { setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, get cloud() { return cloud; }, openScan, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();

@@ -13,6 +13,25 @@ const renault = require('./lib/renault');
 const zeit = require('./lib/zeitplan');
 
 const env = process.env;
+// Falsch geschriebene Namen bei Render (z. B. „App_PASSWORD“, „ANTROPIC_API_KEY“) im Protokoll mit dem richtigen Namen melden
+const NAMEN = ['APP_PASSWORD', 'WEBDAV_URL', 'WEBDAV_USER', 'WEBDAV_PASSWORD', 'WEBDAV_DIR', 'ANTHROPIC_API_KEY', 'RENAULT_EMAIL', 'RENAULT_PASSWORD', 'RENAULT_VIN', 'RENAULT_COUNTRY', 'CLAUDE_MODELL', 'CLAUDE_MODELL_SCHNELL'];
+function abstand(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+function namenPruefen() {
+  const falsch = [];
+  for (const k of Object.keys(env)) {
+    if (NAMEN.includes(k)) continue;
+    const ziel = NAMEN.find((n) => !(n in env) && (k.toUpperCase() === n || abstand(k.toUpperCase(), n) <= 2));
+    if (ziel) falsch.push(k + ' → ' + ziel);
+  }
+  return falsch;
+}
+const FALSCHE_NAMEN = namenPruefen();
+if (FALSCHE_NAMEN.length) console.error('Umgebungsvariablen falsch geschrieben – bei Render umbenennen: ' + FALSCHE_NAMEN.join(', '));
 const PORT = Number(env.PORT) || 3000;
 const PROD = env.NODE_ENV === 'production';
 const APP_PASSWORD = env.APP_PASSWORD || '';

@@ -49,35 +49,91 @@
   // mirror = letzter bestätigter Stand des Servers; queue = eigene, noch nicht hochgeladene Änderungen (in Reihenfolge)
   // view = mirror + queue (das sieht die App)
   const S = { mirror: {}, imgMeta: {}, queue: [], epoch: '', rev: 0, loaded: false, online: null, authFail: false, listeners: new Set(), lastErr: '', syncing: false, view: {}, viewJs: '' };
-  let qSeq = 0;
+  let qSeq = 0, kvW = 0;
+  // ---------- nur ein Fenster arbeitet (sonst überschreiben sich zwei Fenster gegenseitig die Warteschlange) ----------
+  const SPERRE = 'bertravelex-fenster';
+  let sperreDa = false;
+  function hinweis(text, knopf, aktion) {
+    const zeigen = () => {
+      let d = document.getElementById('btFenster');
+      if (!d) { d = document.createElement('div'); d.id = 'btFenster'; document.body.appendChild(d); }
+      d.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.55);font:15px/1.5 system-ui,-apple-system,sans-serif';
+      d.innerHTML = '<div style="background:#fff;color:#0f172a;border-radius:16px;padding:22px 24px;max-width:340px;margin:16px;box-shadow:0 20px 60px rgba(0,0,0,.3);text-align:center"><div style="font-weight:700;font-size:17px;margin-bottom:6px">leoBerTravelex</div><div class="t"></div><button type="button" style="margin-top:16px;border:0;border-radius:10px;padding:10px 18px;font:600 15px system-ui,sans-serif;background:#4338ca;color:#fff;cursor:pointer"></button></div>';
+      d.querySelector('.t').textContent = text; const b = d.querySelector('button'); b.textContent = knopf;
+      b.onclick = () => { b.disabled = true; aktion(); };
+    };
+    if (document.body) zeigen(); else document.addEventListener('DOMContentLoaded', zeigen, { once: true });
+  }
+  function hinweisWeg() { const d = document.getElementById('btFenster'); if (d) d.remove(); }
+  function sperreHalten(opts) {
+    return new Promise((res, rej) => {
+      navigator.locks.request(SPERRE, opts, (lock) => {
+        if (!lock) { rej(Object.assign(new Error('belegt'), { name: 'AbortError' })); return undefined; }
+        sperreDa = true; res(); return new Promise(() => {}); // halten, solange die Seite lebt
+      }).catch((e) => {
+        if (!sperreDa) { rej(e); return; }
+        // ein anderes Fenster hat übernommen: hier nichts mehr speichern oder senden
+        sperreDa = false; S.passiv = true; clearTimeout(timer); badge();
+        hinweis('leoBerTravelex wird jetzt in einem anderen Fenster benutzt. Damit nichts doppelt gespeichert wird, ruht es hier.', 'Hier weiterarbeiten', () => { try { sessionStorage.setItem('bt-uebernehmen', '1'); } catch (_) { /* egal */ } location.reload(); });
+      });
+    });
+  }
+  async function fensterSperre() {
+    if (!(navigator.locks && navigator.locks.request)) return; // ältere Browser: wie bisher
+    let jetzt = false; try { jetzt = sessionStorage.getItem('bt-uebernehmen') === '1'; sessionStorage.removeItem('bt-uebernehmen'); } catch (_) { /* egal */ }
+    if (jetzt) return sperreHalten({ steal: true });
+    // kurz warten: beim Neuladen gibt die alte Seite die Sperre gerade erst frei
+    try { await sperreHalten({ signal: AbortSignal.timeout(2500) }); return; } catch (e) { /* belegt */ }
+    await new Promise((res) => hinweis('leoBerTravelex ist schon in einem anderen Fenster geöffnet.', 'Hier weiterarbeiten', () => { sperreHalten({ steal: true }).then(() => { hinweisWeg(); res(); }, () => { hinweisWeg(); res(); }); }));
+  }
   const loadP = (async () => {
+    try { await fensterSperre(); } catch (e) { /* ohne Sperre weiter */ }
     try {
       const [docs, kv] = await Promise.all([getAll('docs'), getAll('kv')]);
       S.mirror = docs || {}; S.queue = Array.isArray(kv.queue) ? kv.queue : []; S.epoch = kv.epoch || ''; S.rev = Number(kv.rev) || 0; S.imgMeta = kv.imgMeta || {};
-      S.hadMirror = !!kv.synced;
+      S.hadMirror = !!kv.synced; kvW = kv.qw;
     } catch (e) { S.idbFail = true; console.warn('Gerätespeicher nicht verfügbar:', e && e.message); }
     // Sofort-Sicherung (localStorage) ist neuer, wenn die Seite beim Schließen nicht mehr in die IndexedDB kam
-    try { const ls = JSON.parse(localStorage.getItem(LSQ) || 'null'); if (ls && Array.isArray(ls.q) && ls.max > S.queue.reduce((m, o) => Math.max(m, o.n || 0), 0)) S.queue = ls.q; } catch (e) { /* egal */ }
-    qSeq = S.queue.reduce((m, o) => Math.max(m, o.n || 0), 0);
+    // Entscheidend ist der Speicherzähler w (jedes Speichern zählt hoch, auch wenn Änderungen nur zusammengefasst wurden).
+    const maxN = (q) => q.reduce((m, o) => Math.max(m, o.n || 0), 0);
+    let idbW = 0, lsMax = 0;
+    try { idbW = Number(kvW) || 0; } catch (e) { /* egal */ }
+    try {
+      const ls = JSON.parse(localStorage.getItem(LSQ) || 'null');
+      if (ls && Array.isArray(ls.q)) {
+        lsMax = Number(ls.max) || 0;
+        const neuer = ls.w !== undefined ? Number(ls.w) >= idbW : ls.max > maxN(S.queue); // ältere Sicherung ohne Zähler
+        if (neuer) S.queue = ls.q;
+        S.qw = Math.max(idbW, Number(ls.w) || 0);
+      } else S.qw = idbW;
+    } catch (e) { S.qw = idbW; }
+    qSeq = Math.max(maxN(S.queue), lsMax);
     S.loaded = true; recompute();
   })();
-  function recompute() {
-    const v = clone(S.mirror);
-    for (const op of S.queue) {
+  function applyOps(v, ops) {
+    for (const op of ops) {
       if (op.op === 'set') v[op.id] = clone(op.data);
       else if (op.op === 'create') v[op.id] = isObj(v[op.id]) ? deepMerge(v[op.id], op.data) : clone(op.data);
       else if (op.op === 'update') { if (isObj(v[op.id])) deepMerge(v[op.id], op.data); }
       else if (op.op === 'delete') delete v[op.id];
     }
-    S.view = v;
+    return v;
   }
+  function recompute() { S.view = applyOps(clone(S.mirror), S.queue); }
   const LSQ = 'bt-warteschlange';
   function saveQueueNow() { // synchron, übersteht auch sofortiges Schließen
-    try { const q = S.queue.map(({ sending, ...o }) => o); const js = JSON.stringify({ max: qSeq, q }); if (js.length < 3e6) localStorage.setItem(LSQ, js); else localStorage.removeItem(LSQ); } catch (e) { /* voll: IndexedDB reicht */ }
+    if (S.passiv) return;
+    S.qw = (S.qw || 0) + 1;
+    try { const q = S.queue.map(({ sending, ...o }) => o); const js = JSON.stringify({ w: S.qw, max: qSeq, q }); if (js.length < 3e6) localStorage.setItem(LSQ, js); else localStorage.removeItem(LSQ); } catch (e) { try { localStorage.removeItem(LSQ); } catch (e2) { /* egal */ } } // voll: IndexedDB reicht
   }
-  async function saveQueue() { saveQueueNow(); if (S.idbFail) return; try { const q = S.queue.map(({ sending, ...o }) => o); await tx('kv', 'readwrite', (s) => { s.put(q, 'queue'); }); } catch (e) { S.idbFail = true; badge(); } }
+  async function saveQueue() {
+    if (S.passiv) return;
+    saveQueueNow(); if (S.idbFail) return;
+    const w = S.qw, q = S.queue.map(({ sending, ...o }) => o); // Stand jetzt festhalten (die Schreibvorgänge laufen später)
+    try { await tx('kv', 'readwrite', (s) => { s.put(q, 'queue'); s.put(w, 'qw'); }); } catch (e) { S.idbFail = true; badge(); }
+  }
   async function saveMirror(changed, removed) {
-    if (S.idbFail) return;
+    if (S.idbFail || S.passiv) return;
     try {
       await tx(['docs', 'kv'], 'readwrite', (d, k) => {
         for (const id of changed) d.put(S.mirror[id], id);
@@ -85,6 +141,20 @@
         k.put(S.epoch, 'epoch'); k.put(S.rev, 'rev'); k.put(S.imgMeta, 'imgMeta'); k.put(true, 'synced');
       });
     } catch (e) { console.warn('Speichern im Gerät fehlgeschlagen:', e && e.message); }
+  }
+  // Spiegel und Warteschlange gemeinsam speichern; die Sofort-Sicherung erst danach (sie darf nie älter wirken als die IndexedDB)
+  async function saveAcked(ids) {
+    if (S.passiv) return;
+    if (S.idbFail) { saveQueueNow(); return; }
+    S.qw = (S.qw || 0) + 1;
+    const w = S.qw, q = S.queue.map(({ sending, ...o }) => o);
+    try {
+      await tx(['docs', 'kv'], 'readwrite', (d, k) => {
+        for (const id of ids) { if (S.mirror[id] !== undefined) d.put(S.mirror[id], id); else d.delete(id); }
+        k.put(q, 'queue'); k.put(w, 'qw');
+      });
+    } catch (e) { S.idbFail = true; badge(); }
+    S.qw = Math.max(S.qw, w) - 1; saveQueueNow(); // gleicher Zähler wie in der IndexedDB (oder höher, falls inzwischen weiter gespeichert)
   }
   async function clearMirror() { if (S.idbFail) return; try { await tx('docs', 'readwrite', (d) => { d.clear(); }); } catch (e) { /* egal */ } }
 
@@ -163,16 +233,25 @@
         if (op.op === 'update' && r.code === 'invalid_argument' && /gibt es nicht/.test(r.error || '')) fix.push(op.id);
         else console.warn('Änderung abgelehnt:', op.id, r.error);
       });
+      if (S.passiv) return;
+      // Bestätigtes sofort in den Spiegel übernehmen (nicht erst nach dem nächsten Abruf): so steht die Änderung
+      // auf dem Gerät auch dann, wenn die App jetzt geschlossen wird oder der Abruf scheitert.
+      const okOps = batch.filter((o, i) => j.results[i] && j.results[i].ok);
+      if (fix.length) recompute();
+      const viewVorher = S.view;
+      applyOps(S.mirror, okOps);
       const sent = new Set(batch.map((o) => o.n));
       S.queue = S.queue.filter((o) => !sent.has(o.n));
-      if (fix.length) { recompute(); for (const id of new Set(fix)) if (S.view[id]) S.queue.unshift({ n: ++qSeq, op: 'create', id, data: clone(S.view[id]) }); }
-      await saveQueue();
+      for (const id of new Set(fix)) if (viewVorher[id]) S.queue.unshift({ n: ++qSeq, op: 'create', id, data: clone(viewVorher[id]) });
+      recompute();
+      await saveAcked([...new Set(okOps.map((o) => o.id))]);
     }
   }
   let timer = null, running = false, again = false;
   function kick(ms) { clearTimeout(timer); timer = setTimeout(syncNow, ms == null ? 400 : ms); }
   async function syncNow() {
     if (running) { again = true; return; }
+    if (S.passiv) return;
     running = true; clearTimeout(timer);
     try {
       await loadP;
@@ -233,6 +312,7 @@
     };
   }
   function queueOp(op, id, data) {
+    if (S.passiv) throw err('unavailable', 'leoBerTravelex ist in einem anderen Fenster geöffnet – dort weiterarbeiten.');
     // aufeinanderfolgende Änderungen am selben Dokument zusammenfassen (spart Platz offline)
     const last = S.queue[S.queue.length - 1];
     if (last && last.id === id && op === 'update' && (last.op === 'update' || last.op === 'set' || last.op === 'create') && !last.sending) deepMerge(last.data, clone(data));
@@ -248,7 +328,7 @@
   const imgGet = (id) => tx('img', 'readonly', (s) => req2p(s.get(id))).catch(() => null);
   let imgBusy = false;
   async function flushImages() {
-    if (imgBusy || S.idbFail) return; imgBusy = true;
+    if (imgBusy || S.idbFail || S.passiv) return; imgBusy = true;
     try {
       const q = await getAll('imgq');
       for (const [id, what] of Object.entries(q)) {
@@ -261,7 +341,7 @@
   }
   let preBusy = false;
   async function prefetchImages() {
-    if (preBusy || S.idbFail || !S.online) return; preBusy = true;
+    if (preBusy || S.idbFail || S.passiv || !S.online) return; preBusy = true;
     try {
       const have = new Set(await tx('img', 'readonly', (s) => req2p(s.getAllKeys())).catch(() => []));
       const q = await getAll('imgq');
@@ -282,6 +362,7 @@
         id = String(id);
         return {
           async set(d) {
+            if (S.passiv) throw err('unavailable', 'In einem anderen Fenster geöffnet');
             if (!d || typeof d.img !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(d.img)) throw err('invalid_argument', 'Bild ungültig');
             try { await tx(['img', 'imgq'], 'readwrite', (s, q) => { s.put(d.img, id); q.put('put', id); }); }
             catch (e) { const b = dataUrlToBlob(d.img); await api('PUT', '/api/beleg/' + id, b, { type: b.type, timeout: 120000 }); return; } // ohne Gerätespeicher direkt hochladen
@@ -296,7 +377,7 @@
             }
             return { id, exists: !!u, data: () => (u ? { v: 1, img: u } : undefined) };
           },
-          async delete() { await tx(['img', 'imgq'], 'readwrite', (s, q) => { s.delete(id); q.put('del', id); }); delete S.imgMeta[id]; flushImages(); },
+          async delete() { if (S.passiv) throw err('unavailable', 'In einem anderen Fenster geöffnet'); await tx(['img', 'imgq'], 'readwrite', (s, q) => { s.delete(id); q.put('del', id); }); delete S.imgMeta[id]; flushImages(); },
         };
       },
     };
@@ -348,7 +429,8 @@
     let q = 0; try { q = S.idbFail ? 0 : Object.keys(await getAll('imgq')).length; } catch (e) { q = 0; }
     const n = S.queue.length + q;
     let txt = '', bg = '#fef3c7', fg = '#92400e';
-    if (S.authFail) txt = 'Abgemeldet – bitte neu anmelden';
+    if (S.passiv) txt = 'Ruht – in einem anderen Fenster geöffnet';
+    else if (S.authFail) txt = 'Abgemeldet – bitte neu anmelden';
     else if (S.online === false) txt = 'Offline' + (n ? ` · ${n} Änderung${n === 1 ? '' : 'en'} warten` : ' · alles auf dem Gerät gespeichert');
     else if (n) { txt = `Lade hoch … (${n})`; bg = '#e0e7ff'; fg = '#3730a3'; }
     else if (S.idbFail) txt = 'Gerätespeicher nicht verfügbar – offline nicht nutzbar';
