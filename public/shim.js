@@ -1,0 +1,392 @@
+/* leoBerTravelex – Brücke zwischen der Oberfläche und dem eigenen Server.
+   Stellt dieselben Funktionen bereit, die die App im claude.ai-Artifact über window.claude nutzt
+   (db, user, downloads, sample), arbeitet aber mit dem leoBerTravelex-Server und hält alles zusätzlich
+   im Gerät (IndexedDB): Die App startet und arbeitet auch ohne Internet (iPhone, Funkloch beim Kunden).
+   Offline gemachte Änderungen werden gemerkt und beim nächsten Netz feldgenau hochgeladen.
+   Belegbilder liegen in voller Auflösung auf dem Gerät und werden im Hintergrund auf alle Geräte verteilt. */
+(function () {
+  'use strict';
+  window.BT_SERVER = true;
+  const OWNER = 'owner';
+  const DATA_COL = 'data/users/' + OWNER, IMG_COL = DATA_COL + '/lists/belege';
+  const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+  const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  const BAD = new Set(['__proto__', 'constructor', 'prototype']);
+  function deepMerge(t, p) { for (const [k, v] of Object.entries(p)) { if (BAD.has(k)) continue; if (isObj(v) && isObj(t[k])) deepMerge(t[k], v); else t[k] = clone(v); } return t; }
+  const err = (code, msg) => Object.assign(new Error(msg || code), { code });
+
+  // ---------- Gerätespeicher (IndexedDB) ----------
+  let dbP = null;
+  function idb() {
+    if (dbP) return dbP;
+    dbP = new Promise((res, rej) => {
+      const r = indexedDB.open('bertravelex', 1);
+      r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('docs'); d.createObjectStore('kv'); d.createObjectStore('img'); d.createObjectStore('imgq'); };
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error('Speicher blockiert'));
+    });
+    dbP.catch(() => { dbP = null; });
+    return dbP;
+  }
+  async function tx(stores, mode, fn) {
+    const d = await idb();
+    return new Promise((res, rej) => {
+      const t = d.transaction(stores, mode); let out;
+      Promise.resolve(fn(...(Array.isArray(stores) ? stores : [stores]).map((s) => t.objectStore(s)))).then((v) => { out = v; });
+      t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('abgebrochen'));
+    });
+  }
+  const req2p = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  async function getAll(store) {
+    return tx(store, 'readonly', (s) => new Promise((res) => {
+      const out = {}; const c = s.openCursor();
+      c.onsuccess = () => { const cur = c.result; if (cur) { out[cur.key] = cur.value; cur.continue(); } else res(out); };
+      c.onerror = () => res(out);
+    }));
+  }
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* egal */ }
+
+  // ---------- Zustand ----------
+  // mirror = letzter bestätigter Stand des Servers; queue = eigene, noch nicht hochgeladene Änderungen (in Reihenfolge)
+  // view = mirror + queue (das sieht die App)
+  const S = { mirror: {}, imgMeta: {}, queue: [], epoch: '', rev: 0, loaded: false, online: null, authFail: false, listeners: new Set(), lastErr: '', syncing: false, view: {}, viewJs: '' };
+  let qSeq = 0;
+  const loadP = (async () => {
+    try {
+      const [docs, kv] = await Promise.all([getAll('docs'), getAll('kv')]);
+      S.mirror = docs || {}; S.queue = Array.isArray(kv.queue) ? kv.queue : []; S.epoch = kv.epoch || ''; S.rev = Number(kv.rev) || 0; S.imgMeta = kv.imgMeta || {};
+      S.hadMirror = !!kv.synced;
+    } catch (e) { S.idbFail = true; console.warn('Gerätespeicher nicht verfügbar:', e && e.message); }
+    // Sofort-Sicherung (localStorage) ist neuer, wenn die Seite beim Schließen nicht mehr in die IndexedDB kam
+    try { const ls = JSON.parse(localStorage.getItem(LSQ) || 'null'); if (ls && Array.isArray(ls.q) && ls.max > S.queue.reduce((m, o) => Math.max(m, o.n || 0), 0)) S.queue = ls.q; } catch (e) { /* egal */ }
+    qSeq = S.queue.reduce((m, o) => Math.max(m, o.n || 0), 0);
+    S.loaded = true; recompute();
+  })();
+  function recompute() {
+    const v = clone(S.mirror);
+    for (const op of S.queue) {
+      if (op.op === 'set') v[op.id] = clone(op.data);
+      else if (op.op === 'create') v[op.id] = isObj(v[op.id]) ? deepMerge(v[op.id], op.data) : clone(op.data);
+      else if (op.op === 'update') { if (isObj(v[op.id])) deepMerge(v[op.id], op.data); }
+      else if (op.op === 'delete') delete v[op.id];
+    }
+    S.view = v;
+  }
+  const LSQ = 'bt-warteschlange';
+  function saveQueueNow() { // synchron, übersteht auch sofortiges Schließen
+    try { const q = S.queue.map(({ sending, ...o }) => o); const js = JSON.stringify({ max: qSeq, q }); if (js.length < 3e6) localStorage.setItem(LSQ, js); else localStorage.removeItem(LSQ); } catch (e) { /* voll: IndexedDB reicht */ }
+  }
+  async function saveQueue() { saveQueueNow(); if (S.idbFail) return; try { const q = S.queue.map(({ sending, ...o }) => o); await tx('kv', 'readwrite', (s) => { s.put(q, 'queue'); }); } catch (e) { S.idbFail = true; badge(); } }
+  async function saveMirror(changed, removed) {
+    if (S.idbFail) return;
+    try {
+      await tx(['docs', 'kv'], 'readwrite', (d, k) => {
+        for (const id of changed) d.put(S.mirror[id], id);
+        for (const id of removed) d.delete(id);
+        k.put(S.epoch, 'epoch'); k.put(S.rev, 'rev'); k.put(S.imgMeta, 'imgMeta'); k.put(true, 'synced');
+      });
+    } catch (e) { console.warn('Speichern im Gerät fehlgeschlagen:', e && e.message); }
+  }
+  async function clearMirror() { if (S.idbFail) return; try { await tx('docs', 'readwrite', (d) => { d.clear(); }); } catch (e) { /* egal */ } }
+
+  // ---------- Schnappschüsse für die App ----------
+  function snapshot() {
+    const docs = Object.keys(S.view).sort().map((id) => {
+      const data = S.view[id];
+      return { id, exists: true, data: () => clone(data), metadata: { hasPendingWrites: false, fromCache: false } };
+    });
+    return { docs, size: docs.length, empty: !docs.length, metadata: { fromCache: false, hasPendingWrites: false } };
+  }
+  function emit(force) {
+    const js = JSON.stringify(S.view);
+    if (!force && js === S.viewJs) return;
+    S.viewJs = js; const snap = snapshot();
+    for (const l of S.listeners) try { l.next(snap); } catch (e) { console.error(e); }
+  }
+
+  // ---------- Verbindung zum Server ----------
+  async function api(method, url, body, opts = {}) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), opts.timeout || 20000);
+    if (opts.signal) opts.signal.addEventListener('abort', () => ctl.abort());
+    let r;
+    try {
+      r = await fetch(url, { method, credentials: 'same-origin', cache: 'no-store', signal: ctl.signal, headers: body !== undefined && !(body instanceof Blob) ? { 'Content-Type': 'application/json' } : (opts.type ? { 'Content-Type': opts.type } : {}), body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body) });
+    } catch (e) { clearTimeout(t); if (opts.signal && opts.signal.aborted) throw err('aborted', 'Abgebrochen'); throw err('offline', 'Keine Verbindung zum Server'); }
+    clearTimeout(t);
+    if (r.status === 401) { S.authFail = true; badge(); throw err('unauthenticated', 'Bitte neu anmelden'); }
+    S.authFail = false;
+    if (opts.raw) { if (!r.ok) throw err(r.status === 404 ? 'not_found' : 'error', 'HTTP ' + r.status); return r; }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(err(j.code || 'error', j.error || 'HTTP ' + r.status), { status: r.status });
+    return j;
+  }
+  function setOnline(on, msg) {
+    const was = S.online; S.online = on; S.lastErr = on ? '' : (msg || S.lastErr);
+    badge();
+    if (on && was === false) { kick(0); flushImages(); }
+  }
+
+  let firstSyncDone = false;
+  async function pull() {
+    const j = await api('GET', '/api/sync?epoch=' + encodeURIComponent(S.epoch) + '&since=' + S.rev);
+    const changed = [], removed = [];
+    if (j.full) {
+      // neuer Server-Stand (Neustart): alles ersetzen
+      const next = {}; for (const d of j.docs) if (d.data) next[d.id] = d.data;
+      for (const id of Object.keys(S.mirror)) if (!(id in next)) removed.push(id);
+      for (const id of Object.keys(next)) if (JSON.stringify(next[id]) !== JSON.stringify(S.mirror[id])) changed.push(id);
+      S.mirror = next;
+      const im = {}; for (const d of j.imgs) if (d.data) im[d.id] = d.data; S.imgMeta = im;
+    } else {
+      for (const d of j.docs) { if (d.data) { S.mirror[d.id] = d.data; changed.push(d.id); } else if (d.id in S.mirror) { delete S.mirror[d.id]; removed.push(d.id); } }
+      for (const d of j.imgs) { if (d.data) S.imgMeta[d.id] = d.data; else delete S.imgMeta[d.id]; }
+    }
+    S.epoch = j.epoch; S.rev = j.rev;
+    if (changed.length || removed.length || j.full || !firstSyncDone) await saveMirror(changed, removed);
+    firstSyncDone = true;
+    recompute(); emit();
+    if (j.imgs.length || j.full) prefetchImages();
+  }
+  async function push() {
+    while (S.queue.length) {
+      // höchstens ~6 MB je Anfrage
+      const batch = []; let size = 0;
+      for (const op of S.queue) { const n = JSON.stringify(op).length; if (batch.length && (size + n > 6e6 || batch.length >= 200)) break; batch.push(op); size += n; }
+      batch.forEach((o) => { o.sending = true; });
+      let j;
+      try { j = await api('POST', '/api/ops', { ops: batch.map((o) => ({ op: o.op, id: o.id, data: o.data })) }, { timeout: 60000 }); }
+      catch (e) { batch.forEach((o) => { delete o.sending; }); throw e; }
+      const fix = [];
+      j.results.forEach((r, i) => {
+        if (r.ok) return;
+        const op = batch[i];
+        // Dokument fehlt auf dem Server (z. B. dort gelöscht): ganzes Dokument neu anlegen statt Änderung verlieren
+        if (op.op === 'update' && r.code === 'invalid_argument' && /gibt es nicht/.test(r.error || '')) fix.push(op.id);
+        else console.warn('Änderung abgelehnt:', op.id, r.error);
+      });
+      const sent = new Set(batch.map((o) => o.n));
+      S.queue = S.queue.filter((o) => !sent.has(o.n));
+      if (fix.length) { recompute(); for (const id of new Set(fix)) if (S.view[id]) S.queue.unshift({ n: ++qSeq, op: 'create', id, data: clone(S.view[id]) }); }
+      await saveQueue();
+    }
+  }
+  let timer = null, running = false, again = false;
+  function kick(ms) { clearTimeout(timer); timer = setTimeout(syncNow, ms == null ? 400 : ms); }
+  async function syncNow() {
+    if (running) { again = true; return; }
+    running = true; clearTimeout(timer);
+    try {
+      await loadP;
+      await push();
+      await pull();
+      setOnline(true);
+    } catch (e) {
+      if (e.code === 'unauthenticated') { setOnline(false, 'Abgemeldet'); goLogin(); }
+      else setOnline(false, e.message);
+      if (!firstSyncDone && !S.hadMirror) for (const l of S.listeners) if (!l.errored && l.error) { l.errored = true; try { l.error(err('unavailable', 'Server nicht erreichbar')); } catch (_) { /* egal */ } }
+    } finally {
+      running = false;
+      const vis = document.visibilityState !== 'hidden';
+      if (again) { again = false; kick(200); }
+      else kick(S.queue.length ? (S.online ? 2000 : 15000) : vis ? 20000 : 120000);
+      badge();
+    }
+  }
+  function goLogin() {
+    // nur mit Netz und nicht in einer Schleife
+    if (navigator.onLine === false) return;
+    const k = 'bt-login-redirect'; const last = Number(sessionStorage.getItem(k) || 0);
+    if (Date.now() - last < 30000) return;
+    sessionStorage.setItem(k, String(Date.now()));
+    saveQueue().finally(() => { location.href = '/login'; });
+  }
+  addEventListener('online', () => kick(0));
+  addEventListener('focus', () => kick(100));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') kick(100); else if (S.queue.length) syncNow(); });
+
+  // ---------- db (wie im Artifact) ----------
+  function dataCollection() {
+    return {
+      onSnapshot(next, error) {
+        const l = { next, error };
+        S.listeners.add(l);
+        loadP.then(() => {
+          if (!S.listeners.has(l)) return;
+          // Mit gespeichertem Stand sofort starten (auch offline); sonst auf den Server warten
+          if (S.hadMirror || S.queue.length) { S.viewJs = JSON.stringify(S.view); try { next(snapshot()); } catch (e) { console.error(e); } }
+          syncNow();
+        });
+        return () => S.listeners.delete(l);
+      },
+      doc(id) {
+        id = String(id);
+        return {
+          async set(data) { if (!S.loaded) await loadP; if (!isObj(data)) throw err('invalid_argument', 'set braucht ein Objekt'); queueOp(id in S.view || id in S.mirror || id.includes('-b-') ? 'set' : 'create', id, data); },
+          async update(patch) {
+            if (!S.loaded) await loadP; if (!isObj(patch)) throw err('invalid_argument', 'update braucht ein Objekt');
+            if (!isObj(S.view[id])) throw err('invalid_argument', 'Dokument gibt es nicht: ' + id);
+            queueOp('update', id, patch);
+          },
+          async delete() { if (!S.loaded) await loadP; queueOp('delete', id); },
+          async get() { if (!S.loaded) await loadP; const d = S.view[id]; return { id, exists: d !== undefined, data: () => clone(d) }; },
+        };
+      },
+    };
+  }
+  function queueOp(op, id, data) {
+    // aufeinanderfolgende Änderungen am selben Dokument zusammenfassen (spart Platz offline)
+    const last = S.queue[S.queue.length - 1];
+    if (last && last.id === id && op === 'update' && (last.op === 'update' || last.op === 'set' || last.op === 'create') && !last.sending) deepMerge(last.data, clone(data));
+    else if (last && last.id === id && (op === 'set' || op === 'delete') && !last.sending) { last.op = op; last.data = clone(data); }
+    else S.queue.push({ n: ++qSeq, op, id, data: clone(data) });
+    recompute(); S.viewJs = JSON.stringify(S.view); // eigene Änderung: kein Echo an die App
+    saveQueue(); kick(S.online === false ? 3000 : 600); badge();
+  }
+
+  // ---------- Belegbilder ----------
+  const dataUrlToBlob = (u) => { const m = /^data:([^;,]+);base64,(.*)$/.exec(u); if (!m) return null; const bin = atob(m[2]); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: m[1] }); };
+  const blobToDataUrl = (b) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+  const imgGet = (id) => tx('img', 'readonly', (s) => req2p(s.get(id))).catch(() => null);
+  let imgBusy = false;
+  async function flushImages() {
+    if (imgBusy || S.idbFail) return; imgBusy = true;
+    try {
+      const q = await getAll('imgq');
+      for (const [id, what] of Object.entries(q)) {
+        if (what === 'del') await api('DELETE', '/api/beleg/' + id);
+        else { const u = await imgGet(id); if (u) { const b = dataUrlToBlob(u); if (b) await api('PUT', '/api/beleg/' + id, b, { type: b.type, timeout: 120000 }); } }
+        await tx('imgq', 'readwrite', (s) => { s.delete(id); });
+      }
+    } catch (e) { if (e.code === 'offline') setOnline(false, e.message); setTimeout(flushImages, 30000); }
+    finally { imgBusy = false; badge(); }
+  }
+  let preBusy = false;
+  async function prefetchImages() {
+    if (preBusy || S.idbFail || !S.online) return; preBusy = true;
+    try {
+      const have = new Set(await tx('img', 'readonly', (s) => req2p(s.getAllKeys())).catch(() => []));
+      const q = await getAll('imgq');
+      for (const id of Object.keys(S.imgMeta)) {
+        if (have.has(id) || q[id]) continue;
+        const r = await api('GET', '/api/beleg/' + id, undefined, { raw: true, timeout: 60000 });
+        const u = await blobToDataUrl(await r.blob());
+        await tx('img', 'readwrite', (s) => { s.put(u, id); });
+      }
+      // auf anderen Geräten gelöschte Bilder auch hier entfernen
+      for (const id of have) if (!S.imgMeta[id] && !q[id]) await tx('img', 'readwrite', (s) => { s.delete(id); });
+    } catch (e) { /* nächster Abgleich versucht es erneut */ }
+    finally { preBusy = false; badge(); }
+  }
+  function imageCollection() {
+    return {
+      doc(id) {
+        id = String(id);
+        return {
+          async set(d) {
+            if (!d || typeof d.img !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(d.img)) throw err('invalid_argument', 'Bild ungültig');
+            try { await tx(['img', 'imgq'], 'readwrite', (s, q) => { s.put(d.img, id); q.put('put', id); }); }
+            catch (e) { const b = dataUrlToBlob(d.img); await api('PUT', '/api/beleg/' + id, b, { type: b.type, timeout: 120000 }); return; } // ohne Gerätespeicher direkt hochladen
+            S.imgMeta[id] = S.imgMeta[id] || { t: 'lokal' };
+            flushImages();
+          },
+          async get() {
+            let u = await imgGet(id);
+            if (!u && navigator.onLine !== false) {
+              try { const r = await api('GET', '/api/beleg/' + id, undefined, { raw: true, timeout: 60000 }); u = await blobToDataUrl(await r.blob()); tx('img', 'readwrite', (s) => { s.put(u, id); }).catch(() => {}); }
+              catch (e) { u = null; }
+            }
+            return { id, exists: !!u, data: () => (u ? { v: 1, img: u } : undefined) };
+          },
+          async delete() { await tx(['img', 'imgq'], 'readwrite', (s, q) => { s.delete(id); q.put('del', id); }); delete S.imgMeta[id]; flushImages(); },
+        };
+      },
+    };
+  }
+
+  // ---------- downloads, sample, user ----------
+  const downloads = {
+    async save({ filename, data }) {
+      const blob = data instanceof Blob ? data : new Blob([data]);
+      const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+      const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (ios && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: filename }); return; }
+        catch (e) { if (e && e.name === 'AbortError') throw err('declined', 'Abgebrochen'); }
+      }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+    },
+  };
+  const sample = {
+    async limits() { const j = await api('GET', '/api/sample/limits'); return j; },
+    async json(prompt, opts = {}) {
+      const images = [];
+      for (const b of opts.images || []) { const u = await blobToDataUrl(b); const m = /^data:([^;]+);base64,(.*)$/.exec(u); images.push({ media_type: m[1], data: m[2] }); }
+      const j = await api('POST', '/api/sample', { prompt, images, tier: opts.modelTier || 'default' }, { timeout: 150000, signal: opts.signal });
+      return j.result;
+    },
+  };
+  const user = { async id() { return OWNER; }, async name() { return ''; } };
+  window.claude = {
+    async use(name) {
+      if (name === 'db') return { collection(p) { if (p === DATA_COL) return dataCollection(); if (p === IMG_COL) return imageCollection(); throw err('invalid_argument', 'Unbekannte Sammlung'); } };
+      if (name === 'user') return user;
+      if (name === 'downloads') return downloads;
+      if (name === 'sample') return sample;
+      throw err('unavailable', 'Nicht verfügbar: ' + name);
+    },
+  };
+
+  // ---------- Anzeige: Verbindung / wartende Änderungen ----------
+  let pill = null;
+  async function badge() {
+    if (!document.body) return;
+    if (!pill) {
+      pill = document.createElement('button'); pill.id = 'btPill'; pill.type = 'button';
+      pill.style.cssText = 'position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:60;border:0;border-radius:999px;padding:6px 12px;font:600 12px system-ui,sans-serif;box-shadow:0 4px 16px rgba(15,23,42,.18);cursor:pointer;display:none';
+      pill.onclick = openPanel; document.body.appendChild(pill);
+    }
+    let q = 0; try { q = S.idbFail ? 0 : Object.keys(await getAll('imgq')).length; } catch (e) { q = 0; }
+    const n = S.queue.length + q;
+    let txt = '', bg = '#fef3c7', fg = '#92400e';
+    if (S.authFail) txt = 'Abgemeldet – bitte neu anmelden';
+    else if (S.online === false) txt = 'Offline' + (n ? ` · ${n} Änderung${n === 1 ? '' : 'en'} warten` : ' · alles auf dem Gerät gespeichert');
+    else if (n) { txt = `Lade hoch … (${n})`; bg = '#e0e7ff'; fg = '#3730a3'; }
+    else if (S.idbFail) txt = 'Gerätespeicher nicht verfügbar – offline nicht nutzbar';
+    pill.textContent = txt; pill.style.display = txt ? 'block' : 'none'; pill.style.background = bg; pill.style.color = fg;
+  }
+  async function openPanel() {
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:90;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#fff;color:#0f172a;border-radius:16px;padding:20px 22px;width:min(460px,94vw);font:14px/1.5 system-ui,sans-serif;box-shadow:0 24px 80px rgba(15,23,42,.35)';
+    const imgN = await tx('img', 'readonly', (s) => req2p(s.count())).catch(() => 0);
+    let me = null; try { me = await api('GET', '/api/me', undefined, { timeout: 8000 }); } catch (e) { me = null; }
+    const st = me && me.renault && me.renault.status;
+    box.innerHTML = `<h3 style="margin:0 0 10px;font-size:17px">leoBerTravelex · Verbindung</h3>
+<p style="margin:0 0 6px">${S.online === false ? '🔴 Offline' : '🟢 Mit dem Server verbunden'}${S.lastErr && S.online === false ? ' – ' + esc(S.lastErr) : ''}</p>
+<p style="margin:0 0 6px">${S.queue.length ? S.queue.length + ' Änderung(en) warten auf das Hochladen.' : 'Alle Änderungen sind hochgeladen.'}</p>
+<p style="margin:0 0 6px">${imgN} Belegbild(er) auf diesem Gerät gespeichert (für offline).</p>
+${me ? `<p style="margin:0 0 6px">Speicher: ${me.storage === 'webdav' ? 'MagentaCLOUD (WebDAV)' : 'Ordner auf dem Server'} · Version ${esc(me.version)}</p>
+<p style="margin:0 0 6px">Renault: ${me.renault.configured ? (st ? esc(st.msg) : 'eingerichtet, noch kein Abruf') : 'nicht eingerichtet (RENAULT_EMAIL / RENAULT_PASSWORD bei Render)'}</p>` : ''}
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+<button data-a="sync" style="${BTN}">Jetzt abgleichen</button>${me && me.renault.configured ? `<button data-a="rn" style="${BTN}">km-Stand jetzt testen</button>` : ''}
+${me && !me.local ? `<a href="/logout" style="${BTN};text-decoration:none">Abmelden</a>` : ''}<button data-a="x" style="${BTN};margin-left:auto">Schließen</button></div><p data-out style="margin:10px 0 0;color:#475569"></p>`;
+    ov.appendChild(box); document.body.appendChild(ov);
+    const close = () => ov.remove();
+    ov.onclick = (e) => { if (e.target === ov) close(); };
+    box.querySelector('[data-a="x"]').onclick = close;
+    box.querySelector('[data-a="sync"]').onclick = () => { syncNow(); flushImages(); prefetchImages(); close(); };
+    const rn = box.querySelector('[data-a="rn"]');
+    if (rn) rn.onclick = async () => { const o = box.querySelector('[data-out]'); o.textContent = 'Frage Renault …'; try { const r = await api('POST', '/api/renault/test', {}, { timeout: 90000 }); o.textContent = r.ok ? `Verbunden: ${r.km.toLocaleString('de-DE')} km` : r.msg; kick(300); } catch (e) { o.textContent = e.message; } };
+  }
+  const BTN = 'border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;border-radius:10px;padding:8px 12px;font:600 13px system-ui,sans-serif;cursor:pointer';
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel };
+
+  // Zugang zum Verbindungs-Fenster auch über die Fußzeile der App („Automatisch … gespeichert“)
+  document.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('#saved'); if (t) openPanel(); });
+  addEventListener('load', () => { badge(); flushImages(); });
+
+  // ---------- Service Worker (offline starten) ----------
+  if ('serviceWorker' in navigator) addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('Service Worker:', e && e.message)); });
+})();

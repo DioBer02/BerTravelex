@@ -1,0 +1,305 @@
+'use strict';
+// leoBerTravelex – Server ohne Zusatzpakete (Node ≥ 20).
+// Liefert die App aus, speichert alle Daten im WebDAV (z. B. MagentaCLOUD) oder in einem lokalen Ordner,
+// liest den Kilometerstand des Renault morgens (05:00) und abends (23:59) und liest Belege mit Claude.
+// Die Oberfläche spricht nur über window.claude.use(...) mit der Außenwelt; public/shim.js bildet das auf diese API ab.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { makeBackend } = require('./lib/backend');
+const { Store } = require('./lib/store');
+const renault = require('./lib/renault');
+const zeit = require('./lib/zeitplan');
+
+const env = process.env;
+const PORT = Number(env.PORT) || 3000;
+const PROD = env.NODE_ENV === 'production';
+const APP_PASSWORD = env.APP_PASSWORD || '';
+const LOCAL_OPEN = !APP_PASSWORD && !PROD; // lokal ohne Passwort: wer den Rechner hat, ist angemeldet
+const VERSION = require('./package.json').version;
+const PUB = path.join(__dirname, 'public');
+if (PROD && !APP_PASSWORD) { console.error('APP_PASSWORD fehlt – ohne Passwort startet leoBerTravelex online nicht.'); process.exit(1); }
+
+// ---------- Schlüssel ----------
+const COOKIE_KEY = crypto.createHash('sha256').update('bertravelex-cookie:' + (APP_PASSWORD || crypto.randomBytes(16).toString('hex'))).digest();
+const ENC_KEY = crypto.scryptSync(APP_PASSWORD || 'bertravelex-local', 'bertravelex-secrets', 32);
+const b64u = (b) => Buffer.from(b).toString('base64url');
+function sign(obj) { const p = b64u(JSON.stringify(obj)); return p + '.' + b64u(crypto.createHmac('sha256', COOKIE_KEY).update(p).digest()); }
+function unsign(v) {
+  const [p, s] = String(v || '').split('.');
+  if (!p || !s) return null;
+  const exp = b64u(crypto.createHmac('sha256', COOKIE_KEY).update(p).digest());
+  if (s.length !== exp.length || !crypto.timingSafeEqual(Buffer.from(s), Buffer.from(exp))) return null;
+  try { return JSON.parse(Buffer.from(p, 'base64url').toString('utf8')); } catch (_) { return null; }
+}
+function encrypt(obj) {
+  const iv = crypto.randomBytes(12); const c = crypto.createCipheriv('aes-256-gcm', ENC_KEY, iv);
+  const data = Buffer.concat([c.update(JSON.stringify(obj), 'utf8'), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), data]);
+}
+function decrypt(buf) {
+  const d = crypto.createDecipheriv('aes-256-gcm', ENC_KEY, buf.subarray(0, 12)); d.setAuthTag(buf.subarray(12, 28));
+  return JSON.parse(Buffer.concat([d.update(buf.subarray(28)), d.final()]).toString('utf8'));
+}
+
+// ---------- Speicher ----------
+// Dokumente der App (IDs wie im claude.ai-Artifact) liegen je Jahr in einer Datei: db/y2026.json, km-Stände in db/odo.json,
+// Angaben zu den Belegbildern in db/bilder.json; die Bilder selbst als Dateien unter belege/<id>.
+const backend = makeBackend(env);
+const store = new Store(backend);
+const DOC_RE = /^(?:y\d{4}-(?:i|m(?:0[1-9]|1[0-2])|b-[a-z0-9]{4,40})|y\d{4}|odo-\d{4}-(?:0[1-9]|1[0-2]))$/;
+const IMG_RE = /^[a-z0-9]{4,40}$/;
+const collOf = (id) => (id.startsWith('odo') ? 'odo' : 'y' + id.slice(1, 5));
+const docPath = (id) => collOf(id) + '/' + id;
+let secrets = { renault: null };
+async function loadSecrets() {
+  const r = await backend.get('private/secrets.enc').catch(() => null);
+  if (!r) return;
+  try { secrets = Object.assign({ renault: null }, decrypt(r.buf)); }
+  catch (_) { console.warn('private/secrets.enc lässt sich nicht entschlüsseln (APP_PASSWORD geändert?) – Renault meldet sich neu an.'); }
+}
+async function saveSecrets() { await backend.put('private/secrets.enc', encrypt(secrets), { type: 'application/octet-stream' }); }
+
+// ---------- HTTP-Helfer ----------
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, Object.assign({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' }, headers));
+  res.end(body);
+}
+const json = (res, status, obj, headers = {}) => send(res, status, JSON.stringify(obj), Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, headers));
+const redirect = (res, to, headers = {}) => send(res, 303, '', Object.assign({ Location: to }, headers));
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const len = Number(req.headers['content-length'] || 0);
+    if (len > limit) { reject(Object.assign(new Error('Zu groß'), { status: 413 })); req.resume(); return; }
+    const parts = []; let n = 0;
+    req.on('data', (c) => { n += c.length; if (n > limit) { reject(Object.assign(new Error('Zu groß'), { status: 413 })); req.destroy(); } else parts.push(c); });
+    req.on('end', () => resolve(Buffer.concat(parts)));
+    req.on('error', reject);
+  });
+}
+async function readJson(req, limit) {
+  const b = await readBody(req, limit);
+  try { return JSON.parse(b.toString('utf8') || '{}'); } catch (_) { throw Object.assign(new Error('Ungültiges JSON'), { status: 400 }); }
+}
+function cookies(req) { return Object.fromEntries(String(req.headers.cookie || '').split(';').map((x) => x.trim().split('=')).filter((x) => x[0]).map(([k, ...v]) => { try { return [k, decodeURIComponent(v.join('='))]; } catch (_) { return [k, '']; } })); }
+const secureReq = (req) => req.headers['x-forwarded-proto'] === 'https';
+const sessionCookie = (req, val, maxAge) => 'bt=' + encodeURIComponent(val) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + maxAge + (secureReq(req) ? '; Secure' : '');
+function loggedIn(req) { if (LOCAL_OPEN) return true; const s = unsign(cookies(req).bt); return !!(s && s.r === 'o'); }
+const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+function staticFile(res, rel, { cache = 'public, max-age=3600' } = {}) {
+  const f = path.join(PUB, rel);
+  if (!f.startsWith(PUB + path.sep)) return send(res, 404, 'Nicht gefunden');
+  fs.readFile(f, (err, buf) => {
+    if (err) return send(res, 404, 'Nicht gefunden');
+    send(res, 200, buf, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': cache });
+  });
+}
+
+// ---------- Belege mit Claude lesen ----------
+const AI_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const AI_MAX = 5;
+const aiOn = () => !!env.ANTHROPIC_API_KEY;
+function parseJsonText(text) {
+  const t = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  try { return JSON.parse(t); } catch (_) { /* weiter unten */ }
+  const a = t.search(/[[{]/), b = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']'));
+  if (a >= 0 && b > a) return JSON.parse(t.slice(a, b + 1));
+  throw Object.assign(new Error('Die Antwort war kein gültiges JSON.'), { code: 'invalid_response' });
+}
+async function sampleJson(prompt, images, tier) {
+  if (!aiOn()) throw Object.assign(new Error('Zum Lesen der Belege fehlt ANTHROPIC_API_KEY (bei Render eintragen).'), { code: 'ai_key_missing', status: 503 });
+  if (images.length > AI_MAX) throw Object.assign(new Error('Zu viele Bilder'), { code: 'invalid_argument', status: 400 });
+  for (const im of images) if (!AI_TYPES.includes(im.media_type) || typeof im.data !== 'string') throw Object.assign(new Error('Bildformat nicht unterstützt'), { code: 'image_rejected', status: 400 });
+  const model = tier === 'quick' ? (env.CLAUDE_MODELL_SCHNELL || 'claude-sonnet-5-5') : (env.CLAUDE_MODELL || 'claude-opus-5-5');
+  const content = images.map((im) => ({ type: 'image', source: { type: 'base64', media_type: im.media_type, data: im.data } }));
+  content.push({ type: 'text', text: String(prompt).slice(0, 20000) + '\n\nGib ausschließlich das JSON zurück – ohne Erklärung, ohne Codeblock.' });
+  const r = await fetch((env.CLAUDE_BASE || 'https://api.anthropic.com').replace(/\/+$/, '') + '/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model, max_tokens: 4000, messages: [{ role: 'user', content }] }),
+    signal: AbortSignal.timeout(120000),
+  });
+  const body = await r.json().catch(() => ({}));
+  if (r.status === 401) throw Object.assign(new Error('Der Anthropic-API-Schlüssel ist ungültig.'), { code: 'ai_key_invalid', status: 503 });
+  if (r.status === 429 || r.status === 529) throw Object.assign(new Error('Zu viele Anfragen – bitte gleich nochmal versuchen.'), { code: 'rate_limited', status: 429 });
+  if (!r.ok) throw Object.assign(new Error('Claude: ' + ((body.error && body.error.message) || 'HTTP ' + r.status)), { code: 'error', status: 502 });
+  if (body.stop_reason === 'refusal') throw Object.assign(new Error('Claude hat das Lesen abgelehnt.'), { code: 'refused', status: 422 });
+  return parseJsonText((body.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''));
+}
+
+// ---------- km-Stand vom Renault ----------
+const RN = { busy: false, nextTry: 0, credKey: null };
+const rnConf = () => ({ email: env.RENAULT_EMAIL || '', password: env.RENAULT_PASSWORD || '', vin: env.RENAULT_VIN || '', country: env.RENAULT_COUNTRY || 'DE' });
+const rnConfigured = () => !!(env.RENAULT_EMAIL && env.RENAULT_PASSWORD);
+const credKey = () => crypto.createHash('sha256').update(String(env.RENAULT_EMAIL) + '\0' + String(env.RENAULT_PASSWORD)).digest('hex').slice(0, 16);
+const deKm = (n) => Math.round(n).toLocaleString('de-DE');
+const hhmm = (d) => d.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
+const ddmm = (iso) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.';
+function setStatus(ok, msg, extra = {}) {
+  store.apply({ op: 'set', path: 'odo/odo-status', data: Object.assign({ v: 1, ok, msg, at: new Date().toISOString() }, extra) });
+}
+async function rnRead() {
+  const r = secrets.renault && secrets.renault.key === credKey() ? secrets.renault.cache : {};
+  const out = await renault.readOdometer(rnConf(), r || {});
+  const before = JSON.stringify(secrets.renault || null);
+  secrets.renault = { key: credKey(), cache: out.cache };
+  if (JSON.stringify(secrets.renault) !== before) await saveSecrets().catch((e) => console.warn('Renault-Anmeldung nicht gemerkt:', e.message));
+  return out;
+}
+function readingOf(iso, which) {
+  const doc = store.get('odo/odo-' + iso.slice(0, 7)); const day = doc && doc.d && doc.d[iso.slice(8, 10)];
+  return day && day[which] ? day[which] : null;
+}
+function writeReading(iso, which, km, at) {
+  const p = 'odo/odo-' + iso.slice(0, 7); const dd = iso.slice(8, 10);
+  const reading = { km, at, src: 'renault' };
+  if (store.get(p)) store.apply({ op: 'update', path: p, data: { d: { [dd]: { [which]: reading } } } });
+  else store.apply({ op: 'set', path: p, data: { v: 1, d: { [dd]: { [which]: reading } } } });
+}
+// Für Tests lässt sich die Uhr des Zeitplans verstellen (BT_JETZT = ISO-Zeit); im Betrieb nie gesetzt.
+const jetzt = () => (env.BT_JETZT && !PROD ? new Date(env.BT_JETZT) : new Date());
+async function rnTick(now = jetzt()) {
+  if (RN.busy || !rnConfigured()) return;
+  const due = zeit.faellig(now);
+  if (!due || readingOf(due.iso, due.which)) return; // schon da (auch eine eigene Eingabe von Hand bleibt)
+  if (RN.badKey === credKey()) return;                 // falsches Passwort: erst nach Änderung bei Render wieder
+  if (Date.now() < RN.nextTry) return;
+  RN.busy = true;
+  try {
+    const r = await rnRead();
+    if (readingOf(due.iso, due.which)) return; // inzwischen von Hand eingetragen
+    writeReading(due.iso, due.which, r.km, now.toISOString());
+    setStatus(true, `Renault: ${deKm(r.km)} km um ${hhmm(now)} als Tacho ${due.which === 's' ? 'Anfang' : 'Ende'} vom ${ddmm(due.iso)} übernommen`, { km: r.km });
+    RN.nextTry = 0; RN.fails = 0;
+    console.log('km-Stand', due.iso, due.which, r.km);
+  } catch (e) {
+    RN.fails = (RN.fails || 0) + 1;
+    if (e.badLogin) RN.badKey = credKey();
+    RN.nextTry = Date.now() + (e.temporary ? 3 : 6) * 60000;
+    setStatus(false, e.message || 'Renault-Abruf fehlgeschlagen');
+    console.warn('km-Stand fehlgeschlagen:', e.message);
+  } finally { RN.busy = false; }
+}
+
+// ---------- Routen ----------
+const fails = new Map();
+async function handle(req, res) {
+  const u = new URL(req.url, 'http://x'); const p = u.pathname; const m = req.method;
+  if (p === '/healthz') return json(res, 200, { ok: true, version: VERSION, storage: backend.kind, pending: store.pending(), error: store.lastError });
+  if (p === '/login' && m === 'GET') return staticFile(res, 'login.html', { cache: 'no-cache' });
+  if (p === '/login' && m === 'POST') {
+    const ip = ipOf(req); const f = fails.get(ip) || { n: 0, until: 0 };
+    if (f.until > Date.now()) return send(res, 429, 'Zu viele Versuche. Bitte in 15 Minuten nochmal.', { 'Content-Type': 'text/plain; charset=utf-8' });
+    const body = await readBody(req, 4096);
+    const pw = String(new URLSearchParams(body.toString('utf8')).get('password') || '');
+    const ok = APP_PASSWORD && pw.length === APP_PASSWORD.length && crypto.timingSafeEqual(Buffer.from(pw), Buffer.from(APP_PASSWORD));
+    if (!ok) { f.n++; if (f.n >= 10) { f.until = Date.now() + 15 * 60000; f.n = 0; } fails.set(ip, f); return redirect(res, '/login?err=1'); }
+    fails.delete(ip);
+    return redirect(res, '/', { 'Set-Cookie': sessionCookie(req, sign({ r: 'o', i: Date.now() }), 400 * 86400) });
+  }
+  if (p === '/logout') return redirect(res, '/login', { 'Set-Cookie': sessionCookie(req, '', 0) });
+  if ((p === '/' || p === '/index.html') && m === 'GET') {
+    if (!loggedIn(req)) return redirect(res, '/login');
+    return staticFile(res, 'index.html', { cache: 'no-cache' });
+  }
+  if (p === '/sw.js' || p === '/shim.js' || p.startsWith('/manifest')) return staticFile(res, p.slice(1), { cache: 'no-cache' });
+  if (!p.startsWith('/api/')) {
+    if (/^\/[A-Za-z0-9_.-]+$/.test(p) && !['/index.html', '/login.html'].includes(p)) return staticFile(res, p.slice(1));
+    return send(res, 404, 'Nicht gefunden');
+  }
+  // ---- API (nur angemeldet) ----
+  if (!loggedIn(req)) return json(res, 401, { error: 'Nicht angemeldet.', code: 'unauthenticated' });
+  if (p === '/api/me') {
+    return json(res, 200, { version: VERSION, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), renault: { configured: rnConfigured(), status: store.get('odo/odo-status') || null } });
+  }
+  if (p === '/api/sync' && m === 'GET') {
+    const since = u.searchParams.get('epoch') === store.epoch ? Number(u.searchParams.get('since')) || 0 : 0;
+    const docs = [], imgs = [];
+    for (const c of store.changes(since)) { const [coll, id] = c.path.split('/'); (coll === 'bilder' ? imgs : docs).push({ id, data: c.data }); }
+    return json(res, 200, { epoch: store.epoch, rev: store.rev, full: since === 0, docs, imgs });
+  }
+  if (p === '/api/ops' && m === 'POST') {
+    const body = await readJson(req, 12 * 1024 * 1024);
+    const ops = Array.isArray(body.ops) ? body.ops.slice(0, 500) : [];
+    const results = ops.map((op) => {
+      try {
+        const id = String(op && op.id);
+        if (!DOC_RE.test(id)) return { ok: false, code: 'invalid_argument', error: 'Unbekanntes Dokument: ' + id };
+        if (!['set', 'update', 'create', 'delete'].includes(op.op)) return { ok: false, code: 'invalid_argument', error: 'Unbekannte Operation' };
+        store.apply({ op: op.op, path: docPath(id), data: op.data });
+        return { ok: true };
+      } catch (e) { return { ok: false, code: e.code || 'error', error: e.message }; }
+    });
+    return json(res, 200, { epoch: store.epoch, rev: store.rev, results });
+  }
+  const bm = /^\/api\/beleg\/([a-z0-9]{4,40})$/.exec(p);
+  if (bm) {
+    const id = bm[1];
+    if (m === 'GET') {
+      const r = await backend.get('belege/' + id);
+      if (!r) return json(res, 404, { error: 'Bild fehlt', code: 'not_found' });
+      const meta = store.get('bilder/' + id) || {};
+      return send(res, 200, r.buf, { 'Content-Type': /^image\/(jpeg|png|webp)$/.test(meta.t) ? meta.t : 'image/jpeg', 'Cache-Control': 'private, no-cache', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    }
+    if (m === 'PUT') {
+      const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+      if (!/^image\/(jpeg|png|webp)$/.test(type)) return json(res, 415, { error: 'Nur JPEG, PNG oder WebP', code: 'invalid_argument' });
+      const buf = await readBody(req, 12 * 1024 * 1024);
+      if (!buf.length) return json(res, 400, { error: 'Leeres Bild', code: 'invalid_argument' });
+      await backend.put('belege/' + id, buf, { type });
+      store.apply({ op: 'set', path: 'bilder/' + id, data: { t: type, n: buf.length, h: crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16), z: new Date().toISOString() } });
+      return json(res, 200, { ok: true });
+    }
+    if (m === 'DELETE') {
+      if (store.get('bilder/' + id)) store.apply({ op: 'delete', path: 'bilder/' + id });
+      await backend.del('belege/' + id).catch(() => {});
+      return json(res, 200, { ok: true });
+    }
+  }
+  if (p === '/api/sample/limits') return json(res, 200, aiOn() ? { images: { mediaTypes: AI_TYPES, maxCount: AI_MAX } } : { images: null });
+  if (p === '/api/sample' && m === 'POST') {
+    const body = await readJson(req, 40 * 1024 * 1024);
+    try { return json(res, 200, { result: await sampleJson(String(body.prompt || ''), Array.isArray(body.images) ? body.images : [], body.tier) }); }
+    catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code || 'error' }); }
+  }
+  if (p === '/api/renault/test' && m === 'POST') {
+    if (!rnConfigured()) return json(res, 200, { ok: false, msg: 'RENAULT_EMAIL und RENAULT_PASSWORD sind bei Render noch nicht eingetragen.' });
+    if (RN.busy) return json(res, 200, { ok: false, msg: 'Ein Abruf läuft gerade.' });
+    RN.busy = true;
+    try { const r = await rnRead(); RN.badKey = null; setStatus(true, `Renault verbunden: aktuell ${deKm(r.km)} km (Test um ${hhmm(new Date())})`, { km: r.km }); return json(res, 200, { ok: true, km: r.km }); }
+    catch (e) { setStatus(false, e.message); return json(res, 200, { ok: false, msg: e.message }); }
+    finally { RN.busy = false; }
+  }
+  return json(res, 404, { error: 'Unbekannt', code: 'not_found' });
+}
+
+const server = http.createServer((req, res) => {
+  handle(req, res).catch((e) => {
+    console.error(e && e.stack ? e.stack : e);
+    if (!res.headersSent) json(res, e.status || 500, { error: e.status === 413 ? 'Zu groß' : (e.message || 'Fehler'), code: e.code || 'error' });
+    else res.end();
+  });
+});
+
+// ---------- Wach halten ----------
+// Render (kostenlos) schläft nach 15 Minuten ohne Aufruf. Um 05:00 und 23:59 muss der Server wach sein: Die GitHub-Aufgabe
+// „Server wecken“ ruft ihn vorher auf, danach hält er sich in diesen Zeiten selbst wach.
+const SELF_URL = (env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
+let timers = [];
+async function start() {
+  try { await store.init(['odo', 'bilder']); await loadSecrets(); }
+  catch (e) { console.error('Speicher nicht erreichbar:', e.message); if (PROD) process.exit(1); throw e; }
+  await new Promise((r) => server.listen(PORT, r));
+  console.log('leoBerTravelex ' + VERSION + ' läuft auf http://localhost:' + PORT + ' · Speicher: ' + backend.kind + (LOCAL_OPEN ? ' · lokal ohne Passwort' : '') + (rnConfigured() ? ' · Renault an' : ''));
+  timers.push(setInterval(() => rnTick().catch(() => {}), Number(env.RENAULT_TAKT_MS) || 20000));
+  setTimeout(() => rnTick().catch(() => {}), 3000);
+  if (PROD && SELF_URL) timers.push(setInterval(() => { if (zeit.wachJetzt(new Date())) fetch(SELF_URL + '/healthz').catch(() => {}); }, 5 * 60000));
+  const stop = async () => { console.log('Beende – speichere offene Änderungen …'); timers.forEach(clearInterval); await store.flushAll(); server.close(); process.exit(0); };
+  process.on('SIGTERM', stop); process.on('SIGINT', stop);
+  process.on('unhandledRejection', (e) => console.error('Unbehandelter Fehler:', e && e.message ? e.message : e));
+  return server;
+}
+if (require.main === module) start();
+module.exports = { start, store, rnTick, server };

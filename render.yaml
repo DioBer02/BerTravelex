@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: bertravelex
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: echo "kein Bau nötig – public/index.html liegt fertig im Repository"
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_PASSWORD
+        sync: false
+      - key: WEBDAV_URL
+        value: https://magentacloud.de/remote.php/webdav
+      - key: WEBDAV_USER
+        sync: false
+      - key: WEBDAV_PASSWORD
+        sync: false
+      - key: WEBDAV_DIR
+        value: BerTravelex
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: RENAULT_EMAIL
+        sync: false
+      - key: RENAULT_PASSWORD
+        sync: false
+      - key: RENAULT_VIN
+        sync: false

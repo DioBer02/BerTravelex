@@ -1,0 +1,2570 @@
+/* Reisekosten – App-Oberfläche */
+(function () {
+  'use strict';
+  const E = window.RKEngine, R = window.RKRender, M = window.RKModel;
+  const TPL = window.RK_TEMPLATE;
+  const SEED = window.RK_SEED;
+  const STORE_KEY = 'reisekosten-app-v1';
+  const MONTHS = TPL.months;
+  const layout = new R.Layout(TPL);
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+  const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  // ---------------- Zustand & Speicher ----------------
+  // Lokal (Datei): alles im Browser (localStorage). In Claude (Artifact): Daten privat im Claude-Konto (db), Synchronisation zwischen Geräten.
+  const ARTIFACT = !!(window.claude && typeof window.claude.use === 'function');
+  const UI_KEY = 'reisekosten-ui-v1';
+  let cloud = null;      // Cloud-Speicher (nur Artifact)
+  let localOnly = false; // Artifact ohne Cloud: nur im Speicher dieser Sitzung
+  let state = ARTIFACT ? emptyState() : load();
+  let wb = null;
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function loadUi() { try { return JSON.parse(lsGet(UI_KEY)) || null; } catch (e) { return null; } }
+  function emptyState() {
+    const u = loadUi() || {};
+    return { version: 1, current: u.current || null, years: {}, odo: {}, ui: Object.assign({ tab: 'reise', view: 'month' }, u.ui || {}) };
+  }
+  function defaultState() {
+    if (!SEED) return emptyState();
+    const y = String(SEED.year);
+    return { version: 1, current: y, years: { [y]: { info: {}, months: JSON.parse(JSON.stringify(SEED.months)), signature: null } }, odo: {}, ui: { month: guessMonth(+y), tab: 'reise' } };
+  }
+  function guessMonth(year) {
+    const d = new Date(); const day = d.getDate(); let m = d.getMonth(); let y = d.getFullYear();
+    if (day > 20) { m += 1; if (m > 11) { m = 0; y += 1; } }
+    if (y !== year) return MONTHS[y > year ? 11 : 0];
+    return MONTHS[m];
+  }
+  // gespeicherten Stand prüfen und vervollständigen (fehlende/ungültige Teile werden leer angelegt)
+  function normState(s) {
+    if (!s || typeof s !== 'object' || !s.years || typeof s.years !== 'object' || Array.isArray(s.years)) return null;
+    for (const [y, ys] of Object.entries(s.years)) {
+      if (!/^\d{4}$/.test(y) || !ys || typeof ys !== 'object') { delete s.years[y]; continue; }
+      if (!ys.info || typeof ys.info !== 'object') ys.info = {};
+      if (!ys.months || typeof ys.months !== 'object') ys.months = {};
+      for (const m of Object.keys(ys.months)) if (!ys.months[m] || typeof ys.months[m] !== 'object') ys.months[m] = {};
+      if (!ys.receipts || typeof ys.receipts !== 'object') ys.receipts = {};
+      if (ys.signature === undefined) ys.signature = null;
+    }
+    if (!s.odo || typeof s.odo !== 'object') s.odo = {};
+    if (!s.ui || typeof s.ui !== 'object') s.ui = { tab: 'reise' };
+    return s;
+  }
+  let loadBroken = false; // gespeicherte Daten waren nicht lesbar (Rohdaten wurden gesichert)
+  function load() {
+    const raw = lsGet(STORE_KEY);
+    if (raw) {
+      try { const s = normState(JSON.parse(raw)); if (s) return s; } catch (e) { /* unten */ }
+      loadBroken = true;
+      lsSet(STORE_KEY + '-defekt-' + Date.now(), raw);
+    }
+    return defaultState();
+  }
+  let saveTimer = null;
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(persist, cloud ? 700 : 250);
+  }
+  function persist() {
+    clearTimeout(saveTimer);
+    lsSet(UI_KEY, JSON.stringify({ current: state.current, ui: state.ui }));
+    if (cloud) { cloudFlush(); return; }
+    if (ARTIFACT) return; // ohne Cloud nur in dieser Sitzung
+    storeThumbs();
+    // Vorschaubilder der Belege liegen in der Bilddatenbank (IndexedDB), nicht im knappen Browserspeicher
+    const js = JSON.stringify(state, function (k, v) { return k === 'thumb' && this && thumbOk.has(this.id) ? undefined : v; });
+    if (js === lastStored) return; // nichts geändert: anderes Fenster nicht überschreiben
+    if (lsSet(STORE_KEY, js)) { lastStored = js; if (localFail) { localFail = false; setSync0(); } flashSaved(); }
+    else { localFail = true; setSync0(); toast('Speichern im Browser fehlgeschlagen – bitte Datensicherung exportieren.', true); }
+  }
+  let lastStored = null, localFail = false;
+  // anderes Fenster/Tab hat gespeichert → dessen Stand übernehmen (sonst würde dieser Tab ihn beim Schließen überschreiben)
+  window.addEventListener('storage', e => {
+    if (ARTIFACT || e.key !== STORE_KEY || !e.newValue || e.newValue === lastStored) return;
+    let s; try { s = normState(JSON.parse(e.newValue)); } catch (err) { s = null; } if (!s) return;
+    const ui = state.ui, cur = state.current;
+    clearTimeout(saveTimer);
+    state = s; state.ui = ui; if (state.years[cur]) state.current = cur;
+    lastStored = e.newValue;
+    rebuild(); render(); toast('In einem anderen Fenster geändert – Stand übernommen.');
+  });
+  function flushSave() { persist(); }
+  function flushAll() {
+    const a = document.activeElement;
+    if (a && a.classList && a.classList.contains('in') && a.closest('#app') && a.tagName !== 'SELECT') { try { commitInput(a); } catch (e) { /* ignore */ } }
+    if (a && a.classList && a.classList.contains('in2') && a.dataset && a.dataset.iref) { try { a.dispatchEvent(new Event('change')); } catch (e) { /* ignore */ } }
+    flushSave();
+  }
+  window.addEventListener('pagehide', () => flushAll());
+  window.addEventListener('beforeunload', e => { flushAll(); if (localFail) { e.preventDefault(); e.returnValue = ''; } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAll(); });
+
+  // ---- Cloud (db-Fähigkeit im Claude-Artifact) ----
+  // Ein Dokument je Monat (y2026-m01 … m12), eines für Stammdaten/Unterschrift (y2026-i) und eines je Beleg (y2026-b-<id>).
+  // Gleichzeitige Änderungen auf zwei Geräten werden zellweise zusammengeführt.
+  const pad2 = n => String(n).padStart(2, '0');
+  const docIds = y => { const ys = state.years[y]; return [`y${y}-i`, ...MONTHS.map((m, i) => `y${y}-m${pad2(i + 1)}`), ...Object.keys((ys && ys.receipts) || {}).map(r => `y${y}-b-${r}`)]; };
+  // Kilometerstände (Renault oder von Hand): ein Dokument je Kalendermonat odo-2026-12 = { v, d: { '15': { s:{km,at,src}, e:{km,at,src}, off } } }
+  const odoIds = () => Object.keys(state.odo || {}).filter(ym => /^\d{4}-\d{2}$/.test(ym)).map(ym => 'odo-' + ym);
+  const allDocIds = () => [...Object.keys(state.years).flatMap(docIds), ...odoIds()];
+  function parseId(id) {
+    let m = /^y(\d{4})-i$/.exec(id); if (m) return { y: m[1], kind: 'i' };
+    m = /^y(\d{4})-m(\d{2})$/.exec(id); if (m && +m[2] >= 1 && +m[2] <= 12) return { y: m[1], kind: 'm', month: MONTHS[+m[2] - 1] };
+    m = /^y(\d{4})-b-([a-z0-9]{4,40})$/.exec(id); if (m) return { y: m[1], kind: 'b', rid: m[2] };
+    m = /^y(\d{4})$/.exec(id); if (m) return { y: m[1], kind: 'legacy' };
+    m = /^odo-(\d{4}-(?:0[1-9]|1[0-2]))$/.exec(id); if (m) return { kind: 'odo', ym: m[1] };
+    if (id === 'odo-status') return { kind: 'odost' };
+    return null;
+  }
+  function docBody(id) {
+    const p = parseId(id); if (p && p.kind === 'odo') return { v: 1, d: (state.odo || {})[p.ym] || {} };
+    const ys = p && state.years[p.y]; if (!ys) return null;
+    if (p.kind === 'i') return { v: 1, info: ys.info || {}, signature: ys.signature === undefined ? null : ys.signature };
+    if (p.kind === 'b') { const r = (ys.receipts || {})[p.rid]; return r ? { v: 1, b: r } : null; }
+    return { v: 1, ov: (ys.months || {})[p.month] || {} };
+  }
+  // Zellen-Map aus dem Speicher: gelöschte Zellen/Felder stehen dort als null (zellweises Zusammenführen per update)
+  function cleanCells(m) {
+    const out = {}; if (!m || typeof m !== 'object' || Array.isArray(m)) return out;
+    for (const [k, v] of Object.entries(m)) {
+      if (v === null || v === undefined) continue;
+      if (typeof v === 'object' && !Array.isArray(v)) { const c = {}; for (const [kk, vv] of Object.entries(v)) if (vv !== null && vv !== undefined) c[kk] = vv; out[k] = c; }
+      else out[k] = v;
+    }
+    return out;
+  }
+  const nullCells = m => (m && typeof m === 'object') ? Object.values(m).reduce((n, v) => n + (v === null ? 1 : (v && typeof v === 'object' ? Object.values(v).filter(x => x === null).length : 0)), 0) : 0;
+  function normBody(p, body) {
+    if (p.kind === 'i') return { v: 1, info: cleanCells(body.info), signature: body.signature === undefined ? null : body.signature };
+    if (p.kind === 'b') return body.b && typeof body.b === 'object' ? { v: 1, b: body.b } : null;
+    if (p.kind === 'odo') return { v: 1, d: cleanCells(body.d) };
+    return { v: 1, ov: cleanCells(body.ov) };
+  }
+  // nur die geänderten Zellen schreiben – so überschreibt ein Gerät nie die Eingaben eines anderen
+  function diffPatch(base, body) {
+    const out = {};
+    for (const key of new Set([...Object.keys(base || {}), ...Object.keys(body)])) {
+      const b = (base || {})[key], n = body[key];
+      if (key === 'ov' || key === 'info' || key === 'd') {
+        const sub = {}; const bb = b || {}, nn = n || {};
+        for (const ck of new Set([...Object.keys(bb), ...Object.keys(nn)])) {
+          if (JSON.stringify(bb[ck]) === JSON.stringify(nn[ck])) continue;
+          if (nn[ck] === undefined) { sub[ck] = null; continue; }
+          const cell = JSON.parse(JSON.stringify(nn[ck]));
+          if (cell && typeof cell === 'object' && !Array.isArray(cell) && bb[ck] && typeof bb[ck] === 'object') for (const f of Object.keys(bb[ck])) if (!(f in cell)) cell[f] = null;
+          sub[ck] = cell;
+        }
+        if (Object.keys(sub).length) out[key] = sub;
+      } else if (JSON.stringify(b) !== JSON.stringify(n)) out[key] = n === undefined ? null : n;
+    }
+    return out;
+  }
+  const isEmptyBody = b => b.ov ? !Object.keys(b.ov).length : b.d ? !Object.keys(b.d).length : b.info ? (!Object.keys(b.info).length && b.signature == null) : false;
+  const ensureYear = y => state.years[y] || (state.years[y] = { info: {}, months: {}, signature: null, receipts: {} });
+  async function initCloud() {
+    // Zeitlimit schon ab dem Verbindungsaufbau (claude.use kann lange brauchen)
+    const timer = setTimeout(() => { if (!cloud || !cloud.ready) { const n = $('#loadnote'); if (n) n.textContent = 'Ihre Daten sind gerade nicht erreichbar. Die Verbindung wird weiter versucht …'; setSync('offline'); } }, 10000);
+    let db = null, uid = null;
+    try {
+      db = await window.claude.use('db');
+      const user = await window.claude.use('user');
+      uid = user ? await user.id() : null;
+    } catch (e) { db = null; }
+    if (!db || !uid) { clearTimeout(timer); localOnly = true; setSync('local'); render(); return; }
+    cloud = { db, uid, col: db.collection('data/users/' + uid), ready: false, synced: {}, inflight: {}, queued: {}, failed: {}, deleted: {}, afterWrite: {}, compact: {}, lastRemote: {}, created: {}, readonly: false, loadError: false, timer };
+    subscribe();
+  }
+  function subscribe() {
+    if (cloud.unsub) try { cloud.unsub(); } catch (e) { /* ignore */ }
+    cloud.unsub = cloud.col.onSnapshot(snap => {
+      if (snap.metadata.fromCache) return; // nur vom Speicher bestätigte Stände übernehmen
+      clearTimeout(cloud.timer);
+      cloud.loadError = false; if (cloud.readonly && cloud.lostConn) { cloud.readonly = false; cloud.lostConn = false; }
+      applyRemote(snap);
+    }, err => {
+      clearTimeout(cloud.timer);
+      const first = !cloud.ready;
+      cloud.ready = true; cloud.readonly = true; cloud.lostConn = true; setSync('error');
+      if (first) { cloud.loadError = true; render(); return; }
+      toast('Verbindung zum Speicher verloren – Änderungen werden nicht mehr gespeichert. Bitte Datensicherung exportieren.', true);
+    });
+  }
+  function localDirty(id) {
+    const b = docBody(id); if (!b) return false;
+    return cloud.synced[id] === undefined ? !isEmptyBody(b) : JSON.stringify(b) !== cloud.synced[id];
+  }
+  // zellweise Drei-Wege-Zusammenführung: entfernte Änderungen übernehmen, eigene ungespeicherte behalten
+  function merge3(base, local, remote) {
+    const out = Object.assign({}, local);
+    const keys = new Set([...Object.keys(base || {}), ...Object.keys(remote || {})]);
+    for (const k of keys) {
+      const b = JSON.stringify((base || {})[k]), r = JSON.stringify((remote || {})[k]), l = JSON.stringify(local[k]);
+      if (r !== b && l === b) { if (remote[k] === undefined) delete out[k]; else out[k] = remote[k]; }
+    }
+    return out;
+  }
+  function mergeDoc(p, ys, base, remote) {
+    if (p.kind === 'odo') { state.odo = state.odo || {}; state.odo[p.ym] = merge3(base && base.d, state.odo[p.ym] || {}, remote.d); return; }
+    if (p.kind === 'm') { ys.months = ys.months || {}; ys.months[p.month] = merge3(base && base.ov, ys.months[p.month] || {}, remote.ov); }
+    else if (p.kind === 'i') {
+      ys.info = merge3(base && base.info, ys.info || {}, remote.info);
+      const ls = JSON.stringify(ys.signature === undefined ? null : ys.signature), bs = JSON.stringify(base ? base.signature : null);
+      if (ls === bs) ys.signature = remote.signature;
+    } else if (p.kind === 'b') {
+      ys.receipts = ys.receipts || {};
+      const cur = ys.receipts[p.rid];
+      if (!cur || !base || JSON.stringify(cur) === JSON.stringify(base.b)) ys.receipts[p.rid] = remote.b;
+    }
+  }
+  function applyRemote(snap) {
+    const first = !cloud.ready; cloud.ready = true;
+    let changed = false; const touched = new Set(); const seen = new Set();
+    const legacy = []; let odoTouched = false;
+    for (const d of snap.docs) {
+      const p = parseId(d.id); if (!p) continue;
+      seen.add(d.id);
+      let body = d.data(); if (!body) continue;
+      body = JSON.parse(JSON.stringify(body)); // Kopie: Daten aus dem Speicher sind schreibgeschützt
+      if (p.kind === 'legacy') { legacy.push({ p, body }); continue; }
+      if (p.kind === 'odost') { const js = JSON.stringify(body); if (js !== JSON.stringify(state.odoStatus || null)) { state.odoStatus = body; odoTouched = true; } continue; }
+      if (cloud.deleted[d.id]) { if (cloud.failed[d.id] !== 'delete' && !cloud.inflight[d.id]) { cloud.failed[d.id] = 'delete'; cloud.col.doc(d.id).delete().then(() => { delete cloud.failed[d.id]; syncStatus(); }, () => {}); } continue; }
+      if (nullCells(body.ov || body.info) > 400) cloud.compact[d.id] = true; // viele Lösch-Markierungen: beim nächsten Schreiben aufräumen
+      const norm = normBody(p, body); if (!norm) continue;
+      const js = JSON.stringify(norm);
+      cloud.lastRemote[d.id] = js;
+      if (cloud.created[d.id]) { // eigene neu angelegte Zellen sind bestätigt → Schutz aufheben (sonst kämen dort gelöschte Werte zurück)
+        const key = p.kind === 'm' ? 'ov' : p.kind === 'odo' ? 'd' : 'info';
+        if (cloud.created[d.id].every(k => k in (norm[key] || {}))) delete cloud.created[d.id];
+      }
+      if (cloud.synced[d.id] === js) continue;
+      if (d.metadata && d.metadata.hasPendingWrites) continue; // eigenes, noch nicht bestätigtes Echo
+      const base = cloud.synced[d.id] !== undefined ? JSON.parse(cloud.synced[d.id]) : null;
+      // eben neu angelegtes Dokument: fehlen dem Stand im Konto eigene Zellen (gleichzeitiges Anlegen auf zwei Geräten),
+      // gelten sie als noch nicht gespeichert und werden nachgeschrieben statt verworfen
+      if (cloud.created[d.id] && base) {
+        const key = p.kind === 'm' ? 'ov' : p.kind === 'odo' ? 'd' : 'info';
+        const loc = (docBody(d.id) || {})[key] || {};
+        const mine = cloud.created[d.id].filter(k => k in loc);
+        const missing = mine.filter(k => !(k in (norm[key] || {})));
+        if (missing.length) { base[key] = Object.assign({}, base[key]); for (const k of missing) delete base[key][k]; cloud.created[d.id] = mine; }
+        else delete cloud.created[d.id];
+      }
+      if (p.kind === 'odo') { const before = JSON.stringify(docBody(d.id)); mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; if (JSON.stringify(docBody(d.id)) !== before) odoTouched = true; continue; }
+      const ys = ensureYear(p.y);
+      const before = JSON.stringify(docBody(d.id));
+      mergeDoc(p, ys, base, norm);
+      cloud.synced[d.id] = js;
+      if (JSON.stringify(docBody(d.id)) !== before) { changed = true; touched.add(p.y); }
+    }
+    // auf einem anderen Gerät gelöschte Belege entfernen
+    for (const [y, ys] of Object.entries(state.years)) for (const rid of Object.keys(ys.receipts || {})) {
+      const id = `y${y}-b-${rid}`;
+      if (!seen.has(id) && cloud.synced[id] !== undefined && !cloud.inflight[id] && !cloud.queued[id]) { delete ys.receipts[rid]; delete cloud.synced[id]; changed = true; touched.add(y); }
+    }
+    // ältere Speicherform (ein Dokument je Jahr) übernehmen, falls für das Jahr noch nichts Neues da ist
+    for (const { p, body } of legacy) {
+      if (touched.has(p.y) || state.years[p.y]) continue;
+      state.years[p.y] = { info: body.info || {}, months: body.months || {}, signature: body.signature === undefined ? null : body.signature, receipts: {} };
+      changed = true; touched.add(p.y);
+    }
+    // Kilometerstände in die Tageszeilen übernehmen (neue Ablesungen oder ein neues/geändertes Jahr)
+    if (first || odoTouched || touched.size) { if (applyOdo()) { changed = true; touched.add(state.current); if (!first) save(); } else if (odoTouched) changed = true; }
+    // eigene Änderungen, die nach dem Zusammenführen noch nicht gespeichert sind, nachschreiben
+    if (!first && allDocIds().some(id => localDirty(id))) save();
+    syncStatus();
+    if (first) {
+      const ys = Object.keys(state.years).sort();
+      if (!state.years[state.current]) state.current = ys.length ? ys[ys.length - 1] : null;
+      if (state.current && !MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+state.current);
+      if (state.current) rebuild();
+      render();
+      if (legacy.length || allDocIds().some(id => localDirty(id))) cloudFlush();
+      return;
+    }
+    if (!changed) return;
+    if (!state.years[state.current]) state.current = Object.keys(state.years).sort().pop() || null;
+    if (state.current && !MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+state.current);
+    if (touched.has(state.current) || !wb) rebuild();
+    const a = document.activeElement;
+    if (a && a.classList && (a.classList.contains('in') || a.classList.contains('in2') || a.classList.contains('cein'))) { refreshMonth(); renderSide(); }
+    else if (!$('#scan.open')) render(); else renderSide();
+  }
+  function cloudFlush() {
+    if (!cloud || !cloud.ready || cloud.readonly) return;
+    {
+      for (const id of allDocIds()) {
+        const body = docBody(id); if (!body) continue;
+        const js = JSON.stringify(body);
+        if (js === cloud.synced[id]) continue;
+        if (cloud.synced[id] === undefined && isEmptyBody(body)) continue; // leere Monate nicht anlegen
+        if (js.length > 255000) {
+          if (cloud.failed[id] !== 'big') toast(`Daten zu groß zum Speichern (${id}) – Unterschrift verkleinern.`, true);
+          cloud.failed[id] = 'big'; continue;
+        }
+        if (cloud.failed[id] === 'big') delete cloud.failed[id];
+        cloudWrite(id, body, js);
+      }
+    }
+    syncStatus();
+  }
+  async function cloudWrite(id, body, js, retry) {
+    if (cloud.deleted[id]) return;
+    if (cloud.inflight[id]) { cloud.queued[id] = true; return; } // höchstens ein Schreibvorgang je Dokument
+    cloud.inflight[id] = true; syncStatus();
+    let again = false;
+    try {
+      const ref = cloud.col.doc(id); const p = parseId(id);
+      const base = cloud.synced[id] !== undefined ? JSON.parse(cloud.synced[id]) : null;
+      if (p.kind === 'b' || (cloud.compact[id] && cloud.synced[id] !== undefined && cloud.synced[id] === cloud.lastRemote[id])) { await ref.set(body); delete cloud.compact[id]; }
+      else {
+        const patch = base ? diffPatch(base, body) : body;
+        if (Object.keys(patch).length) {
+          try { await ref.update(patch); }
+          catch (e) { if (e && e.code === 'invalid_argument') { await ref.set(body); const cm = body.ov || body.info || body.d; if (cm) cloud.created[id] = Object.keys(cm); } else throw e; } // Dokument fehlt noch: anlegen
+        }
+      }
+      cloud.synced[id] = js; delete cloud.failed[id]; flashSaved();
+    }
+    catch (e) {
+      const code = e && e.code;
+      cloud.failed[id] = code || 'error';
+      if ((code === 'unavailable' || code === 'resource_exhausted') && !retry) again = true;
+      else if (code === 'quota_exceeded') toast('Speicherplatz im Konto voll – bitte Datensicherung exportieren.', true);
+      else if (code === 'invalid_argument') { cloud.readonly = true; toast('Speichern nicht erlaubt – Änderungen bitte als Datensicherung exportieren.', true); }
+      else if (!again) toast('Speichern fehlgeschlagen – wird beim nächsten Ändern erneut versucht.', true);
+    } finally {
+      cloud.inflight[id] = false;
+      if (cloud.afterWrite[id]) { const f = cloud.afterWrite[id]; delete cloud.afterWrite[id]; f(); }
+      else if (again) setTimeout(() => { const b = docBody(id); if (b) cloudWrite(id, b, JSON.stringify(b), true); }, 1500 + Math.random() * 1500);
+      else if (cloud.queued[id]) { delete cloud.queued[id]; cloudFlush(); }
+      else if (!cloud.failed[id] && localDirty(id)) save(); // inzwischen zusammengeführte Änderungen nachschreiben
+      syncStatus();
+    }
+  }
+  function deleteDoc(id) {
+    if (!cloud) return;
+    cloud.deleted[id] = true; delete cloud.synced[id]; delete cloud.queued[id]; delete cloud.failed[id];
+    const go = (n) => cloud.col.doc(id).delete().then(() => { delete cloud.failed[id]; syncStatus(); }, () => {
+      cloud.failed[id] = 'delete'; syncStatus();
+      if ((n || 0) === 2) toast('Löschen im Konto noch nicht gelungen – wird weiter versucht. Bitte die Seite geöffnet lassen.', true);
+      setTimeout(() => { if (cloud.deleted[id]) go((n || 0) + 1); }, Math.min(60000, 2000 * Math.pow(2, n || 0)));
+    });
+    if (cloud.inflight[id]) cloud.afterWrite[id] = () => go(0); else go(0);
+  }
+  // Anzeige „gespeichert“ nur, wenn wirklich nichts mehr offen ist
+  function syncStatus() {
+    if (!cloud) return;
+    if (!cloud.ready) return;
+    if (cloud.readonly) { setSync('error'); return; }
+    if (Object.keys(cloud.failed).length) { setSync('error'); return; }
+    if (Object.values(cloud.inflight).some(Boolean)) { setSync('saving'); return; }
+    setSync(allDocIds().some(id => localDirty(id)) ? 'saving' : 'ok');
+  }
+  function setSync(st) {
+    const el = $('#saved'); if (!el) return;
+    const T = { ok: 'In Ihrem Claude-Konto gespeichert', saving: 'Wird gespeichert …', offline: 'Keine Verbindung – Daten nicht erreichbar', error: 'Nicht gespeichert – Datensicherung exportieren', local: 'Nur in dieser Sitzung – bitte Datensicherung exportieren' };
+    el.textContent = T[st] || el.textContent;
+    el.classList.toggle('warn', st === 'offline' || st === 'error' || st === 'local');
+  }
+  const Y = () => state.years[state.current];
+  function rebuild() { if (Y() && syncCarry(state.current)) save(); wb = Y() ? M.buildWorkbook(TPL, Y()) : null; }
+  // Tacho-Startwert Januar = Tacho-Ende Dezember des Vorjahres; bleibt aktuell, solange er nicht von Hand überschrieben ist
+  function syncCarry(y) {
+    const ys = state.years[y], prev = state.years[String(+y - 1)]; if (!ys || !prev) return false;
+    let km; try { km = M.buildWorkbook(TPL, prev).value('Dezember', 'X73'); } catch (e) { return false; }
+    ys.months = ys.months || {}; const mo = ys.months.Januar || (ys.months.Januar = {});
+    const cur = mo.W5;
+    if (cur && cur.src !== 'vj') { // alte Kopie (gleicher Wert, ohne Kennzeichen) einmal in automatisch umwandeln
+      if (!cur.f && !cur.src && typeof km === 'number' && cur.v === km && !ys.carryOk) { mo.W5 = { v: km, src: 'vj' }; ys.carryOk = 1; return true; }
+      return false;
+    }
+    if (typeof km === 'number' && km > 0) { if (!cur || cur.v !== km) { mo.W5 = { v: km, src: 'vj' }; return true; } return false; }
+    if (cur) { delete mo.W5; return true; }
+    return false;
+  }
+  function recalc() { wb.invalidate(); }
+
+  // ---------------- Zellzugriff ----------------
+  const val = (sheet, ref) => wb.value(sheet, ref);
+  function disp(sheet, ref, opts) {
+    const v = val(sheet, ref);
+    if (v === null || v === undefined) return '';
+    if (typeof v === 'number' && v === 0 && !(opts && opts.zero)) return '';
+    const fmt = sheet === 'Info' ? null : layout.styleOf(ref).fmt;
+    return E.formatValue(v, (opts && opts.fmt) || fmt || 'General').text.replace(/ /g, ' ').trim();
+  }
+  function ovs(sheet) { if (sheet === 'Info') return Y().info; const ms = Y().months; return ms[sheet] || (ms[sheet] = {}); }
+  function setCell(sheet, ref, entry) {
+    const o = ovs(sheet);
+    if (entry === undefined) delete o[ref]; else o[ref] = entry;
+    wb.sheets[sheet].ov = o;
+    recalc(); save();
+  }
+  function baseEntry(sheet, ref) { return wb.sheets[sheet].base(ref); }
+  function hasOverride(sheet, ref) { return Object.prototype.hasOwnProperty.call(ovs(sheet), ref); }
+  function isFormulaCell(sheet, ref) { const b = baseEntry(sheet, ref); return !!(b && b.f); }
+
+  // ---------------- Eingabe-Parsing ----------------
+  function parseTime(s) {
+    s = s.trim().replace(/\s*(uhr|h)$/i, ''); if (!s) return null;
+    const ok = (h, mi) => h >= 0 && h <= 24 && mi >= 0 && mi <= 59 && !(h === 24 && mi > 0);
+    let m = /^(\d{1,2})[,.](\d)$/.exec(s); // eine Nachkommastelle = Dezimalstunden: 7,5 = 7:30
+    if (m) { const h = +m[1] + +m[2] / 10; if (h > 24) return undefined; return Math.round(h * 60) / 1440; }
+    m = /^(\d{1,2})[:.,](\d{2})$/.exec(s); // 7:30, 7.30, 7,30 = 7:30
+    if (m) return ok(+m[1], +m[2]) ? (+m[1] * 60 + +m[2]) / 1440 : undefined;
+    m = /^(\d{1,2})$/.exec(s); if (m) return ok(+m[1], 0) ? +m[1] / 24 : undefined;
+    m = /^(\d{1,2})(\d{2})$/.exec(s); if (m) return ok(+m[1], +m[2]) ? (+m[1] * 60 + +m[2]) / 1440 : undefined;
+    return undefined;
+  }
+  function parseNum(s) {
+    s = s.replace(/\s*(€|eur|km|std\.?|h)\s*$/i, '').trim(); if (!s) return null;
+    const n = E.parseNumberString(s); return n === null ? undefined : n;
+  }
+  function editString(sheet, ref) {
+    const o = ovs(sheet)[ref];
+    const e = o !== undefined ? o : null;
+    if (!e) return '';
+    if (e.f) return '=' + e.f;
+    const v = e.v; if (v === null || v === undefined) return '';
+    const fmt = layout.styleOf(ref).fmt;
+    if (typeof v === 'number') {
+      if (/h:mm/.test(fmt)) return E.formatValue(v, 'h:mm').text;
+      if (/dd|yy/.test(fmt)) return E.formatValue(v, 'dd.mm.yyyy').text;
+      if (/€/.test(fmt)) { const r = Math.round(v * 100) / 100; return r === v ? E.formatValue(v, '0.00').text : String(parseFloat(v.toPrecision(12))).replace('.', ','); }
+      return String(parseFloat(v.toPrecision(12))).replace('.', ',');
+    }
+    return String(v);
+  }
+  // Text aus Eingabefeld -> Zelleintrag (wie Excel bei Eingabe)
+  function entryFromInput(sheet, ref, text, kind) {
+    if (text === '' || text == null) return isFormulaCell(sheet, ref) ? { v: null } : undefined;
+    const fmt = sheet === 'Info' ? 'General' : layout.styleOf(ref).fmt;
+    if (fmt === '@') return { v: text };
+    if (text[0] === '=' && text.length > 1) {
+      const f = germanFormula(text.slice(1));
+      try { E.parse(f); } catch (e) { throw new Error('Formel fehlerhaft: ' + e.message); }
+      return { f };
+    }
+    if (kind === 'text') { const n = E.parseNumberString(text); return (n !== null && /^[+-]?\d+(,\d+)?$/.test(text.trim())) ? { v: n } : { v: text }; }
+    if (kind === 'time' || /h:mm/.test(fmt)) { const t = parseTime(text); if (t === undefined) throw new Error('Uhrzeit nicht erkannt (z. B. 7:30)'); return { v: t }; }
+    const hm = kind === 'num' && /^(\d{1,3}):([0-5]\d)$/.exec(text.trim()); // Stunden als 1:30 → 1,5
+    if (hm) return { v: Math.round((+hm[1] + +hm[2] / 60) * 10000) / 10000 };
+    const n = parseNum(text);
+    if (kind === 'num' || kind === 'money') { if (n === undefined) throw new Error('Zahl nicht erkannt'); return { v: n }; }
+    return n === undefined || n === null ? { v: text } : { v: n };
+  }
+
+  // deutsche Formel-Schreibweise (=SUMME(A1;A2)*0,38) in Excel-Notation übersetzen
+  const DE_FN = { SUMME: 'SUM', WENN: 'IF', UND: 'AND', ODER: 'OR', NICHT: 'NOT', RUNDEN: 'ROUND', AUFRUNDEN: 'ROUNDUP', ABRUNDEN: 'ROUNDDOWN', ZÄHLENWENN: 'COUNTIF', ZÄHLENWENNS: 'COUNTIFS', SVERWEIS: 'VLOOKUP', ISTLEER: 'ISBLANK', ISTNV: 'ISNA', ISTFEHLER: 'ISERROR', WENNFEHLER: 'IFERROR', DATUM: 'DATE', STUNDE: 'HOUR', MINUTE: 'MINUTE', WOCHENTAG: 'WEEKDAY', TAG: 'DAY', MONAT: 'MONTH', JAHR: 'YEAR', NETTOARBEITSTAGE: 'NETWORKDAYS', REST: 'MOD', GANZZAHL: 'INT', ABS: 'ABS', MAX: 'MAX', MIN: 'MIN', MITTELWERT: 'AVERAGE', ANZAHL: 'COUNT', HEUTE: 'TODAY' };
+  function germanFormula(f) {
+    if (!/;|[A-ZÄÖÜ]+\(|\d,\d/.test(f)) return f;
+    return f.split(/("(?:[^"]|"")*")/).map((p, i) => i % 2 ? p : p
+      .replace(/([A-Za-zÄÖÜäöü]+)\s*\(/g, (m, n) => (DE_FN[n.toUpperCase()] || n) + '(')
+      .replace(/(\d),(\d)/g, '$1.$2').replace(/;/g, ',')).join('');
+  }
+
+  // Excel-Notation → deutsche Schreibweise (für die Anzeige im Zelleditor)
+  const EN_FN = Object.fromEntries(Object.entries(DE_FN).map(([d, e]) => [e, d]));
+  function toGermanFormula(f) {
+    return String(f).split(/("(?:[^"]|"")*")/).map((p, i) => i % 2 ? p : p
+      .replace(/(\d)\.(\d)/g, '$1#DEC#$2').replace(/,/g, ';').replace(/#DEC#/g, ',')
+      .replace(/([A-Za-z]+)\s*\(/g, (m, n) => (EN_FN[n.toUpperCase()] || n) + '(')).join('');
+  }
+
+  // ---------------- Felder der Tageszeilen ----------------
+  // off: 0 = 1. Zeile des Tages, 1 = 2. Zeile
+  const FIELDS_REISE = [
+    { main: 1, key: 'begin', col: 'B', off: 0, kind: 'time', label: 'Beginn', w: 64, ph: '–:–' },
+    { main: 1, key: 'end', col: 'B', off: 1, kind: 'time', label: 'Ende', w: 64, ph: '–:–' },
+    { main: 1, key: 'anlass', col: 'C', off: 0, kind: 'text', label: 'Reiseanlass und Reiseweg', w: 390, list: true },
+    { key: 'std', col: 'H', off: 0, calc: true, label: 'Std.', w: 52 },
+    { key: 'pause', col: 'M', off: 0, calc: true, label: 'Pause', w: 46 },
+    { key: 'reinraum', col: 'N', off: 0, kind: 'num', label: 'Reinraum', w: 66, unit: 'h' },
+    { key: 'fahrzeit', col: 'O', off: 0, kind: 'num', label: 'Fahrzeit', w: 66, unit: 'h' },
+    { key: 'verpfl', col: 'P', off: 0, kind: 'money', label: 'Verpflegung', w: 78, unit: '€' },
+    { key: 'uebern', col: 'R', off: 0, kind: 'money', label: 'Übernachtung', w: 82, unit: '€' },
+    { key: 'pausch', col: 'S', off: 0, kind: 'select', label: 'Ü-Pauschale', w: 92 },
+    { key: 'beleg', col: 'T', off: 0, kind: 'text', label: 'Beleg', w: 52 },
+  ];
+  const FIELDS_KFZ = [
+    { main: 1, key: 'tachoA', col: 'W', off: 0, kind: 'num', label: 'Tacho Anfang', w: 92, formula: true },
+    { main: 1, key: 'tachoE', col: 'W', off: 1, kind: 'num', label: 'Tacho Ende', w: 92, formula: true },
+    { main: 1, key: 'km', col: 'X', off: 0, kind: 'num', label: 'gefahrene km', w: 80 },
+    { key: 'leih', col: 'Y', off: 0, kind: 'num', label: 'Leihwagen km', w: 80 },
+    { key: 'privat', col: 'Y', off: 1, kind: 'num', label: 'Privatwagen km', w: 84 },
+    { key: 'kmgeld', col: 'Z', off: 0, calc: true, label: 'km-Geld', w: 70 },
+    { key: 'sprit', col: 'AA', off: 0, kind: 'money', label: 'Treibstoff', w: 74, unit: '€' },
+    { key: 'pflege', col: 'AB', off: 0, kind: 'money', label: 'Wagenpflege', w: 74, unit: '€' },
+    { key: 'rep', col: 'AD', off: 0, kind: 'money', label: 'Reparatur', w: 74, unit: '€' },
+    { key: 'garage', col: 'AE', off: 0, kind: 'money', label: 'Garage/Park', w: 74, unit: '€' },
+    { key: 'sonst', col: 'AF', off: 0, kind: 'money', label: 'Sonstiges', w: 74, unit: '€' },
+    { key: 'belegK', col: 'AG', off: 0, kind: 'text', label: 'Beleg', w: 52 },
+    { key: 'bem', col: 'AH', off: 0, kind: 'text', label: 'Bemerkung', w: 200 },
+  ];
+  const DAY_ROWS = []; for (let r = 5; r <= 65; r += 2) DAY_ROWS.push(r);
+  // Spaltengruppen der Tabelle (nur Anzeige)
+  const GROUPS = {
+    begin: 'Arbeitszeit', end: 'Arbeitszeit', anlass: 'Reise', zusatz: 'Reise', std: 'Stunden', pause: 'Stunden', reinraum: 'Stunden', fahrzeit: 'Stunden',
+    verpfl: 'Spesen', uebern: 'Spesen', pausch: 'Spesen', beleg: 'Spesen',
+    tachoA: 'Tachostand', tachoE: 'Tachostand', km: 'Kilometer', leih: 'Kilometer', privat: 'Kilometer', kmgeld: 'Kilometer',
+    sprit: 'Kosten', pflege: 'Kosten', rep: 'Kosten', garage: 'Kosten', sonst: 'Kosten', belegK: 'Beleg & Bemerkung', bem: 'Beleg & Bemerkung',
+  };
+  const GCLS = { Arbeitszeit: 'g1', Reise: 'g2', Stunden: 'g3', Spesen: 'g4', Tachostand: 'g1', Kilometer: 'g2', Kosten: 'g4', 'Beleg & Bemerkung': 'g3' };
+  const SUM_REF = { std: 'H67', pause: 'M67', reinraum: 'N67', fahrzeit: 'O67', verpfl: 'P67', uebern: 'R67', pausch: 'S67', kmgeld: 'Z67', sprit: 'AA67', pflege: 'AB67', rep: 'AD67', garage: 'AE67', sonst: 'AF67', km: 'X68', leih: 'X69', privat: 'X70', tachoE: 'X73' };
+  const mq = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false };
+  const isMobile = () => !!mq.matches;
+  const STATUS = ['Urlaub', 'Krank', 'Ü-frei', 'Bereitschaft'];
+
+  // ---------------- Grundgerüst ----------------
+  function shell() {
+    document.body.innerHTML = `
+<div id="app">
+  <div class="mtop"><button class="ib" id="mMenu" aria-label="Menü">☰</button><button class="ib" id="mPrev" aria-label="Vormonat">‹</button><div class="mt" id="mTitle"></div><button class="ib" id="mNext" aria-label="Folgemonat">›</button></div>
+  <div class="mstrip" id="mStrip"></div>
+  <div class="scrim" id="scrim"></div>
+  <aside class="side">
+    <div class="brand" title="leoBerTravelex ${APP_VERSION}"><div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7" width="17" height="12.5" rx="2.6"/><path d="M9 7V5.4A1.4 1.4 0 0 1 10.4 4h3.2A1.4 1.4 0 0 1 15 5.4V7"/><path d="M8 11.2v4.6M16 11.2v4.6"/><path d="M3.5 12.2h3M17.5 12.2h3"/></svg></div><div class="bt"><div class="b1"><span class="wm"><span class="wm1"><span class="wl">leo</span><span class="wb">Ber</span></span><span class="wm2">Travelex</span></span><span class="ver">${APP_VERSION}</span></div><div class="b2">supported by DioMar</div></div></div>
+    <div class="who" id="who"></div>
+    <div class="yearbox"><button class="ib" id="yPrev" title="Vorjahr">‹</button><select id="yearSel" aria-label="Abrechnungsjahr"></select><button class="ib" id="yNext" title="Folgejahr">›</button></div>
+    <nav id="monthNav"></nav>
+    <div class="sidefoot">
+      <button class="navbtn" id="btnInfo"><span class="ico">⚙</span>Stammdaten &amp; Feiertage</button>
+      <button class="navbtn" id="btnData"><span class="ico">⇅</span>Import / Export</button>
+      <button class="navbtn" id="btnDesign" title="Aufbau und Farben"><span class="ico">🎨</span><span id="designLbl">Aussehen</span></button>
+      <div class="saved" id="saved">${ARTIFACT ? 'Verbinde …' : 'Automatisch in diesem Browser gespeichert'}</div>
+    </div>
+  </aside>
+  <main id="main"></main>
+</div>
+<div id="print-root"></div>
+<div id="modal" class="modal hidden"></div>
+<div id="dlg" class="modal dlg hidden"></div>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+<datalist id="dlAnlass"></datalist>`;
+    $('#yearSel').addEventListener('change', e => switchYear(e.target.value));
+    $('#yPrev').onclick = () => stepYear(-1);
+    $('#yNext').onclick = () => stepYear(1);
+    $('#btnInfo').onclick = () => { drawer(false); if (!Y()) return; state.ui.view = 'info'; save(); render(); };
+    $('#btnData').onclick = () => { drawer(false); openDataDialog(); };
+    $('#mMenu').onclick = () => drawer(!$('#app').classList.contains('drawer'));
+    $('#btnDesign').onclick = () => { drawer(false); openLookDialog(); };
+    applyDesign();
+    $('#scrim').onclick = () => drawer(false);
+    $('#mPrev').onclick = () => stepMonth(-1);
+    $('#mNext').onclick = () => stepMonth(1);
+  }
+  function drawer(open) { $('#app').classList.toggle('drawer', !!open); }
+  // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
+  const APP_VERSION = 'v1.2';
+  const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
+  function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
+  function applyDesign() {
+    const d = designOf();
+    document.body.classList.toggle('d2', d === 'b'); document.body.classList.toggle('d1', d !== 'b');
+    const l = $('#designLbl'); if (l) l.textContent = 'Aussehen';
+    placeFoot(); applyFarben();
+  }
+
+  // ---- Farben (je Gerät): Hintergrund zart oder kräftig, Samstag und Sonntag ----
+  const FARB_KEY = 'reisekosten-farben-v1';
+  // [Name, hell, dunkel]
+  const BG_ZART = { mint: ['Mint', '#ecfdf5', '#0c1d1a'], tuerkis: ['Türkis', '#ecfeff', '#0b1c22'], himmel: ['Himmel', '#eff6ff', '#0d1628'], eis: ['Eis', '#f0f9ff', '#0c1a26'],
+    indigo: ['Indigo', '#eef2ff', '#11142c'], lavendel: ['Lavendel', '#f5f3ff', '#15122b'], rose: ['Rosé', '#fff1f2', '#221218'], pfirsich: ['Pfirsich', '#fff7ed', '#22170e'],
+    zitrone: ['Zitrone', '#fefce8', '#1d1b0d'], limette: ['Limette', '#f7fee7', '#141c0c'], sand: ['Sand', '#faf6ee', '#1c1913'], grau: ['Grau', '#f1f3f6', '#14171d'], hell: ['Hell', '#ffffff', '#0b0e16'] };
+  const BG_KRAFT = { indigo: ['Indigo', '#4338ca', '#2e2a7a'], violett: ['Violett', '#6d28d9', '#3f1d78'], ozean: ['Ozean', '#0369a1', '#0b3d5c'], petrol: ['Petrol', '#0f766e', '#0b433f'],
+    smaragd: ['Smaragd', '#047857', '#064230'], limette: ['Limette', '#4d7c0f', '#2c460b'], gold: ['Gold', '#b45309', '#5f3108'], orange: ['Orange', '#c2410c', '#66250a'],
+    koralle: ['Koralle', '#e2585b', '#6e2a2c'], kirsche: ['Kirsche', '#be123c', '#640c24'], magenta: ['Magenta', '#a21caf', '#561060'], schiefer: ['Schiefer', '#334155', '#1b2330'] };
+  const WE_FARBEN = { grau: ['Grau', '#eceff4', '#1e2433'], blau: ['Blau', '#e0edff', '#14213b'], tuerkis: ['Türkis', '#d9f5f2', '#0f2a2a'], gruen: ['Grün', '#e3f6e3', '#132a18'],
+    gelb: ['Gelb', '#fdf5d3', '#2c2812'], orange: ['Orange', '#ffe8d6', '#33200f'], rosa: ['Rosa', '#fde4ec', '#331722'], lila: ['Lila', '#ece6ff', '#221a3d'] };
+  function loadFarben() { try { return Object.assign({ bg: '', sa: '', so: '' }, JSON.parse(lsGet(FARB_KEY)) || {}); } catch (e) { return { bg: '', sa: '', so: '' }; } }
+  let farben = loadFarben();
+  function applyFarben() {
+    const root = document.documentElement, st = root.style;
+    const [art, key] = String(farben.bg || '').split(':');
+    const z = art === 'z' && BG_ZART[key], k = art === 'k' && BG_KRAFT[key];
+    root.toggleAttribute('data-farbe', !!(z || k)); root.toggleAttribute('data-kraeftig', !!k);
+    if (z) { st.setProperty('--fb-l', z[1]); st.setProperty('--fb-d', z[2]); }
+    if (k) { st.setProperty('--pb-l', k[1]); st.setProperty('--pb-d', k[2]); }
+    for (const d of ['sa', 'so']) {
+      const w = WE_FARBEN[farben[d]];
+      root.toggleAttribute('data-' + d, !!w);
+      if (w) { st.setProperty(`--${d}-l`, w[1]); st.setProperty(`--${d}-d`, w[2]); }
+    }
+  }
+  function setFarbe(k, v) { farben[k] = v; lsSet(FARB_KEY, JSON.stringify(farben)); applyFarben(); }
+  function openLookDialog() {
+    const modal = $('#modal');
+    const sw = (k, v, name, col, cur) => `<button class="swc${cur === v ? ' act' : ''}" data-fk="${k}" data-fv="${v}" title="${esc(name)}" aria-label="${esc(name)}" aria-pressed="${cur === v}"><span style="background:${col}"></span><i>${esc(name)}</i></button>`;
+    const row = (k, map, pre, cur) => Object.entries(map).map(([key, [n, c]]) => sw(k, pre + key, n, c, cur)).join('');
+    const draw = () => {
+      const d = designOf();
+      modal.innerHTML = `<div class="mbox look">
+<h2>Aussehen <span class="muted" style="font-size:13px;font-weight:500">– gilt für dieses Gerät</span></h2>
+<div class="grp"><div class="gl">Aufbau</div><div class="seg"><button class="${d === 'a' ? 'act' : ''}" data-des="a">▥ Seitenleiste</button><button class="${d === 'b' ? 'act' : ''}" data-des="b">▤ Leiste oben</button></div></div>
+<div class="grp"><div class="gl">Hintergrund – zart</div><div class="sws">${sw('bg', '', 'Standard', '#f3f5fa', farben.bg)}${row('bg', BG_ZART, 'z:', farben.bg)}</div></div>
+<div class="grp"><div class="gl">Hintergrund – kräftig <span class="muted">(Seite rund um die Inhalte, Eingabefelder bleiben hell)</span></div><div class="sws">${row('bg', BG_KRAFT, 'k:', farben.bg)}</div></div>
+<div class="grp"><div class="gl">Samstag</div><div class="sws">${sw('sa', '', 'Standard', '#f4f5f8', farben.sa)}${row('sa', WE_FARBEN, '', farben.sa)}</div></div>
+<div class="grp"><div class="gl">Sonntag</div><div class="sws">${sw('so', '', 'Standard', '#f4f5f8', farben.so)}${row('so', WE_FARBEN, '', farben.so)}</div></div>
+<div class="mact"><button class="btn primary" data-x>Fertig</button></div></div>`;
+      $$('[data-des]', modal).forEach(b => b.onclick = () => { setDesign(b.dataset.des); draw(); $('[data-des].act', modal).focus(); });
+      $$('[data-fk]', modal).forEach(b => b.onclick = () => { setFarbe(b.dataset.fk, b.dataset.fv); draw(); const f = $(`[data-fk="${b.dataset.fk}"][data-fv="${b.dataset.fv}"]`, modal); if (f) f.focus(); });
+      $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
+    };
+    draw(); modal.classList.remove('hidden');
+  }
+  // Design „Leiste oben“ am Desktop: Knöpfe oben rechts auch in der Tab-Reihenfolge vor den Monatsreitern
+  let mqPhone = null;
+  function placeFoot() {
+    if (!mqPhone) { mqPhone = window.matchMedia('(max-width:760px)'); if (mqPhone.addEventListener) mqPhone.addEventListener('change', placeFoot); }
+    const sf = $('.side .sidefoot'), nav = $('#monthNav'); if (!sf || !nav) return;
+    const top = document.body.classList.contains('d2') && !mqPhone.matches;
+    if (top) { if (sf.nextElementSibling !== nav) nav.before(sf); } else if (nav.nextElementSibling !== sf) nav.after(sf);
+    if (top) scrollActMonth();
+  }
+  function scrollActMonth() {
+    const nav = $('#monthNav'); const a = nav && $('.mbtn.act', nav);
+    if (a && document.body.classList.contains('d2') && nav.scrollWidth > nav.clientWidth + 1) nav.scrollLeft = a.offsetLeft - nav.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2;
+  }
+  function setDesign(d) {
+    if (!state.ui) state.ui = {};
+    state.ui.design = d === 'b' ? 'b' : 'a'; applyDesign(); save();
+    if (Y()) render();
+  }
+  function stepMonth(d) {
+    if (!Y()) return;
+    if (state.ui.view === 'info') { state.ui.view = 'month'; save(); render(); return; }
+    const i = MONTHS.indexOf(state.ui.month) + d; if (i < 0 || i > 11) return;
+    state.ui.month = MONTHS[i]; save(); render(); window.scrollTo(0, 0);
+  }
+
+  function renderSide() {
+    const years = Object.keys(state.years).sort();
+    if (!Y()) {
+      $('#yearSel').innerHTML = (years.length ? '' : '<option value="" selected>–</option>') + `<option value="__new">+ Neues Jahr…</option>`;
+      $('#who').textContent = ''; $('#monthNav').innerHTML = ''; $('#mTitle').textContent = 'Reisekosten';
+      return;
+    }
+    $('#yearSel').innerHTML = years.map(y => `<option ${y === state.current ? 'selected' : ''}>${y}</option>`).join('') + `<option value="__new">+ Neues Jahr…</option>`;
+    $('#who').textContent = disp('Info', 'B3') || '';
+    const nav = $('#monthNav');
+    nav.innerHTML = MONTHS.map((m, i) => {
+      const sp = val(m, 'M73'); const has = Object.keys(ovs(m)).length > 0;
+      const p1 = val(m, 'N2'), p2 = val(m, 'R2');
+      const per = typeof p1 === 'number' ? E.formatValue(p1, 'dd.mm.') .text + '–' + E.formatValue(p2, 'dd.mm.').text : '';
+      const act = state.ui.view !== 'info' && state.ui.month === m;
+      return `<button class="mbtn ${act ? 'act' : ''} ${has ? 'has' : ''}" data-m="${esc(m)}"><span class="mn">${esc(m)}</span><span class="mp">${per}</span><span class="ms">${typeof sp === 'number' && sp ? E.formatValue(sp, '#,##0.00 "€"').text : ''}</span></button>`;
+    }).join('');
+    $$('.mbtn', nav).forEach(b => b.onclick = () => { drawer(false); state.ui.month = b.dataset.m; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
+    if (!window.matchMedia('(max-width:760px)').matches) requestAnimationFrame(scrollActMonth);
+    // Monatsreiter (Design „Leiste oben“, Handy)
+    const st = $('#mStrip');
+    if (st) {
+      st.innerHTML = MONTHS.map(m => { const act = state.ui.view !== 'info' && state.ui.month === m; return `<button class="mchip ${act ? 'act' : ''}" data-m="${esc(m)}">${esc(m.slice(0, 3))}</button>`; }).join('');
+      $$('.mchip', st).forEach(b => b.onclick = () => { state.ui.month = b.dataset.m; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
+      const a = $('.mchip.act', st); if (a && st.scrollWidth > st.clientWidth) st.scrollLeft = a.offsetLeft - (st.clientWidth - a.offsetWidth) / 2;
+    }
+    $('#btnInfo').classList.toggle('act', state.ui.view === 'info');
+    const mt = $('#mTitle');
+    if (state.ui.view === 'info') mt.innerHTML = `Stammdaten <small>${esc(state.current)}</small>`;
+    else {
+      const m = state.ui.month; const p1 = val(m, 'N2'), p2 = val(m, 'R2');
+      mt.innerHTML = `${esc(m)} ${esc(state.current)}<small>${typeof p1 === 'number' ? E.formatValue(p1, 'dd.mm.').text + ' – ' + E.formatValue(p2, 'dd.mm.yyyy').text : ''}</small>`;
+    }
+  }
+
+  // Tabelle maximieren: nur die Tabelle füllt das Fenster (Esc oder „Verkleinern“ beendet)
+  let tblMax = false;
+  function setTblMax(on) {
+    tblMax = !!on;
+    const box = $('#tblBox'); if (box) box.classList.toggle('max', tblMax);
+    document.documentElement.classList.toggle('tblmax', tblMax && !!box);
+    const b = $('#tblMax'); if (b && !tblMax) b.focus();
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !tblMax || !$('#tblBox')) return;
+    if ($('.menu') || $('#scan.open') || !$('#dlg').classList.contains('hidden') || !$('#modal').classList.contains('hidden')) return;
+    if (document.activeElement && document.activeElement.classList.contains('editing')) return; // Esc bricht zuerst die Eingabe ab
+    e.preventDefault(); setTblMax(false);
+  });
+  function render() {
+    closeMenus();
+    renderSide();
+    if (ARTIFACT && !cloud && !localOnly) { renderLoading(); return; }
+    if (cloud && !cloud.ready) { renderLoading(); return; }
+    if (cloud && cloud.loadError) { renderLoadError(); return; }
+    if (!Y()) { renderWelcome(); return; }
+    if (state.ui.view === 'info') renderInfo(); else renderMonth();
+  }
+  function renderLoadError() {
+    $('#main').innerHTML = `<div class="loading"><div><div style="font-size:34px">⚠</div><b>Ihre Daten konnten nicht geladen werden.</b><p class="muted">Die gespeicherten Abrechnungen sind nicht verloren – der Speicher ist nur gerade nicht erreichbar.</p><button class="btn primary" id="reConn">Erneut versuchen</button></div></div>`;
+    $('#reConn').onclick = () => { cloud.ready = false; cloud.readonly = false; cloud.loadError = false; cloud.lostConn = false; renderLoading(); setSync('saving'); cloud.timer = setTimeout(() => { const n = $('#loadnote'); if (n) n.textContent = 'Ihre Daten sind gerade nicht erreichbar. Die Verbindung wird weiter versucht …'; setSync('offline'); }, 10000); subscribe(); };
+  }
+  function renderLoading() {
+    $('#main').innerHTML = `<div class="loading"><div><div class="spin"></div><div id="loadnote">Daten werden geladen …</div></div></div>`;
+  }
+  function renderWelcome() {
+    const y = new Date().getFullYear();
+    $('#main').innerHTML = `<div class="welcome">
+<div class="crumb">Willkommen</div><h1>Reisekosten&shy;abrechnung</h1>
+<p class="period">${cloud ? 'Ihre Daten werden privat in Ihrem Claude-Konto gespeichert und stehen auf PC und Handy gleichermaßen zur Verfügung.' : localOnly ? 'Hinweis: Der Online-Speicher ist in dieser Ansicht nicht verfügbar. Daten bleiben nur bis zum Schließen erhalten – bitte Datensicherung exportieren.' : 'Ihre Daten werden in diesem Browser gespeichert.'}</p>
+<div class="opts">
+<label class="opt"><span class="big">⤒</span><div><b>Excel-Datei einlesen</b><span>Vorhandene Abrechnung (z. B. „RK - ${y}.xlsx“) übernehmen – alle Monate, Stammdaten und Unterschrift.</span></div><input type="file" accept=".xlsx" id="wXlsx" hidden></label>
+<label class="opt"><span class="big">⇅</span><div><b>Datensicherung laden</b><span>Eine mit dieser App gespeicherte Sicherung (.json) wiederherstellen.</span></div><input type="file" accept=".json,application/json" id="wJson" hidden></label>
+<button class="opt" id="wNew"><span class="big">＋</span><div><b>Neu beginnen</b><span>Leeres Abrechnungsjahr anlegen und Stammdaten eintragen.</span></div></button>
+</div></div>`;
+    $('#wXlsx').onchange = e => importXlsxFile(e.target);
+    $('#wJson').onchange = e => importJsonFile(e.target);
+    $('#wNew').onclick = () => newYear(guessYear());
+  }
+  function guessYear() { const d = new Date(); return d.getMonth() === 11 && d.getDate() > 20 ? d.getFullYear() + 1 : d.getFullYear(); }
+
+  // ---------------- Monatsansicht ----------------
+  function renderMonth() {
+    document.documentElement.classList.remove('tblmax');
+    const m = state.ui.month;
+    const tab = state.ui.tab || 'reise';
+    const main = $('#main');
+    const nRec = monthReceipts(state.current, m).length;
+    main.innerHTML = `
+<header class="mhead">
+  <div>
+    <h1>${esc(m)} <span class="yr">${esc(state.current)}</span></h1>
+    <div class="period" id="period"></div>
+  </div>
+  <div class="actions">
+    <button class="btn ghost" id="prevM" title="Vormonat">‹</button>
+    <button class="btn ghost" id="nextM" title="Folgemonat">›</button>
+    <button class="btn" id="btnScan"><span>📷</span> Beleg scannen</button>
+    <button class="btn primary" id="btnPrint"><span>🖨</span> ${ARTIFACT ? 'PDF / Drucken' : 'Drucken / PDF'}</button>
+  </div>
+</header>
+<div class="tabs">
+  <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}"><span class="ti">🗓</span><span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
+  <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}"><span class="ti">🚗</span><span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
+  <button data-tab="belege" class="t-belege ${tab === 'belege' ? 'act' : ''}"><span class="ti">🧾</span><span class="tl">Belege</span><span class="ts">Belege</span>${nRec ? ` <span class="cnt">${nRec}</span>` : ''}</button>
+  <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}"><span class="ti">🖨</span><span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
+</div>
+<section id="tabbody"></section>
+<section class="kpis" id="kpis"></section>
+<button class="fab" id="fabScan" aria-label="Beleg scannen">📷</button>`;
+    $$('.tabs button', main).forEach(b => b.onclick = () => { state.ui.tab = b.dataset.tab; save(); renderMonth(); });
+    $('#prevM').onclick = () => { const i = MONTHS.indexOf(m); if (i > 0) { state.ui.month = MONTHS[i - 1]; save(); render(); } };
+    $('#nextM').onclick = () => { const i = MONTHS.indexOf(m); if (i < 11) { state.ui.month = MONTHS[i + 1]; save(); render(); } };
+    $('#btnPrint').onclick = () => openPrintDialog();
+    $('#btnScan').onclick = startScan; $('#fabScan').onclick = startScan;
+    if (tab === 'belege') { renderReceipts(); refreshMonth(); return; }
+    if (tab === 'druck') renderPreview(); else if (isMobile()) renderCards(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab); else renderTable(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab);
+    refreshMonth();
+  }
+
+  function renderTable(fields, tab) {
+    const m = state.ui.month;
+    const body = $('#tabbody');
+    const opts = [6, 7, 8].map(r => val('Info', 'G' + r)).filter(v => typeof v === 'number' && v > 0);
+    const tl = tab === 'reise' ? 'Reise &amp; Arbeitszeit' : 'Fahrzeug &amp; Kosten';
+    let h = `<div class="tblbox${tblMax ? ' max' : ''}" id="tblBox"><div class="maxbar"><b>${esc(m)} ${esc(state.current)}</b><span class="muted">${tl}</span><span class="sp"></span><button class="btn sm ghost" id="mxPrev" title="Vormonat" aria-label="Vormonat">‹</button><button class="btn sm ghost" id="mxNext" title="Folgemonat" aria-label="Folgemonat">›</button><button class="btn sm" id="tblMin" title="Zurück zur normalen Ansicht (Esc)">⤡ Verkleinern</button></div>
+<button class="maxbtn" id="tblMax" title="Tabelle maximieren – nur die Tabelle im Fenster (Esc beendet)" aria-label="Tabelle maximieren">⤢</button>
+<div class="tablewrap"><table class="days ${tab}"><thead><tr class="g"><th class="dcol" rowspan="2">Datum</th>`;
+    const gs = new Set(); fields.forEach((f, i) => { if (i === 0 || GROUPS[f.key] !== GROUPS[fields[i - 1].key]) gs.add(f.key); });
+    for (let i = 0; i < fields.length;) { const g = GROUPS[fields[i].key]; let n = 0; while (i + n < fields.length && GROUPS[fields[i + n].key] === g) n++; h += `<th colspan="${n}" class="gs ${GCLS[g] || ''}">${esc(g || '')}</th>`; i += n; }
+    h += `</tr><tr class="l">`;
+    for (const f of fields) h += `<th style="min-width:${f.w}px" class="${f.calc ? 'calc' : ''}${gs.has(f.key) ? ' gs' : ''}">${esc(f.label)}</th>`;
+    h += `</tr></thead><tbody>`;
+    for (const r of DAY_ROWS) {
+      h += `<tr data-r="${r}"><td class="dcol"><div class="dd" data-d="${r}"></div><div class="tag" data-tag="${r}"></div></td>`;
+      for (const f of fields) {
+        const g = gs.has(f.key) ? ' gs' : '';
+        if (f.calc) { h += `<td class="calc${g}"><span data-calc="${f.col + (r + f.off)}"></span></td>`; continue; }
+        h += `<td class="${f.key === 'anlass' ? 'wide' : ''}${g}">${fieldInput(f, r, opts)}</td>`;
+      }
+      h += `</tr>`;
+    }
+    h += `</tbody><tfoot><tr><td class="dcol">Summe</td>`;
+    for (const f of fields) {
+      const sumRef = SUM_REF[f.key];
+      h += `<td class="calc${gs.has(f.key) ? ' gs' : ''}">${sumRef ? `<span data-calc="${sumRef}"></span>` : ''}</td>`;
+    }
+    h += `</tr></tfoot></table></div></div>`;
+    h += notesHtml(tab);
+    body.innerHTML = h;
+    wireInputs(body);
+    $('#tblMax').onclick = () => setTblMax(true);
+    $('#tblMin').onclick = () => setTblMax(false);
+    const go = d => { const i = MONTHS.indexOf(m) + d; if (i >= 0 && i < 12) { state.ui.month = MONTHS[i]; save(); render(); } };
+    $('#mxPrev').onclick = () => go(-1); $('#mxNext').onclick = () => go(1);
+    $('#mxPrev').disabled = MONTHS.indexOf(m) === 0; $('#mxNext').disabled = MONTHS.indexOf(m) === 11;
+    document.documentElement.classList.toggle('tblmax', tblMax);
+  }
+  function pauschOpts() { return [6, 7, 8].map(r => val('Info', 'G' + r)).filter(v => typeof v === 'number' && v > 0); }
+  function fieldInput(f, r, opts) {
+    const ref = f.col + (r + f.off);
+    if (f.kind === 'select') return `<select class="in" data-ref="${ref}" data-key="${f.key}" data-kind="money" aria-label="${esc(f.label)}"><option value=""></option>${opts.map(o => `<option value="${o}">${E.formatValue(o, '#,##0.00 "€"').text}</option>`).join('')}</select>`;
+    const im = f.kind === 'time' || f.kind === 'num' || f.kind === 'money' ? ' inputmode="decimal"' : '';
+    let h = `<div class="inwrap"><input class="in ${f.kind}${f.unit ? ' hu' : ''}"${f.unit && !f.formula ? ' placeholder=" "' : ''} data-ref="${ref}" data-key="${f.key}" data-kind="${f.kind}"${im} enterkeyhint="next" ${f.list ? 'list="dlAnlass"' : ''} ${f.formula ? 'data-formula="1"' : ''} autocomplete="off" spellcheck="false" aria-label="${esc(f.label)}">`;
+    if (f.unit) h += `<span class="unit">${f.unit}</span>`;
+    if (f.key === 'anlass') h += `<button class="stbtn" data-st="${r}" title="Urlaub / Krank / Ü-frei / Bereitschaft" aria-label="Status wählen">▾</button>`;
+    return h + `</div>`;
+  }
+  // Handy: Tageskarten statt breiter Tabelle
+  function renderCards(fields, tab) {
+    const m = state.ui.month; const body = $('#tabbody'); const opts = pauschOpts();
+    const totRef = tab === 'reise' ? 'H' : 'Z';
+    const fld = (f, r) => {
+      const full = f.key === 'anlass' || f.key === 'zusatz' || f.key === 'bem' ? ' full' : '';
+      if (f.calc) return `<div class="fld${full}"><span class="fl">${esc(f.label)}</span><div class="calcv"><span data-calc="${f.col + (r + f.off)}"></span></div></div>`;
+      return `<label class="fld${full}"><span class="fl">${esc(f.label)}${f.formula ? ' <span class="fx">ƒ</span>' : ''}</span>${fieldInput(f, r, opts)}</label>`;
+    };
+    const mainF = fields.filter(f => f.main), extra = fields.filter(f => !f.main && !(tab === 'reise' && f.key === 'std') && !(tab === 'kfz' && f.key === 'kmgeld'));
+    let h = '<div class="cards">';
+    for (const r of DAY_ROWS) {
+      h += `<div class="dcard" data-r="${r}"><div class="dch"><div class="dd" data-d="${r}"></div><div class="tag" data-tag="${r}"></div><div class="tot"><span data-calc="${totRef}${r}"></span></div></div>
+<div class="fgrid">${mainF.map(f => fld(f, r)).join('')}</div>
+<details><summary>${tab === 'reise' ? 'Weitere Angaben' : 'Kosten &amp; Weiteres'}<span class="sx" data-sx="${r}"></span></summary><div class="fgrid">${extra.map(f => fld(f, r)).join('')}</div></details></div>`;
+    }
+    h += '</div><div class="card"><h3>Summen</h3><div class="sumcard">';
+    for (const f of fields) { const sr = SUM_REF[f.key]; if (sr) h += `<div><span>${esc(f.label)}</span><b data-calc="${sr}"></b></div>`; }
+    h += '</div></div>' + notesHtml(tab);
+    body.innerHTML = h;
+    wireInputs(body);
+  }
+  function notesHtml(tab) {
+    let h = '';
+    if (tab === 'kfz') h += `<div class="card odo" id="odoCard"></div>`;
+    if (tab === 'kfz') h += `<div class="card notes"><label>Bemerkung (Kfz-Blatt)<textarea class="in" data-ref="Y69" data-kind="text" rows="3"></textarea></label><label>Überstunden auf Zeitkonto<input class="in" data-ref="D73" data-kind="num"></label><label>Tacho-Startwert des Monats<input class="in" data-ref="W5" data-kind="num" data-formula="1"></label></div>`;
+    else if (!isMobile()) h += `<div class="card notes"><div class="hint"><b>Tipps:</b> Uhrzeiten als <code>7</code>, <code>715</code> oder <code>7:15</code> eingeben · <kbd>Enter</kbd> springt zum nächsten Tag · Über <b>▾</b> Urlaub, Krank, Ü-frei oder Bereitschaft eintragen · Felder mit <span class="fx">ƒ</span> werden automatisch berechnet und können überschrieben werden (leeren = wieder automatisch).</div></div>`;
+    else h += `<div class="card notes"><div class="hint"><b>Tipps:</b> Uhrzeiten als <code>7</code>, <code>715</code>, <code>7,30</code> oder <code>7,5</code> (= 7:30) eingeben · Über <b>▾</b> Urlaub, Krank, Ü-frei oder Bereitschaft eintragen · Felder mit <span class="fx">ƒ</span> werden automatisch berechnet (leeren = wieder automatisch).</div></div>`;
+    return h;
+  }
+  function wireInputs(body) {
+    const m = state.ui.month;
+    $$('.in', body).forEach(inp => {
+      inp.addEventListener('focus', () => { if (inp.tagName !== 'SELECT') { inp.value = editString(m, inp.dataset.ref); inp.dataset.orig = inp.value; } inp.classList.add('editing'); if (inp.select && inp.tagName === 'INPUT') inp.select(); });
+      inp.addEventListener('blur', () => { if (inp.tagName !== 'SELECT') commitInput(inp); inp.classList.remove('editing'); });
+      inp.addEventListener('change', () => { if (inp.tagName === 'SELECT') commitInput(inp); });
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && inp.tagName !== 'TEXTAREA') { e.preventDefault(); if (isMobile()) moveNext(inp); else moveVert(inp, e.shiftKey ? -1 : 1); }
+        else if (e.key === 'Escape') { e.stopPropagation(); if (inp.tagName === 'SELECT') { inp.blur(); refreshMonth(); return; } inp.value = editString(m, inp.dataset.ref); inp.blur(); }
+        else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && inp.tagName === 'INPUT' && !inp.getAttribute('list')) { e.preventDefault(); moveVert(inp, e.key === 'ArrowDown' ? 1 : -1); }
+      });
+    });
+    $$('.stbtn', body).forEach(b => b.onclick = e => { e.preventDefault(); statusMenu(b, +b.dataset.st); });
+    fillDatalist();
+  }
+
+  function moveVert(inp, dir) {
+    const row = inp.closest('[data-r]'); if (!row) { inp.blur(); return; }
+    let t = row; for (;;) { t = dir > 0 ? t.nextElementSibling : t.previousElementSibling; if (!t || !t.matches('[data-r]')) { inp.blur(); return; } if (!t.classList.contains('off')) break; }
+    const ni = t.querySelector(`.in[data-key="${inp.dataset.key}"]`); if (ni) { ni.focus(); ni.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  }
+  function moveNext(inp) {
+    const all = $$('#tabbody .in').filter(x => x.tagName === 'INPUT' && !x.closest('details:not([open])') && x.getClientRects().length > 0);
+    const i = all.indexOf(inp); if (i >= 0 && all[i + 1]) all[i + 1].focus(); else inp.blur();
+  }
+
+  function commitInput(inp) {
+    const m = state.ui.month; const ref = inp.dataset.ref; const kind = inp.dataset.kind;
+    if (inp.tagName !== 'SELECT' && inp.dataset.orig !== undefined && inp.value === inp.dataset.orig) { delete inp.dataset.orig; refreshMonth(); return; }
+    const before = JSON.stringify(ovs(m)[ref]);
+    let entry;
+    const raw = inp.tagName === 'SELECT' ? inp.value.replace('.', ',') : (kind === 'text' ? inp.value : inp.value.trim());
+    try { entry = entryFromInput(m, ref, raw, kind); }
+    catch (err) { toast(err.message, true); inp.classList.add('err'); setTimeout(() => inp.classList.remove('err'), 2500); return; }
+    delete inp.dataset.orig;
+    // Formelzelle geleert -> Automatik wiederherstellen
+    if (inp.dataset.formula && (inp.value.trim() === '')) entry = undefined;
+    const wasOdo = isOdoCell(ovs(m)[ref]);
+    if (inp.dataset.formula && ovs(m)[ref] && ovs(m)[ref].src === 'vj' && inp.value.trim() === '') { refreshMonth(); return; }
+    if (JSON.stringify(entry) === before) { refreshMonth(); return; }
+    if (wasOdo && (entry === undefined || entry.v === null || entry.v === '')) { odoExclude(m, ref); refreshMonth(); setTimeout(renderSide, 0); return; }
+    setCell(m, ref, entry);
+    if (m === 'Januar' && ref === 'W5' && entry === undefined) rebuild(); // wieder automatisch vom Vorjahr
+    if (/^[WX]\d+$/.test(ref) && Object.keys(state.odo || {}).length && applyOdo()) save(); // Abweichungen zum km-Stand neu prüfen
+    refreshMonth(); setTimeout(renderSide, 0);
+  }
+
+  function statusMenu(btn, r) {
+    closeMenus();
+    const m = state.ui.month;
+    const menu = document.createElement('div'); menu.className = 'menu';
+    menu.innerHTML = STATUS.map(s => `<button data-s="${esc(s)}">${esc(s)}</button>`).join('') + `<button data-s="" class="muted">Leeren</button>`;
+    document.body.appendChild(menu);
+    const place = () => {
+      const rc = btn.getBoundingClientRect(); const mh = menu.offsetHeight;
+      menu.style.left = Math.max(4, Math.min(window.innerWidth - 168, rc.right - 160)) + 'px';
+      menu.style.top = (rc.bottom + 4 + mh > window.innerHeight ? Math.max(4, rc.top - 4 - mh) : rc.bottom + 4) + 'px';
+    };
+    place(); menu._anchor = btn; menu._place = place;
+    menu.setAttribute('role', 'menu'); $$('button', menu).forEach(x => x.setAttribute('role', 'menuitem'));
+    const items = $$('button', menu); if (items[0]) items[0].focus({ preventScroll: true });
+    menu.addEventListener('keydown', e => {
+      const i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenus(); btn.focus(); }
+      else if (e.key === 'Tab') { closeMenus(); btn.focus(); }
+    });
+    $$('button', menu).forEach(b => b.onclick = async () => {
+      if (state.ui.month !== m || !menu.isConnected) { closeMenus(); return; }
+      const cur = String(val(m, 'C' + r) || '').trim();
+      closeMenus();
+      if (cur && !STATUS.some(x => cur.toLowerCase() === x.toLowerCase()) && !(await askConfirm(`„${cur}“ ersetzen durch „${b.dataset.s || '(leer)'}“?`, 'Ersetzen'))) return;
+      setCell(m, 'C' + r, b.dataset.s ? { v: b.dataset.s } : undefined); refreshMonth(); renderSide();
+    });
+    setTimeout(() => document.addEventListener('pointerdown', outside), 0);
+    function outside(e) { if (!menu.contains(e.target)) { closeMenus(); document.removeEventListener('pointerdown', outside); } }
+  }
+  function closeMenus() { $$('.menu').forEach(x => x.remove()); }
+  window.addEventListener('scroll', () => {
+    // Menü bleibt am Knopf; erst wenn der Knopf aus dem Bild scrollt, schließt es
+    for (const mn of $$('.menu:not(.celled)')) {
+      const an = mn._anchor; const rc = an && an.isConnected ? an.getBoundingClientRect() : null;
+      if (!rc || !mn._place || rc.bottom < 0 || rc.top > window.innerHeight || !rc.height) { closeMenus(); return; }
+      mn._place();
+    }
+  }, true);
+
+  function fillDatalist() {
+    const set = new Map();
+    for (const y of Object.values(state.years)) for (const mo of Object.values(y.months || {})) for (const [ref, e] of Object.entries(mo)) {
+      const p = E.parseRef(ref); if (p && p.c === 3 && p.r >= 5 && p.r <= 66 && e && typeof e.v === 'string' && e.v.trim().length > 1) { const k = e.v.trim(); set.set(k, (set.get(k) || 0) + 1); }
+    }
+    $('#dlAnlass').innerHTML = [...set.entries()].sort((a, b) => b[1] - a[1]).slice(0, 300).map(([k]) => `<option value="${esc(k)}">`).join('');
+  }
+
+  // Werte, Platzhalter, Zeilenfarben aktualisieren
+  function refreshMonth() {
+    const m = state.ui.month; if (!m || state.ui.view === 'info') return;
+    const nr = disp(m, 'H2'); const n2 = val(m, 'N2'), r2 = val(m, 'R2');
+    if ($('#nr')) $('#nr').textContent = nr;
+    if ($('#period') && typeof n2 === 'number') $('#period').textContent = `Zeitraum ${E.formatValue(n2, 'dddd, dd.mm.yyyy').text} – ${E.formatValue(r2, 'dddd, dd.mm.yyyy').text}`;
+    renderKpis(m);
+    const body = $('#tabbody'); if (!body) return;
+    if (state.ui.tab === 'druck') { renderPreview(); return; }
+    if (state.ui.tab === 'belege') return;
+    const fills = layout.cfFills(wb, m);
+    const todayS = isoSerial(isoLocal(new Date())); let firstRow = true;
+    for (const tr of $$('[data-r]', body)) {
+      const r = +tr.dataset.r; const d = val(m, 'A' + r);
+      const valid = typeof d === 'number';
+      tr.classList.toggle('off', !valid);
+      if (!valid) continue;
+      tr.classList.toggle('today', d === todayS);
+      const wd = E.formatValue(d, 'ddd').text.slice(0, 2);
+      tr.classList.toggle('wk', !firstRow && wd === 'Mo'); firstRow = false;
+      tr.classList.toggle('sa', wd === 'Sa'); tr.classList.toggle('so', wd === 'So');
+      $('[data-d]', tr).innerHTML = `<b>${E.formatValue(d, 'ddd').text}</b> ${E.formatValue(d, 'dd.mm.').text}`;
+      const fill = (fills[r + ',1'] || '').toUpperCase();
+      tr.classList.toggle('we', fill === '#D9D9D9');
+      tr.classList.toggle('hol', fill === '#FFFF99');
+      tr.classList.toggle('uefrei', fill === '#F8CBAD');
+      const holName = disp(m, 'E' + (r + 1));
+      const c1 = String(val(m, 'C' + r) || '');
+      let tag = holName || '';
+      if (!tag) { const st = STATUS.find(s => c1.toLowerCase().startsWith(s.toLowerCase())); if (st) tag = st; }
+      if (!tag && fill === '#D9D9D9') tag = 'Wochenende';
+      $('[data-tag]', tr).textContent = tag;
+      const sx = $('[data-sx]', tr);
+      if (sx) {
+        const parts = $$('details .in', tr).filter(x => hasOverride(m, x.dataset.ref)).map(x => { const lab = x.getAttribute('aria-label') || ''; const rv = val(m, x.dataset.ref); if (rv === 0 || rv === null || rv === '') return ''; const v = inputDisplay(m, x.dataset.ref, x.dataset.kind); const u = x.parentElement && x.parentElement.querySelector('.unit'); return v ? `${lab} ${v}${u ? ' ' + u.textContent : ''}` : ''; }).filter(Boolean);
+        sx.textContent = parts.length ? '· ' + parts.join(' · ') : '';
+      }
+    }
+    $$('[data-calc]', body).forEach(s => { s.textContent = disp(m, s.dataset.calc); });
+    $$('.in', body).forEach(inp => {
+      if (document.activeElement === inp) return;
+      const ref = inp.dataset.ref;
+      if (inp.tagName === 'SELECT') {
+        const v = val(m, ref); const sv = (typeof v === 'number' && v) ? String(v) : (typeof v === 'string' ? v : '');
+        if (sv && !Array.from(inp.options).some(o => o.value === sv)) { const o = document.createElement('option'); o.value = sv; o.textContent = typeof v === 'number' ? E.formatValue(v, '#,##0.00 "€"').text : sv; inp.appendChild(o); }
+        inp.value = sv; return;
+      }
+      const ov = hasOverride(m, ref);
+      const oc = ov ? ovs(m)[ref] : null;
+      const auto = isOdoCell(oc), vj = !!(oc && oc.src === 'vj');
+      inp.classList.toggle('odo', auto);
+      if (auto) { inp.value = inputDisplay(m, ref, inp.dataset.kind); inp.placeholder = ''; inp.classList.remove('ovr'); inp.title = 'Automatisch aus dem Kilometerstand (Renault, 05:00 / 23:59) – überschreiben oder leeren möglich'; return; }
+      if (vj) { inp.value = ''; inp.placeholder = disp(m, ref) + '  ƒ'; inp.classList.remove('ovr'); inp.title = 'Automatisch: Tacho-Ende Dezember des Vorjahres – Eingabe überschreibt'; return; }
+      if (inp.dataset.formula) {
+        const auto = disp(m, ref);
+        inp.value = ov ? disp(m, ref) : '';
+        inp.placeholder = ov ? '' : (auto.trim() ? auto + '  ƒ' : '');
+        inp.classList.toggle('ovr', ov);
+        inp.title = ov ? 'Manuell überschrieben – Feld leeren für automatische Berechnung' : 'Automatisch berechnet – Eingabe überschreibt';
+      } else {
+        inp.value = ov ? inputDisplay(m, ref, inp.dataset.kind) : '';
+        inp.title = '';
+      }
+    });
+    if (state.ui.tab === 'kfz') renderOdoCard();
+  }
+
+  function inputDisplay(m, ref, kind) {
+    const v = val(m, ref);
+    if (v === null || v === undefined) return '';
+    if (typeof v !== 'number') return E.isErr(v) ? E.formatValue(v).text : String(v);
+    if (kind === 'money') return E.formatValue(v, '#,##0.00').text;
+    if (kind === 'time') return E.formatValue(v, 'h:mm').text;
+    if (kind === 'text') return String(v).replace('.', ',');
+    return disp(m, ref, { zero: true });
+  }
+
+  function renderKpis(m) {
+    const k = $('#kpis'); if (!k) return;
+    const n = (ref, f) => { const v = val(m, ref); return typeof v === 'number' ? E.formatValue(v, f).text : '–'; };
+    const ue = val(m, 'M70');
+    k.innerHTML = `
+<div class="kpi k1" title="Übernachtungspauschale ${n('M72', '#,##0.00 "€"')}"><div class="kl"><span class="kic">€</span>Spesen gesamt</div><div class="kv accent">${n('M73', '#,##0.00 "€"')}</div><div class="ks">Übernachtungspauschale ${n('M72', '#,##0.00 "€"')}</div></div>
+<div class="kpi k2" title="Soll ${n('M68', '#,##0.00')} h"><div class="kl"><span class="kic">⏱</span>Arbeitsstunden</div><div class="kv">${n('M69', '#,##0.00')}</div><div class="ks">Soll ${n('M68', '#,##0.00')} h</div></div>
+<div class="kpi k3" title="Reinraum ${n('M71', '#,##0.00')} h"><div class="kl"><span class="kic">＋</span>Überstunden</div><div class="kv ${typeof ue === 'number' && ue > 0 ? 'pos' : ''}">${typeof ue === 'number' ? E.formatValue(ue, '#,##0.00').text : '0,00'}</div><div class="ks">Reinraum ${n('M71', '#,##0.00')} h</div></div>
+<div class="kpi k4" title="Feiertag ${disp(m, 'D69', { zero: true }) || 0} · Urlaub ${disp(m, 'D70', { zero: true }) || 0} · Krank ${disp(m, 'D71', { zero: true }) || 0} · Ü-frei ${disp(m, 'D72', { zero: true }) || 0}"><div class="kl"><span class="kic">📅</span>Arbeitstage</div><div class="kv">${disp(m, 'D68', { zero: true }) || '0'} <small>/ ${disp(m, 'D67', { zero: true })}</small></div><div class="ks">Feiertag ${disp(m, 'D69', { zero: true }) || 0} · Urlaub ${disp(m, 'D70', { zero: true }) || 0} · Krank ${disp(m, 'D71', { zero: true }) || 0} · Ü-frei ${disp(m, 'D72', { zero: true }) || 0}</div></div>
+<div class="kpi k5" title="Tacho Monatsende ${n('X73', '#,##0')}"><div class="kl"><span class="kic">🚗</span>Gefahrene km</div><div class="kv">${n('X68', '#,##0')}</div><div class="ks">Tacho Monatsende ${n('X73', '#,##0')}</div></div>`;
+  }
+
+  // ---------------- Druckansicht (WYSIWYG, jede Zelle editierbar) ----------------
+  function renderPreview() {
+    const m = state.ui.month; const body = $('#tabbody');
+    const sig = sigSrc();
+    body.innerHTML = `<div class="prevbar"><span>Exakte Druckausgabe (A4, 100 %). Klick auf eine Zelle bearbeitet sie direkt – wie in Excel.</span></div>
+<div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig })}</div>`;
+    fitPreview();
+    $$('.hit', body).forEach(h => h.onclick = e => cellEditor(m, h.dataset.ref, h));
+  }
+  function fitPreview() {
+    const pv = $('.preview'); if (!pv) return;
+    const w = pv.clientWidth - (isMobile() ? 20 : 40); const pw = 793.7; const s = Math.min(1.6, Math.max(0.25, w / pw));
+    pv.style.setProperty('--z', s);
+  }
+  window.addEventListener('resize', () => fitPreview());
+
+  function cellEditor(sheet, ref, anchor) {
+    closeMenus();
+    const st = layout.styleOf(ref);
+    const ed = document.createElement('div'); ed.className = 'menu celled';
+    const b = baseEntry(sheet, ref); const ov = hasOverride(sheet, ref);
+    const cur = ov ? editString(sheet, ref) : (b && b.f ? '=' + toGermanFormula(b.f) : (b && b.v != null ? String(b.v) : ''));
+    ed.innerHTML = `<div class="ceh"><b>${esc(sheet)}!${ref}</b>${st.locked ? '<span class="lock">berechnet / Vorlage</span>' : ''}${ov ? '<span class="lock ovr">geändert</span>' : ''}</div>
+<input class="cein" value="${esc(cur)}" spellcheck="false"><div class="ceb"><button class="btn sm primary">Übernehmen</button>${ov ? '<button class="btn sm ghost" data-reset>Original wiederherstellen</button>' : ''}<button class="btn sm ghost" data-x>Abbrechen</button></div>`;
+    document.body.appendChild(ed);
+    const rc = anchor.getBoundingClientRect();
+    ed.style.left = Math.max(8, Math.min(window.innerWidth - 340, rc.left)) + 'px';
+    ed.style.top = Math.min(window.innerHeight - 140, rc.bottom + 6) + 'px';
+    const inp = $('.cein', ed); inp.focus(); inp.select();
+    const y0 = state.current;
+    const outside = e => { if (!ed.isConnected) { document.removeEventListener('pointerdown', outside); return; } if (!ed.contains(e.target)) { ed.remove(); document.removeEventListener('pointerdown', outside); } };
+    setTimeout(() => document.addEventListener('pointerdown', outside), 0);
+    const apply = () => {
+      if (state.current !== y0 || !wb.sheets[sheet]) { ed.remove(); return; }
+      try {
+        const t = inp.value;
+        if (t === cur) { ed.remove(); return; } // unverändert: nichts tun
+        let entry;
+        if (t === '' && b && (b.f || b.v != null)) entry = { v: null };
+        else if (t === '') entry = undefined;
+        else entry = entryFromInput(sheet, ref, t, st.fmt === '@' ? 'text' : null);
+        if (b && entry && JSON.stringify(entry) === JSON.stringify(b)) entry = undefined;
+        setCell(sheet, ref, entry); ed.remove(); refreshMonth(); renderSide();
+      } catch (err) { toast(err.message, true); }
+    };
+    $('.primary', ed).onclick = apply;
+    $('[data-x]', ed).onclick = () => ed.remove();
+    const rs = $('[data-reset]', ed); if (rs) rs.onclick = () => { setCell(sheet, ref, undefined); ed.remove(); refreshMonth(); renderSide(); };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') apply(); if (e.key === 'Escape') ed.remove(); });
+  }
+
+  // ---------------- Drucken ----------------
+  function sigSrc() { const s = Y().signature; return s === null || s === undefined ? TPL.signature : s; }
+  const CAN_PRINT = !ARTIFACT && typeof window.print === 'function';
+  function openPrintDialog() {
+    const m = state.ui.month;
+    const modal = $('#modal');
+    const canShare = !ARTIFACT && isMobile() && navigator.canShare && (() => { try { return navigator.canShare({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] }); } catch (e) { return false; } })();
+    modal.innerHTML = `<div class="mbox">
+<h2>${CAN_PRINT ? 'Drucken / PDF' : 'PDF erstellen'}</h2>
+<div class="grp"><div class="gl">Monate</div><div class="mgrid">${MONTHS.map(x => `<label class="chk"><input type="checkbox" value="${esc(x)}" ${x === m ? 'checked' : ''}>${esc(x)}</label>`).join('')}</div>
+<div class="quick"><button class="link" data-q="cur">nur aktueller Monat</button> · <button class="link" data-q="filled">alle mit Einträgen</button> · <button class="link" data-q="all">alle</button></div></div>
+<div class="grp"><div class="gl">Seiten</div><label class="chk"><input type="checkbox" id="pg1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="pg2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="pgB" ${Object.values(receiptsOf(state.current)).some(r => !r.noimg) ? 'checked' : ''}>Belege anhängen (Originalgröße)</label></div>
+<div class="note">${CAN_PRINT ? '<b>Drucken:</b> Im Druckdialog Papierformat <b>A4</b>, Skalierung <b>100 % / Standard</b>, Ränder <b>Standard</b>, <b>Hintergrundgrafiken an</b>.<br>' : ''}<b>PDF:</b> Seitenbild identisch zum Excel-Ausdruck (A4 hoch). Beim Drucken der PDF <b>„Tatsächliche Größe“ bzw. 100 %</b> wählen – nicht „An Seite anpassen“.</div>
+<div class="mact"><button class="btn ghost" data-x>Abbrechen</button>${canShare ? '<button class="btn" data-share>⇪ Teilen</button>' : ''}<button class="btn ${CAN_PRINT ? '' : 'primary'}" data-pdf>⤓ PDF speichern</button>${CAN_PRINT ? '<button class="btn primary" data-go>🖨 Drucken</button>' : ''}</div></div>`;
+    modal.classList.remove('hidden');
+    $$('[data-q]', modal).forEach(b => b.onclick = () => {
+      const filled = x => Object.entries(Y().months[x] || {}).some(([k, c]) => !(c && c.src === 'vj')) || monthReceipts(state.current, x).length > 0;
+      $$('.mgrid input', modal).forEach(c => { c.checked = b.dataset.q === 'all' ? true : b.dataset.q === 'cur' ? c.value === m : filled(c.value); });
+    });
+    const sel = () => {
+      const months = $$('.mgrid input', modal).filter(c => c.checked).map(c => c.value);
+      const pages = [$('#pg1').checked ? 0 : null, $('#pg2').checked ? 1 : null].filter(x => x !== null);
+      const rec = $('#pgB').checked;
+      if (!months.length || (!pages.length && !rec)) { toast('Bitte mindestens einen Monat und eine Seite wählen.', true); return null; }
+      return { months, pages, rec };
+    };
+    $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
+    const go = $('[data-go]', modal);
+    if (go) go.onclick = () => { const x = sel(); if (!x) return; modal.classList.add('hidden'); doPrint(x.months, x.pages, x.rec); };
+    const busy = async (btn, fn) => { const t = btn.innerHTML; btn.disabled = true; btn.textContent = 'Erstelle PDF …'; try { await fn(); } finally { btn.disabled = false; btn.innerHTML = t; } };
+    $('[data-pdf]', modal).onclick = e => { const x = sel(); if (!x) return; busy(e.currentTarget, async () => { const r = await makePdf(x.months, x.pages, x.rec); if (!r) return; if (await saveFile(r.name, r.blob)) { modal.classList.add('hidden'); toast('PDF gespeichert.'); } }); };
+    const sh = $('[data-share]', modal);
+    if (sh) sh.onclick = e => { const x = sel(); if (!x) return; busy(e.currentTarget, async () => { const r = await makePdf(x.months, x.pages, x.rec); if (!r) return; try { await navigator.share({ files: [new File([r.blob], r.name, { type: 'application/pdf' })], title: r.name }); modal.classList.add('hidden'); } catch (err) { if (err && err.name !== 'AbortError') toast('Teilen nicht möglich – bitte „PDF speichern“ verwenden.', true); } }); };
+  }
+  function pdfName(months) {
+    const ix = months.map(x => MONTHS.indexOf(x)).sort((a, b) => a - b);
+    let s = '';
+    if (ix.length === 1) s = ' - ' + MONTHS[ix[0]];
+    else if (ix.length && ix.length < 12) s = ' - ' + (ix[ix.length - 1] - ix[0] === ix.length - 1 ? MONTHS[ix[0]] + '-' + MONTHS[ix[ix.length - 1]] : ix.map(i => MONTHS[i].slice(0, 3)).join(', '));
+    return `RK - ${state.current}${s}.pdf`;
+  }
+  async function makePdf(months, pages, withReceipts) {
+    const sig = sigSrc();
+    const dls = []; for (const m of months) for (const p of pages) dls.push(R.buildPage(layout, wb, m, p, { signature: sig }));
+    if (withReceipts) {
+      const items = await receiptItems(months);
+      const n = months.reduce((s, m) => s + monthReceipts(state.current, m).filter(r => !r.noimg).length, 0);
+      if (items.length < n) toast(`${n - items.length} Belegbild(er) nicht verfügbar – fehlen im PDF.`, true);
+      for (const pg of planReceiptPages(items)) dls.push(receiptPageDl(pg));
+    }
+    if (!dls.length) { const n = withReceipts ? months.reduce((s, m) => s + monthReceipts(state.current, m).filter(r => !r.noimg).length, 0) : 0; const nn = withReceipts ? months.reduce((s, m) => s + monthReceipts(state.current, m).filter(r => r.noimg).length, 0) : 0; toast(n ? `${n} Belegbild(er) nicht verfügbar – nichts zu speichern.` : nn ? 'Nur Belege ohne Foto vorhanden – Belege ohne Foto werden nicht angehängt.' : 'Keine Belege in den gewählten Monaten.', true); return null; }
+    const bytes = await window.RKPdf.makePdf(dls, { title: pdfName(months).replace(/\.pdf$/, '') });
+    return { name: pdfName(months), blob: new Blob([bytes], { type: 'application/pdf' }) };
+  }
+  // Datei an den Nutzer geben: im Artifact über die downloads-Fähigkeit, sonst als Browser-Download
+  async function saveFile(name, blob) {
+    if (ARTIFACT) {
+      let dl = null; try { dl = await window.claude.use('downloads'); } catch (e) { dl = null; }
+      if (!dl) { toast('Dateien können in dieser Ansicht nicht gespeichert werden – Artifact in claude.ai öffnen.', true); return false; }
+      try { await dl.save({ filename: name, data: blob }); return true; }
+      catch (e) {
+        const c = e && e.code;
+        if (c === 'declined') return false;
+        toast(c === 'host_unavailable' ? 'Speichern in dieser App nicht möglich – bitte im Browser öffnen.' : c === 'rate_limited' ? 'Bitte kurz warten und erneut versuchen.' : 'Speichern fehlgeschlagen.', true);
+        return false;
+      }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    return true;
+  }
+  function fontsReady() {
+    if (!document.fonts || !document.fonts.load) return Promise.resolve();
+    return Promise.race([Promise.all([document.fonts.load('7pt RKSans'), document.fonts.load('bold 7pt RKSans')]), new Promise(r => setTimeout(r, 1500))]).catch(() => {});
+  }
+  async function doPrint(months, pages, withReceipts) {
+    const root = $('#print-root'); const sig = sigSrc();
+    let h = months.map(m => pages.map(p => R.renderPage(layout, wb, m, p, { signature: sig })).join('')).join('');
+    if (withReceipts) {
+      const items = await receiptItems(months); const cnt = months.reduce((n, m) => n + monthReceipts(state.current, m).filter(r => !r.noimg).length, 0);
+      if (!pages.length && !items.length) { const nn = months.reduce((n, m) => n + monthReceipts(state.current, m).filter(r => r.noimg).length, 0); toast(cnt ? `${cnt} Belegbild(er) nicht verfügbar – nichts zu drucken.` : nn ? 'Nur Belege ohne Foto vorhanden – Belege ohne Foto werden nicht angehängt.' : 'Keine Belege in den gewählten Monaten.', true); return; }
+      if (items.length < cnt) toast(`${cnt - items.length} Belegbild(er) nicht verfügbar – sie fehlen im Ausdruck.`, true);
+      h += planReceiptPages(items).map(receiptPageHtml).join('');
+    }
+    if (!h) { toast('Nichts zu drucken.', true); return; }
+    root.innerHTML = h;
+    await Promise.all($$('img', root).map(i => (i.decode ? i.decode() : Promise.resolve()).catch(() => {})));
+    document.title = `RK - ${state.current}` + (months.length === 1 ? ' - ' + months[0] : '');
+    fontsReady().then(() => setTimeout(() => { try { window.print(); } catch (e) { toast('Drucken ist hier nicht möglich – bitte „PDF speichern“ verwenden.', true); } }, 60));
+  }
+  // Strg+P / Browser-Menü: aktuellen Monat drucken
+  window.addEventListener('beforeprint', () => {
+    const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) a.blur();
+    const root = $('#print-root');
+    if (!root.innerHTML && wb) { const m = state.ui.month || MONTHS[0]; root.innerHTML = [0, 1].map(p => R.renderPage(layout, wb, m, p, { signature: sigSrc() })).join(''); }
+  });
+  window.addEventListener('afterprint', () => { $('#print-root').innerHTML = ''; document.title = 'Reisekosten'; });
+
+  // ---------------- Stammdaten ----------------
+  function renderInfo() {
+    const main = $('#main');
+    const iv = ref => { const v = val('Info', ref); return v == null ? '' : v; };
+    let hol = '';
+    for (let r = 17; r <= 36; r++) {
+      const d = val('Info', 'B' + r);
+      hol += `<tr><td>${typeof d === 'number' ? E.formatValue(d, 'ddd dd.mm.yyyy').text : ''}</td><td>${esc(iv('D' + r))}</td>
+<td><input class="in2" data-iref="C${r}" value="${esc(iv('C' + r))}" aria-label="Eintrag für ${esc(iv('D' + r))}"></td>
+<td class="c"><label class="sw"><input type="checkbox" data-xref="E${r}" aria-label="${esc(iv('D' + r))} aktiv" ${String(iv('E' + r)).toLowerCase() === 'x' ? 'checked' : ''}><span></span></label></td></tr>`;
+    }
+    main.innerHTML = `
+<header class="mhead"><div><div class="crumb">Einstellungen</div><h1>Stammdaten <span class="yr">${esc(state.current)}</span></h1><div class="period">Gilt für alle Monate des Jahres – entspricht dem Blatt „Info“ der Excel-Datei.</div></div></header>
+<div class="cards2">
+  <div class="card form">
+    <h3>Mitarbeiter &amp; Fahrzeug</h3>
+    <label>Name<input class="in2" data-iref="B3" value="${esc(iv('B3'))}"></label>
+    <label>Abteilung<input class="in2" data-iref="B6" value="${esc(iv('B6'))}"></label>
+    <label>Fahrzeug<input class="in2" data-iref="B9" value="${esc(iv('B9'))}"></label>
+    <label>Kennzeichen<input class="in2" data-iref="B12" value="${esc(iv('B12'))}"></label>
+    <label>Kalenderjahr<input class="in2" value="${esc(iv('B15'))}" disabled title="Jahr über die Jahresauswahl links wechseln oder neu anlegen"></label>
+  </div>
+  <div class="card form">
+    <h3>Übernachtungspauschale</h3>
+    <label>bei 2 Übernachtungen pro Woche<input class="in2" data-iref="G6" data-num="1" value="${esc(E.formatValue(iv('G6'), '0.00').text)}"></label>
+    <label>bei 3 Übernachtungen pro Woche<input class="in2" data-iref="G7" data-num="1" value="${esc(E.formatValue(iv('G7'), '0.00').text)}"></label>
+    <label>bei 4 und mehr Übernachtungen<input class="in2" data-iref="G8" data-num="1" value="${esc(E.formatValue(iv('G8'), '0.00').text)}"></label>
+    <h3 style="margin-top:18px">Unterschrift (Techniker)</h3>
+    <div class="sigbox">${sigSrc() ? `<img src="${sigSrc()}">` : '<span class="muted">keine</span>'}</div>
+    <div class="row"><label class="btn sm ghost filebtn">Bild wählen…<input type="file" accept="image/*" id="sigFile" hidden></label><button class="btn sm ghost" id="sigNone">Entfernen</button>${TPL.signature ? '<button class="btn sm ghost" id="sigDef">Original</button>' : ''}</div>
+  </div>
+</div>
+<div class="card">
+  <h3>Feiertage <span class="muted">– mit Schalter bestätigen (entspricht „x“)</span></h3>
+  <table class="hol"><thead><tr><th>Datum</th><th>Feiertag</th><th>Eintrag in der Abrechnung</th><th class="c">aktiv</th></tr></thead><tbody>${hol}</tbody></table>
+</div>
+<div class="card danger"><h3>Jahr ${esc(state.current)} löschen</h3><p class="muted">Entfernt alle Einträge, Stammdaten und Belege dieses Jahres – auch auf allen verbundenen Geräten. Vorher am besten eine Datensicherung speichern.</p><button class="btn sm" id="delYear">🗑 Jahr ${esc(state.current)} löschen …</button></div>`;
+    $('#delYear').onclick = () => deleteYear(state.current);
+    $$('.in2[data-iref]', main).forEach(inp => inp.addEventListener('change', () => {
+      const ref = inp.dataset.iref; let v = inp.value.trim();
+      let entry;
+      if (inp.dataset.num && v === '') entry = { v: null };
+      else if (inp.dataset.num) { const n = parseNum(v); if (n === undefined || n === null) { toast('Zahl nicht erkannt', true); inp.value = E.formatValue(val('Info', ref), '0.00').text; return; } entry = { v: n }; }
+      else entry = { v: v === '' ? null : v };
+      const base = TPL.info[ref];
+      if (base && JSON.stringify(base) === JSON.stringify(entry)) entry = undefined;
+      setCell('Info', ref, entry); setTimeout(renderSide, 0);
+    }));
+    $$('[data-xref]', main).forEach(cb => cb.addEventListener('change', () => {
+      const ref = cb.dataset.xref; let entry = { v: cb.checked ? 'x' : null };
+      const base = TPL.info[ref]; if ((base && base.v === entry.v) || (!base && entry.v === null)) entry = undefined;
+      setCell('Info', ref, entry); setTimeout(renderSide, 0);
+    }));
+    $('#sigFile').addEventListener('change', e => {
+      const f = e.target.files[0]; if (!f) return;
+      shrinkImage(f).then(url => { Y().signature = url; save(); renderInfo(); }).catch(() => toast('Bild konnte nicht gelesen werden.', true));
+    });
+    $('#sigNone').onclick = () => { Y().signature = ''; save(); renderInfo(); };
+    if ($('#sigDef')) $('#sigDef').onclick = () => { Y().signature = null; save(); renderInfo(); };
+  }
+
+  // ---------------- Jahre ----------------
+  async function deleteYear(y) {
+    if (cloud && (!cloud.ready || cloud.readonly)) { toast('Speicher nicht verbunden.', true); return; }
+    const ys = state.years[y]; if (!ys) return;
+    const nCells = Object.values(ys.months || {}).reduce((n, mo) => n + Object.keys(mo || {}).length, 0);
+    const nRec = Object.keys(ys.receipts || {}).length;
+    if (!(await askConfirm(`Jahr ${y} wirklich löschen? ${nCells} Einträge${nRec ? ` und ${nRec} Beleg(e)` : ''} gehen verloren.`, 'Löschen'))) return;
+    const ids = docIds(y);
+    for (const rid of Object.keys(ys.receipts || {})) delImage(rid);
+    delete state.years[y];
+    if (cloud) for (const id of ids) deleteDoc(id);
+    const rest = Object.keys(state.years).sort();
+    state.current = rest.length ? (rest.filter(k => +k < +y).pop() || rest[0]) : null;
+    state.ui.view = 'month'; if (state.current) state.ui.month = guessMonth(+state.current);
+    rebuild(); flushSave(); render(); toast(`Jahr ${y} gelöscht.`);
+  }
+  function switchYear(y) {
+    if (y === '__new') { newYear(); return; }
+    if (!state.years[y]) { renderSide(); return; }
+    state.current = y; applyOdo(); rebuild(); save(); render();
+  }
+  function stepYear(d) {
+    if (!Y()) { newYear(); return; }
+    const ys = Object.keys(state.years).sort(); const i = ys.indexOf(state.current);
+    const t = ys[i + d]; if (t) switchYear(t); else if (d > 0) newYear(+state.current + 1);
+  }
+  async function newYear(suggest) {
+    if (cloud && (!cloud.ready || cloud.readonly)) { toast('Speicher nicht verbunden.', true); renderSide(); return; }
+    const ys = Object.keys(state.years).map(Number);
+    const def = suggest || (ys.length ? Math.max(...ys) + 1 : guessYear());
+    const ans = await askPrompt('Neues Abrechnungsjahr anlegen:', String(def), 'Anlegen'); if (!ans) { render(); return; }
+    const y = parseInt(ans, 10); if (!(y > 1999 && y < 2200)) { toast('Ungültiges Jahr', true); renderSide(); return; }
+    if (state.years[y]) { switchYear(String(y)); return; }
+    createYear(y);
+    state.current = String(y); state.ui.month = MONTHS[0]; state.ui.view = 'month';
+    rebuild(); save(); render(); toast(ys.length ? `Jahr ${y} angelegt – Stammdaten übernommen.` : `Jahr ${y} angelegt – bitte Stammdaten eintragen.`);
+    if (!ys.length) { state.ui.view = 'info'; render(); }
+  }
+  // Jahr anlegen (Stammdaten und Unterschrift vom aktuellen Jahr, Tachostand vom Dezember des Vorjahres)
+  function createYear(y) {
+    if (state.years[y]) return;
+    const below = Object.keys(state.years).filter(k => +k < y).sort();
+    const src = state.years[String(y - 1)] || state.years[below[below.length - 1]] || state.years[state.current] || { info: {}, signature: null };
+    const info = {};
+    for (const [k, v] of Object.entries(src.info || {})) if (k !== 'B15') info[k] = JSON.parse(JSON.stringify(v));
+    info.B15 = { v: y };
+    const months = {}; MONTHS.forEach(m => months[m] = {});
+    // Tachostand vom Dezember des Vorjahres übernehmen
+    if (state.years[y - 1]) {
+      const pw = M.buildWorkbook(TPL, state.years[y - 1]); const km = pw.value('Dezember', 'X73');
+      if (typeof km === 'number' && km > 0) months.Januar.W5 = { v: km, src: 'vj' };
+    }
+    state.years[y] = { info, months, signature: src.signature === undefined ? null : src.signature, receipts: {} };
+  }
+
+  // ---------------- Import / Export ----------------
+  function openDataDialog() {
+    const modal = $('#modal');
+    const where = cloud ? 'Die Daten werden zusätzlich automatisch und privat in Ihrem Claude-Konto gespeichert (PC und Handy synchron).' : ARTIFACT ? 'Achtung: Der Online-Speicher ist in dieser Ansicht nicht verfügbar – Daten nur bis zum Schließen.' : 'Die Daten werden zusätzlich automatisch in diesem Browser gespeichert.';
+    modal.innerHTML = `<div class="mbox">
+<h2>Import / Export</h2>
+<div class="grp"><div class="gl">Datensicherung</div>
+<p class="muted">Alle Jahre, Stammdaten und Einträge als Datei sichern oder wiederherstellen. ${where}</p>
+<div class="row"><button class="btn" id="exJson" ${Object.keys(state.years).length ? '' : 'disabled'}>⤓ Datensicherung speichern</button><label class="btn ghost filebtn">⤒ Datensicherung laden<input type="file" accept=".json,application/json" id="imJson" hidden></label></div></div>
+<div class="grp"><div class="gl">Excel-Datei übernehmen</div>
+<p class="muted">Eine Excel-Abrechnung (z. B. „RK - 2026.xlsx“) einlesen. Alle Einträge der 12 Monatsblätter und das Blatt „Info“ werden übernommen; das Jahr wird aus der Datei gelesen und ersetzt ein vorhandenes gleiches Jahr.</p>
+<label class="btn filebtn">⤒ Excel-Datei (.xlsx) einlesen<input type="file" accept=".xlsx" id="imXlsx" hidden></label></div>
+<div class="grp"><div class="gl">Urlaub importieren</div>
+<p class="muted">Screenshot der Urlaubsübersicht (Jahreskalender, genehmigter Urlaub blau mit „UL“) wählen oder mit Strg+V einfügen. Die Urlaubstage kommen in die passende Abrechnung; Tage, an denen schon Urlaub eingetragen ist, bleiben unverändert. Vor dem Eintragen sehen Sie alles in einer Vorschau.</p>
+<div class="row"><label class="ulyr">Kalenderjahr <select id="ulYear" class="in2">${ulYearOptions(+state.current || new Date().getFullYear())}</select></label><label class="btn filebtn">🏖 Urlaub aus Screenshot<input type="file" accept="image/*" id="imUrlaub" hidden></label></div></div>
+<div class="mact"><button class="btn ghost" data-x>Schließen</button></div></div>`;
+    modal.classList.remove('hidden');
+    $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
+    $('#exJson').onclick = async () => {
+      const images = {};
+      for (const ys of Object.values(state.years)) for (const rid of Object.keys(ys.receipts || {})) { const u = await getImage(rid); if (u) images[rid] = u; }
+      const blob = new Blob([JSON.stringify({ version: 1, current: state.current, years: state.years, odo: state.odo || {}, ui: state.ui, images }, null, 1)], { type: 'application/json' });
+      if (await saveFile(`Reisekosten-Sicherung-${new Date().toISOString().slice(0, 10)}.json`, blob)) toast('Datensicherung gespeichert.');
+    };
+    $('#imJson').onchange = e => importJsonFile(e.target);
+    $('#imXlsx').onchange = e => importXlsxFile(e.target);
+    $('#imUrlaub').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importUrlaub(f, +$('#ulYear').value); };
+  }
+  // Strg+V mit einem Bild, solange „Import / Export“ offen ist → Urlaub importieren
+  document.addEventListener('paste', e => {
+    const sel = $('#ulYear'); if (!sel || $('#modal').classList.contains('hidden')) return;
+    const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(x => x.kind === 'file' && /^image\//.test(x.type));
+    if (!it) return;
+    e.preventDefault(); importUrlaub(it.getAsFile(), +sel.value);
+  });
+  // ---- Urlaub aus einem Screenshot der Urlaubsübersicht übernehmen ----
+  function ulYearOptions(def) {
+    const ys = Object.keys(state.years).map(Number); const now = new Date().getFullYear();
+    const lo = Math.min(now - 1, def - 1, ...ys.map(y => y - 1)), hi = Math.max(now + 1, def + 1, ...ys);
+    let o = ''; for (let y = hi; y >= lo; y--) o += `<option value="${y}"${y === def ? ' selected' : ''}>${y}</option>`;
+    return o;
+  }
+  async function imageDataOf(file) {
+    let src = null, w = 0, h = 0, url = null;
+    try { src = await createImageBitmap(file); w = src.width; h = src.height; }
+    catch (e) {
+      url = URL.createObjectURL(file);
+      src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('Bild lässt sich nicht öffnen')); im.src = url; });
+      w = src.naturalWidth; h = src.naturalHeight;
+    }
+    const k = Math.min(1, 2600 / Math.max(w, h));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0, c.width, c.height);
+    if (url) URL.revokeObjectURL(url); if (src.close) src.close();
+    return { data: g.getImageData(0, 0, c.width, c.height), canvas: c };
+  }
+  // Ersatz, wenn das Raster nicht erkannt wird: im Claude-Artifact liest Claude die blauen UL-Felder
+  async function ulByClaude(canvas) {
+    let sample = null; try { sample = await window.claude.use('sample'); } catch (e) { sample = null; }
+    if (!sample) return null;
+    const blob = await window.RKScan.canvasBlob(canvas, 0.9);
+    const res = await sample.json('Das Bild zeigt eine Urlaubsübersicht als Jahreskalender: 12 Zeilen (Monate Januar bis Dezember), 31 Spalten (Tage 1 bis 31). Genehmigter Urlaub ist hellblau mit der Aufschrift „UL“. Andere Kürzel (Ft, KR, KU, …) und andere Farben zählen nicht. Gib alle Tage mit „UL“ als JSON zurück: {"ul":[[monat,tag],…],"halb":[[monat,tag],…]} – „halb“ für Felder, die nur zur Hälfte blau sind; monat 1–12.', { images: [blob], modelTier: 'default' });
+    if (!res || !Array.isArray(res.ul)) return null;
+    const cells = Array.from({ length: 12 }, () => Array(31).fill(''));
+    const put = (l, k) => (Array.isArray(l) ? l : []).forEach(x => { const mo = +x[0], d = +x[1]; if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) cells[mo - 1][d - 1] = k; });
+    put(res.halb, 'UL½'); put(res.ul, 'UL');
+    return { ok: true, cells, claude: true };
+  }
+  async function importUrlaub(file, calYear) {
+    if (!canWrite()) return;
+    let r = null, im = null;
+    try {
+      toast('Screenshot wird ausgewertet …');
+      im = await imageDataOf(file);
+      r = window.RKUrlaub.analyze(im.data);
+      if (!r.ok && ARTIFACT) { toast('Raster nicht erkannt – Claude liest den Kalender …'); r = (await ulByClaude(im.canvas).catch(() => null)) || r; }
+    } catch (e) { toast('Bild konnte nicht gelesen werden: ' + (e.message || e), true); return; }
+    if (!r || !r.ok) { toast((r && r.msg) || 'Im Bild wurde kein Urlaubskalender gefunden.', true); return; }
+    openUrlaubPreview(r, calYear);
+  }
+  const wbCache = new Map();
+  function wbOf(y) {
+    if (String(y) === String(state.current) && wb) return wb;
+    const ys = state.years[y]; if (!ys) return null;
+    const key = y + ':' + JSON.stringify(ys.months).length + ':' + JSON.stringify(ys.info).length;
+    if (!wbCache.has(key)) { wbCache.clear(); try { wbCache.set(key, M.buildWorkbook(TPL, ys)); } catch (e) { return null; } }
+    return wbCache.get(key);
+  }
+  // Was passiert mit einem Urlaubstag (Kalenderjahr cy, Monat 0–11, Tag 1–31)?
+  function ulPlan(cy, mo, d) {
+    const dt = new Date(cy, mo, d);
+    if (dt.getMonth() !== mo) return { k: 'inv' };
+    const wd = dt.getDay();
+    // Abrechnungsmonat: 21. des Vormonats bis 20. – ab dem 21. zählt der Tag zum nächsten Monat
+    let ay = cy, am = mo; if (d >= 21) { am++; if (am > 11) { am = 0; ay++; } }
+    const mName = MONTHS[am], lbl = `${mName} ${ay}`;
+    if (wd === 0 || wd === 6) return { k: 'we', lbl };
+    if (!state.years[ay]) return { k: 'nojahr', lbl, ay };
+    const start = new Date(ay, am - 1, 21);
+    const r = 5 + 2 * Math.round((Date.UTC(cy, mo, d) - Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 864e5);
+    const w = wbOf(ay); if (!w || r < 5 || r > 65) return { k: 'err', lbl };
+    const hol = String(w.value(mName, 'E' + (r + 1)) || '').trim();
+    if (hol) return { k: 'hol', lbl, txt: hol };
+    const c = String(w.value(mName, 'C' + r) == null ? '' : w.value(mName, 'C' + r)).trim();
+    if (/^urlaub/i.test(c)) return { k: 'done', lbl };
+    if (c) return { k: 'conf', lbl, txt: `„${c}“` };
+    const b1 = w.value(mName, 'B' + r), b2 = w.value(mName, 'B' + (r + 1));
+    if (typeof b1 === 'number' || typeof b2 === 'number') return { k: 'conf', lbl, txt: 'Arbeitszeit eingetragen' };
+    return { k: 'add', lbl, ay, mName, ref: 'C' + r };
+  }
+  function openUrlaubPreview(res, calYear) {
+    const modal = $('#modal');
+    const sel = new Set(); // "mo-d"
+    res.cells.forEach((row, mo) => row.forEach((k, i) => { if (k === 'UL') sel.add(mo + '-' + (i + 1)); }));
+    let cy = calYear || +state.current; let mkYears = true;
+    const MN = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+    const KTXT = { done: 'schon als Urlaub eingetragen', conf: 'anderer Eintrag – nicht überschrieben', hol: 'Feiertag', we: 'Wochenende', nojahr: 'Abrechnungsjahr noch nicht angelegt', err: 'nicht zuzuordnen' };
+    const draw = () => {
+      const plans = {}; const groups = {}; const adds = {};
+      const newYs = new Set();
+      for (const key of sel) {
+        const [mo, d] = key.split('-').map(Number); const pl = ulPlan(cy, mo, d); plans[key] = pl;
+        if (pl.k === 'nojahr') newYs.add(pl.ay);
+        if (pl.k === 'add' || (pl.k === 'nojahr' && mkYears)) adds[pl.lbl] = (adds[pl.lbl] || 0) + 1;
+        else if (pl.k !== 'inv') (groups[pl.k] = groups[pl.k] || []).push(`${d}.${mo + 1}.${pl.txt ? ' ' + pl.txt : ''}`);
+      }
+      const nAdd = Object.values(adds).reduce((a, b) => a + b, 0);
+      let grid = '<table class="ulg"><thead><tr><th></th>' + Array.from({ length: 31 }, (_, i) => `<th>${i + 1}</th>`).join('') + '</tr></thead><tbody>';
+      for (let mo = 0; mo < 12; mo++) {
+        grid += `<tr><th>${MN[mo]}</th>`;
+        for (let d = 1; d <= 31; d++) {
+          const dt = new Date(cy, mo, d); const key = mo + '-' + d;
+          if (dt.getMonth() !== mo) { grid += '<td class="inv"></td>'; continue; }
+          const wd = dt.getDay(), on = sel.has(key), half = res.cells[mo][d - 1] === 'UL½';
+          const pl = on ? plans[key] : null;
+          const cls = [wd === 0 || wd === 6 ? 'we' : '', on ? 'on' : '', half ? 'half' : '', pl ? 'k-' + pl.k : ''].filter(Boolean).join(' ');
+          const tip = `${d}.${mo + 1}.${cy}${on ? ' – ' + (pl.k === 'add' ? 'wird eingetragen (' + pl.lbl + ')' : KTXT[pl.k] || '') : half ? ' – halber Tag (zum Übernehmen antippen)' : ''}`;
+          const addIt = on && (pl.k === 'add' || (pl.k === 'nojahr' && mkYears));
+          grid += `<td class="${cls}${addIt ? ' k-add' : ''}" data-k="${key}" title="${esc(tip)}">${on ? (addIt ? 'UL' : pl.k === 'done' ? '✓' : '·') : half ? '½' : ''}</td>`;
+        }
+        grid += '</tr>';
+      }
+      grid += '</tbody></table>';
+      const info = Object.entries(groups).map(([k, l]) => `<li><b>${l.length} × ${esc(KTXT[k])}:</b> ${esc(l.slice(0, 14).join(', '))}${l.length > 14 ? ' …' : ''}</li>`).join('');
+      const halfN = res.cells.flat().filter(k => k === 'UL½').length;
+      modal.innerHTML = `<div class="mbox ulim">
+<h2>Urlaub importieren</h2>
+<div class="row"><label class="ulyr">Kalenderjahr des Screenshots <select id="ulYear2" class="in2">${ulYearOptions(cy)}</select></label><span class="muted">${res.claude ? 'von Claude gelesen' : 'aus den Bildpunkten erkannt'} · ${sel.size} Urlaubstag(e) markiert</span></div>
+<p class="muted">Blau = wird als „Urlaub“ eingetragen, ✓ = steht schon da, Punkt = wird übersprungen. Ein Tag lässt sich durch Antippen an- oder abwählen${halfN ? `; ½ = nur halb blau markiert (${halfN}×), nicht ausgewählt` : ''}.</p>
+<div class="ulwrap">${grid}</div>
+${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears ? 'checked' : ''}> Abrechnungsjahr ${[...newYs].sort().join(', ')} anlegen (Stammdaten vom Vorjahr) und diese Tage dort eintragen</label>` : ''}
+<div class="ulsum"><b>${nAdd ? `${nAdd} Urlaubstag(e) werden eingetragen` : 'Nichts neu einzutragen'}</b>${nAdd ? ' – ' + esc(Object.entries(adds).map(([l, n]) => `${l}: ${n}`).join(', ')) : ''}${info ? `<ul>${info}</ul>` : ''}</div>
+<div class="mact"><button class="btn ghost" data-x>Abbrechen</button><button class="btn primary" data-go ${nAdd ? '' : 'disabled'}>${nAdd ? `${nAdd} Tag(e) eintragen` : 'Eintragen'}</button></div></div>`;
+      $('#ulYear2', modal).onchange = e => { cy = +e.target.value; draw(); };
+      if ($('#ulNew', modal)) $('#ulNew', modal).onchange = e => { mkYears = e.target.checked; draw(); };
+      $$('td[data-k]', modal).forEach(td => td.onclick = () => { const k = td.dataset.k; if (sel.has(k)) sel.delete(k); else sel.add(k); draw(); });
+      $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
+      $('[data-go]', modal).onclick = () => {
+        if (!canWrite()) return;
+        const done = {}; let n = 0; const made = [];
+        if (mkYears) for (const key of sel) { const pl = ulPlan(cy, ...key.split('-').map(Number)); if (pl.k === 'nojahr' && !state.years[pl.ay]) { createYear(pl.ay); made.push(pl.ay); } }
+        for (const key of sel) {
+          const pl = ulPlan(cy, ...key.split('-').map(Number)); if (pl.k !== 'add') continue;
+          const ys = state.years[pl.ay]; ys.months = ys.months || {}; const mo = ys.months[pl.mName] || (ys.months[pl.mName] = {});
+          mo[pl.ref] = { v: 'Urlaub' }; done[pl.lbl] = (done[pl.lbl] || 0) + 1; n++;
+        }
+        wbCache.clear();
+        if (Y()) rebuild();
+        save(); modal.classList.add('hidden'); render();
+        toast(`${n} Urlaubstag(e) eingetragen – ${Object.entries(done).map(([l, c]) => `${l}: ${c}`).join(', ')}${made.length ? ` · Jahr ${made.join(', ')} angelegt` : ''}`);
+      };
+    };
+    draw(); modal.classList.remove('hidden'); $('#toast').classList.add('hidden');
+  }
+  function canWrite() { if (cloud && (!cloud.ready || cloud.readonly)) { toast('Speicher nicht verbunden – Import nicht möglich.', true); return false; } return true; }
+  async function importJsonFile(input) {
+    const f = input.files[0]; if (!f) return;
+    try {
+      if (!canWrite()) return;
+      const s = JSON.parse(await f.text());
+      if (!s || typeof s.years !== 'object' || !Object.keys(s.years).length) throw new Error('Keine gültige Sicherung');
+      for (const [y, ys] of Object.entries(s.years)) {
+        if (!/^\d{4}$/.test(y) || !ys || typeof ys !== 'object') throw new Error('Jahr ' + y + ' ungültig');
+        ys.info = ys.info || {}; ys.months = ys.months || {}; if (ys.signature === undefined) ys.signature = null;
+        M.buildWorkbook(TPL, ys).value('Dezember', 'M73');
+      }
+      const ys = Object.keys(s.years).sort();
+      if (Object.keys(state.years).length && !(await askConfirm(`Sicherung mit ${ys.length === 1 ? 'dem Jahr ' + ys[0] : 'den Jahren ' + ys.join(', ')} laden? Vorhandene gleiche Jahre werden ersetzt.`, 'Laden'))) return;
+      for (const y of ys) {
+        let sig = s.years[y].signature; if (typeof sig === 'string' && sig) sig = await shrinkDataUrl(sig);
+        const rc = {};
+        for (const [rid, r] of Object.entries(s.years[y].receipts && typeof s.years[y].receipts === 'object' ? s.years[y].receipts : {})) {
+          if (/^[a-z0-9]{4,40}$/.test(rid) && r && typeof r === 'object' && MONTHS.includes(r.sheet)) { rc[rid] = Object.assign({}, r, { id: rid, y }); if (cloud) delete cloud.deleted[`y${y}-b-${rid}`]; }
+        }
+        // Belege, die nicht in der Sicherung sind, gehören nicht zu den wiederhergestellten Beträgen → entfernen
+        for (const rid of Object.keys((state.years[y] || {}).receipts || {})) if (!rc[rid]) { deleteDoc(`y${y}-b-${rid}`); delImage(rid); }
+        state.years[y] = { info: s.years[y].info, months: s.years[y].months, signature: sig, receipts: rc };
+      }
+      if (s.images && typeof s.images === 'object') for (const [rid, url] of Object.entries(s.images)) { if (typeof url === 'string' && url.startsWith('data:image/')) { try { await putImage(rid, url); } catch (e) { /* Bild fehlt dann */ } } }
+      if (s.odo && typeof s.odo === 'object') { state.odo = state.odo || {}; for (const [ym, d] of Object.entries(s.odo)) if (/^\d{4}-\d{2}$/.test(ym) && d && typeof d === 'object') state.odo[ym] = Object.assign({}, state.odo[ym] || {}, d); }
+      applyOdo();
+      state.current = s.years[s.current] ? String(s.current) : ys[ys.length - 1];
+      state.ui = Object.assign({ tab: 'reise' }, state.ui, { view: 'month' });
+      if (!MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+state.current);
+      rebuild(); flushSave(); $('#modal').classList.add('hidden'); render(); toast('Sicherung geladen.');
+    } catch (err) { toast('Fehler: ' + err.message, true); }
+    finally { input.value = ''; }
+  }
+  async function importXlsxFile(input) {
+    const f = input.files[0]; if (!f) return;
+    try {
+      if (!canWrite()) return;
+      const res = await window.RKXlsx.importWorkbook(await f.arrayBuffer(), TPL);
+      const y = String(res.year);
+      if (state.years[y] && !(await askConfirm(`Das Jahr ${y} ist bereits vorhanden. Mit den Daten aus der Excel-Datei ersetzen?`, 'Ersetzen'))) return;
+      let sig = res.signature !== undefined ? res.signature : null;
+      if (sig) sig = await shrinkDataUrl(sig);
+      // Belegbilder bleiben erhalten, die Beträge stammen aber jetzt aus der Excel-Datei: Verknüpfung zur Zelle lösen
+      const rc = (state.years[y] || {}).receipts || {}; const nrc = Object.keys(rc).length;
+      for (const r of Object.values(rc)) if (r.ap) r.ap = Object.assign({}, r.ap, { ref: null, nrRef: null, ort: null }); else r.ap = { ref: null, nrRef: null, ort: null };
+      state.years[y] = { info: res.info, months: res.months, signature: sig, receipts: rc };
+      if (nrc) setTimeout(() => toast(`${nrc} gescannte Beleg(e) bleiben erhalten; Beträge und Beleg-Nr. stammen jetzt aus der Excel-Datei.`), 2500);
+      state.current = y; state.ui.view = 'month'; if (!MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+y);
+      applyOdo(); rebuild(); flushSave(); $('#modal').classList.add('hidden'); render();
+      toast(res.unsupported && res.unsupported.length ? `Excel-Datei übernommen (${y}). ${res.unsupported.length} unbekannte Formel(n) als Wert übernommen: ${res.unsupported.slice(0, 4).join(', ')}` : `Excel-Datei übernommen (${y}).`);
+    } catch (err) { console.error(err); toast('Excel-Import fehlgeschlagen: ' + err.message, true); }
+    finally { input.value = ''; }
+  }
+  // Unterschrift: große Bilder verkleinern (Speichergrenze im Konto), PNG mit Transparenz
+  function shrinkImage(file) { return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => shrinkDataUrl(fr.result).then(res, rej); fr.onerror = rej; fr.readAsDataURL(file); }); }
+  function shrinkDataUrl(url) {
+    // Ziel: deutlich unter der Dokumentgrenze im Konto (Stammdaten + Unterschrift < 256 KB)
+    const LIMIT = 140000;
+    return new Promise(res => {
+      if (url.length < LIMIT) { res(url); return; }
+      const im = new Image();
+      im.onload = () => {
+        const probe = document.createElement('canvas'); const pw = Math.min(200, im.naturalWidth), ph = Math.min(200, im.naturalHeight);
+        probe.width = pw; probe.height = ph; const px = probe.getContext('2d'); px.drawImage(im, 0, 0, pw, ph);
+        let alpha = false; const d = px.getImageData(0, 0, pw, ph).data; for (let i = 3; i < d.length; i += 4) if (d[i] < 250) { alpha = true; break; }
+        let side = Math.min(600, Math.max(im.naturalWidth, im.naturalHeight)), out = url;
+        for (let it = 0; it < 10; it++) {
+          const k = side / Math.max(im.naturalWidth, im.naturalHeight);
+          const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+          const x = c.getContext('2d'); if (!alpha) { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); }
+          x.drawImage(im, 0, 0, c.width, c.height);
+          out = alpha ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.85);
+          if (out.length < LIMIT) break;
+          side = Math.round(side * 0.8);
+        }
+        res(out);
+      };
+      im.onerror = () => res(url); im.src = url;
+    });
+  }
+
+  // ================= Belege: Scanner, Zuordnung, Ablage =================
+  const CATS = [
+    { k: 'verpfl', label: 'Verpflegung', col: 'P', nr: 'T', ico: '🍽', clr: '#f97316' },
+    { k: 'uebern', label: 'Übernachtung', col: 'R', nr: 'T', ico: '🛏', clr: '#8b5cf6' },
+    { k: 'sprit', label: 'Treibstoff', col: 'AA', nr: 'AG', ico: '⛽', clr: '#ef4444' },
+    { k: 'pflege', label: 'Wagenpflege / Ölwechsel / Kundendienst', short: 'Wagenpflege', col: 'AB', nr: 'AG', ico: '🧽', clr: '#06b6d4' },
+    { k: 'rep', label: 'Reparaturen', col: 'AD', nr: 'AG', ico: '🔧', clr: '#64748b' },
+    { k: 'garage', label: 'Garage / Parkgebühren', short: 'Parken', col: 'AE', nr: 'AG', ico: '🅿', clr: '#3b82f6' },
+    { k: 'sonst', label: 'Sonstiges', col: 'AF', nr: 'AG', ico: '📎', clr: '#10b981' },
+  ];
+  const CAT = Object.fromEntries(CATS.map(c => [c.k, c]));
+  const PAPERS = [['57mm', '57 mm'], ['80mm', '80 mm'], ['A6', 'A6'], ['A5', 'A5'], ['A4', 'A4'], ['custom', 'Eigene']];
+  const round2 = v => Math.round(v * 100) / 100;
+  const euro = v => E.formatValue(v, '#,##0.00 "€"').text;
+  const isoSerial = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m && window.RKScan.validYMD(+m[1], +m[2], +m[3]) ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 + 25569 : null; };
+  const isoDe = (iso, wd) => { const s = isoSerial(iso); return s === null ? '' : E.formatValue(s, wd ? 'ddd dd.mm.yyyy' : 'dd.mm.yyyy').text; };
+  const newRid = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const receiptsOf = y => { const ys = state.years[y]; if (!ys) return {}; return ys.receipts || (ys.receipts = {}); };
+  const monthReceipts = (y, m) => Object.values(receiptsOf(y)).filter(r => r.sheet === m).sort((a, b) => (a.nr || 0) - (b.nr || 0) || String(a.date).localeCompare(String(b.date)));
+
+  // ---- Belegbilder: im Konto (privat: data/users/<id>/lists/belege) oder lokal (IndexedDB) ----
+  const imgCache = new Map();
+  let idbP = null;
+  function idb() {
+    if (idbP) return idbP;
+    idbP = new Promise((res, rej) => { try { const r = indexedDB.open('reisekosten-belege', 1); r.onupgradeneeded = () => r.result.createObjectStore('img'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } });
+    idbP.catch(() => { idbP = null; });
+    return idbP;
+  }
+  async function idbOp(mode, fn) {
+    const db = await idb();
+    return new Promise((res, rej) => { const tx = db.transaction('img', mode); const rq = fn(tx.objectStore('img')); tx.oncomplete = () => res(rq ? rq.result : undefined); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); });
+  }
+  const imgCol = () => cloud.db.collection('data/users/' + cloud.uid + '/lists/belege');
+  async function putImage(rid, url) {
+    imgCache.set(rid, url);
+    if (cloud) { if (!cloud.ready || cloud.readonly) throw new Error('Speicher nicht verbunden'); await imgCol().doc(rid).set({ v: 1, img: url }); return; }
+    if (ARTIFACT) return; // ohne Speicher nur in dieser Sitzung
+    await idbOp('readwrite', st => st.put(url, rid));
+  }
+  async function getImage(rid) {
+    if (imgCache.has(rid)) return imgCache.get(rid);
+    let url = null;
+    try {
+      if (cloud) { const s = await imgCol().doc(rid).get(); const d = s && s.exists ? s.data() : null; url = d && typeof d.img === 'string' ? d.img : null; }
+      else if (!ARTIFACT) url = (await idbOp('readonly', st => st.get(rid))) || null;
+    } catch (e) { url = null; }
+    if (url && /^data:image\/(jpeg|png|webp);base64,/.test(url)) imgCache.set(rid, url); else url = null;
+    return url;
+  }
+  // lokale Datei: Vorschaubilder getrennt in IndexedDB
+  const thumbSaved = new Set(), thumbOk = new Set(); // angestoßen / sicher gespeichert
+  function storeThumbs() {
+    if (cloud || ARTIFACT) return;
+    for (const ys of Object.values(state.years)) for (const r of Object.values(ys.receipts || {})) {
+      if (!r || !r.id || !r.thumb || thumbSaved.has(r.id)) continue;
+      thumbSaved.add(r.id);
+      idbOp('readwrite', st => st.put(r.thumb, 't:' + r.id)).then(() => thumbOk.add(r.id), () => thumbSaved.delete(r.id));
+    }
+  }
+  async function hydrateThumbs() {
+    if (cloud || ARTIFACT) return;
+    let n = 0;
+    for (const ys of Object.values(state.years)) for (const r of Object.values(ys.receipts || {})) {
+      if (!r || !r.id || r.thumb) continue; // vorhandene (ältere Version) schreibt storeThumbs in die Bilddatenbank
+      try { const t = await idbOp('readonly', st => st.get('t:' + r.id)); if (typeof t === 'string' && /^data:image\/jpeg;base64,/.test(t)) { r.thumb = t; thumbSaved.add(r.id); thumbOk.add(r.id); n++; } } catch (e) { return; }
+    }
+    if (n && Y() && state.ui.tab === 'belege' && !$('#scan.open')) render();
+  }
+  async function delImage(rid) {
+    imgCache.delete(rid);
+    if (!cloud && !ARTIFACT) { thumbSaved.delete(rid); thumbOk.delete(rid); idbOp('readwrite', st => st.delete('t:' + rid)).catch(() => {}); }
+    try { if (cloud) await imgCol().doc(rid).delete(); else if (!ARTIFACT) await idbOp('readwrite', st => st.delete(rid)); } catch (e) { /* bleibt als Leiche, stört nicht */ }
+  }
+
+  // ---- Kilometerstand (Renault): 05:00 = Tacho Anfang, 23:59 = Tacho Ende ----
+  // Der Server liest den km-Stand morgens und abends und legt ihn in odo-YYYY-MM ab; Ablesungen von Hand gehen genauso.
+  // Für jeden Tag bis heute: Anfang = Ablesung morgens (sonst Ende des Vortags), Ende = Ablesung abends (sonst Anfang des Folgetags).
+  // gefahrene km > 0 → Tacho Anfang, Tacho Ende und km als automatische Zellen ({ v, src: 'odo' }); 0 km → leer (wie Excel).
+  // Eigene Eingaben bleiben immer stehen; weicht der km-Stand davon ab, zeigt die Kfz-Karte einen Hinweis.
+  const isOdoCell = c => !!(c && typeof c === 'object' && c.src === 'odo');
+  const isAutoCell = c => !!(c && typeof c === 'object' && (c.src === 'odo' || c.src === 'vj'));
+  const isoAddDays = (iso, n) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + n)).toISOString().slice(0, 10);
+  const isoLocal = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const odoDay = iso => ((state.odo || {})[iso.slice(0, 7)] || {})[iso.slice(8, 10)] || null;
+  const odoKm = x => x && typeof x === 'object' && typeof x.km === 'number' && isFinite(x.km) && x.km >= 0 ? x.km : null;
+  const kmFmt = n => E.formatValue(n, '#,##0').text;
+  const ODO_MAX = 2500; // mehr km an einem Tag gilt als Lesefehler
+  let odoInfo = { conflicts: [], errors: [], off: [] };
+  function odoSpan(iso) {
+    const t = odoDay(iso) || {};
+    let s = odoKm(t.s), e = odoKm(t.e), sFrom = 's', eFrom = 'e';
+    if (s === null) { s = odoKm((odoDay(isoAddDays(iso, -1)) || {}).e); sFrom = 'prev'; }
+    if (e === null) { e = odoKm((odoDay(isoAddDays(iso, 1)) || {}).s); eFrom = 'next'; }
+    return { s, e, sFrom, eFrom, off: !!t.off };
+  }
+  // Datum → Jahr/Blatt/Zeile, je Jahr einmal berechnet
+  function odoIndex() {
+    const idx = {};
+    for (const y of Object.keys(state.years)) {
+      let w; try { w = y === state.current && wb ? wb : M.buildWorkbook(TPL, state.years[y]); } catch (e) { continue; }
+      for (const m of MONTHS) for (const r of DAY_ROWS) { const v = w.value(m, 'A' + r); if (typeof v === 'number') { const iso = serialIso(v); if (!idx[iso]) idx[iso] = { y, sheet: m, row: r }; } }
+    }
+    return idx;
+  }
+  function applyOdo() {
+    const info = { conflicts: [], errors: [], off: [] };
+    let changed = false;
+    const today = isoLocal(new Date());
+    const dates = new Set();
+    for (const [ym, d] of Object.entries(state.odo || {})) for (const dd of Object.keys(d || {})) {
+      const iso = ym + '-' + dd; if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) continue;
+      for (const k of [-1, 0, 1]) { const x = isoAddDays(iso, k); if (x <= today) dates.add(x); }
+    }
+    const idx = dates.size ? odoIndex() : {};
+    for (const iso of [...dates].sort()) {
+      const t = idx[iso]; if (!t) continue;
+      const ys = state.years[t.y]; ys.months = ys.months || {};
+      const mo = ys.months[t.sheet] || (ys.months[t.sheet] = {});
+      const sp = odoSpan(iso), r = t.row;
+      const refs = [['X' + r, 'km'], ['W' + r, 's'], ['W' + (r + 1), 'e']];
+      let want = null;
+      if (sp.s !== null && sp.e !== null) {
+        const km = Math.round((sp.e - sp.s) * 10) / 10;
+        if (km < 0) info.errors.push({ iso, t, msg: `Ende ${kmFmt(sp.e)} kleiner als Anfang ${kmFmt(sp.s)}` });
+        else if (km > ODO_MAX) info.errors.push({ iso, t, msg: `${kmFmt(km)} km an einem Tag – bitte prüfen` });
+        else if (km > 0) want = { km, s: sp.s, e: sp.e };
+      }
+      if (sp.off) { if (want) info.off.push({ iso, t, want }); want = null; }
+      const manual = {};
+      for (const [ref, k] of refs) {
+        const cur = mo[ref];
+        if (cur !== undefined && !isAutoCell(cur)) { manual[k] = cur; continue; }
+        if (want) { if (!isOdoCell(cur) || cur.v !== want[k]) { mo[ref] = { v: want[k], src: 'odo' }; changed = true; } }
+        else if (isOdoCell(cur)) { delete mo[ref]; changed = true; }
+      }
+      if (want && Object.keys(manual).length) {
+        const mv = c => c && typeof c.v === 'number' ? c.v : null;
+        const diff = refs.filter(([, k]) => manual[k] && (manual[k].f || mv(manual[k]) !== want[k])).map(([, k]) => k);
+        if (diff.length) info.conflicts.push({ iso, t, want, mine: { km: mv(manual.km), s: mv(manual.s), e: mv(manual.e) }, diff });
+      }
+    }
+    odoInfo = info;
+    if (changed && wb) rebuild();
+    return changed;
+  }
+  // automatische Zelle geleert → diesen Tag nicht mehr aus dem km-Stand füllen
+  function odoExclude(sheet, ref) {
+    const p = E.parseRef(ref); if (!p) return;
+    const r = DAY_ROWS.includes(p.r) ? p.r : p.r - 1;
+    const d = val(sheet, 'A' + r); if (typeof d !== 'number') return;
+    const iso = serialIso(d), ym = iso.slice(0, 7), dd = iso.slice(8, 10);
+    state.odo = state.odo || {};
+    state.odo[ym] = state.odo[ym] || {};
+    state.odo[ym][dd] = Object.assign({}, state.odo[ym][dd] || {}, { off: 1 });
+    applyOdo(); rebuild(); save();
+    toast(`${isoDe(iso, true)}: km-Stand wird für diesen Tag nicht mehr übernommen.`);
+  }
+  function odoInclude(iso) {
+    const ym = iso.slice(0, 7), dd = iso.slice(8, 10);
+    const cur = (state.odo[ym] || {})[dd]; if (!cur) return;
+    const n = Object.assign({}, cur); delete n.off;
+    if (Object.keys(n).length) state.odo[ym][dd] = n; else delete state.odo[ym][dd];
+    applyOdo(); rebuild(); save(); render();
+  }
+  // eigene Eingabe durch den km-Stand ersetzen
+  function odoTake(iso) {
+    const t = odoIndex()[iso]; if (!t) return;
+    const mo = (state.years[t.y].months || {})[t.sheet] || {};
+    for (const ref of ['X' + t.row, 'W' + t.row, 'W' + (t.row + 1)]) if (mo[ref] !== undefined && !isAutoCell(mo[ref])) delete mo[ref];
+    applyOdo(); rebuild(); save(); render();
+  }
+  function odoCan() { if (cloud && (!cloud.ready || cloud.readonly)) { toast('Speicher nicht verbunden – bitte später erneut versuchen.', true); return false; } return true; }
+  function odoSetReading(iso, which, km) {
+    const ym = iso.slice(0, 7), dd = iso.slice(8, 10);
+    state.odo = state.odo || {}; state.odo[ym] = state.odo[ym] || {};
+    const day = Object.assign({}, state.odo[ym][dd] || {});
+    if (km === null) delete day[which]; else day[which] = { km, at: new Date().toISOString(), src: 'hand' };
+    if (Object.keys(day).length) state.odo[ym][dd] = day; else delete state.odo[ym][dd];
+    applyOdo(); rebuild(); save(); render();
+  }
+  function renderOdoCard() {
+    const el = $('#odoCard'); if (!el || !Y()) return;
+    if (el.contains(document.activeElement)) return; // nicht beim Eintippen neu aufbauen
+    const m = state.ui.month;
+    const n2 = val(m, 'N2'), r2 = val(m, 'R2');
+    const from = typeof n2 === 'number' ? serialIso(n2) : null, to = typeof r2 === 'number' ? serialIso(r2) : null;
+    const inMonth = x => from && to && x.iso >= from && x.iso <= to;
+    const st = state.odoStatus && typeof state.odoStatus === 'object' ? state.odoStatus : null;
+    const when = at => { const d = new Date(at); return isNaN(d) ? '' : d.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+    const day = iso => `<b>${esc(isoDe(iso, true).replace(/\.\d{4}$/, '.'))}</b>`;
+    let h = `<h3><span class="oi">⛽</span> Kilometerstand automatisch <span class="muted">(Renault)</span></h3>`;
+    if (st && st.msg) h += `<div class="ost ${st.ok ? 'ok' : 'bad'}">${esc(st.msg)}${st.at ? ` <span class="muted">· ${esc(when(st.at))}</span>` : ''}</div>`;
+    else if (!st) h += `<div class="ost">${ARTIFACT && !window.BT_SERVER ? 'In dieser Ansicht gibt es keinen automatischen Abruf – km-Stand unten von Hand eintragen. Automatisch geht es mit der leoBerTravelex-App (eigener Server).' : 'Noch kein Abruf vom Renault-Server.'}</div>`;
+    h += `<p class="muted small">Morgens 05:00 = Tacho Anfang, abends 23:59 = Tacho Ende. Tage ohne Fahrt bleiben leer. Eigene Eingaben haben immer Vorrang. Felder mit <span class="odot">R</span> stammen aus dem km-Stand.</p>`;
+    const cs = odoInfo.conflicts.filter(inMonth), es = odoInfo.errors.filter(inMonth), os = odoInfo.off.filter(inMonth);
+    // Tachostand stimmig? (Ende < Anfang oder Rücksprung gegenüber dem Vortag)
+    const tw = []; let lastE = null;
+    for (const r of DAY_ROWS) {
+      const d = val(m, 'A' + r); if (typeof d !== 'number') continue;
+      const a = val(m, 'W' + r), e = val(m, 'W' + (r + 1));
+      if (typeof a === 'number' && typeof e === 'number' && e < a) tw.push({ iso: serialIso(d), msg: `Tacho Ende ${kmFmt(e)} ist kleiner als Tacho Anfang ${kmFmt(a)}` });
+      else if (typeof a === 'number' && lastE !== null && a < lastE) tw.push({ iso: serialIso(d), msg: `Tacho Anfang ${kmFmt(a)} ist kleiner als das Ende des vorherigen Fahrtags (${kmFmt(lastE)})` });
+      if (typeof e === 'number') lastE = e;
+    }
+    if (tw.length) es.push(...tw);
+    if (cs.length) h += `<div class="ogrp"><div class="ogl">Abweichungen zu Ihren Eingaben</div>${cs.map(c => `<div class="orow">${day(c.iso)} <span>Ihre Eingabe ${c.mine.km !== null ? kmFmt(c.mine.km) + ' km' : '–'}${c.diff.includes('s') || c.diff.includes('e') ? ` (Tacho ${c.mine.s !== null ? kmFmt(c.mine.s) : 'ƒ'} → ${c.mine.e !== null ? kmFmt(c.mine.e) : 'ƒ'})` : ''} · km-Stand ${kmFmt(c.want.km)} km (${kmFmt(c.want.s)} → ${kmFmt(c.want.e)})</span><button class="btn sm" data-otake="${c.iso}">km-Stand übernehmen</button></div>`).join('')}</div>`;
+    if (es.length) h += `<div class="ogrp bad"><div class="ogl">Bitte prüfen</div>${es.map(c => `<div class="orow">${day(c.iso)} <span>${esc(c.msg)}</span></div>`).join('')}</div>`;
+    if (os.length) h += `<div class="ogrp"><div class="ogl">Ausgenommene Tage</div>${os.map(c => `<div class="orow">${day(c.iso)} <span>km-Stand ${kmFmt(c.want.km)} km</span><button class="btn sm" data-oinc="${c.iso}">wieder übernehmen</button></div>`).join('')}</div>`;
+    // Ablesungen dieses Abrechnungsmonats
+    const rows = [];
+    if (from && to) for (let iso = from; iso <= to; iso = isoAddDays(iso, 1)) { const t = odoDay(iso); if (t && (t.s || t.e)) rows.push([iso, t]); }
+    const cell = x => x && odoKm(x) !== null ? `${kmFmt(x.km)}${x.src === 'hand' ? ' <span class="muted" title="von Hand">✎</span>' : ''}` : '–';
+    if (rows.length) h += `<details class="olist"><summary>Ablesungen in diesem Monat (${rows.length} Tage)</summary><table><thead><tr><th>Tag</th><th>05:00</th><th>23:59</th></tr></thead><tbody>${rows.map(([iso, t]) => `<tr><td>${day(iso)}</td><td>${cell(t.s)}</td><td>${cell(t.e)}</td></tr>`).join('')}</tbody></table></details>`;
+    const today = isoLocal(new Date());
+    h += `<div class="oform"><label>Tag<input type="date" class="in2" id="oDate" value="${today}" max="${today}"></label><label>Zeitpunkt<select class="in2" id="oWhich"><option value="s">Anfang (morgens)</option><option value="e">Ende (abends)</option></select></label><label>km-Stand<input class="in2" id="oKm" inputmode="numeric" placeholder="z. B. 48213" autocomplete="off"></label><button class="btn" id="oSave">Eintragen</button></div>`;
+    if (el._h === h) return; // unverändert: nicht neu aufbauen (sonst gehen Klicks verloren, wenn ein Feld gerade den Fokus abgibt)
+    el._h = h; el.innerHTML = h;
+    $$('[data-otake]', el).forEach(b => b.onclick = () => { if (odoCan()) odoTake(b.dataset.otake); });
+    $$('[data-oinc]', el).forEach(b => b.onclick = () => { if (odoCan()) odoInclude(b.dataset.oinc); });
+    const fill = () => { const t = odoDay($('#oDate', el).value || '') || {}; const x = t[$('#oWhich', el).value]; $('#oKm', el).value = x && odoKm(x) !== null ? String(x.km) : ''; };
+    $('#oDate', el).onchange = fill; $('#oWhich', el).onchange = fill;
+    $('#oSave', el).onclick = () => {
+      if (!odoCan()) return;
+      const iso = $('#oDate', el).value, which = $('#oWhich', el).value, raw = $('#oKm', el).value.trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || iso > today) { toast('Bitte einen Tag bis heute wählen.', true); return; }
+      const km = raw === '' ? null : parseNum(raw.replace(/\./g, ''));
+      if (km === undefined || (km !== null && (km < 0 || km > 2e6))) { toast('km-Stand nicht erkannt.', true); return; }
+      odoSetReading(iso, which, km === null ? null : Math.round(km));
+      toast(km === null ? 'km-Stand gelöscht.' : `km-Stand ${kmFmt(Math.round(km))} für ${isoDe(iso)} eingetragen.`);
+    };
+  }
+
+  // Bildqualität der Belege: im Claude-Konto höchstens ~190 KB je Bild (Speichergrenze), sonst (eigene App, lokale Datei) 300 dpi
+  const IMG_Q = ARTIFACT && !window.BT_SERVER ? { dpi: 200, maxChars: 190000 } : { dpi: 300, maxChars: 2400000, maxPx: 4200, q: 0.86 };
+
+  // ---- Datum → Abrechnungsmonat und Tageszeile ----
+  function findDay(iso) {
+    const serial = isoSerial(iso); if (serial === null) return { err: 'Datum fehlt' };
+    const yy = +iso.slice(0, 4);
+    const cands = [String(yy), String(yy + 1)];
+    for (const y of cands) {
+      if (!state.years[y]) continue;
+      const w = y === state.current && wb ? wb : M.buildWorkbook(TPL, state.years[y]);
+      for (const m of MONTHS) for (const r of DAY_ROWS) if (w.value(m, 'A' + r) === serial) return { y, sheet: m, row: r, serial, w };
+    }
+    const need = +iso.slice(5, 7) === 12 && +iso.slice(8, 10) >= 21 ? yy + 1 : yy;
+    return { err: `Für den ${isoDe(iso)} gibt es noch kein Abrechnungsjahr ${need}.`, needYear: need };
+  }
+  function nextNr(y, sheet, w) {
+    let mx = 0;
+    for (const r of DAY_ROWS) for (const c of ['T', 'AG']) { const v = w.value(sheet, c + r); if (v !== null && v !== undefined) for (const t of String(v).match(/\d+/g) || []) mx = Math.max(mx, +t); }
+    for (const r of Object.values(receiptsOf(y))) if (r.sheet === sheet && r.nr) mx = Math.max(mx, +r.nr);
+    return mx + 1;
+  }
+  function dayContext(t) {
+    const w = t.w, m = t.sheet, r = t.row;
+    const txt = v => v === null || v === undefined ? '' : String(v).trim();
+    const orte = [txt(w.value(m, 'C' + r)), txt(w.value(m, 'C' + (r + 1)))].filter(Boolean).join(' · ');
+    const b = w.value(m, 'B' + r), e = w.value(m, 'B' + (r + 1));
+    const zeit = typeof b === 'number' && typeof e === 'number' ? E.formatValue(b, 'h:mm').text + '–' + E.formatValue(e, 'h:mm').text + ' Uhr' : '';
+    return { orte, zeit };
+  }
+
+  // ---- Scan-Ablauf ----
+  let scan = null; // aktueller Scan-Zustand
+  function canStore() {
+    if (!Y()) { toast('Bitte zuerst ein Abrechnungsjahr anlegen.', true); return false; }
+    if (cloud && (!cloud.ready || cloud.readonly)) { toast('Speicher nicht verbunden – Belege können gerade nicht gespeichert werden.', true); return false; }
+    return true;
+  }
+  // Foto wählen: am Handy Kamera oder Datei, am PC Dateiauswahl
+  function pickPhoto(cb, title) {
+    if (isMobile()) {
+      const d = dialog(`<h2 style="margin:0 0 6px">${esc(title || 'Beleg scannen')}</h2><p class="muted" style="margin:0 0 14px">Beleg flach auf eine dunkle, ruhige Unterlage legen und von oben fotografieren – der Beleg wird automatisch zugeschnitten.</p>
+<div class="scanpick"><label class="btn primary"><span>📷</span> Kamera<input type="file" accept="image/*" capture="environment" hidden data-in></label><label class="btn"><span>🖼</span> Foto / Datei wählen<input type="file" accept="image/*" hidden data-in></label></div>
+<div class="mact"><button class="btn ghost" data-n>Abbrechen</button></div>`);
+      $('[data-n]', d).onclick = closeDialog;
+      $$('[data-in]', d).forEach(i => i.onchange = () => { const f = i.files[0]; closeDialog(); if (f) cb(f); });
+      return;
+    }
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = () => { const f = inp.files[0]; if (f) cb(f); };
+    inp.click();
+  }
+  function startScan() {
+    if (!canStore()) return;
+    pickPhoto(f => openScan(f));
+  }
+  const emptyFields = () => ({ date: '', amt: '', vendor: '', cat: null, city: '', nr: '' });
+  // Beleg ohne Foto erfassen (Foto lässt sich jederzeit ergänzen)
+  function addReceipt(preset) {
+    if (!canStore()) return;
+    const el = scanEl(); el.classList.add('open'); document.body.classList.add('noscroll');
+    scan = { kind: 'manual', src: null, quad: null, auto: false, rot: 0, color: false, warped: null, out: null, paper: null, customW: 80, f: Object.assign(emptyFields(), preset || {}), touched: {}, read: null };
+    assignStep();
+  }
+  // vorhandenen Beleg bearbeiten
+  function editReceipt(y, rid) {
+    const r = receiptsOf(y)[rid]; if (!r) return;
+    if (!canStore()) return;
+    const el = scanEl(); el.classList.add('open'); document.body.classList.add('noscroll');
+    // Nr.-Feld leer = automatisch: im selben Monat bleibt die Nr., in einem anderen Monat gibt es die nächste freie
+    const f = { date: r.date || '', amt: r.amt ? E.formatValue(r.amt, '0.00').text : '', vendor: r.vendor || '', cat: CAT[r.cat] ? r.cat : 'sonst', city: '', nr: '' };
+    scan = { kind: 'edit', edit: { y, id: rid }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add' };
+    assignStep();
+  }
+  // Foto für den Beleg im Editor aufnehmen/ersetzen
+  function photoForEditor() {
+    if (!scan) return;
+    const keep = scan;
+    pickPhoto(f => { if (scan === keep) openScan(f, keep); }, scan.out || scan.hasImg ? 'Foto ersetzen' : 'Foto hinzufügen');
+  }
+  function scanEl() {
+    let el = $('#scan');
+    if (!el) { el = document.createElement('div'); el.id = 'scan'; el.className = 'scan'; document.body.appendChild(el); }
+    return el;
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !scan) return;
+    const el = $('#scan'); if (!el || !el.classList.contains('open')) return;
+    const d = $('#dlg'); if (d && !d.classList.contains('hidden')) return;
+    if (scan.saving) return; // speichert gerade
+    e.preventDefault();
+    if ($('#scCv') && scan.prev) cancelCrop(); else closeScan(); // im Zuschnitt beim Bearbeiten: zurück zum Editor
+  });
+  function closeScan() {
+    if (scan && scan.ctl) try { scan.ctl.abort(); } catch (e) { /* ignore */ }
+    scan = null; const el = $('#scan'); if (el) { el.classList.remove('open'); el.innerHTML = ''; }
+    document.body.classList.remove('noscroll');
+    if (Y()) render();
+  }
+  async function openScan(file, keep) {
+    const el = scanEl(); el.classList.add('open'); document.body.classList.add('noscroll');
+    // beim Ergänzen/Ersetzen im Editor: bisheriges Bild merken, damit „Abbrechen“ zurück zum Editor führt
+    const prev = keep ? { src: keep.src, quad: keep.quad, auto: keep.auto, rot: keep.rot, warped: keep.warped, out: keep.out, paper: keep.paper, size: keep.size } : null;
+    el.innerHTML = `<div class="scanbox"><div class="sbusy"><div class="spin"></div><div>Bild wird geladen …</div></div></div>`;
+    try {
+      const S = window.RKScan;
+      const src = await S.loadImageFile(file);
+      if (keep) {
+        if (scan !== keep) return;
+        Object.assign(keep, { src, quad: null, auto: false, rot: 0, warped: null, out: null, paper: keep.touched.paper ? keep.paper : null, prev });
+      } else scan = { kind: 'new', src, quad: null, auto: false, rot: 0, color: false, warped: null, out: null, paper: null, customW: 80, f: emptyFields(), touched: {}, read: null };
+      await new Promise(r => setTimeout(r, 30));
+      const det = S.detectQuad(src); scan.quad = det.quad; scan.auto = det.auto;
+      cropStep();
+    } catch (e) {
+      console.error(e); toast('Bild konnte nicht gelesen werden.', true);
+      if (keep && scan === keep) { Object.assign(keep, prev || {}); keep.prev = null; assignStep(); } else closeScan();
+    }
+  }
+  // Zuschnitt abbrechen: im Editor zurück (altes Bild bleibt), sonst Scan schließen
+  function cancelCrop() {
+    if (scan && scan.prev) { Object.assign(scan, scan.prev); scan.prev = null; assignStep(); return; }
+    closeScan();
+  }
+
+  // Schritt 1: Zuschneiden (Ecken ziehen)
+  function cropStep() {
+    const el = scanEl();
+    el.innerHTML = `<div class="scanbox crop">
+<div class="shead"><button class="ib" data-x aria-label="Schließen">✕</button><div><b>Beleg zuschneiden</b><span id="scHint">${scan.auto ? 'Kanten erkannt – Ecken bei Bedarf verschieben' : 'Kanten nicht sicher erkannt – bitte die vier Ecken auf die Belegecken ziehen'}</span></div></div>
+<div class="stage" id="scStage"><canvas id="scCv"></canvas></div>
+<div class="sbar"><button class="btn sm ghost" data-rot>⟳ Drehen</button><button class="btn sm ghost" data-auto>Automatisch</button><button class="btn sm ghost" data-full>Ganzes Bild</button><span class="grow"></span><button class="btn primary" data-next>Weiter ›</button></div></div>`;
+    $('[data-x]', el).onclick = cancelCrop;
+    const cv = $('#scCv'), stage = $('#scStage');
+    let disp = null, k = 1, drag = -1, loupe = null;
+    const layoutCv = () => {
+      const W = scan.src.width, H = scan.src.height;
+      const sw = stage.clientWidth - 16, sh = stage.clientHeight - 16;
+      k = Math.min(sw / W, sh / H);
+      const dpr = window.devicePixelRatio || 1;
+      cv.style.width = Math.round(W * k) + 'px'; cv.style.height = Math.round(H * k) + 'px';
+      cv.width = Math.round(W * k * dpr); cv.height = Math.round(H * k * dpr);
+      disp = document.createElement('canvas'); disp.width = cv.width; disp.height = cv.height;
+      const dx = disp.getContext('2d'); dx.imageSmoothingQuality = 'high'; dx.drawImage(scan.src, 0, 0, disp.width, disp.height);
+      draw();
+    };
+    const draw = () => {
+      const x = cv.getContext('2d'); const dpr = cv.width / (scan.src.width * k);
+      const s = k * dpr; const q = scan.quad;
+      x.clearRect(0, 0, cv.width, cv.height); x.drawImage(disp, 0, 0);
+      x.save(); x.fillStyle = 'rgba(8,12,24,.55)'; x.beginPath(); x.rect(0, 0, cv.width, cv.height);
+      x.moveTo(q[0].x * s, q[0].y * s); for (let i = 1; i < 4; i++) x.lineTo(q[i].x * s, q[i].y * s); x.closePath(); x.fill('evenodd'); x.restore();
+      x.strokeStyle = '#7c93ff'; x.lineWidth = 2.5 * dpr; x.beginPath(); x.moveTo(q[0].x * s, q[0].y * s); for (let i = 1; i < 4; i++) x.lineTo(q[i].x * s, q[i].y * s); x.closePath(); x.stroke();
+      q.forEach((p, i) => { x.beginPath(); x.arc(p.x * s, p.y * s, (drag === i ? 15 : 12) * dpr, 0, 7); x.fillStyle = drag === i ? 'rgba(124,147,255,.55)' : 'rgba(255,255,255,.35)'; x.fill(); x.lineWidth = 2.5 * dpr; x.strokeStyle = '#fff'; x.stroke(); });
+      if (loupe) {
+        const R = 58 * dpr, Z = 3, p = scan.quad[drag];
+        const cx = (p.x * s < cv.width / 2 ? cv.width - R - 10 * dpr : R + 10 * dpr), cy = R + 10 * dpr;
+        x.save(); x.beginPath(); x.arc(cx, cy, R, 0, 7); x.clip();
+        x.fillStyle = '#000'; x.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+        const sz = (2 * R) / (s * Z); x.drawImage(scan.src, p.x - sz / 2, p.y - sz / 2, sz, sz, cx - R, cy - R, 2 * R, 2 * R);
+        x.strokeStyle = '#7c93ff'; x.lineWidth = 1.5 * dpr; x.beginPath(); x.moveTo(cx - R, cy); x.lineTo(cx + R, cy); x.moveTo(cx, cy - R); x.lineTo(cx, cy + R); x.stroke();
+        x.restore(); x.beginPath(); x.arc(cx, cy, R, 0, 7); x.lineWidth = 3 * dpr; x.strokeStyle = '#fff'; x.stroke();
+      }
+    };
+    const pos = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k }; };
+    cv.addEventListener('pointerdown', e => {
+      const p = pos(e); let best = -1, bd = 34 / k;
+      scan.quad.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = i; } });
+      if (best < 0) return;
+      drag = best; loupe = true; cv.setPointerCapture(e.pointerId); e.preventDefault(); draw();
+    });
+    cv.addEventListener('pointermove', e => {
+      if (drag < 0) return; const p = pos(e);
+      scan.quad[drag] = { x: Math.max(0, Math.min(scan.src.width, p.x)), y: Math.max(0, Math.min(scan.src.height, p.y)) }; draw();
+    });
+    const up = () => { if (drag < 0) return; drag = -1; loupe = null; scan.quad = window.RKScan.orderQuad(scan.quad); draw(); };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    $('[data-rot]', el).onclick = () => { scan.src = window.RKScan.rotateCanvas(scan.src, 1); const d = window.RKScan.detectQuad(scan.src); scan.quad = d.quad; scan.auto = d.auto; layoutCv(); };
+    $('[data-auto]', el).onclick = () => { const d = window.RKScan.detectQuad(scan.src); scan.quad = d.quad; scan.auto = d.auto; $('#scHint').textContent = d.auto ? 'Kanten erkannt' : 'Kanten nicht sicher erkannt – Ecken bitte von Hand setzen'; draw(); };
+    $('[data-full]', el).onclick = () => { const W = scan.src.width, H = scan.src.height; scan.quad = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }]; draw(); };
+    $('[data-next]', el).onclick = () => {
+      el.querySelector('.scanbox').insertAdjacentHTML('beforeend', '<div class="sbusy over"><div class="spin"></div><div>Beleg wird entzerrt …</div></div>');
+      setTimeout(() => { try { scan.warped = window.RKScan.warp(scan.src, scan.quad, IMG_Q.dpi >= 300 ? 3600 : 2600); scan.rot = 0; scan.prev = null; processOut(); assignStep(); readReceipt('quick'); } catch (e) { console.error(e); toast('Entzerren fehlgeschlagen.', true); cropStep(); } }, 30);
+    };
+    requestAnimationFrame(layoutCv);
+    scan.onResize = layoutCv;
+  }
+  window.addEventListener('resize', () => { if (scan && scan.onResize && $('#scCv')) scan.onResize(); });
+  function processOut() {
+    const S = window.RKScan;
+    const w = S.rotateCanvas(scan.warped, scan.rot);
+    scan.out = S.enhance(w, scan.color);
+    const ratio = scan.out.height / scan.out.width;
+    if (!scan.paper) scan.paper = S.guessPaper(ratio, null, 0);
+    scan.size = S.paperSize(scan.paper, ratio, scan.customW);
+  }
+
+  // Schritt 2: Zuordnen – Kategorie erfragen, Datum/Betrag bestätigen
+  // Schritt 2 / Editor: neuer Scan, Beleg ohne Foto oder Bearbeiten eines gespeicherten Belegs
+  function editRec() { return scan && scan.edit ? receiptsOf(scan.edit.y)[scan.edit.id] || null : null; }
+  function assignStep() {
+    const el = scanEl();
+    const ed = editRec();
+    const title = scan.kind === 'edit' ? `Beleg Nr. ${esc(ed ? ed.nr : '')} bearbeiten` : scan.kind === 'manual' ? 'Beleg hinzufügen' : 'Beleg zuordnen';
+    const sub = scan.kind === 'new' ? 'Kategorie wählen, Datum und Betrag prüfen' : 'Kategorie, Datum, Betrag und Beleg-Nr. eintragen';
+    const photo = !!scan.out;
+    const photoBtn = `<button class="btn sm" data-photo>📷 ${photo || scan.hasImg ? 'Foto ersetzen' : 'Foto hinzufügen'}</button>`;
+    el.innerHTML = `<div class="scanbox assign">
+<div class="shead"><button class="ib" data-x aria-label="Schließen">✕</button><div><b>${title}</b><span>${sub}</span></div></div>
+<div class="asg">
+  <div class="rcol">
+    <div class="rimg" id="scImg"></div>
+    ${photo ? `<div class="rtools"><button class="btn sm ghost" data-rot2>⟳ Drehen</button><div class="seg sm" role="group" aria-label="Belegfarbe"><button type="button" class="${scan.color ? '' : 'act'}" data-col="0" aria-pressed="${!scan.color}">◐ Schwarz-Weiß</button><button type="button" class="${scan.color ? 'act' : ''}" data-col="1" aria-pressed="${!!scan.color}">🎨 Farbe</button></div><button class="btn sm ghost" data-back>‹ Zuschnitt</button>${scan.kind !== 'new' ? photoBtn : ''}</div>
+    <div class="psize"><div class="gl">Belegformat <b id="scDim"></b></div><div class="chips" id="scPaper">${PAPERS.map(([k, l]) => `<button class="chip" data-p="${k}">${l}</button>`).join('')}</div>
+    <label class="cw hidden" id="scCustom">Breite (mm)<input class="in2" id="scCw" inputmode="numeric" value="${esc(scan.customW)}"></label></div>` : `<div class="rtools">${photoBtn}</div>`}
+  </div>
+  <div class="fcol">
+    <div class="readst" id="scRead"></div>
+    <div class="gl">Welche Kategorie?</div>
+    <div class="cats" id="scCats">${CATS.map(c => `<button class="cat" style="--cc:${c.clr}" data-c="${c.k}"><span class="ci">${c.ico}</span><span>${esc(c.short || c.label)}</span><span class="sug">Vorschlag</span></button>`).join('')}</div>
+    <div class="frow"><label>Belegdatum<input type="date" class="in2" id="scDate"></label><label>Betrag (€)<input class="in2" id="scAmt" inputmode="decimal" placeholder="0,00"></label></div>
+    <div class="frow nrrow"><label>Beleg-Nr.<input class="in2" id="scNr" inputmode="numeric" maxlength="6" placeholder="automatisch"></label><label>Händler / Ort<input class="in2" id="scVen" placeholder="z. B. Aral Heilbronn"></label></div>
+    <div class="target" id="scTarget"></div>
+  </div>
+</div>
+<div class="sbar"><span class="grow"></span><button class="btn ghost" data-x2>Abbrechen</button><button class="btn primary" data-save>✓ ${scan.kind === 'edit' ? 'Änderungen speichern' : 'Beleg speichern'}</button></div></div>`;
+    $('[data-x]', el).onclick = closeScan; $('[data-x2]', el).onclick = closeScan;
+    const ph = $('[data-photo]', el); if (ph) ph.onclick = photoForEditor;
+    if (photo) {
+      $('[data-back]', el).onclick = () => { if (scan.ctl) scan.ctl.abort(); scan.prev = { src: scan.src, quad: scan.quad.map(q => Object.assign({}, q)), auto: scan.auto, rot: scan.rot, warped: scan.warped, out: scan.out, paper: scan.paper, size: scan.size }; cropStep(); };
+      $('[data-rot2]', el).onclick = () => { scan.rot = (scan.rot + 1) % 4; processOut(); showOut(); };
+      $$('[data-col]').forEach(b => b.onclick = () => { const c = b.dataset.col === '1'; if (c === !!scan.color) return; scan.color = c; $$('[data-col]').forEach(x => { const on = (x.dataset.col === '1') === c; x.classList.toggle('act', on); x.setAttribute('aria-pressed', on); }); processOut(); showOut(); });
+      $$('#scPaper .chip').forEach(b => b.onclick = () => { scan.paper = b.dataset.p; scan.touched.paper = true; processOut(); showOut(); });
+      $('#scCw').onchange = e => { const v = parseNum(e.target.value); if (v && v > 20 && v < 500) { scan.customW = v; processOut(); showOut(); } };
+    }
+    $$('#scCats .cat').forEach(b => b.onclick = () => { scan.f.cat = b.dataset.c; scan.touched.cat = true; updAssign(); });
+    const bind = (id, key) => { const i = $(id); i.value = scan.f[key] || ''; i.addEventListener('input', () => { scan.f[key] = i.value; scan.touched[key] = true; updAssign(); }); };
+    bind('#scDate', 'date'); bind('#scAmt', 'amt'); bind('#scVen', 'vendor'); bind('#scNr', 'nr');
+    $('[data-save]', el).onclick = saveScan;
+    showOut(); updAssign();
+    if (!photo && scan.kind === 'manual' && !scan.readMsg) readStatus('Ohne Foto erfasst – ein Foto kann jederzeit ergänzt werden.', 'info');
+    else readStatus();
+  }
+  async function showOut() {
+    const box = $('#scImg'); if (!box) return;
+    if (!scan.out) {
+      const my = scan; const ed = editRec();
+      if (scan.hasImg && ed) {
+        box.innerHTML = '<div class="spin"></div>';
+        const url = await getImage(ed.id);
+        if (my !== scan || !$('#scImg')) return;
+        $('#scImg').innerHTML = url ? `<img class="rcv" src="${url}" alt="Beleg">` : '<div class="noimg"><span>🧾</span>Bild nicht verfügbar</div>';
+      } else box.innerHTML = '<div class="noimg"><span>🧾</span>Kein Foto</div>';
+      return;
+    }
+    box.innerHTML = ''; const c = scan.out; c.className = 'rcv'; box.appendChild(c);
+    $('#scDim').textContent = `${Math.round(scan.size.w)} × ${Math.round(scan.size.h)} mm` + (scan.size.sideways ? ' – Beleg liegt quer? Bitte ⟳ drehen' : '');
+    $$('#scPaper .chip').forEach(b => b.classList.toggle('act', b.dataset.p === scan.paper));
+    $('#scCustom').classList.toggle('hidden', scan.paper !== 'custom');
+  }
+  function amtValue() { const t = String(scan.f.amt || '').trim(); if (!t) return null; const v = parseNum(t); return v === undefined || v === null || !(v > 0) ? undefined : round2(v); }
+  // nach Excel-Import: Beleg ist nicht mehr mit einer Zelle verknüpft (Betrag steht bereits in der Excel-Datei)
+  const unlinked = r => !!(r && r.ap && !r.ap.ref && !r.ap.nrRef);
+  // Beleg-Nr.: leer = automatisch (nächste freie Nummer), sonst ganze Zahl 1–99999
+  function nrValue() { const t = String(scan.f.nr || '').trim().replace(/^nr\.?\s*/i, ''); if (!t) return null; return /^\d{1,5}$/.test(t) && +t > 0 ? +t : undefined; }
+  // Nummer im Monat schon vergeben? (andere gespeicherte Belege und Beleg-Nr.-Spalten der Tabelle)
+  function nrTaken(y, sheet, w, nr, exclId) {
+    const other = Object.values(receiptsOf(y)).find(o => o.id !== exclId && o.sheet === sheet && String(o.nr) === String(nr));
+    if (other) return `Beleg vom ${isoDe(other.date)}`;
+    const ex = exclId ? receiptsOf(y)[exclId] : null;
+    for (const r of DAY_ROWS) for (const c of ['T', 'AG']) {
+      const v = w.value(sheet, c + r); if (v === null || v === undefined) continue;
+      const toks = String(v).split('+').map(s => s.trim());
+      if (!toks.includes(String(nr))) continue;
+      if (ex && ex.sheet === sheet && ex.ap && ex.ap.nrRef === c + r && String(ex.nr) === String(nr)) continue;
+      return `Tabelle, ${isoDe(serialIso(w.value(sheet, 'A' + r)))}`;
+    }
+    return null;
+  }
+  const serialIso = s => { if (typeof s !== 'number') return ''; const d = new Date(Math.round((s - 25569) * 864e5)); return d.toISOString().slice(0, 10); };
+  function updAssign() {
+    $$('#scCats .cat').forEach(b => { b.classList.toggle('act', b.dataset.c === scan.f.cat); b.classList.toggle('isug', !!(scan.read && scan.read.cat === b.dataset.c)); });
+    const tg = $('#scTarget'); if (!tg) return;
+    const iso = scan.f.date; const amt = amtValue();
+    let h = '', ok = true;
+    if (!scan.f.cat) { h += '<div class="tw">Bitte eine Kategorie wählen.</div>'; ok = false; }
+    if (!iso) { h += '<div class="tw">Bitte das Belegdatum eingeben.</div>'; ok = false; }
+    if (amt === undefined) { h += `<div class="tw">${/^-/.test(String(scan.f.amt || '').trim()) || parseNum(String(scan.f.amt || '').trim()) === 0 ? 'Der Betrag muss größer als 0 sein.' : 'Betrag nicht erkannt (z. B. 12,50).'}</div>`; ok = false; }
+    else if (amt >= 10000) h += '<div class="tw soft">Ungewöhnlich hoher Betrag – bitte prüfen (Komma statt Punkt?).</div>';
+    if (unlinked(editRec())) h += '<div class="tw soft">Dieser Beleg stammt aus der Zeit vor dem Excel-Import: Änderungen werden nur am Beleg gespeichert, die Tabelle bleibt unverändert.</div>';
+    scan.target = null;
+    if (iso) {
+      const t = findDay(iso);
+      if (t.err) { h += `<div class="tw">${esc(t.err)}</div>`; ok = false; if (t.needYear) h += `<button class="btn sm" data-mky="${t.needYear}">＋ Jahr ${t.needYear} anlegen</button>`; }
+      else {
+        scan.target = t;
+        const ctx = dayContext(t);
+        h += `<div class="tday"><b>${esc(t.sheet)} ${esc(t.y)}</b> · ${esc(isoDe(iso, true))}${ctx.zeit ? ' · ' + esc(ctx.zeit) : ''}</div>`;
+        h += `<div class="tplace">${ctx.orte ? 'Reiseweg: ' + esc(ctx.orte) : '<span class="muted">Kein Reiseweg eingetragen</span>'}</div>`;
+        const city = String(scan.f.city || '').trim();
+        if (city && ctx.orte && !ctx.orte.toLowerCase().includes(city.toLowerCase())) h += `<div class="tw soft">Belegort „${esc(city)}“ steht nicht im Reiseweg dieses Tages – Datum prüfen.</div>`;
+        if (city && !ctx.orte) h += `<label class="chk"><input type="checkbox" id="scSetOrt" ${scan.setOrt !== false ? 'checked' : ''}>„${esc(city)}“ als Reiseweg eintragen</label>`;
+        if (scan.f.cat) {
+          const c = CAT[scan.f.cat]; const ref = c.col + t.row; let cur = t.w.value(t.sheet, ref);
+          const ed = editRec();
+          // beim Bearbeiten: eigener Betrag steckt evtl. schon in der Zelle → so rechnen, als wäre er entfernt
+          if (ed && ed.y === t.y && ed.sheet === t.sheet && ed.ap && ed.ap.ref === ref) { const pl = deletePlan(ed.y, ed); if (pl.kind === 'sub') cur = pl.nv; }
+          const nrIn = nrValue();
+          const auto = ed && ed.y === t.y && ed.sheet === t.sheet ? ed.nr : nextNr(t.y, t.sheet, t.w);
+          const nr = nrIn === null || nrIn === undefined ? auto : nrIn;
+          const ni = $('#scNr'); if (ni) ni.placeholder = `automatisch (${auto})`;
+          scan.nr = nr;
+          if (nrIn === undefined) { h += '<div class="tw">Beleg-Nr. bitte als Zahl eingeben (z. B. 12).</div>'; ok = false; }
+          h += `<div class="tcell">→ <b>${esc(c.label)}</b> · Beleg Nr. <b>${esc(nr)}</b>${scan.read && scan.read.nr && String(scan.read.nr) === String(nr) ? ' <span class="muted">(handschriftlich auf dem Beleg)</span>' : ''}</div>`;
+          if (nrIn !== undefined) { const tk = nrTaken(t.y, t.sheet, t.w, nr, ed ? ed.id : null); if (tk) h += `<div class="tw soft">Nr. ${esc(nr)} ist in ${esc(t.sheet)} schon vergeben (${esc(tk)}).</div>`; }
+          const edCell = ed && ed.y === t.y && ed.sheet === t.sheet && ed.row === t.row && ed.cat === c.k && ed.ap && ed.ap.ref === ref && round2(ed.amt || 0) > 0;
+          if (edCell) {
+            // Bearbeiten in derselben Zelle: es wird nur die Differenz gebucht
+            const oldAmt = round2(ed.amt || 0), newAmt = round2(amt || 0); const pl = deletePlan(ed.y, ed);
+            if (amt !== undefined && oldAmt !== newAmt) {
+              const cv = t.w.value(t.sheet, ref);
+              if (pl.kind === 'sub') { const nv = newAmt ? round2((typeof cv === 'number' ? cv : 0) - oldAmt + newAmt) : pl.nv; h += `<div class="tcell soft">„${esc(c.label)}“: ${euro(typeof cv === 'number' ? cv : 0)} → <b>${euro(Math.max(0, nv))}</b></div>`; }
+              else if (pl.kind === 'replaced') h += `<div class="tw soft">Der Betrag in „${esc(c.label)}“ bleibt – er wurde durch Beleg Nr. ${esc(pl.laterSet.nr)} ersetzt.</div>`;
+              else h += `<div class="tw soft">„${esc(c.label)}“ (${typeof cv === 'number' ? euro(cv) : 'leer'}) enthält den Beleg nicht mehr – der Betrag dort wird nicht geändert, bitte von Hand anpassen.</div>`;
+            }
+          } else if (typeof cur === 'number' && cur !== 0 && amt) {
+            if (!scan.mode) scan.mode = 'add';
+            h += `<div class="tconf">Dort steht bereits <b>${euro(cur)}</b>:<label class="chk"><input type="radio" name="scMode" value="add" ${scan.mode === 'add' ? 'checked' : ''}>addieren → ${euro(round2(cur + amt))}</label><label class="chk"><input type="radio" name="scMode" value="set" ${scan.mode === 'set' ? 'checked' : ''}>ersetzen → ${euro(amt)}</label></div>`;
+          } else scan.mode = 'add';
+        }
+      }
+    }
+    tg.innerHTML = h;
+    $$('input[name=scMode]', tg).forEach(r => r.onchange = () => { scan.mode = r.value; });
+    const so = $('#scSetOrt', tg); if (so) so.onchange = () => { scan.setOrt = so.checked; };
+    const mk = $('[data-mky]', tg); if (mk) mk.onclick = () => { if (cloud && (!cloud.ready || cloud.readonly)) { toast('Speicher nicht verbunden.', true); return; } createYear(+mk.dataset.mky); save(); renderSide(); updAssign(); toast(`Jahr ${mk.dataset.mky} angelegt.`); };
+    const sv = $('[data-save]'); if (sv) sv.disabled = !ok;
+  }
+  function readStatus(msg, kind) {
+    const el = $('#scRead'); if (!el) return;
+    if (msg !== undefined) scan.readMsg = { msg, kind };
+    const r = scan.readMsg || { msg: '', kind: '' };
+    el.className = 'readst ' + (r.kind || '');
+    el.innerHTML = r.msg;
+    const st = $('[data-stop]', el); if (st) st.onclick = () => { if (scan.ctl) scan.ctl.abort(); };
+    const ag = $('[data-again]', el); if (ag) ag.onclick = () => readReceipt('default');
+  }
+  // Belegdaten lesen: im Claude-Artifact mit Claude, in der lokalen Datei per Texterkennung (falls online)
+  let sampleOff = false;
+  async function readReceipt(tier) {
+    if (!scan || !scan.out) return;
+    const my = scan;
+    if (ARTIFACT) {
+      if (sampleOff) { readStatus('Bitte Datum und Betrag eingeben.', 'info'); return; }
+      let sample = null; try { sample = await window.claude.use('sample'); } catch (e) { sample = null; }
+      let lim = null; try { lim = sample ? await sample.limits() : null; } catch (e) { lim = null; }
+      if (!sample || !lim || !lim.images) { sampleOff = true; readStatus('Automatisches Lesen ist hier nicht verfügbar – bitte Datum und Betrag eingeben.', 'info'); return; }
+      if (my !== scan) return;
+      const ctl = new AbortController(); scan.ctl = ctl;
+      readStatus(`<span class="spin sm"></span> Beleg wird gelesen … <button class="link" data-stop>Abbrechen</button>`, 'busy');
+      try {
+        const S = window.RKScan;
+        scan.sentRot = scan.rot;
+        const imgs = [await S.canvasBlob(scaleFor(scan.out, 1600), 0.85)];
+        const r = scan.out.height / scan.out.width;
+        if (r > 2.2 && lim.images.maxCount >= 3) { // lange Kassenbons zusätzlich in zwei Hälften (bessere Auflösung)
+          const h2 = Math.round(scan.out.height * 0.54);
+          for (const y0 of [0, scan.out.height - h2]) { const c = S.mkCanvas(scan.out.width, h2); c.getContext('2d').drawImage(scan.out, 0, y0, scan.out.width, h2, 0, 0, scan.out.width, h2); imgs.push(await S.canvasBlob(c, 0.85)); }
+        }
+        const res = await sample.json(samplePrompt(imgs.length), { images: imgs, modelTier: tier || 'quick', signal: ctl.signal });
+        if (my !== scan) return;
+        applyRead(res, tier !== 'default' ? `<button class="link" data-again>Genauer lesen</button>` : '');
+      } catch (e) {
+        if (my !== scan) return;
+        const c = e && e.code;
+        if (c === 'cancelled') readStatus('Lesen abgebrochen – bitte Werte eingeben.', 'info');
+        else if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared' || c === 'capability_disabled' || c === 'capability_removed' || c === 'images_unavailable') { sampleOff = true; readStatus('Automatisches Lesen nicht erlaubt – bitte Datum und Betrag eingeben.', 'info'); }
+        else if (c === 'rate_limited') readStatus('Gerade zu viele Anfragen – bitte Werte eingeben oder später <button class="link" data-again>erneut lesen</button>.', 'warn');
+        else readStatus('Beleg konnte nicht gelesen werden. <button class="link" data-again>Erneut versuchen</button>', 'warn');
+      } finally { if (my === scan) scan.ctl = null; }
+      return;
+    }
+    // lokale Datei: Tesseract (lädt bei Bedarf aus dem Internet)
+    readStatus(`<span class="spin sm"></span> Texterkennung läuft …`, 'busy');
+    try {
+      const S = window.RKScan;
+      const oc = await S.ocr(scaleFor(scan.out, 2000), (st, p) => { if (my === scan) readStatus(`<span class="spin sm"></span> Texterkennung ${/load|init/i.test(st) ? 'wird geladen' : 'läuft'} … ${Math.round(p * 100)} %`, 'busy'); });
+      if (my !== scan) return;
+      const pr = S.parseReceiptText(oc.text, +state.current);
+      applyRead({ datum: pr.date, betrag: pr.total, haendler: pr.vendor, kategorie: pr.cat, belegnr: oc.handNr || null, papier: S.guessPaper(scan.out.height / scan.out.width, null, oc.cols) }, '');
+    } catch (e) { if (my === scan) readStatus('Automatisches Lesen nicht verfügbar (offline?) – bitte Datum und Betrag eingeben.', 'info'); }
+  }
+  function scaleFor(cv, maxSide) {
+    const k = Math.min(1, maxSide / Math.max(cv.width, cv.height)); if (k === 1) return cv;
+    const c = window.RKScan.mkCanvas(cv.width * k, cv.height * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, 0, c.width, c.height); return c;
+  }
+  function samplePrompt(n) {
+    return `Du liest einen fotografierten und bereits zugeschnittenen Beleg (Kassenbon, Quittung oder Rechnung) für eine deutsche Reisekostenabrechnung des Jahres ${state.current}.` +
+      (n > 1 ? ` Bild 1 zeigt den ganzen Beleg, Bild 2 die obere und Bild 3 die untere Hälfte desselben Belegs in höherer Auflösung.` : '') +
+      `\nAntworte nur mit einem JSON-Objekt dieser Form:\n{"datum":"JJJJ-MM-TT oder null","betrag":Zahl oder null,"haendler":"Name oder null","ort":"Ort/Stadt oder null","kategorie":"verpfl|uebern|sprit|pflege|rep|garage|sonst","papier":"57mm|80mm|A6|A5|A4|sonstig","drehung":0,"belegnr":Zahl oder null}\n` +
+      `Regeln:\n- betrag: tatsächlich bezahlter Gesamtbetrag in Euro inkl. MwSt. ("Summe", "zu zahlen", "Gesamt", "Total", Kartenzahlung) – nicht Netto, nicht MwSt., nicht "gegeben"/Rückgeld. Dezimalzahl mit Punkt, z. B. 79.29.\n` +
+      `- datum: Belegdatum; bei Hotelrechnungen das Abreise- bzw. Rechnungsdatum.\n` +
+      `- kategorie: verpfl = Essen, Getränke, Restaurant, Bäckerei; uebern = Hotel, Pension, Übernachtung; sprit = Kraftstoff an der Tankstelle (Diesel, Super, AdBlue); pflege = Autowäsche, Ölwechsel, Kundendienst, Scheibenreiniger; rep = Werkstatt, Reparatur, Reifen, Ersatzteile; garage = Parkhaus, Parkgebühren, Garage; sonst = alles andere (Maut, Fahrkarte, Material …).\n` +
+      `- papier: Thermobeleg-Breite 57 oder 80 mm, sonst DIN-Format der Rechnung.\n` +
+      `- drehung: um wie viel Grad (0, 90, 180, 270) das Bild im Uhrzeigersinn gedreht werden muss, damit der Text aufrecht steht.\n` +
+      `- belegnr: Steht oben auf dem Beleg groß eine von Hand (mit Stift) geschriebene Zahl, ist das die Belegnummer – als ganze Zahl, z. B. 12. Gedruckte Bon-, Rechnungs-, Kassen-, Transaktions- oder Terminalnummern sind KEINE belegnr. Ohne handschriftliche Zahl: null.\n` +
+      `- Unlesbare Angaben als null.`;
+  }
+  function applyRead(r, extra) {
+    if (!r || typeof r !== 'object') { readStatus('Beleg konnte nicht gelesen werden – bitte Werte eingeben.', 'warn'); return; }
+    const S = window.RKScan;
+    const iso = typeof r.datum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.datum) && isoSerial(r.datum) ? r.datum : null;
+    const amt = typeof r.betrag === 'number' && isFinite(r.betrag) && r.betrag > 0 && r.betrag < 100000 ? round2(r.betrag) : (typeof r.betrag === 'string' && parseNum(r.betrag) ? round2(parseNum(r.betrag)) : null);
+    const cat = typeof r.kategorie === 'string' && CAT[r.kategorie] ? r.kategorie : null;
+    const ven = [r.haendler, r.ort].filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()).filter((x, i, a) => a.indexOf(x) === i).join(' ').slice(0, 80);
+    const bn = typeof r.belegnr === 'number' || (typeof r.belegnr === 'string' && /^\s*\d{1,5}\s*$/.test(r.belegnr)) ? +r.belegnr : null;
+    const hnr = bn && Number.isInteger(bn) && bn > 0 && bn < 100000 ? bn : null;
+    scan.read = { date: iso, amt, cat, vendor: ven, nr: hnr };
+    if (hnr && !scan.touched.nr) scan.f.nr = String(hnr);
+    if (iso && !scan.touched.date) scan.f.date = iso;
+    if (amt !== null && !scan.touched.amt) scan.f.amt = E.formatValue(amt, '0.00').text;
+    if (ven && !scan.touched.vendor) scan.f.vendor = ven;
+    if (typeof r.ort === 'string' && r.ort.trim()) scan.f.city = r.ort.trim().slice(0, 40);
+    const rot = [90, 180, 270].includes(+r.drehung) ? +r.drehung / 90 : 0;
+    if (rot && scan.sentRot !== undefined && scan.rot === scan.sentRot) scan.rot = (scan.sentRot + rot) % 4; // nicht, wenn inzwischen von Hand gedreht
+    if (typeof r.papier === 'string' && S.PAPER[r.papier] && !scan.touched.paper) scan.paper = r.papier;
+    processOut();
+    // Felder auffüllen (Eingaben der Nutzerin/des Nutzers bleiben)
+    const set = (id, v) => { const i = $(id); if (i && document.activeElement !== i) i.value = v || ''; };
+    set('#scDate', scan.f.date); set('#scAmt', scan.f.amt); set('#scVen', scan.f.vendor); set('#scNr', scan.f.nr);
+    showOut(); updAssign();
+    const parts = []; if (hnr) parts.push('Beleg-Nr. ' + hnr); if (iso) parts.push(isoDe(iso)); if (amt !== null) parts.push(euro(amt)); if (cat) parts.push('Vorschlag: ' + (CAT[cat].short || CAT[cat].label));
+    readStatus(parts.length ? `<b>Erkannt:</b> ${esc(parts.join(' · '))} – bitte prüfen. ${extra || ''}` : `Nichts sicher erkannt – bitte Werte eingeben. ${extra || ''}`, parts.length ? 'ok' : 'warn');
+  }
+
+  // Betrag und Beleg-Nr. in die Tageszeile eintragen (aktuelles Jahr = t.y)
+  function applyReceipt(t, c, amt, nr, mode, cityIn) {
+    const sheet = t.sheet, row = t.row, ref = c.col + row, nrRef = c.nr + row;
+    const cur = val(sheet, ref);
+    const ap = { ref, nrRef, mode: mode || 'add', add: amt || 0, prev: typeof cur === 'number' ? cur : null };
+    if (amt) setCell(sheet, ref, { v: ap.mode === 'set' || typeof cur !== 'number' ? amt : round2(cur + amt) });
+    const nv = val(sheet, nrRef); const old = nv === null || nv === undefined ? '' : String(nv).trim();
+    setCell(sheet, nrRef, { v: old ? old + '+' + nr : String(nr) });
+    ap.nrPrev = old;
+    const city = String(cityIn || '').trim();
+    const orte = dayContext({ w: wb, sheet, row }).orte;
+    if (city && !orte && scan && scan.setOrt !== false && !hasOverride(sheet, 'C' + row)) { setCell(sheet, 'C' + row, { v: city }); ap.ort = city; }
+    return ap;
+  }
+  // Eintrag eines Belegs aus der Tabelle zurücknehmen (aktuelles Jahr = y); liefert den Plan (für Hinweise)
+  function unapplyReceipt(y, r) {
+    const ap = r.ap || {}; const sheet = r.sheet;
+    const pl = deletePlan(y, r);
+    if (pl.kind === 'replaced') {
+      const sp = +pl.laterSet.ap.prev || 0; const prev = ap.prev !== null && ap.prev !== undefined && isFinite(+ap.prev) ? +ap.prev : 0;
+      pl.laterSet.ap = Object.assign({}, pl.laterSet.ap, { prev: Math.max(0, round2(ap.mode === 'set' ? sp - r.amt + prev : sp - r.amt)) });
+    } else if (pl.kind === 'sub') setCell(sheet, ap.ref, Math.abs(pl.nv) < 0.005 ? undefined : { v: pl.nv });
+    if (ap.nrRef) {
+      const nv = val(sheet, ap.nrRef); const toks = String(nv === null || nv === undefined ? '' : nv).split('+').map(s => s.trim()).filter(Boolean);
+      const i = toks.indexOf(String(r.nr)); if (i >= 0) { toks.splice(i, 1); setCell(sheet, ap.nrRef, toks.length ? { v: toks.join('+') } : undefined); }
+    }
+    if (ap.ort) {
+      const cv = val(sheet, 'C' + r.row);
+      const other = Object.values(receiptsOf(y)).some(o => o.id !== r.id && o.sheet === sheet && o.row === r.row && o.ap && o.ap.ort);
+      if (cv === ap.ort && !other) setCell(sheet, 'C' + r.row, undefined);
+    }
+    return pl;
+  }
+  async function saveScan() {
+    if (!scan || !scan.target || !scan.f.cat) { updAssign(); return; }
+    const amt = amtValue(); if (amt === undefined) { updAssign(); return; }
+    const nrIn = nrValue(); if (nrIn === undefined) { updAssign(); return; }
+    const btn = $('[data-save]'); const btnTxt = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Wird gespeichert …'; }
+    scan.saving = true;
+    const S = window.RKScan; const t = scan.target; const c = CAT[scan.f.cat];
+    try {
+      if (cloud && (!cloud.ready || cloud.readonly)) throw new Error('Speicher nicht verbunden');
+      const ed = scan.edit ? editRec() : null;
+      if (scan.edit && !ed) throw new Error('der Beleg wurde inzwischen gelöscht');
+      const rid = ed ? ed.id : newRid();
+      // Bild: nur der Beleg, Auflösung passend zur echten Größe (≈ 200 dpi)
+      let img = null;
+      if (scan.out) { const jp = S.toJpeg(scan.out, Object.assign({ mmW: scan.size.w }, IMG_Q)); await putImage(rid, jp.url); img = jp; }
+      const vendor = String(scan.f.vendor || '').trim().slice(0, 80);
+      let rec, warn = '';
+      if (!ed) {
+        if (state.current !== t.y) { state.current = t.y; rebuild(); }
+        const nr = nrIn === null ? nextNr(t.y, t.sheet, wb) : nrIn;
+        const ap = applyReceipt(t, c, amt, nr, scan.mode, scan.f.city);
+        rec = { id: rid, y: t.y, sheet: t.sheet, row: t.row, date: scan.f.date, cat: c.k, amt: amt || null, nr, vendor, at: new Date().toISOString(), ap };
+      } else {
+        rec = Object.assign({}, ed, { date: scan.f.date, vendor });
+        const nr = nrIn !== null ? nrIn : (ed.y === t.y && ed.sheet === t.sheet ? ed.nr : null);
+        const oldAmt = round2(ed.amt || 0), newAmt = round2(amt || 0);
+        const sameCell = ed.y === t.y && ed.sheet === t.sheet && ed.row === t.row && ed.cat === c.k && ed.ap && ed.ap.ref;
+        if (unlinked(ed)) {
+          // nicht verknüpft: nur den Beleg selbst ändern, nichts in die Tabelle buchen
+          Object.assign(rec, { y: t.y, sheet: t.sheet, row: t.row, cat: c.k, amt: amt || null, nr: nr === null ? ed.nr : nr });
+          if (ed.y !== t.y) { delete receiptsOf(ed.y)[rid]; deleteDoc(`y${ed.y}-b-${rid}`); }
+        } else if (sameCell) {
+          // gleiche Zelle: nur die Differenz buchen, Beleg-Nr. an ihrer Stelle austauschen
+          if (state.current !== t.y) { state.current = t.y; rebuild(); }
+          const ap = Object.assign({}, ed.ap); const ref = ap.ref; const sheet = t.sheet;
+          if (oldAmt !== newAmt) {
+            if (!oldAmt) {
+              const cur = val(sheet, ref); const mode = scan.mode || 'add';
+              setCell(sheet, ref, { v: mode === 'set' || typeof cur !== 'number' ? newAmt : round2(cur + newAmt) });
+              Object.assign(ap, { mode, add: newAmt, prev: typeof cur === 'number' ? cur : null });
+            } else {
+              const pl = deletePlan(t.y, ed);
+              if (pl.kind === 'sub') {
+                const cur = val(sheet, ref); const nv = newAmt ? round2((typeof cur === 'number' ? cur : 0) - oldAmt + newAmt) : pl.nv;
+                setCell(sheet, ref, Math.abs(nv) < 0.005 ? undefined : { v: nv });
+                if (newAmt) ap.add = newAmt;
+              } else if (pl.kind === 'replaced') {
+                pl.laterSet.ap = Object.assign({}, pl.laterSet.ap, { prev: Math.max(0, round2((+pl.laterSet.ap.prev || 0) - oldAmt + newAmt)) });
+                warn = ` Hinweis: Der Betrag in „${c.label}“ bleibt – er wurde durch Beleg Nr. ${pl.laterSet.nr} ersetzt.`;
+              } else warn = ` Hinweis: Der Betrag in „${c.label}“ (${typeof val(sheet, ref) === 'number' ? euro(val(sheet, ref)) : 'leer'}) enthält den Beleg nicht mehr und wurde nicht geändert – bitte von Hand anpassen.`;
+            }
+          }
+          if (String(nr) !== String(ed.nr)) {
+            const nrRef = ap.nrRef || (c.nr + t.row); ap.nrRef = nrRef;
+            const nv = val(sheet, nrRef); const toks = String(nv === null || nv === undefined ? '' : nv).split('+').map(x => x.trim()).filter(Boolean);
+            const i = toks.indexOf(String(ed.nr)); if (i >= 0) toks[i] = String(nr); else toks.push(String(nr));
+            setCell(sheet, nrRef, { v: toks.join('+') });
+          }
+          Object.assign(rec, { amt: amt || null, nr, ap });
+        } else {
+          // andere Zelle: alten Eintrag zurücknehmen, neuen eintragen
+          if (state.current !== ed.y) { state.current = ed.y; rebuild(); }
+          const pl = unapplyReceipt(ed.y, ed);
+          if (pl.kind === 'warn' || pl.kind === 'gone') warn = ' Hinweis:' + pl.msg;
+          if (state.current !== t.y) { state.current = t.y; rebuild(); }
+          const nr2 = nr === null ? nextNr(t.y, t.sheet, wb) : nr;
+          const ap = applyReceipt(t, c, amt, nr2, scan.mode, scan.f.city);
+          Object.assign(rec, { y: t.y, sheet: t.sheet, row: t.row, cat: c.k, amt: amt || null, nr: nr2, ap, at: new Date().toISOString() });
+          if (ed.y !== t.y) { delete receiptsOf(ed.y)[rid]; deleteDoc(`y${ed.y}-b-${rid}`); }
+        }
+      }
+      if (img) { thumbSaved.delete(rid); thumbOk.delete(rid); Object.assign(rec, { color: !!scan.color, paper: scan.paper, mm: [Math.round(scan.size.w), Math.round(scan.size.h)], px: [img.w, img.h], thumb: S.thumb(scan.out, 180, 260) }); delete rec.noimg; }
+      else if (!ed) Object.assign(rec, { noimg: true, paper: null, mm: null, px: null, thumb: null });
+      receiptsOf(t.y)[rid] = rec;
+      state.ui.month = t.sheet; state.ui.view = 'month';
+      save();
+      if (scan) scan.saving = false;
+      if (ed) { closeScan(); toast(`Beleg Nr. ${rec.nr} geändert.` + warn, !!warn); }
+      else doneStep(rec);
+    } catch (e) {
+      if (scan) scan.saving = false;
+      console.error(e);
+      toast('Beleg konnte nicht gespeichert werden' + (e && e.message ? ': ' + e.message : '') + '.', true);
+      if (btn) { btn.disabled = false; btn.textContent = btnTxt; }
+    }
+  }
+  function doneStep(r) {
+    const el = scanEl(); const c = CAT[r.cat];
+    el.innerHTML = `<div class="scanbox done"><div class="dn"><div class="ok">✓</div><h2>Beleg Nr. ${r.nr} gespeichert</h2>
+<p>${esc(c.label)}${r.amt ? ' · <b>' + euro(r.amt) + '</b>' : ''}<br>${esc(isoDe(r.date, true))} · ${esc(r.sheet)} ${esc(r.y)}<br><span class="muted">${r.mm ? `${r.mm[0]} × ${r.mm[1]} mm` : 'ohne Foto'}</span></p>
+<div class="mact"><button class="btn" data-list>Belege ansehen</button>${r.noimg ? '<button class="btn primary" data-more2>＋ Nächster Beleg</button>' : '<button class="btn primary" data-more>📷 Nächster Beleg</button>'}</div><button class="link" data-x>Fertig</button></div></div>`;
+    $('[data-x]', el).onclick = closeScan;
+    $('[data-list]', el).onclick = () => { state.ui.tab = 'belege'; save(); closeScan(); };
+    const mo = $('[data-more]', el); if (mo) mo.onclick = () => { closeScan(); startScan(); };
+    const mo2 = $('[data-more2]', el); if (mo2) mo2.onclick = () => { const d = r.date; closeScan(); addReceipt({ date: d }); };
+  }
+
+  // ---- Belegliste (Reiter „Belege“) ----
+  function renderReceipts() {
+    const m = state.ui.month; const body = $('#tabbody'); const list = monthReceipts(state.current, m);
+    const sum = list.reduce((s, r) => s + (r.amt || 0), 0);
+    let h = `<div class="rhead"><div><b>${list.length} ${list.length === 1 ? 'Beleg' : 'Belege'}</b>${list.length ? ' · ' + euro(round2(sum)) : ''}<div class="muted">Belege werden nur zugeschnitten gespeichert und im PDF in Originalgröße angehängt.</div></div><div class="rbtns"><button class="btn" data-add>＋ Beleg hinzufügen</button><button class="btn primary" data-scan>📷 Beleg scannen</button></div></div>`;
+    if (!list.length) h += `<div class="card empty"><div class="big">🧾</div><b>Noch keine Belege für ${esc(m)}</b><p class="muted">Beleg fotografieren – er wird automatisch zugeschnitten, gelesen und dem richtigen Tag und der Kategorie zugeordnet. Oder mit „＋ Beleg hinzufügen“ ohne Foto erfassen.</p></div>`;
+    else {
+      h += '<div class="rgrid">';
+      for (const r of list) {
+        const c = CAT[r.cat] || CAT.sonst;
+        h += `<div class="rcard" style="--cc:${c.clr}" data-rid="${esc(r.id)}"><button class="rth" data-view aria-label="Beleg ansehen">${r.thumb && /^data:image\/jpeg;base64,/.test(r.thumb) ? `<img src="${r.thumb}" alt="">` : '<span>🧾</span>'}</button>
+<div class="rinf"><div class="rt"><span class="rnr">Nr. ${esc(r.nr)}</span><b>${r.amt ? euro(r.amt) : '–'}</b></div><div class="rcat">${c.ico} ${esc(c.short || c.label)}</div><div class="muted">${esc(isoDe(r.date, true))}</div>${r.vendor ? `<div class="muted ell">${esc(r.vendor)}</div>` : ''}<div class="muted">${r.mm ? esc(r.mm.join(' × ')) + ' mm' : 'ohne Foto'}</div>
+<div class="ract"><button class="link" data-view>Ansehen</button><button class="link" data-edit>Bearbeiten</button><button class="link danger" data-del>Löschen</button></div></div></div>`;
+      }
+      h += '</div>';
+    }
+    body.innerHTML = h;
+    $('[data-scan]', body).onclick = startScan;
+    $('[data-add]', body).onclick = () => addReceipt();
+    $$('.rcard', body).forEach(card => {
+      const rid = card.dataset.rid;
+      $$('[data-view]', card).forEach(b => b.onclick = () => viewReceipt(state.current, rid));
+      $('[data-edit]', card).onclick = () => editReceipt(state.current, rid);
+      $('[data-del]', card).onclick = () => deleteReceipt(state.current, rid);
+    });
+  }
+  async function viewReceipt(y, rid) {
+    const r = receiptsOf(y)[rid]; if (!r) return;
+    const c = CAT[r.cat] || CAT.sonst;
+    const modal = $('#modal');
+    modal.innerHTML = `<div class="mbox rview"><h2>Beleg Nr. ${esc(r.nr)} <span class="muted">· ${esc(c.label)}</span></h2>
+<p class="muted">${esc(isoDe(r.date, true))}${r.amt ? ' · ' + euro(r.amt) : ''}${r.vendor ? ' · ' + esc(r.vendor) : ''} · ${r.mm ? esc(r.mm.join(' × ')) + ' mm' : 'ohne Foto'}</p>
+<div class="rbig" id="rvImg">${r.noimg ? '<span class="muted">Kein Foto – über „Bearbeiten“ ergänzen.</span>' : '<div class="spin"></div>'}</div>
+<div class="mact"><button class="btn ghost danger" data-del>Löschen</button><button class="btn" data-edit>Bearbeiten</button><button class="btn primary" data-x>Schließen</button></div></div>`;
+    modal.classList.remove('hidden');
+    $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
+    $('[data-edit]', modal).onclick = () => { modal.classList.add('hidden'); editReceipt(y, rid); };
+    $('[data-del]', modal).onclick = async () => { if (await deleteReceipt(y, rid)) modal.classList.add('hidden'); };
+    if (r.noimg) return;
+    const url = await getImage(rid);
+    const box = $('#rvImg'); if (!box) return;
+    box.innerHTML = url ? `<img src="${url}" alt="Beleg">` : '<span class="muted">Bild nicht verfügbar.</span>';
+  }
+  // Was beim Löschen mit dem Betrag passiert (vor der Rückfrage und danach mit frischen Daten berechnet)
+  function deletePlan(y, r) {
+    const ap = r.ap || {}; const sheet = r.sheet; const c = CAT[r.cat] || CAT.sonst;
+    if (!ap.ref || !r.amt) return { kind: 'none' };
+    const w = y === state.current && wb ? wb : M.buildWorkbook(TPL, state.years[y]);
+    const toks = v => String(v === null || v === undefined ? '' : v).split('+').map(s => s.trim()).filter(Boolean);
+    if (ap.nrRef && !toks(w.value(sheet, ap.nrRef)).includes(String(r.nr))) return { kind: 'gone', msg: ` Der Betrag in „${c.label}“ wird nicht verändert (Beleg-Nr. steht dort nicht mehr).` };
+    const same = Object.values(receiptsOf(y)).filter(o => o.id !== r.id && o.sheet === sheet && o.ap && o.ap.ref === ap.ref);
+    const laterSet = same.filter(o => o.ap.mode === 'set' && String(o.at) > String(r.at)).sort((a, b) => String(a.at).localeCompare(String(b.at)))[0];
+    if (laterSet) return { kind: 'replaced', laterSet, msg: ` Der Betrag in „${c.label}“ bleibt – er wurde durch Beleg Nr. ${laterSet.nr} ersetzt.` };
+    const cur = w.value(sheet, ap.ref); const curN = typeof cur === 'number' ? cur : 0;
+    const prev = ap.prev !== null && ap.prev !== undefined && isFinite(+ap.prev) ? +ap.prev : 0;
+    const nv = ap.mode === 'set' ? round2(curN - r.amt + prev) : round2(curN - r.amt);
+    if (typeof cur !== 'number' || curN < r.amt - 0.004 || nv < -0.004) return { kind: 'warn', msg: ` Der Betrag in „${c.label}“ (${typeof cur === 'number' ? euro(cur) : 'leer'}) enthält den Beleg nicht mehr und wird nicht verändert – bitte von Hand prüfen.` };
+    return { kind: 'sub', nv, msg: ap.mode === 'set' ? ` „${c.label}“ am ${isoDe(r.date)} wird auf ${euro(Math.max(0, nv))} zurückgesetzt.` : ` ${euro(r.amt)} werden aus „${c.label}“ am ${isoDe(r.date)} wieder abgezogen.` };
+  }
+  async function deleteReceipt(y, rid) {
+    const r0 = receiptsOf(y)[rid]; if (!r0) return false;
+    const pl0 = deletePlan(y, r0);
+    if (!(await askConfirm(`Beleg Nr. ${r0.nr} löschen?` + (pl0.msg || ''), 'Löschen'))) return false;
+    if (cloud && (!cloud.ready || cloud.readonly)) { toast('Speicher nicht verbunden.', true); return false; }
+    // nach der Rückfrage neu lesen – evtl. inzwischen auf einem anderen Gerät gelöscht oder geändert
+    const r = receiptsOf(y)[rid]; if (!r) { toast('Der Beleg wurde bereits gelöscht.'); render(); return false; }
+    if (state.current !== y) { state.current = y; rebuild(); }
+    const pl = unapplyReceipt(y, r);
+    delete receiptsOf(y)[rid];
+    deleteDoc(`y${y}-b-${rid}`);
+    delImage(rid);
+    save(); render();
+    toast(`Beleg Nr. ${r.nr} gelöscht.` + (pl.kind === 'warn' ? pl.msg : ''), pl.kind === 'warn');
+    return true;
+  }
+
+  // ---- Belege im PDF/Druck: Originalgröße auf A4, lange Bons auf mehrere Seiten geteilt ----
+  const MM = 72 / 25.4;
+  function planReceiptPages(items) {
+    const PWm = 210, PHm = 297, MG = 10, GAP = 6, LBL = RLBL;
+    const maxW = PWm - 2 * MG, maxH = PHm - 2 * MG - LBL;
+    const pages = []; let page = null, x = MG, y = MG, shelfH = 0;
+    const newPage = () => { page = { items: [] }; pages.push(page); x = MG; y = MG; shelfH = 0; };
+    newPage();
+    for (const it of items) {
+      let w = it.mm[0], h = it.mm[1];
+      if (w > maxW) { const k = maxW / w; w *= k; h *= k; } // breiter als A4: auf Seitenbreite
+      // Blätter (A4/A5/A6) und knapp zu lange Belege verkleinern statt teilen; nur lange Kassenrollen werden geteilt
+      if (h > maxH && (h <= maxH * 1.12 || /^A\d$/.test((it.r && it.r.paper) || ''))) { const k = maxH / h; w *= k; h *= k; }
+      const parts = Math.max(1, Math.ceil(h / maxH - 1e-6));
+      const ph = h / parts;
+      for (let p = 0; p < parts; p++) {
+        const cw = Math.min(maxW, Math.max(w, labelWidthMm(it.r, p, parts))); // Spalte mindestens so breit wie die Beschriftung
+        if (x + cw > PWm - MG + 0.01) { x = MG; y += shelfH + GAP; shelfH = 0; }
+        if (y + LBL + ph > PHm - MG + 0.01) { newPage(); }
+        page.items.push({ it, x, y, w, h, part: p, parts, off: p * ph, ph });
+        x += cw + GAP; shelfH = Math.max(shelfH, LBL + ph);
+      }
+    }
+    return pages.filter(p => p.items.length);
+  }
+  const RLBL = 8.5, RLFONT = { name: 'Arial', sz: 7.5, b: false };
+  function receiptLabel(r, part, parts) {
+    const c = CAT[r.cat] || CAT.sonst;
+    return [`Beleg Nr. ${r.nr} · ${isoDe(r.date)}`, `${c.short || c.label}${r.amt ? ' · ' + euro(r.amt) : ''}${parts > 1 ? ` (Teil ${part + 1}/${parts})` : ''}`].map(t => R.normText(t));
+  }
+  const labelWidthMm = (r, part, parts) => Math.max(...receiptLabel(r, part, parts).map(t => R.measure(t, RLFONT))) / MM + 1;
+  async function receiptItems(months) {
+    const out = [];
+    for (const m of months) for (const r of monthReceipts(state.current, m)) {
+      if (r.noimg) continue;
+      const url = await getImage(r.id);
+      if (url) out.push({ r, url, mm: r.mm && r.mm[0] > 0 ? r.mm : [80, 150] });
+    }
+    return out;
+  }
+  function receiptPageDl(pg) {
+    const dl = { offX: 0, offY: 0, fills: [], texts: [], borders: [], img: null, rimgs: [], labels: [] };
+    for (const p of pg.items) {
+      receiptLabel(p.it.r, p.part, p.parts).forEach((t, i) => dl.labels.push({ x: p.x * MM, y: (p.y + 3.1 + i * 3.3) * MM, t, sz: 7.5 }));
+      dl.rimgs.push({ src: p.it.url, x: p.x * MM, y: (p.y + RLBL) * MM - p.off * MM, w: p.w * MM, h: p.h * MM, clip: { x: p.x * MM, y: (p.y + RLBL) * MM, w: p.w * MM, h: p.ph * MM } });
+    }
+    return dl;
+  }
+  function receiptPageHtml(pg) {
+    let h = '<div class="xl-page rpage">';
+    for (const p of pg.items) {
+      receiptLabel(p.it.r, p.part, p.parts).forEach((t, i) => { h += `<div class="rlbl" style="left:${(p.x * MM).toFixed(2)}pt;top:${((p.y + 3.1 + i * 3.3) * MM - 7.5 * 0.905).toFixed(2)}pt">${esc(t)}</div>`; });
+      h += `<div class="rclip" style="left:${(p.x * MM).toFixed(2)}pt;top:${((p.y + RLBL) * MM).toFixed(2)}pt;width:${(p.w * MM).toFixed(2)}pt;height:${(p.ph * MM).toFixed(2)}pt"><img src="${p.it.url}" style="top:${(-p.off * MM).toFixed(2)}pt;width:${(p.w * MM).toFixed(2)}pt;height:${(p.h * MM).toFixed(2)}pt" alt=""></div>`;
+    }
+    return h + '</div>';
+  }
+
+  // ---------------- Dialoge (statt alert/confirm/prompt – im Artifact nicht verfügbar) ----------------
+  function dialog(html) {
+    const d = $('#dlg'); d.innerHTML = `<div class="mbox">${html}</div>`; d.classList.remove('hidden');
+    return d;
+  }
+  function closeDialog() { const d = $('#dlg'); d.classList.add('hidden'); d.innerHTML = ''; }
+  function askConfirm(msg, ok) {
+    return new Promise(res => {
+      const d = dialog(`<p style="font-size:15px;line-height:1.5;margin:0 0 6px">${esc(msg)}</p><div class="mact"><button class="btn ghost" data-n>Abbrechen</button><button class="btn primary" data-y>${esc(ok || 'OK')}</button></div>`);
+      const done = v => { closeDialog(); res(v); };
+      $('[data-n]', d).onclick = () => done(false); $('[data-y]', d).onclick = () => done(true);
+      d.onclick = e => { if (e.target === d) done(false); };
+      $('[data-n]', d).focus(); // Enter bestätigt nicht versehentlich
+    });
+  }
+  function askPrompt(msg, def, ok) {
+    return new Promise(res => {
+      const d = dialog(`<label style="display:flex;flex-direction:column;gap:8px;font-weight:600">${esc(msg)}<input class="in2" id="dlgIn" value="${esc(def || '')}" inputmode="numeric"></label><div class="mact"><button class="btn ghost" data-n>Abbrechen</button><button class="btn primary" data-y>${esc(ok || 'OK')}</button></div>`);
+      const inp = $('#dlgIn', d);
+      const done = v => { closeDialog(); res(v); };
+      $('[data-n]', d).onclick = () => done(null); $('[data-y]', d).onclick = () => done(inp.value.trim());
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') done(inp.value.trim()); if (e.key === 'Escape') done(null); });
+      inp.focus(); inp.select();
+    });
+  }
+
+  // ---------------- Dialoge: Tastatur ----------------
+  const visible = el => el && !el.classList.contains('hidden');
+  const focusables = root => $$('button:not([disabled]),input:not([disabled]):not([type=hidden]),select,textarea,a[href],[tabindex="0"]', root).filter(x => x.getClientRects().length);
+  let modalOpener = null;
+  function watchModal(id) {
+    const el = document.getElementById(id); if (!el) return;
+    let was = visible(el);
+    new MutationObserver(() => {
+      const now = visible(el); if (now === was) return; was = now;
+      if (now) { modalOpener = document.activeElement; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); if (!el.contains(document.activeElement)) { const f = focusables(el); if (f[0]) setTimeout(() => { if (!el.contains(document.activeElement)) f[0].focus(); }, 0); } }
+      else if (modalOpener && modalOpener.isConnected && !visible($('#dlg')) && !visible($('#modal'))) { try { modalOpener.focus(); } catch (e) { /* ignore */ } }
+    }).observe(el, { attributes: true, attributeFilter: ['class'] });
+    if (id === 'modal') el.addEventListener('click', e => { if (e.target === el && !$('[disabled]', el)) el.classList.add('hidden'); });
+  }
+  watchModal('modal'); watchModal('dlg');
+  document.addEventListener('keydown', e => {
+    const dlg = $('#dlg'), mod = $('#modal');
+    const top = visible(dlg) ? dlg : visible(mod) ? mod : null; if (!top) return;
+    if (e.key === 'Escape') {
+      if (top === dlg) { const n = $('[data-n]', dlg); if (n) { e.preventDefault(); e.stopImmediatePropagation(); n.click(); } return; }
+      if ($('[disabled]', mod)) return; // erstellt gerade
+      e.preventDefault(); e.stopImmediatePropagation(); mod.classList.add('hidden'); return;
+    }
+    if (e.key === 'Tab') {
+      const f = focusables(top); if (!f.length) return;
+      const i = f.indexOf(document.activeElement);
+      if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && (i === f.length - 1 || i < 0)) { e.preventDefault(); f[0].focus(); }
+    }
+  }, true);
+  // Datei-Knöpfe (label + verstecktes input) per Tastatur erreichbar
+  function fileLabels() { $$('label>input[type=file]').forEach(i => { const l = i.parentElement; if (!l.hasAttribute('tabindex')) { l.tabIndex = 0; l.setAttribute('role', 'button'); } }); }
+  new MutationObserver(() => fileLabels()).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('keydown', e => {
+    const l = e.target; if (!l || l.tagName !== 'LABEL' || (e.key !== 'Enter' && e.key !== ' ')) return;
+    const i = l.querySelector('input[type=file]'); if (i) { e.preventDefault(); i.click(); }
+  });
+
+  // ---------------- Kleinkram ----------------
+  let toastT = null;
+  function toast(msg, err) { const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 3200); }
+  function flashSaved() { const s = $('#saved'); if (!s) return; s.classList.add('on'); setTimeout(() => s.classList.remove('on'), 900); }
+
+  // ---------------- Start ----------------
+  shell();
+  if (!state.ui) state.ui = {};
+  if (!state.years[state.current]) state.current = Object.keys(state.years).sort().pop() || null;
+  if (state.current && !MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+state.current);
+  rebuild();
+  render();
+  if (ARTIFACT) initCloud(); else {
+    setSync0(); storeThumbs(); hydrateThumbs(); if (applyOdo()) { save(); render(); }
+    if (loadBroken) setTimeout(() => toast('Gespeicherte Daten waren beschädigt und wurden gesichert – bitte eine Datensicherung laden.', true), 600);
+    else lastStored = lsGet(STORE_KEY);
+  }
+  function setSync0() {
+    const el = $('#saved'); if (!el || ARTIFACT) return;
+    el.textContent = localFail ? 'Nicht gespeichert – Speicher voll, bitte Datensicherung exportieren' : 'Automatisch in diesem Browser gespeichert';
+    el.classList.toggle('warn', localFail);
+  }
+  // Wechsel Handy/PC-Ansicht
+  let mqPending = false;
+  const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
+  document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
+  if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
+  window.RKApp = { setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, get cloud() { return cloud; }, openScan, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign };
+})();

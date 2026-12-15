@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""leoBerTravelex – Oberfläche bauen.
+
+Setzt die Quellen aus src/ zu einer einzigen HTML-Datei zusammen.
+
+  python3 scripts/build_app.py                 -> public/index.html (Server-Fassung mit shim.js, PWA)
+  python3 scripts/build_app.py --artifact X    -> X (claude.ai-Artifact, ohne Server)
+
+Persönliche Angaben (Name, Abteilung, Fahrzeug, Kennzeichen, Unterschrift) sind nie in der Vorlage:
+Sie kommen aus den gespeicherten Stammdaten.
+"""
+import base64
+import json
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, 'src')
+JSFILES = ['engine.js', 'model.js', 'render.js', 'pdf.js', 'xlsx.js', 'scan.js', 'urlaub.js']
+ART = '--artifact' in sys.argv
+args = [a for a in sys.argv[1:] if not a.startswith('--')]
+
+
+def rd(name, mode='r'):
+    with open(os.path.join(SRC, name), mode, **({} if 'b' in mode else {'encoding': 'utf-8'})) as f:
+        return f.read()
+
+
+pkg = json.load(open(os.path.join(ROOT, 'package.json'), encoding='utf-8'))
+ver = 'v' + '.'.join(pkg['version'].split('.')[:2])
+
+tpl = json.loads(rd('template.json'))
+for k in ['B3', 'B6', 'B9', 'B12']:
+    tpl['info'].pop(k, None)
+tpl['signature'] = None
+
+helv = json.loads(rd('arial_widths.json'))
+B64 = lambda p: base64.b64encode(rd(p, 'rb')).decode()
+fonts = {'r': B64('fonts/rksans-Regular.ttf'), 'b': B64('fonts/rksans-Bold.ttf')}
+FONTJS = ('(function(){var F=window.RK_FONTS,ff=function(w,d){return "@font-face{font-family:\'RKSans\';font-weight:"+w+";'
+          'font-style:normal;font-display:block;src:url(data:font/ttf;base64,"+d+") format(\'truetype\')}"};'
+          'document.head.insertAdjacentHTML(\'beforeend\',\'<style>\'+ff(400,F.r)+ff(700,F.b)+RKRender.PRINT_CSS+\'</style>\');})();')
+js = ('window.RK_HELV=' + json.dumps(helv, separators=(',', ':')) + ';window.RK_HDMX=' + rd('hdmx.json') +
+      ';window.RK_GLYPHS=' + rd('glyphs.json') + ';window.RK_FONTS=' + json.dumps(fonts) + ';\n' +
+      '\n'.join(rd(f) for f in JSFILES))
+app = rd('app.js')
+app, n = re.subn(r"const APP_VERSION = 'v[\d.]+';", "const APP_VERSION = '" + ver + "';", app)
+assert n == 1, 'APP_VERSION nicht gefunden'
+css = rd('style.css')
+
+
+def safe(s):
+    return re.sub(r'</(script)', r'<\\/\1', s, flags=re.I)
+
+
+if ART:
+    title = 'Reisekosten'
+    head = ('<meta name="claude:search" content="Monatliche Reisekostenabrechnung für Servicetechniker mit Arbeitszeiten, Spesen, '
+            'Übernachtungen und Fahrzeugkosten. Man trägt Tag für Tag Zeiten, Orte und Kilometer ein, die Summen rechnen sich wie in der '
+            'Excel-Vorlage. Druckansicht und PDF entsprechen dem Excel-Ausdruck auf A4. Auch bekannt als Spesenabrechnung, Fahrtenbuch oder '
+            'Stundenzettel.">\n<meta name="color-scheme" content="light dark">\n'
+            '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 32 32\'%3E%3Crect width=\'32\' '
+            'height=\'32\' rx=\'8\' fill=\'%234338ca\'/%3E%3Ctext x=\'16\' y=\'21\' font-family=\'Arial\' font-weight=\'700\' font-size=\'13\' '
+            'fill=\'white\' text-anchor=\'middle\'%3ERK%3C/text%3E%3C/svg%3E">')
+    shim = ''
+else:
+    title = 'leoBerTravelex'
+    iv = pkg.get('iconVersion', '1')
+    head = ('<meta name="color-scheme" content="light dark">\n<meta name="theme-color" content="#4338ca">\n'
+            '<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n'
+            '<meta name="apple-mobile-web-app-status-bar-style" content="default">\n<meta name="apple-mobile-web-app-title" content="leoBerTravelex">\n'
+            f'<link rel="manifest" href="/manifest.webmanifest?v={iv}">\n<link rel="icon" href="/icon.svg?v={iv}" type="image/svg+xml">\n'
+            f'<link rel="apple-touch-icon" href="/apple-touch-icon.png?v={iv}">')
+    shim = '<script src="/shim.js"></script>\n'
+
+html = f'''<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{title}</title>
+{head}
+<style>{css}</style>
+{shim}</head><body>
+<script>{safe(js)}</script>
+<script>{FONTJS}</script>
+<script>window.RK_TEMPLATE={safe(json.dumps(tpl, ensure_ascii=False, separators=(',', ':')))};window.RK_SEED=null;</script>
+<script>{safe(app)}</script>
+</body></html>'''
+
+out = args[0] if args else os.path.join(ROOT, 'public', 'index.html')
+with open(out, 'w', encoding='utf-8') as f:
+    f.write(html)
+if not ART:
+    lp = os.path.join(ROOT, 'public', 'login.html')
+    lt = open(lp, encoding='utf-8').read()
+    open(lp, 'w', encoding='utf-8').write(re.sub(r'<small class="ver">v[\d.]+</small>', '<small class="ver">' + ver + '</small>', lt))
+# Persönliche Angaben dürfen nicht in die Seite. Die gesuchten Wörter stehen nur als Prüfsumme hier,
+# damit sie selbst nicht im Repository liegen.
+import hashlib
+VERBOTEN = {'87b833ddd75c48ae', 'd9256fe66af3fae1', '81fd33144a35d577', '1b0521d02f985eb5', '8f287a44dab791f1', 'e0aa81dd500c530a'}
+def _h(w): return hashlib.sha256(w.lower().encode()).hexdigest()[:16]
+woerter = set(re.findall(r'[A-Za-zÄÖÜäöüß]+(?:-[A-Za-z]+)?', html))
+woerter |= {t for w in list(woerter) for t in w.split('-')}
+bad = sorted({w for w in woerter if _h(w) in VERBOTEN})
+assert not bad, 'Persönliche Angaben in der Seite: ' + str(len(bad)) + ' Wort/Wörter'
+print(os.path.relpath(out, ROOT) if out.startswith(ROOT) else out, round(len(html) / 1024), 'KB', ver)
