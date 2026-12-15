@@ -225,12 +225,14 @@
       let j;
       try { j = await api('POST', '/api/ops', { ops: batch.map((o) => ({ op: o.op, id: o.id, data: o.data })) }, { timeout: 60000 }); }
       catch (e) { batch.forEach((o) => { delete o.sending; }); throw e; }
-      const fix = [];
+      const fix = [], spaeter = new Set();
       j.results.forEach((r, i) => {
         if (r.ok) return;
         const op = batch[i];
+        // vorübergehend nicht möglich (Server startet neu, Speicher nicht erreichbar): behalten und später erneut senden
+        if (r.code === 'unavailable') { spaeter.add(op.n); return; }
         // Dokument fehlt auf dem Server (z. B. dort gelöscht): ganzes Dokument neu anlegen statt Änderung verlieren
-        if (op.op === 'update' && r.code === 'invalid_argument' && /gibt es nicht/.test(r.error || '')) fix.push(op.id);
+        if (op.op === 'update' && r.code === 'invalid_argument' && /gibt es nicht/.test(r.error || '')) fix.push(op);
         else console.warn('Änderung abgelehnt:', op.id, r.error);
       });
       if (S.passiv) return;
@@ -240,11 +242,17 @@
       if (fix.length) recompute();
       const viewVorher = S.view;
       applyOps(S.mirror, okOps);
-      const sent = new Set(batch.map((o) => o.n));
+      const sent = new Set(batch.map((o) => o.n).filter((n) => !spaeter.has(n)));
+      batch.forEach((o) => { if (spaeter.has(o.n)) delete o.sending; });
       S.queue = S.queue.filter((o) => !sent.has(o.n));
-      for (const id of new Set(fix)) if (viewVorher[id]) S.queue.unshift({ n: ++qSeq, op: 'create', id, data: clone(viewVorher[id]) });
+      // ganzes Dokument neu anlegen; ist es auf dem Gerät nicht (mehr) bekannt, wenigstens die Änderung selbst (nie verwerfen)
+      for (const id of new Set(fix.map((o) => o.id))) {
+        const data = viewVorher[id] ? clone(viewVorher[id]) : applyOps({}, [{ op: 'create', id, data: {} }].concat(fix.filter((o) => o.id === id).map((o) => ({ op: 'update', id, data: o.data }))))[id];
+        S.queue.unshift({ n: ++qSeq, op: 'create', id, data });
+      }
       recompute();
       await saveAcked([...new Set(okOps.map((o) => o.id))]);
+      if (spaeter.size) throw err('offline', 'Server gerade nicht bereit – Änderungen bleiben auf dem Gerät');
     }
   }
   let timer = null, running = false, again = false;

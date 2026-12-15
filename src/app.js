@@ -14,6 +14,12 @@
   // ---------------- Zustand & Speicher ----------------
   // Lokal (Datei): alles im Browser (localStorage). In Claude (Artifact): Daten privat im Claude-Konto (db), Synchronisation zwischen Geräten.
   const ARTIFACT = !!(window.claude && typeof window.claude.use === 'function');
+  // Server-Fassung ohne geladene Brücke (offline, Datei fehlt im Gerätespeicher): nie still im Browser speichern,
+  // sonst kämen Eingaben nie auf den Server
+  if (!ARTIFACT && window.RK_SERVER) {
+    document.body.innerHTML = '<div style="font:16px/1.5 system-ui,sans-serif;max-width:420px;margin:18vh auto;padding:24px;text-align:center"><div style="font-size:34px">⚠</div><b>Die App konnte nicht vollständig geladen werden.</b><p style="color:#64748b">Ihre Daten sind sicher. Bitte mit Internetverbindung neu öffnen.</p><button onclick="location.reload()" style="font:inherit;padding:10px 18px;border-radius:10px;border:0;background:#4338ca;color:#fff">Neu laden</button></div>';
+    return;
+  }
   const UI_KEY = 'reisekosten-ui-v1';
   let cloud = null;      // Cloud-Speicher (nur Artifact)
   let localOnly = false; // Artifact ohne Cloud: nur im Speicher dieser Sitzung
@@ -766,6 +772,7 @@
     <div class="period" id="period"></div>
   </div>
   <div class="actions">
+    <button class="btn ghost heute" id="btnHeute" title="Zum heutigen Tag springen">Heute</button>
     <button class="btn ghost" id="prevM" title="Vormonat">‹</button>
     <button class="btn ghost" id="nextM" title="Folgemonat">›</button>
     <button class="btn" id="btnScan"><span>📷</span> Beleg scannen</button>
@@ -785,10 +792,46 @@
     $('#prevM').onclick = () => { const i = MONTHS.indexOf(m); if (i > 0) { state.ui.month = MONTHS[i - 1]; save(); render(); } };
     $('#nextM').onclick = () => { const i = MONTHS.indexOf(m); if (i < 11) { state.ui.month = MONTHS[i + 1]; save(); render(); } };
     $('#btnPrint').onclick = () => openPrintDialog();
+    $('#btnHeute').onclick = goToday;
     $('#btnScan').onclick = startScan; $('#fabScan').onclick = startScan;
     if (tab === 'belege') { renderReceipts(); refreshMonth(); return; }
     if (tab === 'druck') renderPreview(); else if (isMobile()) renderCards(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab); else renderTable(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab);
     refreshMonth();
+    if (tab !== 'druck') scrollToday(false);
+  }
+  // Heute: beim Öffnen eines Monats (und auf Knopfdruck) zum heutigen Tag scrollen
+  let todayKey = '';
+  function scrollToday(force) {
+    const key = [state.current, state.ui.month, state.ui.tab, isMobile() ? 'm' : 'd'].join('|');
+    if (!force && key === todayKey) return; todayKey = key;
+    requestAnimationFrame(() => {
+      const el = $('#tabbody .today'); if (!el) return;
+      const wrap = el.closest('.tablewrap');
+      if (wrap && wrap.scrollHeight > wrap.clientHeight + 4) {
+        const head = wrap.querySelector('thead'); const hh = head ? head.offsetHeight : 0;
+        const r = el.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+        wrap.scrollTop += r.top - w.top - hh - Math.max(0, (wrap.clientHeight - hh - r.height) / 2);
+      }
+      const r = el.getBoundingClientRect();
+      if (force || r.top < 0 || r.bottom > window.innerHeight) el.scrollIntoView({ block: wrap ? 'nearest' : 'center' });
+      if (force) { el.classList.remove('blink'); void el.offsetWidth; el.classList.add('blink'); }
+    });
+  }
+  function todayMonth() {
+    const t = isoSerial(isoLocal(new Date()));
+    return MONTHS.find(m => { const a = val(m, 'N2'), b = val(m, 'R2'); return typeof a === 'number' && typeof b === 'number' && t >= a && t <= b; }) || null;
+  }
+  function goToday() {
+    let m = todayMonth();
+    if (!m) {
+      const keep = state.current, jahr = new Date().getFullYear();
+      const ys = [String(jahr), String(jahr + 1), String(jahr - 1)].filter(y => y !== keep && state.years[y]);
+      for (const y of ys) { state.current = y; rebuild(); m = todayMonth(); if (m) { applyOdo(); rebuild(); break; } }
+      if (!m) { state.current = keep; rebuild(); toast('Der heutige Tag liegt in keiner angelegten Abrechnung.', true); return; }
+    }
+    state.ui.view = 'month'; state.ui.month = m;
+    if (state.ui.tab !== 'reise' && state.ui.tab !== 'kfz') state.ui.tab = 'reise';
+    save(); render(); scrollToday(true);
   }
 
   function renderTable(fields, tab) {

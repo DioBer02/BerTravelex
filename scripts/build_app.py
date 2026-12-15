@@ -72,7 +72,7 @@ else:
             '<meta name="apple-mobile-web-app-status-bar-style" content="default">\n<meta name="apple-mobile-web-app-title" content="leoBerTravelex">\n'
             f'<link rel="manifest" href="/manifest.webmanifest?v={iv}">\n<link rel="icon" href="/icon.svg?v={iv}" type="image/svg+xml">\n'
             f'<link rel="apple-touch-icon" href="/apple-touch-icon.png?v={iv}">')
-    shim = '<script src="/shim.js"></script>\n'
+    shim = '<script>window.RK_SERVER=true</script>\n<script src="/shim.js"></script>\n'
 
 html = f'''<!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">

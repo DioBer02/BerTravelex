@@ -1,12 +1,15 @@
 /* leoBerTravelex – Service Worker: App ohne Internet starten (iPhone, Funkloch).
    Seite und Brücke kommen zuerst vom Netz (immer aktuell), ohne Netz aus dem Gerätespeicher.
    Daten laufen nicht hier durch: Die erledigt shim.js mit eigener Warteschlange. */
-const SHELL = 'bt-shell-v4';
+const SHELL = 'bt-shell-v5';
 const FILES = ['/', '/shim.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
+  // Alle Dateien müssen ankommen – sonst scheitert die Installation und die bisherige Fassung bleibt samt Speicher
+  // erhalten (eine halbe App ohne shim.js würde offline am Server vorbei speichern)
   e.waitUntil(caches.open(SHELL).then((c) => Promise.all(FILES.map((f) => fetch(f, { credentials: 'same-origin', cache: 'no-cache' })
-    .then((r) => (r.ok && !r.redirected ? c.put(f, r) : null)).catch(() => null)))).then(() => self.skipWaiting()));
+    .then((r) => { if (!r.ok || r.redirected) throw new Error(f + ': ' + r.status); return c.put(f, r); })))
+    .then(() => self.skipWaiting(), (err) => caches.delete(SHELL).then(() => { throw err; }))));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('bt-') && k !== SHELL).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

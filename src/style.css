@@ -683,14 +683,26 @@ label.filebtn:focus-visible,label.opt:focus-visible{outline:2px solid var(--acc)
 .days thead tr.g th.gs{box-shadow:inset 0 -2px 0 currentColor}
 .days th.gs,.days td.gs{border-left:2px solid var(--line)}
 .days tbody tr.wk td{border-top:2px solid var(--line)}
-.days tbody tr.today{background:linear-gradient(90deg,#fff7ed,var(--card) 40%)}
-.days tbody tr.today .dcol{box-shadow:inset 4px 0 0 #f59e0b}
-.days tbody tr.today .dd b{color:#c2410c}
+/* heute: ganze Zeile orange hinterlegt und umrandet, Datum orange gefüllt mit „Heute“-Plakette (v1.6) */
+.days tbody tr.today>td{background:#ffedd5;box-shadow:inset 0 2px 0 #f97316,inset 0 -2px 0 #f97316}
+.days tbody tr.today>td.dcol{background:#f97316;color:#fff;box-shadow:inset 0 2px 0 #ea580c,inset 0 -2px 0 #ea580c,inset 5px 0 0 #c2410c}
+.days tbody tr.today>td:last-child{box-shadow:inset 0 2px 0 #f97316,inset 0 -2px 0 #f97316,inset -2px 0 0 #f97316}
+.days tbody tr.today .dcol .dd,.days tbody tr.today .dcol .dd b{color:#fff;font-weight:800}
+.days tbody tr.today .dcol .tag{color:#fff}
+.today .tag::before{content:"Heute";display:inline-block;vertical-align:1px;background:#fff;color:#c2410c;font-weight:800;font-size:9.5px;letter-spacing:.5px;text-transform:uppercase;border-radius:999px;padding:1px 7px;margin-right:5px;line-height:1.5}
+.btn.heute{color:#c2410c;font-weight:700}
+@keyframes btblink{0%,100%{filter:none}50%{filter:brightness(1.12) saturate(1.5)}}
+.days tbody tr.today.blink>td,#tabbody .dcard.today.blink{animation:btblink .45s ease 3}
+:root[data-theme=dark] .btn.heute{color:#fdba74}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .btn.heute{color:#fdba74}}
+#tabbody .dcard.today{background:#fff7ed;border:2px solid #f97316;border-left-width:6px;box-shadow:0 0 0 3px rgba(249,115,22,.2),var(--sh)}
+.dcard.today .dd b{color:#c2410c}
+.dcard.today .tag::before{background:#f97316;color:#fff}
 .days tbody tr.we td{padding-top:1px;padding-bottom:1px}
 .in.hu:placeholder-shown:not(:focus)+.unit{visibility:hidden}
-:root[data-theme=dark] .days tbody tr.today{background:linear-gradient(90deg,#2a1d0c,var(--card) 40%)}
+:root[data-theme=dark] .days tbody tr.today>td{background:#3a2210}:root[data-theme=dark] .days tbody tr.today>td.dcol{background:#c2410c}:root[data-theme=dark] .today .tag::before{background:#ffedd5;color:#9a3412}:root[data-theme=dark] #tabbody .dcard.today{background:#2c1a0c}:root[data-theme=dark] .dcard.today .dd b{color:#fdba74}:root[data-theme=dark] .dcard.today .tag::before{background:#f97316;color:#fff}
 :root[data-theme=dark] .days thead tr.g th.g1{color:#5eead4}:root[data-theme=dark] .days thead tr.g th.g2{color:#a5b4fc}:root[data-theme=dark] .days thead tr.g th.g3{color:#c4b5fd}:root[data-theme=dark] .days thead tr.g th.g4{color:#fdba74}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .days tbody tr.today{background:linear-gradient(90deg,#2a1d0c,var(--card) 40%)}:root:not([data-theme=light]) .days thead tr.g th.g1{color:#5eead4}:root:not([data-theme=light]) .days thead tr.g th.g2{color:#a5b4fc}:root:not([data-theme=light]) .days thead tr.g th.g3{color:#c4b5fd}:root:not([data-theme=light]) .days thead tr.g th.g4{color:#fdba74}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .days tbody tr.today>td{background:#3a2210}:root:not([data-theme=light]) .days tbody tr.today>td.dcol{background:#c2410c}:root:not([data-theme=light]) .today .tag::before{background:#ffedd5;color:#9a3412}:root:not([data-theme=light]) #tabbody .dcard.today{background:#2c1a0c}:root:not([data-theme=light]) .dcard.today .dd b{color:#fdba74}:root:not([data-theme=light]) .dcard.today .tag::before{background:#f97316;color:#fff}:root:not([data-theme=light]) .days thead tr.g th.g1{color:#5eead4}:root:not([data-theme=light]) .days thead tr.g th.g2{color:#a5b4fc}:root:not([data-theme=light]) .days thead tr.g th.g3{color:#c4b5fd}:root:not([data-theme=light]) .days thead tr.g th.g4{color:#fdba74}}
 
 
 /* ---- Logo wie leoBerSchool: „leo“ türkis, „Ber“ indigo, „TravelEx“ in Handschrift (Dancing Script Bold, SIL OFL 1.1, nur diese Buchstaben) ---- */

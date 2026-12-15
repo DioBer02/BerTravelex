@@ -241,17 +241,29 @@ async function handle(req, res) {
     return json(res, 200, { epoch: store.epoch, rev: store.rev, full: since === 0, docs, imgs });
   }
   if (p === '/api/ops' && m === 'POST') {
+    if (store.closing) return json(res, 503, { error: 'Server startet gerade neu – Änderungen bleiben auf dem Gerät und werden gleich gesendet.', code: 'unavailable' });
     const body = await readJson(req, 12 * 1024 * 1024);
     const ops = Array.isArray(body.ops) ? body.ops.slice(0, 500) : [];
-    const results = ops.map((op) => {
+    // betroffene Sammlungen sicher laden (nie „leer“ annehmen, wenn die Datei nur noch nicht gelesen wurde)
+    try {
+      for (const c of new Set(ops.map((op) => String(op && op.id)).filter((id) => DOC_RE.test(id)).map(collOf))) await store.ensure(c);
+    } catch (e) { return json(res, 503, { error: 'Speicher gerade nicht erreichbar – Änderungen bleiben auf dem Gerät.', code: 'unavailable' }); }
+    if (store.closing) return json(res, 503, { error: 'Server startet gerade neu – Änderungen bleiben auf dem Gerät und werden gleich gesendet.', code: 'unavailable' });
+    const ziele = [];
+    const results = ops.map((op, i) => {
       try {
         const id = String(op && op.id);
         if (!DOC_RE.test(id)) return { ok: false, code: 'invalid_argument', error: 'Unbekanntes Dokument: ' + id };
         if (!['set', 'update', 'create', 'delete'].includes(op.op)) return { ok: false, code: 'invalid_argument', error: 'Unbekannte Operation' };
-        store.apply({ op: op.op, path: docPath(id), data: op.data });
+        const rev = store.apply({ op: op.op, path: docPath(id), data: op.data });
+        ziele.push({ i, cn: collOf(id), id, rev });
         return { ok: true };
       } catch (e) { return { ok: false, code: e.code || 'error', error: e.message }; }
     });
+    // erst bestätigen, wenn es dauerhaft gespeichert ist – sonst behält das Gerät die Änderung und sendet sie erneut
+    if (ziele.length && !(await store.persist(ziele, 20000))) {
+      for (const z of ziele) results[z.i] = { ok: false, code: 'unavailable', error: 'Speicher gerade nicht erreichbar – Änderung bleibt auf dem Gerät.' };
+    }
     return json(res, 200, { epoch: store.epoch, rev: store.rev, results });
   }
   const bm = /^\/api\/beleg\/([a-z0-9]{4,40})$/.exec(p);
@@ -308,15 +320,47 @@ const server = http.createServer((req, res) => {
 // „Server wecken“ ruft ihn vorher auf, danach hält er sich in diesen Zeiten selbst wach.
 const SELF_URL = (env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
 let timers = [];
+// Vor jeder neuen Version eine Sicherung aller Daten anlegen (backup/version-<alt>-zu-<neu>-<Zeit>/), damit ein Update nie Daten kosten kann
+async function versionsSicherung() {
+  const alt = await backend.get('meta/version.json').then((r) => (r ? JSON.parse(r.buf.toString('utf8')).v : null)).catch(() => null);
+  if (alt === VERSION) return;
+  const stempel = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  const ordner = 'backup/version-' + (alt || 'erste') + '-zu-' + VERSION + '-' + stempel;
+  let n = 0;
+  for (const name of await backend.list('db')) {
+    if (!/^[a-z][a-z0-9_]{0,40}\.json$/.test(name)) continue;
+    const r = await backend.get('db/' + name); if (!r) continue;
+    await backend.put(ordner + '/' + name, r.buf, { type: 'application/json' }); n++;
+  }
+  await backend.put('meta/version.json', Buffer.from(JSON.stringify({ v: VERSION, vorher: alt, at: new Date().toISOString(), sicherung: n ? ordner : null })), { type: 'application/json' });
+  if (n) console.log('Sicherung vor Version ' + VERSION + ': ' + ordner + ' (' + n + ' Datei(en))');
+}
 async function start() {
-  try { await store.init(['odo', 'bilder']); await loadSecrets(); }
+  try { await store.init(['odo', 'bilder']); await loadSecrets(); await versionsSicherung(); }
   catch (e) { console.error('Speicher nicht erreichbar:', e.message); if (PROD) process.exit(1); throw e; }
   await new Promise((r) => server.listen(PORT, r));
   console.log('leoBerTravelex ' + VERSION + ' läuft auf http://localhost:' + PORT + ' · Speicher: ' + backend.kind + (LOCAL_OPEN ? ' · lokal ohne Passwort' : '') + (rnConfigured() ? ' · Renault an' : ''));
   timers.push(setInterval(() => rnTick().catch(() => {}), Number(env.RENAULT_TAKT_MS) || 20000));
   setTimeout(() => rnTick().catch(() => {}), 3000);
   if (PROD && SELF_URL) timers.push(setInterval(() => { if (zeit.wachJetzt(new Date())) fetch(SELF_URL + '/healthz').catch(() => {}); }, 5 * 60000));
-  const stop = async () => { console.log('Beende – speichere offene Änderungen …'); timers.forEach(clearInterval); await store.flushAll(); server.close(); process.exit(0); };
+  // Dateien regelmäßig auf fremde Änderungen prüfen (beim Neustart speichert die alte Instanz noch ihre letzten Änderungen)
+  const t0 = Date.now();
+  const pruefen = async () => {
+    try { const n = await store.refresh(); if (n) console.log('Speicher: ' + n + ' Änderung(en) von außen übernommen'); } catch (e) { /* nächster Versuch */ }
+    if (!store.closing) timers.push(setTimeout(pruefen, Date.now() - t0 < 5 * 60000 ? 15000 : 60000));
+  };
+  timers.push(setTimeout(pruefen, 15000));
+  let beenden = false;
+  const stop = async () => {
+    if (beenden) return; beenden = true;
+    console.log('Beende – speichere offene Änderungen …');
+    timers.forEach((t) => { clearInterval(t); clearTimeout(t); });
+    store.closing = true; // ab jetzt keine neuen Änderungen annehmen (das Gerät behält sie und sendet sie an die neue Instanz)
+    server.close();
+    const ok = await store.flushAll(25000);
+    console.log(ok ? 'Alles gespeichert.' : 'Achtung: nicht alles gespeichert (' + store.pending() + ' offen).');
+    process.exit(0);
+  };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
   process.on('unhandledRejection', (e) => console.error('Unbehandelter Fehler:', e && e.message ? e.message : e));
   return server;
