@@ -527,7 +527,7 @@
   function shell() {
     document.body.innerHTML = `
 <div id="app">
-  <div class="mtop"><button class="ib" id="mMenu" aria-label="Menü">☰</button><button class="ib" id="mPrev" aria-label="Vormonat">‹</button><div class="mt" id="mTitle"></div><button class="ib" id="mNext" aria-label="Folgemonat">›</button></div>
+  <div class="mtop"><button class="ib" id="mMenu" aria-label="Menü">☰</button><button class="ib" id="mPrev" aria-label="Vormonat">‹</button><div class="mt" id="mTitle"></div><button class="ib" id="mNext" aria-label="Folgemonat">›</button><button class="ib" id="mModus" aria-label="Dunkelmodus">☾</button></div>
   <div class="mstrip" id="mStrip"></div>
   <div class="scrim" id="scrim"></div>
   <aside class="side">
@@ -539,6 +539,7 @@
       <button class="navbtn" id="btnInfo"><span class="ico">⚙</span>Stammdaten &amp; Feiertage</button>
       <button class="navbtn" id="btnData"><span class="ico">⇅</span>Import / Export</button>
       <button class="navbtn" id="btnDesign" title="Aufbau und Farben"><span class="ico">🎨</span><span id="designLbl">Aussehen</span></button>
+      <button class="navbtn" id="btnModus" title="Zwischen hell und dunkel wechseln"><span class="ico" id="modusIco">☾</span><span id="modusLbl">Dunkelmodus</span></button>
       <div class="saved" id="saved">${ARTIFACT ? 'Verbinde …' : 'Automatisch in diesem Browser gespeichert'}</div>
     </div>
   </aside>
@@ -556,6 +557,9 @@
     $('#btnData').onclick = () => { drawer(false); openDataDialog(); };
     $('#mMenu').onclick = () => drawer(!$('#app').classList.contains('drawer'));
     $('#btnDesign').onclick = () => { drawer(false); openLookDialog(); };
+    $('#btnModus').onclick = () => setModus(isDark() ? 'light' : 'dark');
+    $('#mModus').onclick = () => setModus(isDark() ? 'light' : 'dark');
+    applyModus();
     applyDesign();
     $('#scrim').onclick = () => drawer(false);
     $('#mPrev').onclick = () => stepMonth(-1);
@@ -599,6 +603,26 @@
       if (w) { st.setProperty(`--${d}-l`, w[1]); st.setProperty(`--${d}-d`, w[2]); }
     }
   }
+  // ---- Hell / Dunkel (je Gerät): '' = wie das System, 'light', 'dark' ----
+  const MODUS_KEY = 'bt-modus';
+  const modusOk = v => (v === 'dark' || v === 'light' ? v : '');
+  let modus = modusOk(lsGet(MODUS_KEY));
+  const mqDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function isDark() { return modus ? modus === 'dark' : !!(mqDark && mqDark.matches); }
+  function applyModus() {
+    const r = document.documentElement;
+    if (modus) r.setAttribute('data-theme', modus); else r.removeAttribute('data-theme');
+    const dark = isDark();
+    const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', dark ? '#0d1220' : '#4338ca');
+    const ico = $('#modusIco'), lbl = $('#modusLbl'), mb = $('#mModus');
+    if (ico) ico.textContent = dark ? '☀' : '☾';
+    if (lbl) lbl.textContent = dark ? 'Hellmodus' : 'Dunkelmodus';
+    if (mb) { mb.textContent = dark ? '☀' : '☾'; mb.setAttribute('aria-label', dark ? 'Hellmodus' : 'Dunkelmodus'); }
+    $$('[data-modus]').forEach(b => { const a = b.dataset.modus === modus; b.classList.toggle('act', a); b.setAttribute('aria-pressed', String(a)); });
+  }
+  function setModus(m) { modus = modusOk(m); lsSet(MODUS_KEY, modus); applyModus(); }
+  if (mqDark) { const f = () => { if (!modus) applyModus(); }; if (mqDark.addEventListener) mqDark.addEventListener('change', f); else if (mqDark.addListener) mqDark.addListener(f); }
+  window.addEventListener('storage', e => { if (e.key === MODUS_KEY) { modus = modusOk(e.newValue); applyModus(); } });
   function setFarbe(k, v) { farben[k] = v; lsSet(FARB_KEY, JSON.stringify(farben)); applyFarben(); }
   function openLookDialog() {
     const modal = $('#modal');
@@ -608,12 +632,14 @@
       const d = designOf();
       modal.innerHTML = `<div class="mbox look">
 <h2>Aussehen <span class="muted" style="font-size:13px;font-weight:500">– gilt für dieses Gerät</span></h2>
+<div class="grp"><div class="gl">Modus</div><div class="seg"><button class="${modus === 'light' ? 'act' : ''}" data-modus="light">☀ Hell</button><button class="${modus === 'dark' ? 'act' : ''}" data-modus="dark">☾ Dunkel</button><button class="${modus === '' ? 'act' : ''}" data-modus="">◐ Automatisch</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Automatisch = wie das Gerät eingestellt ist</div></div>
 <div class="grp"><div class="gl">Aufbau</div><div class="seg"><button class="${d === 'a' ? 'act' : ''}" data-des="a">▥ Seitenleiste</button><button class="${d === 'b' ? 'act' : ''}" data-des="b">▤ Leiste oben</button></div></div>
 <div class="grp"><div class="gl">Hintergrund – zart</div><div class="sws">${sw('bg', '', 'Standard', '#f3f5fa', farben.bg)}${row('bg', BG_ZART, 'z:', farben.bg)}</div></div>
 <div class="grp"><div class="gl">Hintergrund – kräftig <span class="muted">(Seite rund um die Inhalte, Eingabefelder bleiben hell)</span></div><div class="sws">${row('bg', BG_KRAFT, 'k:', farben.bg)}</div></div>
 <div class="grp"><div class="gl">Samstag</div><div class="sws">${sw('sa', '', 'Standard', '#f4f5f8', farben.sa)}${row('sa', WE_FARBEN, '', farben.sa)}</div></div>
 <div class="grp"><div class="gl">Sonntag</div><div class="sws">${sw('so', '', 'Standard', '#f4f5f8', farben.so)}${row('so', WE_FARBEN, '', farben.so)}</div></div>
 <div class="mact"><button class="btn primary" data-x>Fertig</button></div></div>`;
+      $$('[data-modus]', modal).forEach(b => b.onclick = () => { setModus(b.dataset.modus); draw(); const f = $(`[data-modus="${b.dataset.modus}"]`, modal); if (f) f.focus(); });
       $$('[data-des]', modal).forEach(b => b.onclick = () => { setDesign(b.dataset.des); draw(); $('[data-des].act', modal).focus(); });
       $$('[data-fk]', modal).forEach(b => b.onclick = () => { setFarbe(b.dataset.fk, b.dataset.fv); draw(); const f = $(`[data-fk="${b.dataset.fk}"][data-fv="${b.dataset.fv}"]`, modal); if (f) f.focus(); });
       $('[data-x]', modal).onclick = () => modal.classList.add('hidden');

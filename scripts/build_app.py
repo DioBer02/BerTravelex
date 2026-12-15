@@ -79,6 +79,7 @@ html = f'''<!DOCTYPE html>
 <title>{title}</title>
 {head}
 <style>{css}</style>
+<script>try{{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}}catch(e){{}}</script>
 {shim}</head><body>
 <script>{safe(js)}</script>
 <script>{FONTJS}</script>

@@ -231,6 +231,19 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   console.log('6. Sonstiges');
   r = await A.p.evaluate(async () => (await fetch('/api/sample/limits')).json());
   ok('ohne Anthropic-Schlüssel: Belege lesen sauber abgeschaltet', r.images === null);
+  // Hell / Dunkel (je Gerät, bleibt nach dem Neuladen)
+  const thema = () => A.p.evaluate(() => document.documentElement.getAttribute('data-theme'));
+  const vorher = await A.p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await A.p.click('#btnModus');
+  ok('Knopf „Dunkelmodus“ schaltet dunkel', (await thema()) === 'dark');
+  ok('dunkel sieht anders aus', (await A.p.evaluate(() => getComputedStyle(document.body).backgroundColor)) !== vorher);
+  await A.p.reload(); await A.p.waitForSelector('#app');
+  ok('dunkel bleibt nach Neuladen (auch ohne Netz-Abruf)', (await thema()) === 'dark');
+  await A.p.click('#btnModus');
+  ok('zurück auf hell', (await thema()) === 'light');
+  await A.p.click('#btnDesign'); await A.p.click('[data-modus=""]');
+  ok('„Automatisch“ folgt wieder dem Gerät', (await thema()) === null);
+  await A.p.click('.mbox.look [data-x]');
   await A.p.goto(URL0 + '/logout'); ok('Abmelden → Anmeldeseite', /\/login/.test(A.p.url()));
 
   const errs = [...A.p.errs, ...B.p.errs];

@@ -15,3 +15,4 @@
 - App-Symbole: `node scripts/symbol-bauen.js`, danach `iconVersion` in package.json erhöhen und `npm run build`.
 - Windows-Fassung erst ganz am Schluss (Wunsch des Nutzers); bis dahin nur die Webversion weiterentwickeln.
 - Claude-Code-Sitzungen dürfen keine GitHub-Releases anlegen.
+- Hell/Dunkel (ab v1.5): je Gerät in localStorage `bt-modus` ('' = wie das System, 'light', 'dark'), setzt `data-theme` am html-Element (frühes Skript im Kopf von index.html und login.html gegen Aufblitzen). Knopf in der Seitenleiste (`#btnModus`), in der Handy-Kopfleiste (`#mModus`) und Auswahl unter „Aussehen“. CSS: jede Dunkel-Regel doppelt – `:root[data-theme=dark] …` und in `@media (prefers-color-scheme:dark)` mit `:root:not([data-theme=light]) …`.
