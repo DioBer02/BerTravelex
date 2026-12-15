@@ -725,7 +725,13 @@ label.filebtn:focus-visible,label.opt:focus-visible{outline:2px solid var(--acc)
 :root[data-kraeftig] .d1 .mhead h1 .yr{opacity:.75}
 :root[data-kraeftig] .d2 .kpis{background:color-mix(in srgb,var(--pagebg) 70%,transparent);border-top-color:transparent}
 :root[data-kraeftig] .tblbox.max{background:var(--pagebg)}
+/* Leiste oben + kräftige Seite: gewählter Monat als helle Karte (der Reiter kann nicht mit der farbigen Seite verschmelzen) */
+:root[data-kraeftig] .d2 nav{padding-bottom:8px}
+:root[data-kraeftig] .d2 .mbtn{border-radius:12px}
+:root[data-kraeftig] .d2 .mbtn.act{background:var(--card);box-shadow:0 4px 14px rgba(0,0,0,.28)}
 :root[data-kraeftig] .tblbox.max .maxbar,:root[data-kraeftig] .tblbox.max .maxbar .muted{color:#fff}
+:root[data-kraeftig] .tblbox.max .maxbar .btn:not(.ghost){color:var(--ink)} /* heller Knopf: Schrift nicht weiß erben */
+:root[data-kraeftig] .tblbox.max .maxbar .btn.ghost{border-color:rgba(255,255,255,.45)}
 :root[data-sa]{--sa:var(--sa-l)}:root[data-so]{--so:var(--so-l)}
 :root[data-sa][data-theme=dark]{--sa:var(--sa-d)}:root[data-so][data-theme=dark]{--so:var(--so-d)}
 @media (prefers-color-scheme:dark){:root[data-sa]:not([data-theme=light]){--sa:var(--sa-d)}:root[data-so]:not([data-theme=light]){--so:var(--so-d)}}
@@ -772,3 +778,53 @@ label.filebtn:focus-visible,label.opt:focus-visible{outline:2px solid var(--acc)
 .ulsum{font-size:13px;line-height:1.5}
 .ulsum ul{margin:6px 0 0;padding-left:18px;color:var(--ink2)}
 .ulnew{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600;margin:0 0 8px}
+
+/* ---- Reiter wahlweise schmal rechts im Kopf (v1.6) ---- */
+.mhead.mit-tabs .actions{flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.mhead .tabs.tabs-r{display:inline-flex;width:auto;flex:0 0 auto;margin:0 0 0 6px;padding:3px;gap:2px;background:var(--tabbg);border-radius:11px}
+.mhead .tabs.tabs-r button{flex:0 0 auto;display:inline-flex;flex-direction:row;align-items:center;gap:5px;padding:7px 10px;font-size:13px;border:0;border-radius:8px;box-shadow:none;position:static}
+.mhead .tabs.tabs-r button:not(.act){background:transparent;color:var(--ink2)}
+.mhead .tabs.tabs-r button:not(.act):hover{background:var(--card);color:var(--ink)}
+.mhead .tabs.tabs-r .tl{display:none}.mhead .tabs.tabs-r .ts,.mhead .tabs.tabs-r .ti{display:inline}
+.mhead .tabs.tabs-r .ti{font-size:14px}
+.mhead .tabs.tabs-r .cnt{margin-left:2px}
+/* Spaltenüberschriften immer mittig über den Eingabefeldern (v1.7) */
+.days thead tr.l th:not(.dcol){text-align:center}
+
+/* ---- Tipps einklappbar (v1.7): eingeklappt nur ein kleines „💡 Tipps“ ---- */
+details.tipps{display:block}
+details.tipps>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:650;color:var(--ink2);user-select:none;-webkit-user-select:none}
+details.tipps>summary::-webkit-details-marker{display:none}
+details.tipps>summary::after{content:"▴ einklappen";font-weight:500;color:var(--ink3);margin-left:4px}
+details.tipps:not([open])>summary::after{content:"▾"}
+details.tipps>summary:hover{color:var(--ink)}
+details.tipps>summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:4px}
+details.tipps[open] .hint{margin-top:6px}
+details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
+/* ---- Leiste oben schmaler (v1.7, nur Desktop) ---- */
+@media (min-width:761px){
+  .d2 .side{padding:6px 24px 0;gap:4px 18px}
+  .d2 .side .brand{padding:5px 10px;border-radius:13px}
+  .d2 .side .logo{flex:0 0 34px;width:34px;height:34px;border-radius:10px}
+  .d2 .side .yearbox{padding:3px}
+  .d2 .side .yearbox .ib{width:28px;height:28px}
+  .d2 .side .yearbox select{padding:2px 4px}
+  .d2 .side .navbtn{padding:6px 11px}
+  .d2 .mbtn{padding:5px 10px 6px}
+  .d2 .mbtn .ms{min-height:0}
+  :root[data-kraeftig] .d2 nav{padding-bottom:5px}
+}
+
+/* ---- Monat per Auswahlfeld in der Leiste oben (v1.7) ---- */
+.monthbox{display:none}
+@media (min-width:761px){
+  .d2 .side{grid-template-columns:auto auto auto 1fr auto;grid-template-areas:"brand year month . foot" "nav nav nav nav nav"}
+  .d2 .side .monthbox{display:flex;grid-area:month;background:rgba(255,255,255,.14);min-width:170px}
+  .d2 .side .monthbox select{color:#fff;font-size:15px}.d2 .side .monthbox select option{color:#0f172a}
+  .d2.ohne-mreiter .side nav{display:none}
+  .d2.ohne-mreiter .side{padding-bottom:6px}
+}
+@media (min-width:761px) and (max-width:1100px){
+  .d2 .side{grid-template-columns:auto auto auto 1fr;grid-template-areas:"brand year month foot" "nav nav nav nav"}
+  .d2 .side .yearbox,.d2 .side .monthbox{min-width:140px}
+}

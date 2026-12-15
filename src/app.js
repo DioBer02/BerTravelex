@@ -540,10 +540,11 @@
     <div class="brand" title="leoBerTravelex ${APP_VERSION}"><div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7" width="17" height="12.5" rx="2.6"/><path d="M9 7V5.4A1.4 1.4 0 0 1 10.4 4h3.2A1.4 1.4 0 0 1 15 5.4V7"/><path d="M8 11.2v4.6M16 11.2v4.6"/><path d="M3.5 12.2h3M17.5 12.2h3"/></svg></div><div class="bt"><div class="b1"><span class="wm"><span class="wm1"><span class="wl">leo</span><span class="wb">Ber</span></span><span class="wm2">TravelEx</span></span><span class="ver">${APP_VERSION}</span></div><div class="b2">supported by DioMar</div></div></div>
     <div class="who" id="who"></div>
     <div class="yearbox"><button class="ib" id="yPrev" title="Vorjahr">‹</button><select id="yearSel" aria-label="Abrechnungsjahr"></select><button class="ib" id="yNext" title="Folgejahr">›</button></div>
+    <div class="yearbox monthbox" id="monthBox"><button class="ib" id="mbPrev" title="Vormonat">‹</button><select id="monthSel" aria-label="Monat"></select><button class="ib" id="mbNext" title="Folgemonat">›</button></div>
     <nav id="monthNav"></nav>
     <div class="sidefoot">
-      <button class="navbtn" id="btnInfo"><span class="ico">⚙</span>Stammdaten &amp; Feiertage</button>
-      <button class="navbtn" id="btnData"><span class="ico">⇅</span>Import / Export</button>
+      <button class="navbtn" id="btnInfo" title="Stammdaten &amp; Feiertage"><span class="ico">⚙</span><span>Stammdaten &amp; Feiertage</span></button>
+      <button class="navbtn" id="btnData" title="Import / Export"><span class="ico">⇅</span><span>Import / Export</span></button>
       <button class="navbtn" id="btnDesign" title="Aufbau und Farben"><span class="ico">🎨</span><span id="designLbl">Aussehen</span></button>
       <button class="navbtn" id="btnModus" title="Zwischen hell und dunkel wechseln"><span class="ico" id="modusIco">☾</span><span id="modusLbl">Dunkelmodus</span></button>
       <div class="saved" id="saved">${ARTIFACT ? 'Verbinde …' : 'Automatisch in diesem Browser gespeichert'}</div>
@@ -557,6 +558,9 @@
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 <datalist id="dlAnlass"></datalist>`;
     $('#yearSel').addEventListener('change', e => switchYear(e.target.value));
+    // Monat per Auswahlfeld (Leiste oben)
+    $('#monthSel').addEventListener('change', e => { if (!MONTHS.includes(e.target.value)) return; state.ui.month = e.target.value; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
+    $('#mbPrev').onclick = () => stepMonth(-1); $('#mbNext').onclick = () => stepMonth(1);
     $('#yPrev').onclick = () => stepYear(-1);
     $('#yNext').onclick = () => stepYear(1);
     $('#btnInfo').onclick = () => { drawer(false); if (!Y()) return; state.ui.view = 'info'; save(); render(); };
@@ -579,6 +583,7 @@
   function applyDesign() {
     const d = designOf();
     document.body.classList.toggle('d2', d === 'b'); document.body.classList.toggle('d1', d !== 'b');
+    document.body.classList.toggle('ohne-mreiter', !!(state.ui && state.ui.mreiter === 'aus'));
     const l = $('#designLbl'); if (l) l.textContent = 'Aussehen';
     placeFoot(); applyFarben();
   }
@@ -591,7 +596,7 @@
     zitrone: ['Zitrone', '#fefce8', '#1d1b0d'], limette: ['Limette', '#f7fee7', '#141c0c'], sand: ['Sand', '#faf6ee', '#1c1913'], grau: ['Grau', '#f1f3f6', '#14171d'], hell: ['Hell', '#ffffff', '#0b0e16'] };
   const BG_KRAFT = { indigo: ['Indigo', '#4338ca', '#2e2a7a'], violett: ['Violett', '#6d28d9', '#3f1d78'], ozean: ['Ozean', '#0369a1', '#0b3d5c'], petrol: ['Petrol', '#0f766e', '#0b433f'],
     smaragd: ['Smaragd', '#047857', '#064230'], limette: ['Limette', '#4d7c0f', '#2c460b'], gold: ['Gold', '#b45309', '#5f3108'], orange: ['Orange', '#c2410c', '#66250a'],
-    koralle: ['Koralle', '#e2585b', '#6e2a2c'], kirsche: ['Kirsche', '#be123c', '#640c24'], magenta: ['Magenta', '#a21caf', '#561060'], schiefer: ['Schiefer', '#334155', '#1b2330'] };
+    koralle: ['Koralle', '#cc4448', '#6e2a2c'], kirsche: ['Kirsche', '#be123c', '#640c24'], magenta: ['Magenta', '#a21caf', '#561060'], schiefer: ['Schiefer', '#334155', '#1b2330'] };
   const WE_FARBEN = { grau: ['Grau', '#eceff4', '#1e2433'], blau: ['Blau', '#e0edff', '#14213b'], tuerkis: ['Türkis', '#d9f5f2', '#0f2a2a'], gruen: ['Grün', '#e3f6e3', '#132a18'],
     gelb: ['Gelb', '#fdf5d3', '#2c2812'], orange: ['Orange', '#ffe8d6', '#33200f'], rosa: ['Rosa', '#fde4ec', '#331722'], lila: ['Lila', '#ece6ff', '#221a3d'] };
   function loadFarben() { try { return Object.assign({ bg: '', sa: '', so: '' }, JSON.parse(lsGet(FARB_KEY)) || {}); } catch (e) { return { bg: '', sa: '', so: '' }; } }
@@ -600,7 +605,8 @@
     const root = document.documentElement, st = root.style;
     const [art, key] = String(farben.bg || '').split(':');
     const z = art === 'z' && BG_ZART[key], k = art === 'k' && BG_KRAFT[key];
-    root.toggleAttribute('data-farbe', !!(z || k)); root.toggleAttribute('data-kraeftig', !!k);
+    // nur zart ändert --bg (kräftig färbt nur die Seite; sonst wäre --bg ohne Wert)
+    root.toggleAttribute('data-farbe', !!z); root.toggleAttribute('data-kraeftig', !!k);
     if (z) { st.setProperty('--fb-l', z[1]); st.setProperty('--fb-d', z[2]); }
     if (k) { st.setProperty('--pb-l', k[1]); st.setProperty('--pb-d', k[2]); }
     for (const d of ['sa', 'so']) {
@@ -640,6 +646,8 @@
 <h2>Aussehen <span class="muted" style="font-size:13px;font-weight:500">– gilt für dieses Gerät</span></h2>
 <div class="grp"><div class="gl">Modus</div><div class="seg"><button class="${modus === 'light' ? 'act' : ''}" data-modus="light">☀ Hell</button><button class="${modus === 'dark' ? 'act' : ''}" data-modus="dark">☾ Dunkel</button><button class="${modus === '' ? 'act' : ''}" data-modus="">◐ Automatisch</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Automatisch = wie das Gerät eingestellt ist</div></div>
 <div class="grp"><div class="gl">Aufbau</div><div class="seg"><button class="${d === 'a' ? 'act' : ''}" data-des="a">▥ Seitenleiste</button><button class="${d === 'b' ? 'act' : ''}" data-des="b">▤ Leiste oben</button></div></div>
+<div class="grp"><div class="gl">Monate <span class="muted">(Aufbau „Leiste oben“)</span></div><div class="seg"><button class="${state.ui.mreiter !== 'aus' ? 'act' : ''}" data-mreiter="">▤ Reiterzeile + Auswahlfeld</button><button class="${state.ui.mreiter === 'aus' ? 'act' : ''}" data-mreiter="aus">▾ Nur Auswahlfeld (schmaler)</button></div></div>
+<div class="grp"><div class="gl">Reiter <span class="muted">(Reise · Kfz · Belege · Druck)</span></div><div class="seg"><button class="${state.ui.reiter !== 'rechts' ? 'act' : ''}" data-reiter="">▭ Eigene Zeile</button><button class="${state.ui.reiter === 'rechts' ? 'act' : ''}" data-reiter="rechts">⇥ Rechts im Kopf, schmal</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Spart eine Zeile über der Tabelle (am Handy bleiben die Reiter wie gewohnt).</div></div>
 <div class="grp"><div class="gl">Hintergrund – zart</div><div class="sws">${sw('bg', '', 'Standard', '#f3f5fa', farben.bg)}${row('bg', BG_ZART, 'z:', farben.bg)}</div></div>
 <div class="grp"><div class="gl">Hintergrund – kräftig <span class="muted">(Seite rund um die Inhalte, Eingabefelder bleiben hell)</span></div><div class="sws">${row('bg', BG_KRAFT, 'k:', farben.bg)}</div></div>
 <div class="grp"><div class="gl">Samstag</div><div class="sws">${sw('sa', '', 'Standard', '#f4f5f8', farben.sa)}${row('sa', WE_FARBEN, '', farben.sa)}</div></div>
@@ -647,6 +655,8 @@
 <div class="mact"><button class="btn primary" data-x>Fertig</button></div></div>`;
       $$('[data-modus]', modal).forEach(b => b.onclick = () => { setModus(b.dataset.modus); draw(); const f = $(`[data-modus="${b.dataset.modus}"]`, modal); if (f) f.focus(); });
       $$('[data-des]', modal).forEach(b => b.onclick = () => { setDesign(b.dataset.des); draw(); $('[data-des].act', modal).focus(); });
+      $$('[data-mreiter]', modal).forEach(b => b.onclick = () => { state.ui.mreiter = b.dataset.mreiter; save(); applyDesign(); draw(); $('[data-mreiter].act', modal).focus(); });
+      $$('[data-reiter]', modal).forEach(b => b.onclick = () => { state.ui.reiter = b.dataset.reiter; save(); if (Y()) render(); draw(); $('[data-reiter].act', modal).focus(); });
       $$('[data-fk]', modal).forEach(b => b.onclick = () => { setFarbe(b.dataset.fk, b.dataset.fv); draw(); const f = $(`[data-fk="${b.dataset.fk}"][data-fv="${b.dataset.fv}"]`, modal); if (f) f.focus(); });
       $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
     };
@@ -681,10 +691,12 @@
     const years = Object.keys(state.years).sort();
     if (!Y()) {
       $('#yearSel').innerHTML = (years.length ? '' : '<option value="" selected>–</option>') + `<option value="__new">+ Neues Jahr…</option>`;
-      $('#who').textContent = ''; $('#monthNav').innerHTML = ''; $('#mTitle').textContent = 'Reisekosten';
+      $('#who').textContent = ''; $('#monthNav').innerHTML = ''; $('#monthSel').innerHTML = ''; $('#mTitle').textContent = 'Reisekosten';
       return;
     }
     $('#yearSel').innerHTML = years.map(y => `<option ${y === state.current ? 'selected' : ''}>${y}</option>`).join('') + `<option value="__new">+ Neues Jahr…</option>`;
+    const inInfo = state.ui.view === 'info';
+    $('#monthSel').innerHTML = (inInfo ? '<option value="" selected>Stammdaten</option>' : '') + MONTHS.map(m => `<option value="${esc(m)}" ${!inInfo && state.ui.month === m ? 'selected' : ''}>${esc(m)}</option>`).join('');
     $('#who').textContent = disp('Info', 'B3') || '';
     const nav = $('#monthNav');
     nav.innerHTML = MONTHS.map((m, i) => {
@@ -765,8 +777,16 @@
     const tab = state.ui.tab || 'reise';
     const main = $('#main');
     const nRec = monthReceipts(state.current, m).length;
+    // Reiter wahlweise schmal rechts im Kopf (Symbol + Kurzname, voller Name als Hinweis) statt in eigener Zeile
+    const tabsR = state.ui.reiter === 'rechts' && !isMobile();
+    const tabsHtml = `<div class="tabs${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
+  <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit"><span class="ti">🗓</span><span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
+  <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten"><span class="ti">🚗</span><span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
+  <button data-tab="belege" class="t-belege ${tab === 'belege' ? 'act' : ''}" title="Belege"><span class="ti">🧾</span><span class="tl">Belege</span><span class="ts">Belege</span>${nRec ? ` <span class="cnt">${nRec}</span>` : ''}</button>
+  <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht"><span class="ti">🖨</span><span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
+</div>`;
     main.innerHTML = `
-<header class="mhead">
+<header class="mhead${tabsR ? ' mit-tabs' : ''}">
   <div>
     <h1>${esc(m)} <span class="yr">${esc(state.current)}</span></h1>
     <div class="period" id="period"></div>
@@ -777,14 +797,10 @@
     <button class="btn ghost" id="nextM" title="Folgemonat">›</button>
     <button class="btn" id="btnScan"><span>📷</span> Beleg scannen</button>
     <button class="btn primary" id="btnPrint"><span>🖨</span> ${ARTIFACT ? 'PDF / Drucken' : 'Drucken / PDF'}</button>
+    ${tabsR ? tabsHtml : ''}
   </div>
 </header>
-<div class="tabs">
-  <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}"><span class="ti">🗓</span><span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
-  <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}"><span class="ti">🚗</span><span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
-  <button data-tab="belege" class="t-belege ${tab === 'belege' ? 'act' : ''}"><span class="ti">🧾</span><span class="tl">Belege</span><span class="ts">Belege</span>${nRec ? ` <span class="cnt">${nRec}</span>` : ''}</button>
-  <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}"><span class="ti">🖨</span><span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
-</div>
+${tabsR ? '' : tabsHtml}
 <section id="tabbody"></section>
 <section class="kpis" id="kpis"></section>
 <button class="fab" id="fabScan" aria-label="Beleg scannen">📷</button>`;
@@ -908,10 +924,12 @@
     let h = '';
     if (tab === 'kfz') h += `<div class="card odo" id="odoCard"></div>`;
     if (tab === 'kfz') h += `<div class="card notes"><label>Bemerkung (Kfz-Blatt)<textarea class="in" data-ref="Y69" data-kind="text" rows="3"></textarea></label><label>Überstunden auf Zeitkonto<input class="in" data-ref="D73" data-kind="num"></label><label>Tacho-Startwert des Monats<input class="in" data-ref="W5" data-kind="num" data-formula="1"></label></div>`;
-    else if (!isMobile()) h += `<div class="card notes"><div class="hint"><b>Tipps:</b> Uhrzeiten als <code>7</code>, <code>715</code> oder <code>7:15</code> eingeben · <kbd>Enter</kbd> springt zum nächsten Tag · Über <b>▾</b> Urlaub, Krank, Ü-frei oder Bereitschaft eintragen · Felder mit <span class="fx">ƒ</span> werden automatisch berechnet und können überschrieben werden (leeren = wieder automatisch).</div></div>`;
-    else h += `<div class="card notes"><div class="hint"><b>Tipps:</b> Uhrzeiten als <code>7</code>, <code>715</code>, <code>7,30</code> oder <code>7,5</code> (= 7:30) eingeben · Über <b>▾</b> Urlaub, Krank, Ü-frei oder Bereitschaft eintragen · Felder mit <span class="fx">ƒ</span> werden automatisch berechnet (leeren = wieder automatisch).</div></div>`;
+    else if (!isMobile()) h += `<details class="card tipps"${state.ui.tippsZu ? '' : ' open'}><summary title="Tipps ein- oder ausklappen">💡 Tipps</summary><div class="hint">Uhrzeiten als <code>7</code>, <code>715</code> oder <code>7:15</code> eingeben · <kbd>Enter</kbd> springt zum nächsten Tag · Über <b>▾</b> Urlaub, Krank, Ü-frei oder Bereitschaft eintragen · Felder mit <span class="fx">ƒ</span> werden automatisch berechnet und können überschrieben werden (leeren = wieder automatisch).</div></details>`;
+    else h += `<details class="card tipps"${state.ui.tippsZu ? '' : ' open'}><summary title="Tipps ein- oder ausklappen">💡 Tipps</summary><div class="hint">Uhrzeiten als <code>7</code>, <code>715</code>, <code>7,30</code> oder <code>7,5</code> (= 7:30) eingeben · Über <b>▾</b> Urlaub, Krank, Ü-frei oder Bereitschaft eintragen · Felder mit <span class="fx">ƒ</span> werden automatisch berechnet (leeren = wieder automatisch).</div></details>`;
     return h;
   }
+  // Tipps ein-/ausklappen (je Gerät gemerkt)
+  document.addEventListener('toggle', e => { const t = e.target; if (t && t.classList && t.classList.contains('tipps')) { const zu = !t.open; if (!!state.ui.tippsZu !== zu) { state.ui.tippsZu = zu; save(); } } }, true);
   function wireInputs(body) {
     const m = state.ui.month;
     $$('.in', body).forEach(inp => {
