@@ -20,6 +20,7 @@ const LOCAL_OPEN = !APP_PASSWORD && !PROD; // lokal ohne Passwort: wer den Rechn
 const VERSION = require('./package.json').version;
 const PUB = path.join(__dirname, 'public');
 if (PROD && !APP_PASSWORD) { console.error('APP_PASSWORD fehlt – ohne Passwort startet leoBerTravelex online nicht.'); process.exit(1); }
+if (PROD && !(env.WEBDAV_USER && env.WEBDAV_PASSWORD) && !env.DATA_DIR) { console.error('WEBDAV_USER/WEBDAV_PASSWORD fehlen – online würden die Daten beim nächsten Neustart verloren gehen.'); process.exit(1); }
 
 // ---------- Schlüssel ----------
 const COOKIE_KEY = crypto.createHash('sha256').update('bertravelex-cookie:' + (APP_PASSWORD || crypto.randomBytes(16).toString('hex'))).digest();
