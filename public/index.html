@@ -72,7 +72,8 @@ h1 .yr{color:var(--ink3);font-weight:500}
 .btn.primary:disabled:hover{background:var(--acc)}
 .btn.sm{padding:6px 11px;font-size:13px}
 .link{border:0;background:none;color:var(--acc);cursor:pointer;padding:0}
-.kpis{display:grid;grid-template-columns:repeat(6,minmax(140px,1fr));gap:12px;margin-bottom:18px}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.kpi{min-width:0;container-type:inline-size}.kv{white-space:nowrap}.ks{overflow-wrap:anywhere}
 .kpi{background:var(--card);border-radius:var(--r);padding:14px 16px;box-shadow:var(--sh)}
 .kl{font-size:12px;color:var(--ink2);font-weight:500}
 .kv{font-size:24px;font-weight:700;letter-spacing:-.4px;margin:4px 0 2px;font-variant-numeric:tabular-nums}
@@ -329,7 +330,8 @@ body.noscroll{overflow:hidden}
   #print-root .xl-page{break-after:page;page-break-after:always;margin:0;box-shadow:none}
   #print-root .xl-page:last-child{break-after:auto;page-break-after:auto}
 }
-@media (max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}#app{grid-template-columns:210px 1fr}.cards2{grid-template-columns:1fr}}
+@media (min-width:761px) and (max-width:1200px){.d1 .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}#app{grid-template-columns:210px 1fr}.cards2{grid-template-columns:1fr}}
 @media (max-width:760px){
   body{font-size:15px}
   #app{display:block;height:auto;min-height:100dvh}
@@ -658,7 +660,7 @@ tfoot td,.days tfoot td.dcol{background:#f3f0ff}
   .d2 .kpis{margin-top:12px;padding:6px 28px calc(6px + env(safe-area-inset-bottom));gap:8px}
   .d2 .kpi{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;border-radius:10px}
   .d2 .kpi .kl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-  .d2 .kpi .kv{font-size:17px;margin:0;white-space:nowrap}
+  .d2 .kpi .kv{font-size:17px;margin:0;white-space:nowrap;flex:none}
   .d2 .kpi .kv small{font-size:12px}
   .d2 .kpi .kic{width:20px;height:20px;font-size:11px}
   .d2 .kpi::after{width:44px;height:44px;right:-16px;top:-16px}
@@ -974,6 +976,10 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 .wsfehler{color:#b91c1c}
 :root[data-theme=dark] .wsfehler{color:#fca5a5}
 @media (prefers-color-scheme:dark){ :root:not([data-theme=light]) .wsfehler{color:#fca5a5} }
+/* Kennzahl-Wert passt sich schmalen Karten an (statt umzubrechen oder abgeschnitten zu werden) */
+@container (max-width:105px){.kpis .kpi .kv{font-size:17px}}
+@container (max-width:84px){.kpis .kpi .kv{font-size:14.5px}}
+@container (max-width:64px){.kpis .kpi .kv{font-size:12px}}
 </style>
 <script>try{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}catch(e){}</script>
 <script>window.RK_SERVER=true</script>
@@ -3528,10 +3534,11 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
   }
   // Beim Start den heutigen Abrechnungsmonat öffnen, wenn es das Jahr gibt (sonst wirkt z. B. ein neu angelegtes,
   // noch leeres Folgejahr, als wären die Daten weg) – danach bleibt die eigene Auswahl, bis die App neu geöffnet wird
+  const TITEL0 = document.title || 'Reisekosten';
   function startMonat() {
     const h = heuteAbrechnung();
     if (!state.years[h.y]) return false;
-    state.current = h.y; state.ui.month = h.month;
+    state.current = h.y; state.ui.month = h.month; state.ui.view = 'month';
     return true;
   }
   function guessMonth(year) {
@@ -3678,6 +3685,7 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
     if (!db || !uid) { clearTimeout(timer); localOnly = true; setSync('local'); render(); return; }
     cloud = { db, uid, col: db.collection('data/users/' + uid), ready: false, synced: {}, inflight: {}, queued: {}, failed: {}, deleted: {}, afterWrite: {}, compact: {}, lastRemote: {}, created: {}, readonly: false, loadError: false, timer };
     subscribe();
+    try { bsMcpHolen(); } catch (e) { /* Kalender-Konnektor nur optional */ }
   }
   function subscribe() {
     if (cloud.unsub) try { cloud.unsub(); } catch (e) { /* ignore */ }
@@ -4076,7 +4084,7 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
   }
   function drawer(open) { $('#app').classList.toggle('drawer', !!open); }
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.5';
+  const APP_VERSION = 'v2.6';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -4729,7 +4737,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const n = (ref, f) => { const v = val(m, ref); return typeof v === 'number' ? E.formatValue(v, f).text : '–'; };
     const ue = val(m, 'M70');
     k.innerHTML = `
-<div class="kpi k1" title="Übernachtungspauschale ${n('M72', '#,##0.00 "€"')}"><div class="kl"><span class="kic">€</span>Spesen gesamt</div><div class="kv accent">${n('M73', '#,##0.00 "€"')}</div><div class="ks">Übernachtungspauschale ${n('M72', '#,##0.00 "€"')}</div></div>
+<div class="kpi k1" title="Übernachtungspauschale ${n('M72', '#,##0.00 "€"')}"><div class="kl"><span class="kic">€</span>Spesen gesamt</div><div class="kv accent">${n('M73', '#,##0.00 "€"')}</div><div class="ks">Ü-Pauschale ${n('M72', '#,##0.00 "€"')}</div></div>
 <div class="kpi k6" title="Summe Verpflegung · Übernachtung ${n('R67', '#,##0.00 "€"')}"><div class="kl"><span class="kic">🍴</span>Verpflegung</div><div class="kv">${n('P67', '#,##0.00 "€"')}</div><div class="ks">Übernachtung ${n('R67', '#,##0.00 "€"')}</div></div>
 <div class="kpi k2" title="Soll ${n('M68', '#,##0.00')} h"><div class="kl"><span class="kic">⏱</span>Arbeitsstunden</div><div class="kv">${n('M69', '#,##0.00')}</div><div class="ks">Soll ${n('M68', '#,##0.00')} h</div></div>
 <div class="kpi k3" title="Reinraum ${n('M71', '#,##0.00')} h"><div class="kl"><span class="kic">＋</span>Überstunden</div><div class="kv ${typeof ue === 'number' && ue > 0 ? 'pos' : ''}">${typeof ue === 'number' ? E.formatValue(ue, '#,##0.00').text : '0,00'}</div><div class="ks">Reinraum ${n('M71', '#,##0.00')} h</div></div>
@@ -4916,7 +4924,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       root.innerHTML = [0, 1].map(p => R.renderPage(layout, wb, m, p, { signature: sigSrc() })).join('') + planReceiptPages(items).map(receiptPageHtml).join('');
     }
   });
-  window.addEventListener('afterprint', () => { $('#print-root').innerHTML = ''; document.title = 'Reisekosten'; });
+  window.addEventListener('afterprint', () => { $('#print-root').innerHTML = ''; document.title = TITEL0; });
 
   // ---------------- Stammdaten ----------------
   function renderInfo() {
@@ -5240,13 +5248,86 @@ ${bsGruppe()}
     }
     return out.sort((a, b) => (a.iso < b.iso ? -1 : 1));
   }
+  // claude.ai-Fassung: Abgleich über den Google-Kalender-Konnektor des Claude-Kontos (Fähigkeit „mcp“)
+  const BS_KONN = 'Google Calendar';
+  let bsMcpP = null, bsMcpNs; // undefined = unbekannt, null = nicht verfügbar
+  const bsMcpHolen = () => bsMcpP || (bsMcpP = (ARTIFACT && !window.BT_SERVER)
+    ? Promise.resolve().then(() => window.claude.use('mcp')).catch(() => null).then(m => (bsMcpNs = m || null))
+    : Promise.resolve(bsMcpNs = null));
+  const bsBerlinTag = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' });
+  // Google-Termine → Tage (deutsche Zeit) wie RKIcal.days
+  function bsAusTerminen(evs, ber) {
+    const R = window.RKIcal, out = new Map(), lo = R.dnum(ber.von), hi = R.dnum(ber.bis);
+    for (const e of evs) {
+      if (!e || e.status === 'cancelled') continue;
+      const titel = String(e.summary || '').trim();
+      if (!titel.toLowerCase().includes(BS_TXT.toLowerCase())) continue;
+      const s = e.start || {}, en = e.end || {};
+      let d0, d1;
+      if (s.date && /^\d{4}-\d{2}-\d{2}$/.test(s.date)) { d0 = R.dnum(s.date); d1 = en.date && /^\d{4}-\d{2}-\d{2}$/.test(en.date) ? R.dnum(en.date) - 1 : d0; }
+      else if (s.dateTime) {
+        const ms = Date.parse(s.dateTime); if (isNaN(ms)) continue;
+        const me = en.dateTime ? Date.parse(en.dateTime) : ms;
+        d0 = R.dnum(bsBerlinTag.format(new Date(ms))); d1 = R.dnum(bsBerlinTag.format(new Date(Math.max(ms, (isNaN(me) ? ms : me) - 1))));
+      } else continue;
+      if (d1 < d0) d1 = d0;
+      for (let n = Math.max(d0, lo); n <= Math.min(d1, hi); n++) { const iso = R.diso(n); if (!out.has(iso)) out.set(iso, { iso, wd: R.wday(n), titel, ganztags: !!s.date }); }
+    }
+    return [...out.values()].sort((a, b) => (a.iso < b.iso ? -1 : 1));
+  }
+  async function bsMcpTermine(mcp, ber) {
+    const ruf = async (tool, input) => {
+      try { return await mcp.callTool(BS_KONN, tool, input, { cache: false }); }
+      catch (e) {
+        if (!e || e.retryable !== true) throw e; // nur Lesezugriffe – einmal nach kurzer Pause wiederholen
+        await new Promise(r => setTimeout(r, Math.min(e.retryAfterMs || (800 + Math.random() * 1200), 15000)));
+        return await mcp.callTool(BS_KONN, tool, input, { cache: false });
+      }
+    };
+    const pl = r => { let p = r && r.payload; if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = null; } } return p && typeof p === 'object' ? p : {}; };
+    let kal = null, tok, n = 0;
+    do {
+      const p = pl(await ruf('list_calendars', tok ? { pageSize: 250, pageToken: tok } : { pageSize: 250 }));
+      kal = (p.calendars || p.items || []).find(c => c && c.id && /^familie$/i.test(String(c.summaryOverride || c.summary || '').trim())) || null;
+      tok = p.nextPageToken;
+    } while (!kal && tok && ++n < 10);
+    if (!kal) throw { code: 'kein_kalender' };
+    const bis1 = window.RKIcal.diso(window.RKIcal.dnum(ber.bis) + 1);
+    const evs = []; tok = undefined; n = 0;
+    do {
+      const inp = { calendarId: kal.id, startTime: ber.von + 'T00:00:00', endTime: bis1 + 'T00:00:00', timeZone: 'Europe/Berlin', pageSize: 100 }; // ohne Volltextsuche: Google findet nur ganze Wörter („Rufbereitschaft“ fehlte)
+      if (tok) inp.pageToken = tok;
+      const p = pl(await ruf('list_events', inp));
+      evs.push(...(Array.isArray(p.events) ? p.events : Array.isArray(p.items) ? p.items : []));
+      tok = p.nextPageToken;
+    } while (tok && ++n < 100);
+    return { termine: bsAusTerminen(evs, ber), unvollstaendig: !!tok };
+  }
+  function bsMcpFehler(e) {
+    const c = e && e.code;
+    if (c === 'kein_kalender') return 'Im Google-Kalender wurde kein Kalender „Familie“ gefunden.';
+    if (c === 'server_not_connected' || c === 'server_not_found' || c === 'selection_required') return 'Google Kalender ist in claude.ai nicht verbunden – bitte unter Einstellungen → Konnektoren verbinden und erneut abgleichen.';
+    if (c === 'needs_reauth') return 'Google Kalender bitte neu verbinden: claude.ai → Einstellungen → Konnektoren.';
+    if (c === 'approval_required' || c === 'consent_required') return 'Zugriff auf den Google Kalender wurde nicht erlaubt. Beim nächsten Klick fragt claude.ai erneut.';
+    if (c === 'not_in_manifest') return 'Google Kalender ist für diese Seite nicht freigegeben – in claude.ai bei diesem Artefakt den Konnektor erlauben oder die .ics-Datei wählen.';
+    if (c === 'blocked_by_policy') return 'Der Google Kalender ist für diese Seite nicht verfügbar.';
+    if (c === 'held_export' && e.message) return String(e.message);
+    if (c === 'not_granted' || c === 'capability_disabled' || c === 'capability_removed' || c === 'held_export') return 'Der Kalender-Abgleich ist in dieser Ansicht nicht verfügbar – bitte die .ics-Datei wählen.';
+    if (c === 'server_unavailable' || c === 'upstream_error' || c === 'rate_limited') return 'Google Kalender gerade nicht erreichbar – bitte gleich noch einmal versuchen.';
+    if (c === 'response_too_large') return 'Zu viele Kalendertermine auf einmal – bitte die .ics-Datei wählen.';
+    if (c === 'tool_error') return 'Google Kalender meldet einen Fehler – bitte später erneut versuchen.';
+    return 'Kalender nicht abrufbar' + (c ? ` (${c})` : '') + '.';
+  }
   function bsGruppe() {
     const srv = !!(window.BT_SHIM && window.BT_SHIM.kalender);
+    if (!srv) bsMcpHolen();
+    const mcpJa = !srv && !!bsMcpNs, mcpOffen = !srv && bsMcpNs === undefined;
     const last = state.ui && state.ui.bsZuletzt ? `<p class="muted small">Zuletzt abgeglichen: ${esc(new Date(state.ui.bsZuletzt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</p>` : '';
     return `<div class="grp"><div class="gl">Samstag-Bereitschaft aus dem Google-Kalender „Familie“</div>
-<p class="muted">Nur auf Knopfdruck: Samstage mit einem Termin „Bereitschaft“ kommen in die passende Abrechnung – Reiseanlass „Bereitschaft“, Beginn 7:15, Ende 12:15. Eigene Einträge werden nicht überschrieben; vor dem Eintragen sehen Sie alles in einer Vorschau.${srv ? '' : ' In dieser Ansicht: Kalender in Google exportieren und die .ics-Datei wählen.'}</p>
-<div class="row">${srv ? '<button class="btn" id="bsSync" type="button">📅 Mit Kalender abgleichen</button>' : ''}<label class="btn ${srv ? 'ghost ' : ''}filebtn">⤒ Kalenderdatei (.ics) wählen<input type="file" accept=".ics,text/calendar" id="bsFile" hidden></label></div>${last}</div>`;
+<p class="muted">Nur auf Knopfdruck: Samstage mit einem Termin „Bereitschaft“ kommen in die passende Abrechnung – Reiseanlass „Bereitschaft“, Beginn 7:15, Ende 12:15. Eigene Einträge werden nicht überschrieben; vor dem Eintragen sehen Sie alles in einer Vorschau.${srv ? '' : `<span id="bsHinweis">${mcpJa || mcpOffen ? ' In dieser Ansicht über den Google-Kalender-Konnektor Ihres Claude-Kontos (beim ersten Mal fragt claude.ai nach der Erlaubnis); alternativ die .ics-Datei wählen.' : ' In dieser Ansicht: Kalender in Google exportieren und die .ics-Datei wählen.'}</span>`}</p>
+<div class="row">${srv ? '<button class="btn" id="bsSync" type="button">📅 Mit Kalender abgleichen</button>' : `<button class="btn" id="bsMcp" type="button"${mcpJa ? '' : ' style="display:none"'}>📅 Mit Kalender abgleichen</button>`}<label class="btn ${srv || mcpJa || mcpOffen ? 'ghost ' : ''}filebtn">⤒ Kalenderdatei (.ics) wählen<input type="file" accept=".ics,text/calendar" id="bsFile" hidden></label></div>${last}</div>`;
   }
+  const bsDialogOffen = (el, modal) => el.isConnected && !modal.classList.contains('hidden');
   function bsVerdrahten(modal) {
     const b = $('#bsSync', modal);
     if (b) b.onclick = async () => {
@@ -5255,12 +5336,34 @@ ${bsGruppe()}
       const t = b.innerHTML; b.disabled = true; b.textContent = '📅 Kalender wird gelesen …';
       try {
         const r = await window.BT_SHIM.kalender(ber.von, ber.bis);
-        if (!b.isConnected) return; // Fenster inzwischen geschlossen – keinen anderen Dialog ersetzen
+        if (!bsDialogOffen(b, modal)) return; // Fenster inzwischen geschlossen – keinen anderen Dialog ersetzen
         if (!r || !r.ok) { toast((r && r.msg) || 'Kalender nicht abrufbar.', true); return; }
         bsVorschau(r.termine || [], ber, 'Google-Kalender „Familie“');
-      } catch (e) { toast('Kalender nicht abrufbar: ' + (e.message || e), true); }
+      } catch (e) { if (bsDialogOffen(b, modal)) toast('Kalender nicht abrufbar: ' + (e.message || e), true); }
       finally { if (b.isConnected) { b.disabled = false; b.innerHTML = t; } }
     };
+    const bm = $('#bsMcp', modal);
+    if (bm) {
+      if (bsMcpNs === undefined) bsMcpHolen().then(m => {
+        if (!bm.isConnected) return;
+        if (m) { bm.style.display = ''; return; }
+        const h = $('#bsHinweis', modal); if (h) h.textContent = ' In dieser Ansicht: Kalender in Google exportieren und die .ics-Datei wählen.';
+        const fl = $('#bsFile', modal); if (fl && fl.parentElement) fl.parentElement.classList.remove('ghost');
+      });
+      bm.onclick = async () => {
+        if (!canWrite()) return;
+        const ber = bsBereich(); if (!ber) { toast('Noch kein Abrechnungsjahr angelegt.', true); return; }
+        const mcp = bsMcpNs; if (!mcp) return;
+        const t = bm.innerHTML; bm.disabled = true; bm.textContent = '📅 Kalender wird gelesen …';
+        try {
+          const r = await bsMcpTermine(mcp, ber);
+          if (!bsDialogOffen(bm, modal)) return; // Fenster inzwischen geschlossen – keinen anderen Dialog ersetzen
+          bsVorschau(r.termine, ber, 'Google-Kalender „Familie“');
+          if (r.unvollstaendig) toast('Sehr viele Termine – es wurden nicht alle gelesen. Bitte ggf. die .ics-Datei wählen.', true);
+        } catch (e) { if (bsDialogOffen(bm, modal)) toast(bsMcpFehler(e), true); }
+        finally { if (bm.isConnected) { bm.disabled = false; bm.innerHTML = t; } }
+      };
+    }
     const f = $('#bsFile', modal);
     if (f) f.onchange = async e => {
       const file = e.target.files[0]; e.target.value = ''; if (!file) return;

@@ -52,7 +52,8 @@ function unsign(v) {
   const [p, s] = String(v || '').split('.');
   if (!p || !s) return null;
   const exp = b64u(crypto.createHmac('sha256', COOKIE_KEY).update(p).digest());
-  if (s.length !== exp.length || !crypto.timingSafeEqual(Buffer.from(s), Buffer.from(exp))) return null;
+  const sb = Buffer.from(s), eb = Buffer.from(exp);
+  if (sb.length !== eb.length || !crypto.timingSafeEqual(sb, eb)) return null;
   try { return JSON.parse(Buffer.from(p, 'base64url').toString('utf8')); } catch (_) { return null; }
 }
 function encrypt(obj) {
@@ -224,7 +225,8 @@ async function handle(req, res) {
     if (f.until > Date.now()) return send(res, 429, 'Zu viele Versuche. Bitte in 15 Minuten nochmal.', { 'Content-Type': 'text/plain; charset=utf-8' });
     const body = await readBody(req, 4096);
     const pw = String(new URLSearchParams(body.toString('utf8')).get('password') || '');
-    const ok = APP_PASSWORD && pw.length === APP_PASSWORD.length && crypto.timingSafeEqual(Buffer.from(pw), Buffer.from(APP_PASSWORD));
+    const pb = Buffer.from(pw), ab = Buffer.from(APP_PASSWORD || '');
+    const ok = !!APP_PASSWORD && pb.length === ab.length && crypto.timingSafeEqual(pb, ab);
     if (!ok) { f.n++; if (f.n >= 10) { f.until = Date.now() + 15 * 60000; f.n = 0; } fails.set(ip, f); return redirect(res, '/login?err=1'); }
     fails.delete(ip);
     return redirect(res, '/', { 'Set-Cookie': sessionCookie(req, sign({ r: 'o', i: Date.now() }), 400 * 86400) });

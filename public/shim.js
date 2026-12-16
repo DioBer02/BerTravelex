@@ -334,15 +334,21 @@
   const dataUrlToBlob = (u) => { const m = /^data:([^;,]+);base64,(.*)$/.exec(u); if (!m) return null; const bin = atob(m[2]); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: m[1] }); };
   const blobToDataUrl = (b) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
   const imgGet = (id) => tx('img', 'readonly', (s) => req2p(s.get(id))).catch(() => null);
-  let imgBusy = false;
+  let imgBusy = false, qN = 0;
+  const qMarke = (w) => w + ':' + Date.now().toString(36) + '.' + (++qN) + '.' + Math.random().toString(36).slice(2, 8);
   async function flushImages() {
     if (imgBusy || S.idbFail || S.passiv) return; imgBusy = true;
     try {
-      const q = await getAll('imgq');
-      for (const [id, what] of Object.entries(q)) {
-        if (what === 'del') await api('DELETE', '/api/beleg/' + id);
-        else { const u = await imgGet(id); if (u) { const b = dataUrlToBlob(u); if (b) await api('PUT', '/api/beleg/' + id, b, { type: b.type, timeout: 120000 }); } }
-        await tx('imgq', 'readwrite', (s) => { s.delete(id); });
+      // Einträge tragen eine eindeutige Marke ('put:…'/'del:…'): nach dem Hochladen nur löschen, wenn inzwischen
+      // nichts Neueres eingetragen wurde (Beleg währenddessen neu gescannt oder gelöscht → nächste Runde)
+      for (let runde = 0; runde < 5; runde++) {
+        const q = await getAll('imgq'); let neuer = false;
+        for (const [id, what] of Object.entries(q)) {
+          if (String(what).startsWith('del')) await api('DELETE', '/api/beleg/' + id);
+          else { const u = await imgGet(id); if (u) { const b = dataUrlToBlob(u); if (b) await api('PUT', '/api/beleg/' + id, b, { type: b.type, timeout: 120000 }); } }
+          await tx('imgq', 'readwrite', (s) => { const r = s.get(id); r.onsuccess = () => { if (r.result === what) s.delete(id); else neuer = true; }; });
+        }
+        if (!neuer) break;
       }
     } catch (e) { if (e.code === 'offline') setOnline(false, e.message); setTimeout(flushImages, 30000); }
     finally { imgBusy = false; badge(); }
@@ -372,7 +378,7 @@
           async set(d) {
             if (S.passiv) throw err('unavailable', 'In einem anderen Fenster geöffnet');
             if (!d || typeof d.img !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(d.img)) throw err('invalid_argument', 'Bild ungültig');
-            try { await tx(['img', 'imgq'], 'readwrite', (s, q) => { s.put(d.img, id); q.put('put', id); }); }
+            try { await tx(['img', 'imgq'], 'readwrite', (s, q) => { s.put(d.img, id); q.put(qMarke('put'), id); }); }
             catch (e) { const b = dataUrlToBlob(d.img); await api('PUT', '/api/beleg/' + id, b, { type: b.type, timeout: 120000 }); return; } // ohne Gerätespeicher direkt hochladen
             S.imgMeta[id] = S.imgMeta[id] || { t: 'lokal' };
             flushImages();
@@ -385,7 +391,7 @@
             }
             return { id, exists: !!u, data: () => (u ? { v: 1, img: u } : undefined) };
           },
-          async delete() { if (S.passiv) throw err('unavailable', 'In einem anderen Fenster geöffnet'); await tx(['img', 'imgq'], 'readwrite', (s, q) => { s.delete(id); q.put('del', id); }); delete S.imgMeta[id]; flushImages(); },
+          async delete() { if (S.passiv) throw err('unavailable', 'In einem anderen Fenster geöffnet'); await tx(['img', 'imgq'], 'readwrite', (s, q) => { s.delete(id); q.put(qMarke('del'), id); }); delete S.imgMeta[id]; flushImages(); },
         };
       },
     };
