@@ -46,7 +46,7 @@ async function anmelden(p) {
   await p.waitForSelector('#app', { timeout: 20000 });
 }
 const zelle = (p, sheet, ref) => p.evaluate(([s, r]) => { const y = RKApp.state.years[RKApp.state.current]; return ((y && y.months[s]) || {})[r]; }, [sheet, ref]);
-async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); await p.keyboard.press('Control+A'); await p.keyboard.type(text); await p.keyboard.press('Tab'); }
+async function tippe(p, ref, text) { await p.click(`.in[data-ref="${ref}"]`); await p.keyboard.press('Control+A'); await p.keyboard.type(text); await p.keyboard.press('Tab'); }
 
 (async () => {
   fs.mkdirSync(TMP, { recursive: true });
@@ -74,7 +74,7 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   await bis(() => A.p.evaluate(() => RKApp.state.current === '2026'));
   ok('Jahr 2026 da', await A.p.evaluate(() => RKApp.state.current === '2026'));
   await A.p.evaluate(() => { RKApp.state.ui.month = 'Dezember'; }); await A.p.click('.mbtn[data-m="Dezember"]').catch(() => {});
-  await A.p.waitForSelector('input[data-ref="C13"]');
+  await A.p.waitForSelector('.in[data-ref="C13"]');
 
   // ---------- 2. Speichern und zweites Gerät ----------
   console.log('2. Speichern und Abgleich');
@@ -91,19 +91,19 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   await A.ctx.setOffline(true);
   await A.p.reload(); await A.p.waitForSelector('#app', { timeout: 20000 });
   await A.p.click('.mbtn[data-m="Dezember"]').catch(() => {});
-  await A.p.waitForSelector('input[data-ref="C15"]', { timeout: 20000 });
+  await A.p.waitForSelector('.in[data-ref="C15"]', { timeout: 20000 });
   ok('App startet ohne Netz mit den Daten', (await zelle(A.p, 'Dezember', 'C13') || {}).v === 'München - Augsburg');
   await tippe(A.p, 'C15', 'Offline-Eintrag Kempten');
   if (process.env.DBG) { await warte(1500); console.log('DBG', await A.p.evaluate(() => JSON.stringify({ m: RKApp.state.ui.month, q: BT_SHIM.state.queue, on: BT_SHIM.state.online, saved: document.getElementById('saved').textContent, c15: (RKApp.state.years['2026'].months.Dezember || {}).C15 }))); }
   const pill = await bis(async () => { const t = await A.p.textContent('#btPill').catch(() => ''); return /warten/.test(t) ? t : ''; }, 25000);
   ok('Anzeige „Offline · Änderungen warten“', /warten/.test(pill), pill);
   await A.p.reload(); await A.p.waitForSelector('#app'); await A.p.click('.mbtn[data-m="Dezember"]').catch(() => {});
-  await A.p.waitForSelector('input[data-ref="C15"]');
+  await A.p.waitForSelector('.in[data-ref="C15"]');
   ok('Offline-Änderung übersteht Neuladen', (await zelle(A.p, 'Dezember', 'C15') || {}).v === 'Offline-Eintrag Kempten');
   // sofort nach dem Tippen neu laden (wie App wegwischen am iPhone)
   await tippe(A.p, 'C19', 'Sofort weg');
   await A.p.reload(); await A.p.waitForSelector('#app'); await A.p.click('.mbtn[data-m="Dezember"]').catch(() => {});
-  await A.p.waitForSelector('input[data-ref="C19"]');
+  await A.p.waitForSelector('.in[data-ref="C19"]');
   const c19 = await bis(async () => ((await zelle(A.p, 'Dezember', 'C19')) || {}).v === 'Sofort weg', 5000);
   ok('Eingabe direkt vor dem Schließen bleibt erhalten', c19, c19 ? undefined : await A.p.evaluate(() => JSON.stringify({ c19: (RKApp.state.years['2026'].months.Dezember || {}).C19, q: BT_SHIM.state.queue.map((o) => [o.n, o.op, o.id, Object.keys((o.data && o.data.ov) || {})]), ls: (localStorage.getItem('bt-warteschlange') || '').slice(0, 400) })));
   // mehrmals hintereinander: tippen und sofort schließen (Änderungen am selben Monat werden zusammengefasst)
@@ -112,7 +112,7 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
     const ref = 'C' + (21 + 2 * i);
     await tippe(A.p, ref, 'Schnell ' + i);
     await A.p.reload(); await A.p.waitForSelector('#app'); await A.p.click('.mbtn[data-m="Dezember"]').catch(() => {});
-    await A.p.waitForSelector(`input[data-ref="${ref}"]`);
+    await A.p.waitForSelector(`.in[data-ref="${ref}"]`);
     const da = await bis(async () => ((await zelle(A.p, 'Dezember', ref)) || {}).v === 'Schnell ' + i, 5000);
     if (!da) { mehrmals = false; console.log('    fehlt nach Runde ' + i + ': ' + ref); }
   }
@@ -169,7 +169,7 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   const h1 = await bis(async () => (await A2.textContent('#btFenster').catch(() => '')) || '', 10000);
   ok('zweites Fenster: Hinweis „schon in einem anderen Fenster geöffnet“', /anderen Fenster/.test(h1), h1);
   await A2.click('#btFenster button'); await A2.waitForSelector('#app'); await A2.click('.mbtn[data-m="Dezember"]').catch(() => {});
-  await A2.waitForSelector('input[data-ref="C33"]', { timeout: 20000 });
+  await A2.waitForSelector('.in[data-ref="C33"]', { timeout: 20000 });
   const h2 = await bis(async () => (await A.p.textContent('#btFenster').catch(() => '')) || '', 10000);
   ok('erstes Fenster ruht nach der Übernahme', /anderen Fenster/.test(h2), h2);
   await tippe(A2, 'C33', 'Aus Fenster 2');
@@ -178,13 +178,13 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   ok('erstes Fenster zurückgeholt, sieht die Eingabe', await bis(async () => ((await zelle(A.p, 'Dezember', 'C33')) || {}).v === 'Aus Fenster 2', 15000));
   ok('zweites Fenster ruht jetzt', /anderen Fenster/.test(await bis(async () => (await A2.textContent('#btFenster').catch(() => '')) || '', 10000)));
   A.p.errs.push(...A2.errs); await A2.close();
-  await A.p.waitForSelector('input[data-ref="C35"]');
+  await A.p.waitForSelector('.in[data-ref="C35"]');
   await tippe(A.p, 'C35', 'Wieder Fenster 1');
   ok('erstes Fenster speichert wieder', !!(await bis(() => o2(serverOv(), 'C35') === 'Wieder Fenster 1', 15000)));
   // Jahr löschen und in derselben Sitzung neu anlegen
   const jahrNeu = async (text) => {
     A.p.evaluate(() => RKApp.newYear(2028)); await A.p.click('.mact [data-y]');
-    await A.p.waitForSelector('input[data-ref="C13"]'); await tippe(A.p, 'C13', text);
+    await A.p.waitForSelector('.in[data-ref="C13"]'); await tippe(A.p, 'C13', text);
     return bis(() => { const d = dbDatei('y2028'); return d && d['y2028-m01'] && d['y2028-m01'].ov && d['y2028-m01'].ov.C13 && d['y2028-m01'].ov.C13.v === text; }, 15000);
   };
   ok('Jahr 2028 angelegt und gespeichert', !!(await jahrNeu('Erster Versuch')));
@@ -199,7 +199,7 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   await bis(() => B.p.evaluate(() => BT_SHIM.state.queue.length === 0), 10000);
   await B.p.unroute('**/api/sync**'); await B.ctx.setOffline(true);
   await B.p.reload(); await B.p.waitForSelector('#app', { timeout: 20000 }); await B.p.click('.mbtn[data-m="Dezember"]').catch(() => {});
-  await B.p.waitForSelector('input[data-ref="C31"]', { timeout: 20000 });
+  await B.p.waitForSelector('.in[data-ref="C31"]', { timeout: 20000 });
   ok('B: nach Hochladen ohne Abruf bleibt die Eingabe auch offline sichtbar', await bis(async () => ((await zelle(B.p, 'Dezember', 'C31')) || {}).v === 'Ohne Abruf', 5000));
   await B.ctx.setOffline(false); await B.p.evaluate(() => window.dispatchEvent(new Event('online')));
 

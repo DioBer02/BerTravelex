@@ -1167,6 +1167,25 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 }
 /* Handy quer (wenig Höhe): Kopf läuft mit, sonst bliebe kaum Platz für die Tage */
 @media (max-width:760px) and (max-height:520px){ .mkopf{position:relative;top:auto} }
+
+/* ---- Mehrzeilige Felder bei Bedarf (v2.20): Textfelder wachsen mit, Umbruch nur auf dem Bildschirm ---- */
+textarea.mz{display:block;resize:none;overflow:hidden;field-sizing:content;min-height:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;box-sizing:border-box}
+/* leerer Platzhalter macht das Feld nicht zweizeilig */
+textarea.mz:placeholder-shown{white-space:nowrap;text-overflow:ellipsis}
+textarea.in.mz{width:100%}
+.inwrap:has(textarea.mz){align-items:flex-start}
+.inwrap textarea.in.mz[data-liste]{padding-right:26px}
+.inwrap:has(textarea.mz[data-liste]) .stbtn{top:5px}
+.days td:has(textarea.mz){vertical-align:top}
+textarea.in2.mz{width:100%}
+/* Vorschläge Reiseanlass */
+.acpop{position:fixed;z-index:62;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(15,23,42,.22);padding:4px;max-height:280px;overflow:auto;font-size:14px}
+.aco{padding:7px 10px;border-radius:7px;cursor:pointer;overflow-wrap:anywhere}
+.aco:hover,.aco.act{background:color-mix(in srgb,var(--acc,#6366f1) 13%,transparent)}
+.aco mark{background:#fde68a;color:inherit;border-radius:3px;padding:0 1px}
+:root[data-theme=dark] .aco mark{background:rgba(250,204,21,.38)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .aco mark{background:rgba(250,204,21,.38)}}
+@media print{.acpop{display:none!important}}
 </style>
 <script>try{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}catch(e){}</script>
 <script>window.RK_SERVER=true</script>
@@ -4407,7 +4426,7 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.19';
+  const APP_VERSION = 'v2.20';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -4576,6 +4595,7 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
     document.documentElement.classList.toggle('tblmax', tblMax && !!box);
     const b = $('#tblMax'); if (b && !tblMax) b.focus();
     if (!tblMax) fitTable();
+    requestAnimationFrame(() => mzHoehe($$('#tabbody textarea.mz'))); // Spaltenbreite ändert sich → Höhen (Safari) neu
   }
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !tblMax || !$('#tblBox')) return;
@@ -4777,7 +4797,9 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const ref = f.col + (r + f.off);
     if (f.kind === 'select') return `<select class="in" data-ref="${ref}" data-key="${f.key}" data-kind="money" aria-label="${esc(f.label)}"><option value=""></option>${opts.map(o => `<option value="${o}">${E.formatValue(o, '#,##0.00 "€"').text}</option>`).join('')}</select>`;
     const im = f.kind === 'time' || f.kind === 'num' || f.kind === 'money' ? ' inputmode="decimal"' : '';
-    let h = `<div class="inwrap"><input class="in ${f.kind}${f.unit ? ' hu' : ''}"${f.unit && !f.formula ? ' placeholder=" "' : ''} data-ref="${ref}" data-key="${f.key}" data-kind="${f.kind}"${im} enterkeyhint="next" ${f.list ? 'list="dlAnlass"' : ''} ${f.formula ? 'data-formula="1"' : ''} autocomplete="off" spellcheck="false" aria-label="${esc(f.label)}">`;
+    // Textfelder (Reiseanlass, Beleg, Bemerkung …) ab v2.20 mehrzeilig bei Bedarf: wachsen mit dem Text, Enter springt weiter wie bisher
+    const mz = f.kind === 'text', tag = mz ? 'textarea' : 'input';
+    let h = `<div class="inwrap"><${tag} class="in ${f.kind}${mz ? ' mz' : ''}${f.unit ? ' hu' : ''}"${f.unit && !f.formula ? ' placeholder=" "' : ''} data-ref="${ref}" data-key="${f.key}" data-kind="${f.kind}"${im} enterkeyhint="next" ${f.list ? (mz ? 'data-liste="anlass"' : 'list="dlAnlass"') : ''} ${f.formula ? 'data-formula="1"' : ''}${mz ? ' rows="1"' : ''} autocomplete="off" spellcheck="false" aria-label="${esc(f.label)}">${mz ? '</textarea>' : ''}`;
     if (f.unit) h += `<span class="unit">${f.unit}</span>`;
     if (f.key === 'anlass') h += `<button class="stbtn" data-st="${r}" title="Urlaub / Krank / Ü-frei / Bereitschaft" aria-label="Status wählen">▾</button>`;
     return h + `</div>`;
@@ -4835,18 +4857,123 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   function wireInputs(body, nurFelder) {
     const m = state.ui.month;
     $$('.in', body).forEach(inp => {
-      inp.addEventListener('focus', () => { if (inp.tagName !== 'SELECT') { inp.value = editString(m, inp.dataset.ref); inp.dataset.orig = inp.value; } inp.classList.add('editing'); if (inp.select && inp.tagName === 'INPUT') inp.select(); });
+      inp.addEventListener('focus', () => { if (inp.tagName !== 'SELECT') { inp.value = editString(m, inp.dataset.ref); inp.dataset.orig = inp.value; if (inp.classList.contains('mz')) mzHoehe([inp]); } inp.classList.add('editing'); if (inp.select && (inp.tagName === 'INPUT' || inp.classList.contains('mz'))) inp.select(); });
       inp.addEventListener('blur', () => { if (inp.tagName !== 'SELECT') commitInput(inp); inp.classList.remove('editing'); });
       inp.addEventListener('change', () => { if (inp.tagName === 'SELECT') commitInput(inp); });
       inp.addEventListener('keydown', e => {
-        if (e.key === 'Enter' && inp.tagName !== 'TEXTAREA') { e.preventDefault(); if (isMobile()) moveNext(inp); else moveVert(inp, e.shiftKey ? -1 : 1); }
+        if (e.key === 'Enter' && (inp.tagName !== 'TEXTAREA' || inp.classList.contains('mz'))) { e.preventDefault(); if (isMobile()) moveNext(inp); else moveVert(inp, e.shiftKey ? -1 : 1); }
         else if (e.key === 'Escape') { e.stopPropagation(); if (inp.tagName === 'SELECT') { inp.blur(); refreshMonth(); return; } inp.value = editString(m, inp.dataset.ref); inp.blur(); }
-        else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && inp.tagName === 'INPUT' && !inp.getAttribute('list')) { e.preventDefault(); moveVert(inp, e.key === 'ArrowDown' ? 1 : -1); }
+        else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && ((inp.tagName === 'INPUT' && !inp.getAttribute('list')) || (inp.classList.contains('mz') && mzRand(inp, e.key === 'ArrowDown')))) { e.preventDefault(); moveVert(inp, e.key === 'ArrowDown' ? 1 : -1); }
       });
     });
     $$('.stbtn', body).forEach(b => b.onclick = e => { e.preventDefault(); statusMenu(b, +b.dataset.st); });
     if (!nurFelder) fillDatalist();
   }
+
+  // ---- Mehrzeilige Felder (ab v2.20): Höhe folgt dem Text; Enter/Einfügen erzeugen keinen Zeilenumbruch ----
+  let anlassListe = [];
+  const MZ_NATIV = !!(window.CSS && CSS.supports && CSS.supports('field-sizing', 'content'));
+  function mzHoehe(els) {
+    if (MZ_NATIV) return;
+    const a = (els || []).filter(e => e && e.isConnected && e.getClientRects().length);
+    if (!a.length) return;
+    a.forEach(e => { e.style.height = 'auto'; });                          // erst alle schreiben …
+    const hs = a.map(e => e.scrollHeight + (e.offsetHeight - e.clientHeight)); // … dann einmal messen …
+    a.forEach((e, i) => { e.style.height = hs[i] + 'px'; });                // … dann setzen
+  }
+  // Cursor in der ersten/letzten Textzeile? (dann springen ↑/↓ zum Nachbartag) – Zeile per unsichtbarer Spiegelkopie bestimmt
+  let mzSpiegel = null;
+  function mzHoeheVon(el, text) {
+    if (!mzSpiegel) { mzSpiegel = document.createElement('div'); mzSpiegel.setAttribute('aria-hidden', 'true'); mzSpiegel.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;box-sizing:border-box;padding-top:0;padding-bottom:0'; document.body.appendChild(mzSpiegel); }
+    const cs = getComputedStyle(el), m = mzSpiegel.style;
+    m.width = el.clientWidth + 'px'; m.font = cs.font; m.letterSpacing = cs.letterSpacing; m.lineHeight = cs.lineHeight;
+    m.paddingLeft = cs.paddingLeft; m.paddingRight = cs.paddingRight;
+    mzSpiegel.textContent = text + '\u200b';
+    return mzSpiegel.offsetHeight;
+  }
+  // Anzahl sichtbarer Zeilen des Textes bis zur Stelle (Zeilenhöhe aus einer Zeile gemessen)
+  function mzZeilen(el, text) { const h1 = mzHoeheVon(el, 'x') || 18; return Math.max(1, Math.round(mzHoeheVon(el, text) / h1)); }
+  function mzRand(el, runter) {
+    if (el.selectionStart !== el.selectionEnd) return el.selectionStart === 0 && el.selectionEnd === el.value.length; // ganz markiert (nach dem Hineinspringen): Tag wechseln
+    const alle = mzZeilen(el, el.value); if (alle <= 1) return true;
+    const z = mzZeilen(el, el.value.slice(0, el.selectionStart));
+    return runter ? z >= alle : z <= 1;
+  }
+  document.addEventListener('input', e => {
+    const t = e.target; if (!t || !t.classList || !t.classList.contains('mz')) return;
+    if (/[\r\n]/.test(t.value)) { const p = t.selectionStart; t.value = t.value.replace(/\r?\n|\r/g, ' '); try { t.setSelectionRange(p, p); } catch (er) { /* alt */ } }
+    mzHoehe([t]);
+  }, true);
+  // Enter in den übrigen mehrzeiligen Feldern (Stammdaten, Scanner): übernehmen statt Zeilenumbruch
+  document.addEventListener('keydown', e => {
+    const t = e.target; if (e.key !== 'Enter' || !t || !t.classList || !t.classList.contains('mz') || t.classList.contains('in')) return;
+    if (e.isComposing) return;
+    e.preventDefault(); t.blur();
+  });
+  let mzT = null;
+  window.addEventListener('resize', () => { clearTimeout(mzT); mzT = setTimeout(() => mzHoehe($$('textarea.mz')), 120); });
+  // Sichtbar werdende Felder (Weitere Angaben aufgeklappt, Fenster geöffnet): Höhe nachziehen
+  document.addEventListener('toggle', e => { if (e.target && e.target.querySelectorAll) mzHoehe($$('textarea.mz', e.target)); }, true);
+  new MutationObserver(ms => {
+    if (MZ_NATIV) return;
+    const neu = []; for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches('textarea.mz')) neu.push(n); else if (n.querySelector) neu.push(...n.querySelectorAll('textarea.mz')); }
+    if (neu.length) requestAnimationFrame(() => mzHoehe(neu));
+  }).observe(document.body, { childList: true, subtree: true });
+
+  // Vorschläge für den Reiseanlass (ersetzt die Browser-Liste, die es für mehrzeilige Felder nicht gibt)
+  let ac = null; // { el, pop, items, akt }
+  function acZu() { if (ac) { ac.pop.remove(); ac.el.removeAttribute('aria-activedescendant'); ac.el.setAttribute('aria-expanded', 'false'); ac = null; } }
+  function acZeigen(el) {
+    const q = fold(el.value.trim());
+    if (!q || document.activeElement !== el) { acZu(); return; }
+    const exakt = el.value.trim();
+    const anf = [], mitte = [];
+    for (const k of anlassListe) { if (k === exakt) continue; const f = fold(k); if (f.startsWith(q)) anf.push(k); else if (f.includes(q)) mitte.push(k); if (anf.length >= 8) break; }
+    const items = anf.concat(mitte).slice(0, 8);
+    if (!items.length) { acZu(); return; }
+    if (!ac || ac.el !== el) { acZu(); const pop = document.createElement('div'); pop.className = 'acpop'; pop.id = 'acPop'; pop.setAttribute('role', 'listbox'); document.body.appendChild(pop); ac = { el, pop, items: [], akt: -1 }; pop.addEventListener('mousedown', ev => ev.preventDefault()); }
+    ac.items = items; ac.akt = -1;
+    ac.pop.innerHTML = items.map((k, i) => `<div class="aco" role="option" id="aco${i}" data-i="${i}">${suchMark(k, [[q]])}</div>`).join('');
+    $$('.aco', ac.pop).forEach(o => o.onclick = () => acNehmen(+o.dataset.i));
+    el.setAttribute('aria-expanded', 'true'); el.setAttribute('aria-controls', 'acPop');
+    acPos();
+  }
+  function acPos() {
+    if (!ac) return;
+    const r = ac.el.getBoundingClientRect();
+    // Feld weggescrollt (Tabelle, Kopfzeile darüber)? Dann Liste schließen wie die Browser-Liste
+    const hit = document.elementFromPoint(Math.min(window.innerWidth - 1, Math.max(0, r.left + 8)), Math.min(window.innerHeight - 1, Math.max(0, r.top + Math.min(r.height / 2, 14))));
+    const wrap = ac.el.closest('.inwrap') || ac.el;
+    if (!hit || !(wrap.contains(hit) || hit === ac.pop || ac.pop.contains(hit))) { acZu(); return; }
+    const w = Math.max(r.width, 220), ph = ac.pop.offsetHeight;
+    ac.pop.style.width = Math.min(w, window.innerWidth - 16) + 'px';
+    ac.pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - Math.min(w, window.innerWidth - 16) - 8)) + 'px';
+    const unten = r.bottom + 4 + ph <= window.innerHeight || r.top < ph + 8;
+    ac.pop.style.top = (unten ? r.bottom + 4 : r.top - 4 - ph) + 'px';
+  }
+  function acNehmen(i) {
+    if (!ac || !ac.items[i]) return;
+    const el = ac.el; el.value = ac.items[i]; acZu(); mzHoehe([el]);
+    try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) { /* alt */ }
+  }
+  function acSetz(d) {
+    const os = $$('.aco', ac.pop); if (!os.length) return;
+    ac.akt = ac.akt < 0 ? (d > 0 ? 0 : os.length - 1) : (ac.akt + d + os.length) % os.length;
+    os.forEach((o, i) => { o.classList.toggle('act', i === ac.akt); o.setAttribute('aria-selected', i === ac.akt ? 'true' : 'false'); });
+    ac.el.setAttribute('aria-activedescendant', os[ac.akt].id); os[ac.akt].scrollIntoView({ block: 'nearest' });
+  }
+  document.addEventListener('input', e => { const t = e.target; if (t && t.dataset && t.dataset.liste === 'anlass') acZeigen(t); });
+  document.addEventListener('focusout', e => { if (ac && e.target === ac.el) acZu(); });
+  window.addEventListener('scroll', () => { if (ac) acPos(); }, true);
+  window.addEventListener('resize', () => { if (ac) acPos(); });
+  // vor den Feld-Tasten: Pfeile/Enter/Esc gehören der offenen Liste
+  document.addEventListener('keydown', e => {
+    if (!ac || e.target !== ac.el) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopImmediatePropagation(); acSetz(e.key === 'ArrowDown' ? 1 : -1); }
+    else if (e.key === 'Enter' && ac.akt >= 0) { e.preventDefault(); e.stopImmediatePropagation(); acNehmen(ac.akt); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); acZu(); }
+    else if (e.key === 'Tab') acZu();
+  }, true);
 
   function moveVert(inp, dir) {
     const row = inp.closest('[data-r]'); if (!row) { inp.blur(); return; }
@@ -4854,7 +4981,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const ni = t.querySelector(`.in[data-key="${inp.dataset.key}"]`); if (ni) { ni.focus(); ni.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   }
   function moveNext(inp) {
-    const all = $$('#tabbody .in').filter(x => x.tagName === 'INPUT' && !x.closest('details:not([open])') && x.getClientRects().length > 0);
+    const all = $$('#tabbody .in').filter(x => (x.tagName === 'INPUT' || x.classList.contains('mz')) && !x.closest('details:not([open])') && x.getClientRects().length > 0);
     const i = all.indexOf(inp); if (i >= 0 && all[i + 1]) all[i + 1].focus(); else inp.blur();
   }
 
@@ -4863,7 +4990,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if (inp.tagName !== 'SELECT' && inp.dataset.orig !== undefined && inp.value === inp.dataset.orig) { delete inp.dataset.orig; refreshMonth(); return; }
     const before = JSON.stringify(ovs(m)[ref]);
     let entry;
-    const raw = inp.tagName === 'SELECT' ? inp.value.replace('.', ',') : (kind === 'text' ? inp.value : inp.value.trim());
+    const raw = inp.tagName === 'SELECT' ? inp.value.replace('.', ',') : (kind === 'text' ? (inp.classList.contains('mz') ? inp.value.replace(/[\r\n]+/g, ' ') : inp.value) : inp.value.trim()); // Kfz-Bemerkung (Y69) darf Zeilenumbrüche haben
     try { entry = entryFromInput(m, ref, raw, kind); }
     catch (err) { toast(err.message, true); inp.classList.add('err'); setTimeout(() => inp.classList.remove('err'), 2500); return; }
     delete inp.dataset.orig;
@@ -4995,7 +5122,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     for (const y of Object.values(state.years)) for (const mo of Object.values(y.months || {})) for (const [ref, e] of Object.entries(mo)) {
       const p = E.parseRef(ref); if (p && p.c === 3 && p.r >= 5 && p.r <= 66 && e && typeof e.v === 'string' && e.v.trim().length > 1) { const k = e.v.trim(); set.set(k, (set.get(k) || 0) + 1); }
     }
-    $('#dlAnlass').innerHTML = [...set.entries()].sort((a, b) => b[1] - a[1]).slice(0, 300).map(([k]) => `<option value="${esc(k)}">`).join('');
+    anlassListe = [...set.entries()].sort((a, b) => b[1] - a[1]).slice(0, 300).map(([k]) => k);
+    $('#dlAnlass').innerHTML = anlassListe.map(k => `<option value="${esc(k)}">`).join('');
   }
 
   // Werte, Platzhalter, Zeilenfarben aktualisieren
@@ -5065,6 +5193,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         inp.title = '';
       }
     });
+    mzHoehe($$('textarea.mz', body));
     if (state.ui.tab === 'kfz') renderOdoCard();
   }
 
@@ -5365,7 +5494,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     for (let r = 17; r <= 36; r++) {
       const d = val('Info', 'B' + r);
       hol += `<tr><td>${typeof d === 'number' ? E.formatValue(d, 'ddd dd.mm.yyyy').text : ''}</td><td>${esc(iv('D' + r))}</td>
-<td><input class="in2" data-iref="C${r}" value="${esc(iv('C' + r))}" aria-label="Eintrag für ${esc(iv('D' + r))}"></td>
+<td><textarea class="in2 mz" rows="1" data-iref="C${r}" aria-label="Eintrag für ${esc(iv('D' + r))}">${esc(iv('C' + r))}</textarea></td>
 <td class="c"><label class="sw"><input type="checkbox" data-xref="E${r}" aria-label="${esc(iv('D' + r))} aktiv" ${String(iv('E' + r)).toLowerCase() === 'x' ? 'checked' : ''}><span></span></label></td></tr>`;
     }
     main.innerHTML = `
@@ -5373,10 +5502,10 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 <div class="cards2">
   <div class="card form">
     <h3>Mitarbeiter &amp; Fahrzeug</h3>
-    <label>Name<input class="in2" data-iref="B3" value="${esc(iv('B3'))}"></label>
-    <label>Abteilung<input class="in2" data-iref="B6" value="${esc(iv('B6'))}"></label>
-    <label>Fahrzeug<input class="in2" data-iref="B9" value="${esc(iv('B9'))}"></label>
-    <label>Kennzeichen<input class="in2" data-iref="B12" value="${esc(iv('B12'))}"></label>
+    <label>Name<textarea class="in2 mz" rows="1" data-iref="B3">${esc(iv('B3'))}</textarea></label>
+    <label>Abteilung<textarea class="in2 mz" rows="1" data-iref="B6">${esc(iv('B6'))}</textarea></label>
+    <label>Fahrzeug<textarea class="in2 mz" rows="1" data-iref="B9">${esc(iv('B9'))}</textarea></label>
+    <label>Kennzeichen<textarea class="in2 mz" rows="1" data-iref="B12">${esc(iv('B12'))}</textarea></label>
     <label>Kalenderjahr<input class="in2" value="${esc(iv('B15'))}" disabled title="Jahr über die Jahresauswahl links wechseln oder neu anlegen"></label>
   </div>
   <div class="card form">
@@ -5396,7 +5525,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 <div class="card danger"><h3>Jahr ${esc(state.current)} löschen</h3><p class="muted">Entfernt alle Einträge, Stammdaten und Belege dieses Jahres – auch auf allen verbundenen Geräten. Vorher am besten eine Datensicherung speichern.</p><button class="btn sm" id="delYear">🗑 Jahr ${esc(state.current)} löschen …</button></div>`;
     $('#delYear').onclick = () => deleteYear(state.current);
     $$('.in2[data-iref]', main).forEach(inp => inp.addEventListener('change', () => {
-      const ref = inp.dataset.iref; let v = inp.value.trim();
+      const ref = inp.dataset.iref; let v = inp.value.replace(/[\r\n]+/g, ' ').trim();
       let entry;
       if (inp.dataset.num && v === '') entry = { v: null };
       else if (inp.dataset.num) { const n = parseNum(v); if (n === undefined || n === null) { toast('Zahl nicht erkannt', true); inp.value = E.formatValue(val('Info', ref), '0.00').text; return; } entry = { v: n }; }
@@ -6655,9 +6784,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       <label class="kbase">Betrag in der Abrechnung unter <select class="in2" id="scKBase">${CATS.map(c => `<option value="${c.k}"${c.k === 'sonst' ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
       <div class="kverw" id="scKVerw"></div>
     </div>
-    <label class="bemf">Bemerkung<input class="in2" id="scBem" maxlength="80" placeholder="z. B. Ölwechsel – erscheint in der Spalte „Bemerkung“" autocomplete="off" enterkeyhint="done"></label>
+    <label class="bemf">Bemerkung<textarea class="in2 mz" rows="1" id="scBem" maxlength="80" placeholder="z. B. Ölwechsel – erscheint in der Spalte „Bemerkung“" autocomplete="off" enterkeyhint="done"></textarea></label>
     <div class="frow"><label>Belegdatum<input type="date" class="in2" id="scDate"></label><label>Betrag (€)<input class="in2" id="scAmt" inputmode="decimal" placeholder="0,00"></label></div>
-    <div class="frow nrrow"><label>Beleg-Nr.<input class="in2" id="scNr" inputmode="numeric" maxlength="6" placeholder="automatisch"></label><label>Händler / Ort<input class="in2" id="scVen" placeholder="z. B. Aral Heilbronn"></label></div>
+    <div class="frow nrrow"><label>Beleg-Nr.<input class="in2" id="scNr" inputmode="numeric" maxlength="6" placeholder="automatisch"></label><label>Händler / Ort<textarea class="in2 mz" rows="1" id="scVen" placeholder="z. B. Aral Heilbronn"></textarea></label></div>
     <div class="target" id="scTarget"></div>
   </div>
 </div>
@@ -6818,7 +6947,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   function updAssign() {
     if (scan.bemAuto !== false) {
       const a = scan.f.cat ? bemName({ cat: scan.f.cat, kat: scan.f.kat }) : '';
-      if ((scan.f.bem || '') !== a) { scan.f.bem = a; const bi = $('#scBem'); if (bi) bi.value = a; }
+      if ((scan.f.bem || '') !== a) { scan.f.bem = a; const bi = $('#scBem'); if (bi) { bi.value = a; mzHoehe([bi]); } }
     }
     const fk = scan.f.kat ? katKey(scan.f.kat.n) : '';
     $$('#scCats [data-c]').forEach(b => { b.classList.toggle('act', !fk && b.dataset.c === scan.f.cat); b.classList.toggle('isug', !!(scan.read && scan.read.cat === b.dataset.c)); });
@@ -6956,7 +7085,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const iso = typeof r.datum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.datum) && isoSerial(r.datum) ? r.datum : null;
     const amt = typeof r.betrag === 'number' && isFinite(r.betrag) && r.betrag > 0 && r.betrag < 100000 ? round2(r.betrag) : (typeof r.betrag === 'string' && parseNum(r.betrag) ? round2(parseNum(r.betrag)) : null);
     const cat = typeof r.kategorie === 'string' && CAT[r.kategorie] ? r.kategorie : null;
-    const ven = [r.haendler, r.ort].filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()).filter((x, i, a) => a.indexOf(x) === i).join(' ').slice(0, 80);
+    const ven = [r.haendler, r.ort].filter(x => typeof x === 'string' && x.trim()).map(x => x.replace(/\s+/g, ' ').trim()).filter((x, i, a) => a.indexOf(x) === i).join(' ').slice(0, 80);
     const bn = typeof r.belegnr === 'number' || (typeof r.belegnr === 'string' && /^\s*\d{1,5}\s*$/.test(r.belegnr)) ? +r.belegnr : null;
     const hnr = bn && Number.isInteger(bn) && bn > 0 && bn < 100000 ? bn : null;
     scan.read = { date: iso, amt, cat, vendor: ven, nr: hnr };
@@ -6970,7 +7099,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (typeof r.papier === 'string' && S.PAPER[r.papier] && !scan.touched.paper) scan.paper = r.papier;
     processOut();
     // Felder auffüllen (Eingaben der Nutzerin/des Nutzers bleiben)
-    const set = (id, v) => { const i = $(id); if (i && document.activeElement !== i) i.value = v || ''; };
+    const set = (id, v) => { const i = $(id); if (i && document.activeElement !== i) { i.value = v || ''; if (i.classList.contains('mz')) mzHoehe([i]); } };
     set('#scDate', scan.f.date); set('#scAmt', scan.f.amt); set('#scVen', scan.f.vendor); set('#scNr', scan.f.nr);
     showOut(); updAssign();
     const parts = []; if (hnr) parts.push('Beleg-Nr. ' + hnr); if (iso) parts.push(isoDe(iso)); if (amt !== null) parts.push(euro(amt)); if (cat) parts.push('Vorschlag: ' + (CAT[cat].short || CAT[cat].label));
@@ -7062,7 +7191,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       // Bild: nur der Beleg, Auflösung passend zur echten Größe (≈ 200 dpi)
       let img = null;
       if (scan.out) { const jp = S.toJpeg(scan.out, Object.assign({ mmW: scan.size.w }, imgQ())); await putImage(rid, jp.url); img = jp; } // gewählte Auflösung
-      const vendor = String(scan.f.vendor || '').trim().slice(0, 80);
+      const vendor = String(scan.f.vendor || '').replace(/\s+/g, ' ').trim().slice(0, 80);
       let rec, warn = '';
       if (!ed) {
         if (state.current !== t.y) { state.current = t.y; rebuild(); }

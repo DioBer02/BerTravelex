@@ -1155,3 +1155,22 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 }
 /* Handy quer (wenig Höhe): Kopf läuft mit, sonst bliebe kaum Platz für die Tage */
 @media (max-width:760px) and (max-height:520px){ .mkopf{position:relative;top:auto} }
+
+/* ---- Mehrzeilige Felder bei Bedarf (v2.20): Textfelder wachsen mit, Umbruch nur auf dem Bildschirm ---- */
+textarea.mz{display:block;resize:none;overflow:hidden;field-sizing:content;min-height:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;box-sizing:border-box}
+/* leerer Platzhalter macht das Feld nicht zweizeilig */
+textarea.mz:placeholder-shown{white-space:nowrap;text-overflow:ellipsis}
+textarea.in.mz{width:100%}
+.inwrap:has(textarea.mz){align-items:flex-start}
+.inwrap textarea.in.mz[data-liste]{padding-right:26px}
+.inwrap:has(textarea.mz[data-liste]) .stbtn{top:5px}
+.days td:has(textarea.mz){vertical-align:top}
+textarea.in2.mz{width:100%}
+/* Vorschläge Reiseanlass */
+.acpop{position:fixed;z-index:62;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(15,23,42,.22);padding:4px;max-height:280px;overflow:auto;font-size:14px}
+.aco{padding:7px 10px;border-radius:7px;cursor:pointer;overflow-wrap:anywhere}
+.aco:hover,.aco.act{background:color-mix(in srgb,var(--acc,#6366f1) 13%,transparent)}
+.aco mark{background:#fde68a;color:inherit;border-radius:3px;padding:0 1px}
+:root[data-theme=dark] .aco mark{background:rgba(250,204,21,.38)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .aco mark{background:rgba(250,204,21,.38)}}
+@media print{.acpop{display:none!important}}
