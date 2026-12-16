@@ -323,7 +323,7 @@ body.noscroll{overflow:hidden}
 }
 @media print{
   html,body{background:#fff!important;height:auto}
-  #app,.modal,.toast,.menu,.scan,.fab{display:none!important}
+  #app,.modal,.toast,.menu,.scan,.fab,.suchpop{display:none!important}
   #print-root{display:block}
   #print-root .xl-page{break-after:page;page-break-after:always;margin:0;box-shadow:none}
   #print-root .xl-page:last-child{break-after:auto;page-break-after:auto}
@@ -1058,3 +1058,78 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 .kverw .kvl .muted{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
 .kverw .kvl .btn{flex:none}
 .kverw:not(:empty){margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+
+/* ---- Suche über alles (v2.17): Feld in der Leiste oben, Treffer im Aufklappfenster; Handy: ⌕ in der Kopfzeile ---- */
+.suchbox{display:flex;align-items:center;gap:8px;height:40px;padding:0 10px 0 12px;border-radius:12px;background:rgba(255,255,255,.14);color:#fff;min-width:0;transition:background .15s}
+.suchbox:focus-within{background:rgba(255,255,255,.24);box-shadow:0 0 0 2px rgba(255,255,255,.55)}
+.suchbox .sico{display:grid;place-items:center;line-height:1;opacity:.9;flex:none}
+.suchbox input{flex:1;min-width:0;border:0;background:transparent;color:inherit;font:inherit;font-size:14.5px;outline:0;padding:0;height:100%}
+.suchbox input::placeholder{color:rgba(255,255,255,.72)}
+.suchbox input::-webkit-search-cancel-button{filter:invert(1) brightness(2);cursor:pointer}
+.suchbox .skbd{flex:none;font:600 10.5px/1 system-ui,sans-serif;padding:4px 6px;border-radius:6px;background:rgba(255,255,255,.16);color:rgba(255,255,255,.85);letter-spacing:.02em}
+.suchbox:focus-within .skbd{display:none}
+.d2 .side .suchbox{grid-area:such;justify-self:center;width:100%;max-width:460px}
+@media (min-width:761px){
+  .d2 .side{grid-template-columns:auto auto auto auto minmax(150px,1fr) auto;grid-template-areas:"brand year month heute such foot" "nav nav nav nav nav nav"}
+}
+/* schmale Leiste (bis 1240 px): nur die Lupe als Knopf, sie öffnet das Suchfenster */
+.suchbox .suchlupe{display:none}
+@media (min-width:761px) and (max-width:1240px){
+  .d2 .side{grid-template-columns:auto auto auto auto minmax(40px,1fr) auto;grid-template-areas:"brand year month heute such foot" "nav nav nav nav nav nav";column-gap:12px}
+  .d2 .side .suchbox{width:auto;padding:0;background:none;justify-self:end}
+  .d2 .side .suchbox:focus-within{box-shadow:none;background:none}
+  .d2 .side .suchbox input,.d2 .side .suchbox .skbd,.d2 .side .suchbox .sico{display:none}
+  .d2 .side .suchbox .suchlupe{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.14)}
+}
+@media (min-width:1241px) and (max-width:1400px){ .d2 .side .suchbox .skbd{display:none} }
+@media (min-width:761px) and (max-width:900px){ .d2 .side{column-gap:6px} }
+#mSuche{display:none}
+@media (max-width:760px){
+  .side .suchbox#suchBox{display:none}
+  #mSuche{display:grid;place-items:center;font-size:22px}
+}
+.suchpop{position:fixed;z-index:60;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 50px rgba(15,23,42,.28);overflow:auto;padding:6px;overscroll-behavior:contain}
+.suchpop.hidden{display:none}
+.sgrp{position:sticky;top:-6px;z-index:1;background:var(--card);margin:0 -6px;padding:8px 16px 6px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink2);border-bottom:1px solid var(--line2,var(--line))}
+.sgrp span{margin-left:6px;padding:1px 7px;border-radius:9px;background:var(--bg);color:var(--ink2);font-weight:700}
+.sres{display:flex;gap:12px;align-items:flex-start;padding:8px 10px;border-radius:10px;cursor:pointer;font-size:13.5px}
+.sres+.sres{margin-top:1px}
+.sres:hover,.sres.act{background:color-mix(in srgb,var(--acc,#6366f1) 12%,transparent)}
+.sres.act{box-shadow:inset 3px 0 0 var(--acc,#6366f1)}
+.sth{flex:none;width:40px;height:52px;border-radius:7px;overflow:hidden;background:var(--bg);display:grid;place-items:center;font-size:20px;border:1px solid var(--line)}
+.sth img{width:100%;height:100%;object-fit:cover}
+.sdat{flex:none;width:58px;display:flex;flex-direction:column;align-items:flex-start;line-height:1.25;padding-top:1px}
+.sdat b{font-size:11.5px;color:var(--ink2);font-weight:700}
+.sdat span{font-weight:700;font-size:14px}
+.sdat small{font-size:11px;color:var(--ink3,var(--ink2))}
+.stx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.st1{display:flex;gap:10px;align-items:baseline}
+.st1 b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbet{flex:none;font-weight:700;font-variant-numeric:tabular-nums}
+.st2{font-size:12px;color:var(--ink2)}
+.st3{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slbl{display:inline-block;min-width:0;font-size:11px;font-weight:700;color:var(--ink2);margin-right:4px}
+.sjm{display:inline-block;margin-left:4px;padding:0 7px;border-radius:8px;background:var(--bg);font-size:11px;font-weight:600;color:var(--ink2)}
+.st2 .sjm{margin-left:0}
+.sbel .st2 .sjm{margin-left:4px}
+.shint{padding:14px 12px;color:var(--ink2);font-size:13px;line-height:1.5}
+.smehr{padding:6px 12px 10px;color:var(--ink2);font-size:12px;font-style:italic}
+.suchpop mark,.suchres mark{background:#fde68a;color:inherit;border-radius:3px;padding:0 1px}
+:root[data-theme=dark] .suchpop mark,:root[data-theme=dark] .suchres mark{background:rgba(250,204,21,.38)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .suchpop mark,:root:not([data-theme=light]) .suchres mark{background:rgba(250,204,21,.38)}}
+/* Handy: Suchfenster */
+.mbox.suchmbox{width:min(640px,96vw);padding:14px;display:flex;flex-direction:column;gap:10px;height:min(86vh,760px)}
+.suchkopf{display:flex;gap:8px;align-items:center}
+.suchbox.mod{flex:1;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.suchbox.mod:focus-within{box-shadow:0 0 0 2px var(--acc,#6366f1);background:var(--bg)}
+.suchbox.mod input{font-size:16px}
+.suchbox.mod input::placeholder{color:var(--ink3,var(--ink2))}
+.suchbox.mod input::-webkit-search-cancel-button{filter:none}
+.suchres{flex:1;overflow:auto;margin:0 -6px;padding:0 6px;overscroll-behavior:contain}
+.suchres .sgrp{top:0}
+@media (max-width:760px){ .modal:has(.suchmbox){place-items:start center;padding-top:max(8px,env(safe-area-inset-top))} .mbox.suchmbox{height:calc(100dvh - 24px - env(safe-area-inset-top))} }
+/* Treffer aufleuchten lassen */
+@keyframes btfund{0%,35%{background:#fde68a}100%{background:transparent}}
+@keyframes btfundk{0%,35%{box-shadow:0 0 0 3px #f59e0b}100%{box-shadow:0 0 0 3px transparent}}
+.days tbody tr.fund>td{animation:btfund 2.4s ease}
+#tabbody .dcard.fund,#tabbody .rcard.fund{animation:btfundk 2.4s ease}

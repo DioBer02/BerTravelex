@@ -84,7 +84,9 @@
     return defaultState();
   }
   let saveTimer = null;
+  let suchIdx = null; // Suchindex (v2.17), wird bei jeder Datenänderung verworfen
   function save() {
+    suchIdx = null;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(persist, cloud ? 700 : 250);
   }
@@ -108,7 +110,7 @@
     const ui = state.ui, cur = state.current;
     clearTimeout(saveTimer);
     state = s; state.ui = ui; if (state.years[cur]) state.current = cur;
-    lastStored = e.newValue;
+    lastStored = e.newValue; suchIdx = null;
     rebuild(); render(); hydrateThumbs(); toast('In einem anderen Fenster geändert – Stand übernommen.');
   });
   function flushSave() { persist(); }
@@ -324,6 +326,7 @@
       return;
     }
     if (!changed) return;
+    suchIdx = null;
     if (!state.years[state.current]) state.current = Object.keys(state.years).sort().pop() || null;
     if (state.current && !MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+state.current);
     if (touched.has(state.current) || !wb) rebuild();
@@ -422,6 +425,7 @@
     // gefahrene km aus Tacho Ende − Tacho Anfang (ab v2.12); Monatsanfang hängt am Vormonat → bis zu 3 Durchläufe
     for (let i = 0; i < 3 && wb && syncTachoKm(); i++) { save(); wb = M.buildWorkbook(TPL, Y()); }
     wbJahr = wb ? state.current : null;
+    suchIdx = null;
   }
   // Gefahrene km (X) = Tacho Ende − Tacho Anfang (Wunsch des Nutzers, ab v2.12): steht Tacho Ende eines Tages als Zahl da
   // (von Hand oder Renault), rechnet die App X aus (src 'tacho'). Tacho Anfang = eigener Wert oder wie Excel W5 + Summe der
@@ -653,7 +657,7 @@
   function shell() {
     document.body.innerHTML = `
 <div id="app">
-  <div class="mtop"><button class="ib" id="mMenu" aria-label="Menü">☰</button><button class="ib" id="mPrev" aria-label="Vormonat">‹</button><div class="mt" id="mTitle"></div><button class="ib" id="mNext" aria-label="Folgemonat">›</button><button class="ib" id="mModus" aria-label="Dunkelmodus">☾</button></div>
+  <div class="mtop"><button class="ib" id="mMenu" aria-label="Menü">☰</button><button class="ib" id="mPrev" aria-label="Vormonat">‹</button><div class="mt" id="mTitle"></div><button class="ib" id="mNext" aria-label="Folgemonat">›</button><button class="ib" id="mSuche" aria-label="Suchen"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg></button><button class="ib" id="mModus" aria-label="Dunkelmodus">☾</button></div>
   <div class="mstrip" id="mStrip"></div>
   <div class="scrim" id="scrim"></div>
   <aside class="side">
@@ -662,6 +666,7 @@
     <div class="yearbox"><button class="ib" id="yPrev" title="Vorjahr">‹</button><select id="yearSel" aria-label="Abrechnungsjahr"></select><button class="ib" id="yNext" title="Folgejahr">›</button></div>
     <div class="yearbox monthbox" id="monthBox"><button class="ib" id="mbPrev" title="Vormonat">‹</button><select id="monthSel" aria-label="Monat"></select><button class="ib" id="mbNext" title="Folgemonat">›</button></div>
     <div class="topnav" id="topNav"><button class="topheute" id="topHeute" title="Zum heutigen Tag springen">Heute</button><div class="topmn"><button class="ib" id="topPrev" title="Monat zurück" aria-label="Monat zurück">‹</button><button class="ib" id="topNext" title="Monat vor" aria-label="Monat vor">›</button></div></div>
+    <div class="suchbox" id="suchBox" role="search"><span class="sico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg></span><input id="suchIn" type="search" placeholder="Suchen – Tage, Orte, Belege …" autocomplete="off" spellcheck="false" aria-label="Alles durchsuchen (Strg+K)" title="Alles durchsuchen: Reiseanlass, Bemerkung, Beträge, Belege … (Strg+K)" role="combobox" aria-expanded="false" aria-controls="suchPop" aria-autocomplete="list"><kbd class="skbd">Strg K</kbd><button class="ib suchlupe" id="suchLupe" type="button" aria-label="Suchen (Strg+K)" title="Suchen (Strg+K)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg></button></div>
     <nav id="monthNav"></nav>
     <div class="sidefoot">
       <button class="navbtn" id="btnInfo" title="Stammdaten &amp; Feiertage"><span class="ico">⚙</span><span>Stammdaten &amp; Feiertage</span></button>
@@ -677,6 +682,7 @@
 <div id="modal" class="modal hidden"></div>
 <div id="dlg" class="modal dlg hidden"></div>
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+<div id="suchPop" class="suchpop hidden" role="listbox" aria-label="Suchergebnisse"></div>
 <datalist id="dlAnlass"></datalist>`;
     $('#yearSel').addEventListener('change', e => switchYear(e.target.value));
     ddEnhance($('#yearSel'), { cols: 3, title: 'Jahr wählen' }); ddEnhance($('#monthSel'), { cols: 3, title: 'Monat wählen', months: true });
@@ -697,6 +703,7 @@
     $('#scrim').onclick = () => drawer(false);
     $('#mPrev').onclick = () => stepMonth(-1);
     $('#mNext').onclick = () => stepMonth(1);
+    sucheVerdrahten();
   }
   function drawer(open) { $('#app').classList.toggle('drawer', !!open); }
   // Welches Fenster gerade in #modal offen ist ('data' = Import/Export, 'look' = Aussehen), sonst ''
@@ -1616,6 +1623,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     return Promise.race([Promise.all([document.fonts.load('7pt RKSans'), document.fonts.load('bold 7pt RKSans')]), new Promise(r => setTimeout(r, 1500))]).catch(() => {});
   }
   async function doPrint(months, pages, withReceipts) {
+    suchZu();
     const root = $('#print-root'); const sig = sigSrc();
     let h = months.map(m => pages.map(p => R.renderPage(layout, wb, m, p, { signature: sig })).join('')).join('');
     if (withReceipts) {
@@ -1640,6 +1648,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   });
   // Browser-Menü „Drucken“: aktueller Monat, Belege aus den schon geladenen Bildern
   window.addEventListener('beforeprint', () => {
+    suchZu();
     const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) a.blur();
     const root = $('#print-root');
     if (!root.innerHTML && wb) {
@@ -3445,6 +3454,265 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     $('[data-list]', el).onclick = () => { state.ui.tab = 'belege'; save(); closeScan(); };
     const mo = $('[data-more]', el); if (mo) mo.onclick = () => { closeScan(); startScan(); };
     const mo2 = $('[data-more2]', el); if (mo2) mo2.onclick = () => { const d = r.date; closeScan(); addReceipt({ date: d }); };
+  }
+
+  // ---- Suche über alles (ab v2.17): alle Jahre, alle Tage (Reise + Kfz) und alle Belege ----
+  // Treffer: jedes Suchwort muss im Eintrag vorkommen (Text: irgendwo im Wort, Zahlen/Datum: am Anfang).
+  // Groß-/Kleinschreibung und Akzente egal („munchen“ findet „München“). Klick springt zum Tag bzw. Beleg.
+  let suchAkt = -1, suchListe = [], suchT = null, suchQ = '';
+  const SUCH_MAX = 60;
+  // je Zeichen genau so viele UTF-16-Einheiten wie im Original (Hervorhebung bleibt deckungsgleich); Emojis → nie treffender Platzhalter
+  const foldCh = c => { if (c.length !== 1) return '\uffff'.repeat(c.length); const l = c.toLocaleLowerCase('de'); if (l.length !== 1) return c; const n = l.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return n.length === 1 ? n : l; };
+  const fold = t => Array.from(String(t), foldCh).join('');
+  function suchText(v, kind) {
+    if (v === null || v === undefined || v === '' || typeof v === 'object') return '';
+    if (typeof v === 'number') {
+      if (kind === 'time') return E.formatValue(v, 'h:mm').text;
+      if (kind === 'money') return euro(v);
+      return String(Math.round(v * 100) / 100).replace('.', ',');
+    }
+    return String(v).replace(/\s+/g, ' ').trim();
+  }
+  // weitere Schreibweisen, die nur zum Finden dienen (nicht angezeigt)
+  function suchAlt(v, kind) {
+    if (typeof v !== 'number') return '';
+    if (kind === 'time') return E.formatValue(v, 'hh:mm').text;
+    if (kind === 'money') return v.toFixed(2).replace('.', ',') + ' ' + String(Math.round(v * 100) / 100).replace('.', ',');
+    return '';
+  }
+  function suchIndex() {
+    if (suchIdx) return suchIdx;
+    const tage = [], belege = [];
+    for (const y of Object.keys(state.years).sort()) {
+      let w = null;
+      try { w = y === state.current && wb && wbJahr === y ? wb : M.buildWorkbook(TPL, state.years[y]); } catch (e) { w = null; }
+      if (w) for (const m of MONTHS) for (const r of DAY_ROWS) {
+        const g = ref => { try { return w.value(m, ref); } catch (e) { return null; } };
+        const d = g('A' + r); if (typeof d !== 'number') continue;
+        const ds = E.formatValue(d, 'dd.mm.yyyy').text, dk = E.formatValue(d, 'dd.mm.yy').text;
+        const p = [];
+        const add = (lbl, t, num, tab, alt) => { if (t) p.push({ lbl, t, f: fold(t) + (alt ? ' ' + fold(alt) : ''), num, tab }); };
+        for (const [fs, tab] of [[FIELDS_REISE, 'reise'], [FIELDS_KFZ, 'kfz']]) for (const f of fs) {
+          if (f.calc) continue;
+          const v = g(f.col + (r + (f.off || 0)));
+          const num = f.kind === 'num' || f.kind === 'money' || f.kind === 'time' || typeof v === 'number';
+          if (f.key === 'km' && (v === 0)) continue; // leeres km-Feld (Import 0)
+          add(f.label, suchText(v, f.kind), num, tab, suchAlt(v, f.kind));
+        }
+        const fe = suchText(g('E' + (r + 1))), c2 = suchText(g('C' + (r + 1)));
+        add('Feiertag', fe, false, 'reise');
+        if (c2 && c2 !== fe) add('Hinweis', c2, false, 'reise');
+        tage.push({ y, m, r, d, wd: E.formatValue(d, 'ddd').text, ds, dates: [fold(ds), fold(dk), fold(E.formatValue(d, 'd.m.yyyy').text), fold(E.formatValue(d, 'dddd').text), fold(m), y], p });
+      }
+      for (const b of Object.values((state.years[y] && state.years[y].receipts) || {})) {
+        if (!b || !b.id || !MONTHS.includes(b.sheet)) continue;
+        const c = rCat(b), p = [];
+        const add = (lbl, t, num, alt) => { if (t) p.push({ lbl, t, f: fold(t) + (alt ? ' ' + fold(alt) : ''), num }); };
+        add('Geschäft', suchText(b.vendor), false);
+        add('Kategorie', c.label, false);
+        if (c.eigen) add('Spalte', (CAT[b.cat] || CAT.sonst).label, false);
+        add('Bemerkung', suchText(b.ap && b.ap.bem), false);
+        add('Betrag', typeof b.amt === 'number' && b.amt ? suchText(b.amt, 'money') : '', true, typeof b.amt === 'number' ? suchAlt(b.amt, 'money') : '');
+        add('Beleg-Nr.', b.nr ? 'Nr. ' + b.nr : '', false);
+        if (b.nr) add('', String(b.nr), true);
+        const ds = isoDe(b.date), bs = isoSerial(b.date);
+        const bd = ['beleg', 'belege', fold(b.sheet), y];
+        if (ds) bd.push(fold(ds), fold(ds.slice(0, 6) + ds.slice(8)), fold(E.formatValue(bs, 'd.m.yyyy').text));
+        belege.push({ y, m: b.sheet, id: b.id, b, c, d: bs || 0, ds, dates: bd, p });
+      }
+    }
+    tage.sort((a, b) => b.d - a.d); belege.sort((a, b) => b.d - a.d || String(b.b.nr).localeCompare(String(a.b.nr)));
+    return (suchIdx = { tage, belege });
+  }
+  // Suchwörter; „78.40“ sucht auch „78,40“
+  function suchWoerter(q) {
+    return fold(q).split(/\s+/).filter(Boolean).slice(0, 8).map(t => {
+      const alt = [t]; if (/^\d+\.\d{1,2}$/.test(t)) alt.push(t.replace('.', ','));
+      return alt;
+    });
+  }
+  const trifft = (pc, a) => a.some(t => pc.num ? pc.f.startsWith(t) || pc.f.includes(' ' + t) : pc.f.includes(t));
+  function suchTreffer(e, ws) {
+    const hit = new Set(); let datum = false;
+    for (const a of ws) {
+      let ok = false;
+      for (const pc of e.p) if (trifft(pc, a)) { hit.add(pc); ok = true; }
+      if (e.dates.some(x => a.some(t => x.startsWith(t)))) { ok = true; datum = true; }
+      if (!ok) return null;
+    }
+    return { hit: e.p.filter(pc => hit.has(pc)), datum };
+  }
+  function suchMark(t, ws) {
+    const f = fold(t), mk = new Array(t.length).fill(false);
+    for (const a of ws) for (const w of a) { if (!w) continue; let i = f.indexOf(w); while (i >= 0) { for (let k = i; k < i + w.length && k < mk.length; k++) mk[k] = true; i = f.indexOf(w, i + w.length); } }
+    let h = '', on = false;
+    for (let i = 0; i < t.length; i++) { if (mk[i] !== on) { h += on ? '</mark>' : '<mark>'; on = mk[i]; } h += esc(t[i]); }
+    return h + (on ? '</mark>' : '');
+  }
+  function suchen(q) {
+    const ws = suchWoerter(q); if (!ws.length || fold(q).trim().length < 2) return null;
+    const ix = suchIndex(), tage = [], belege = [];
+    let nT = 0, nB = 0;
+    for (const e of ix.tage) { const t = suchTreffer(e, ws); if (!t) continue; nT++; if (tage.length < SUCH_MAX) tage.push({ e, t }); }
+    for (const e of ix.belege) { const t = suchTreffer(e, ws); if (!t) continue; nB++; if (belege.length < SUCH_MAX) belege.push({ e, t }); }
+    return { ws, tage, belege, nT, nB };
+  }
+  function suchHtml(q) {
+    const res = suchen(q); suchListe = [];
+    if (!res) return `<div class="shint" role="presentation">${Object.keys(state.years).length ? 'Mindestens 2 Zeichen eingeben – gesucht wird in allen Jahren: Reiseanlass, Orte, Bemerkung, Beträge, Beleg-Nr., Datum (z. B. 12.12.) und in allen Belegen.' : 'Noch keine Abrechnung angelegt.'}</div>`;
+    const { ws } = res;
+    if (!res.nT && !res.nB) return `<div class="shint" role="presentation">Keine Treffer für „${esc(q.trim())}“.</div>`;
+    let h = '';
+    if (res.nB) {
+      h += `<div class="sgrp" role="presentation">🧾 Belege <span>${res.nB}</span></div>`;
+      for (const { e, t } of res.belege) {
+        const i = suchListe.push({ art: 'beleg', e, t }) - 1, b = e.b;
+        const th = b.thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(b.thumb) ? `<img src="${b.thumb}" alt="">` : `<span>${esc(e.c.ico)}</span>`;
+        const zeig = t.hit.filter(pc => pc.lbl && pc.lbl !== 'Kategorie' && pc.lbl !== 'Betrag' && pc.lbl !== 'Beleg-Nr.' && pc.lbl !== 'Geschäft');
+        h += `<div class="sres sbel" role="option" id="sr${i}" data-i="${i}"><div class="sth">${th}</div><div class="stx"><div class="st1"><b>${b.vendor ? suchMark(String(b.vendor).replace(/\s+/g, ' ').trim(), ws) : suchMark(e.c.label, ws)}</b>${b.amt ? `<span class="sbet">${suchMark(suchText(b.amt, 'money'), ws)}</span>` : ''}</div>`
+          + `<div class="st2">${esc(e.c.ico)} ${suchMark(e.c.label, ws)} · Nr. ${suchMark(String(b.nr || '–'), ws)} · ${suchMark(e.ds || '–', ws)} <span class="sjm">${esc(e.m)} ${esc(e.y)}</span></div>`
+          + zeig.map(pc => `<div class="st3">${esc(pc.lbl)}: ${suchMark(pc.t, ws)}</div>`).join('') + '</div></div>';
+      }
+      if (res.nB > res.belege.length) h += `<div class="smehr" role="presentation">… und ${res.nB - res.belege.length} weitere Belege – Suche genauer eingeben</div>`;
+    }
+    if (res.nT) {
+      h += `<div class="sgrp" role="presentation">📅 Tage <span>${res.nT}</span></div>`;
+      for (const { e, t } of res.tage) {
+        const i = suchListe.push({ art: 'tag', e, t }) - 1;
+        const zeig = (t.hit.length ? t.hit : e.p.filter(pc => pc.lbl === 'Reiseanlass und Reiseweg' || pc.lbl === 'Feiertag')).slice(0, 4);
+        h += `<div class="sres stag" role="option" id="sr${i}" data-i="${i}"><div class="sdat"><b>${esc(e.wd)}</b><span>${suchMark(e.ds.slice(0, 6), ws)}</span><small>${esc(e.ds.slice(6))}</small></div><div class="stx">`
+          + (zeig.length ? zeig.map(pc => `<div class="st3"><span class="slbl">${esc(pc.lbl === 'Reiseanlass und Reiseweg' ? 'Reiseanlass' : pc.lbl)}</span> ${suchMark(pc.t, ws)}</div>`).join('') : '<div class="st3 muted">keine Einträge</div>')
+          + `<div class="st2"><span class="sjm">${esc(e.m)} ${esc(e.y)}</span></div></div></div>`;
+      }
+      if (res.nT > res.tage.length) h += `<div class="smehr" role="presentation">… und ${res.nT - res.tage.length} weitere Tage – Suche genauer eingeben</div>`;
+    }
+    return h;
+  }
+  // Ergebnisliste füllen (Leiste: Aufklappfenster unter dem Feld; Handy: Fenster)
+  let suchListeQ = null;
+  function suchZeigen(box, q) {
+    box.innerHTML = suchHtml(q); suchAkt = -1; suchListeQ = q;
+    $$('.sres', box).forEach(el => {
+      el.onmousedown = ev => ev.preventDefault(); // Fokus im Suchfeld lassen
+      el.onclick = () => suchOeffnen(+el.dataset.i);
+    });
+  }
+  function suchAktiv(box, inp, d) {
+    const els = $$('.sres', box); if (!els.length) return;
+    suchAkt = suchAkt < 0 ? (d > 0 ? 0 : els.length - 1) : (suchAkt + d + els.length) % els.length;
+    els.forEach((el, i) => { el.classList.toggle('act', i === suchAkt); el.setAttribute('aria-selected', i === suchAkt ? 'true' : 'false'); });
+    els[suchAkt].scrollIntoView({ block: 'nearest' });
+    if (inp) inp.setAttribute('aria-activedescendant', els[suchAkt].id);
+  }
+  function suchPopPos() {
+    const pop = $('#suchPop'), inp = $('#suchIn'); if (!pop || !inp) return;
+    const r = inp.closest('.suchbox').getBoundingClientRect();
+    const w = Math.min(620, window.innerWidth - 16), x = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+    pop.style.left = x + 'px'; pop.style.top = (r.bottom + 6) + 'px'; pop.style.width = w + 'px';
+    pop.style.maxHeight = Math.max(200, window.innerHeight - r.bottom - 20) + 'px';
+  }
+  function suchZu() {
+    const pop = $('#suchPop'); if (pop) pop.classList.add('hidden');
+    const inp = $('#suchIn'); if (inp) { inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); }
+  }
+  function suchLeiste() {
+    const inp = $('#suchIn'), pop = $('#suchPop'); if (!inp || !pop) return;
+    if (!inp.value.trim()) { suchZu(); suchListe = []; suchListeQ = inp.value; return; }
+    inp.removeAttribute('aria-activedescendant');
+    suchPopPos(); suchZeigen(pop, inp.value); pop.classList.remove('hidden'); inp.setAttribute('aria-expanded', 'true');
+  }
+  // Handy (und Leiste unsichtbar): eigenes Fenster mit Suchfeld
+  function openSearch(q) {
+    closeMenus();
+    const sb = $('#suchBox');
+    if (sb && sb.offsetParent !== null && !isMobile() && !suchSchmal() && !tblMax) { const inp = $('#suchIn'); inp.focus(); inp.select(); if (q !== undefined) { inp.value = q; suchLeiste(); } return; }
+    drawer(false);
+    const modal = $('#modal');
+    modal.innerHTML = `<div class="mbox suchmbox" data-art="suche"><div class="suchkopf"><div class="suchbox mod"><span class="sico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg></span><input id="suchIn2" type="search" placeholder="Suchen – Tage, Orte, Belege …" autocomplete="off" spellcheck="false" aria-label="Alles durchsuchen" role="combobox" aria-expanded="true" aria-controls="suchRes2" aria-autocomplete="list"></div><button class="btn ghost" data-x>Schließen</button></div><div class="suchres" id="suchRes2" role="listbox" aria-label="Suchergebnisse"></div></div>`;
+    modal.classList.remove('hidden');
+    const inp = $('#suchIn2'), box = $('#suchRes2');
+    $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
+    suchIdx = null; // beim Öffnen frisch (Daten können sich ohne save() geändert haben)
+    const los = () => { clearTimeout(suchT); suchT = setTimeout(() => { inp.removeAttribute('aria-activedescendant'); suchZeigen(box, inp.value); }, 120); };
+    inp.oninput = () => { suchQ = inp.value; los(); };
+    inp.onkeydown = ev => {
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); suchAktiv(box, inp, ev.key === 'ArrowDown' ? 1 : -1); }
+      else if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(suchT); suchZeigen(box, inp.value); if (suchListe.length) suchOeffnen(suchAkt >= 0 ? suchAkt : 0); }
+    };
+    inp.value = q !== undefined ? q : suchQ; suchZeigen(box, inp.value);
+    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  }
+  // Treffer öffnen: Jahr/Monat/Reiter wechseln, Zeile bzw. Beleg aufleuchten lassen
+  function suchOeffnen(i) {
+    const h = suchListe[i]; if (!h) return;
+    const e = h.e;
+    if (!state.years[e.y]) return;
+    suchZu(); const inp = $('#suchIn'); if (inp) inp.blur();
+    if (modalArt() === 'suche') $('#modal').classList.add('hidden');
+    drawer(false);
+    if (tblMax) setTblMax(false);
+    if (state.current !== e.y) { state.current = e.y; rebuild(); applyOdo(); }
+    state.ui.view = 'month'; state.ui.month = e.m;
+    if (h.art === 'beleg') state.ui.tab = 'belege';
+    else {
+      const tabs = new Set(h.t.hit.map(pc => pc.tab));
+      state.ui.tab = tabs.size === 1 && tabs.has('kfz') ? 'kfz' : tabs.has('reise') ? 'reise' : (state.ui.tab === 'kfz' ? 'kfz' : 'reise');
+    }
+    save(); render();
+    requestAnimationFrame(() => {
+      const el = h.art === 'beleg' ? $(`#tabbody .rcard[data-rid="${CSS.escape(e.id)}"]`) : $(`#tabbody tr[data-r="${e.r}"], #tabbody .dcard[data-r="${e.r}"]`);
+      if (!el) return;
+      const wrap = el.closest('.tablewrap');
+      if (wrap && wrap.scrollHeight > wrap.clientHeight + 4) {
+        const head = wrap.querySelector('thead'); const hh = head ? head.offsetHeight : 0;
+        const r = el.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+        wrap.scrollTop += r.top - w.top - hh - Math.max(0, (wrap.clientHeight - hh - r.height) / 2);
+      }
+      el.scrollIntoView({ block: wrap ? 'nearest' : 'center' });
+      el.classList.remove('fund'); void el.offsetWidth; el.classList.add('fund');
+      if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+      try { el.focus({ preventScroll: true }); } catch (e) { /* alt */ }
+      setTimeout(() => el.classList.remove('fund'), 2600);
+    });
+  }
+  // Leiste oben zu schmal (bis 1100 px): nur die Lupe, Klick öffnet das Suchfenster
+  const suchSchmal = () => { const l = $('#suchLupe'); return !!l && l.offsetParent !== null; };
+  function sucheVerdrahten() {
+    const inp = $('#suchIn'), pop = $('#suchPop'); if (!inp || !pop) return;
+    inp.addEventListener('input', () => { suchQ = inp.value; clearTimeout(suchT); suchT = setTimeout(() => { suchT = null; suchLeiste(); }, 120); });
+    inp.addEventListener('focus', () => { closeMenus(); suchIdx = null; if (inp.value.trim()) suchLeiste(); });
+    // Platzhalter passend zur Breite (schmales Feld: kurz)
+    const ph = () => { const w = inp.offsetWidth; if (w) inp.placeholder = w < 230 ? 'Suchen …' : 'Suchen – Tage, Orte, Belege …'; };
+    if (window.ResizeObserver) new ResizeObserver(ph).observe(inp); else window.addEventListener('resize', ph);
+    pop.addEventListener('mousedown', ev => ev.preventDefault()); // Gruppenkopf, Rand, Scrollbalken: Fokus bleibt im Feld
+    $('#suchLupe').onclick = () => openSearch();
+    inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== inp) suchZu(); }, 120));
+    inp.addEventListener('keydown', ev => {
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); if (pop.classList.contains('hidden')) suchLeiste(); else suchAktiv(pop, inp, ev.key === 'ArrowDown' ? 1 : -1); }
+      else if (ev.key === 'Enter') {
+        ev.preventDefault();
+        const akt = suchT !== null || pop.classList.contains('hidden') || suchListeQ !== inp.value ? -1 : suchAkt; // Liste veraltet → neu rechnen, ersten Treffer nehmen
+        clearTimeout(suchT); suchT = null;
+        if (akt < 0) suchLeiste();
+        if (suchListe.length && inp.value.trim()) suchOeffnen(akt >= 0 ? akt : 0);
+      }
+      else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); if (!pop.classList.contains('hidden')) suchZu(); else { inp.value = ''; suchQ = ''; inp.blur(); } }
+    });
+    window.addEventListener('resize', () => { if (!pop.classList.contains('hidden')) suchPopPos(); });
+    window.addEventListener('scroll', () => { if (!pop.classList.contains('hidden')) suchPopPos(); }, true);
+    $('#mSuche').onclick = () => { if (modalArt() === 'suche') { $('#modal').classList.add('hidden'); return; } openSearch(); };
+    // Strg+K / ⌘K überall, „/“ außerhalb von Eingabefeldern
+    document.addEventListener('keydown', ev => {
+      const k = (ev.key || '').toLowerCase();
+      const strgK = (ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && k === 'k';
+      const t = ev.target, inFeld = t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName || ''));
+      if (!strgK && !(k === '/' && !inFeld && !ev.ctrlKey && !ev.metaKey && !ev.altKey)) return;
+      if ($('#scan.open') || !$('#dlg').classList.contains('hidden')) return;
+      if (!$('#modal').classList.contains('hidden') && modalArt() !== 'suche') return;
+      ev.preventDefault();
+      if (modalArt() === 'suche') { const i2 = $('#suchIn2'); if (i2) { i2.focus(); i2.select(); } return; }
+      openSearch();
+    });
   }
 
   // ---- Belegliste (Reiter „Belege“) ----
