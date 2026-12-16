@@ -63,7 +63,7 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   const browser = await chromium.launch();
   const A = await geraet(browser, 'A'), B = await geraet(browser, 'B');
   await anmelden(A.p);
-  ok('App geladen (Logo v1.x)', /v1\.\d+/.test(await A.p.textContent('.brand .ver')));
+  ok('App geladen (Logo mit Version)', /v\d+\.\d+/.test(await A.p.textContent('.brand .ver')));
   // Jahr 2026 anlegen wie in der App (über die Brücke)
   await A.p.evaluate(async () => { const db = await window.claude.use('db'); await db.collection('data/users/owner').doc('y2026-i').set({ v: 1, info: { B15: { v: 2026 } }, signature: null }); });
   await A.p.reload(); await A.p.waitForSelector('#app');
@@ -223,6 +223,14 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   await anmelden(A.p); await A.p.click('.mbtn[data-m="Dezember"]').catch(() => {});
   const km = await bis(async () => A.p.evaluate(() => { const m = RKApp.state.years['2026'].months.Dezember || {}; const r = 5 + 2 * 24; return m['X' + r] && m['X' + r].v; }), 20000);
   ok('App trägt 115 km am 15.12. ein (X53)', km === 115, km);
+  // heute (echtes Datum des Geräts): Tacho Anfang steht schon drin, bevor gefahren wurde
+  const heuteIso = await A.p.evaluate(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
+  if (heuteIso.startsWith('2026-')) {
+    await A.p.evaluate(async (iso) => { const db = await window.claude.use('db'); const c = db.collection('data/users/owner'); const id = 'odo-' + iso.slice(0, 7); const d = { [iso.slice(8, 10)]: { s: { km: 40000, at: new Date().toISOString(), src: 'renault', vorl: false } } }; try { await c.doc(id).update({ d }); } catch (e) { await c.doc(id).set({ v: 1, d }); } }, heuteIso);
+    await A.p.reload(); await A.p.waitForSelector('#app');
+    const h = await bis(async () => A.p.evaluate(() => { for (const m of Object.values(RKApp.state.years['2026'].months || {})) for (const [k, v] of Object.entries(m)) if (/^W\d+$/.test(k) && v && v.src === 'odo' && v.v === 40000) return k; return null; }), 15000);
+    ok('heute: Tacho Anfang steht schon vor der ersten Fahrt drin', !!h, h);
+  }
   // eigene Eingabe von Hand wird nicht überschrieben (16.12. morgens)
   await A.p.evaluate(async () => { const db = await window.claude.use('db'); await db.collection('data/users/owner').doc('odo-2026-12').update({ d: { 16: { s: { km: 12470, at: new Date().toISOString(), src: 'hand' } } } }); });
   await bis(() => ((dbDatei('odo')['odo-2026-12'].d['16'] || {}).s || {}).src === 'hand', 10000);

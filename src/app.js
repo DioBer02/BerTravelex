@@ -1896,17 +1896,23 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         else if (km > ODO_MAX) info.errors.push({ iso, t, msg: `${kmFmt(km)} km an einem Tag – bitte prüfen` });
         else if (km > 0) want = { km, s: sp.s, e: sp.e };
       }
-      if (sp.off) { if (want) info.off.push({ iso, t, want }); want = null; }
+      // Heute (Tag läuft noch): Tacho Anfang schon zeigen, sobald er gelesen ist – auch vor der ersten Fahrt; ein (vorläufiges)
+      // Ende kommt dazu. Ist der Tag vorbei und es wurde nicht gefahren, verschwindet beides wieder (wie Excel: leer).
+      if (!want && iso === today && sp.s !== null && !info.errors.some(x => x.iso === iso)) {
+        want = { s: sp.s }; if (sp.e !== null && sp.e > sp.s) want.e = sp.e;
+      }
+      if (sp.off) { if (want && want.km) info.off.push({ iso, t, want }); want = null; }
       const manual = {};
       for (const [ref, k] of refs) {
         const cur = mo[ref];
         if (cur !== undefined && !isAutoCell(cur)) { manual[k] = cur; continue; }
-        if (want) { if (!isOdoCell(cur) || cur.v !== want[k]) { mo[ref] = { v: want[k], src: 'odo' }; changed = true; } }
+        const w = want ? want[k] : undefined;
+        if (w !== undefined) { if (!isOdoCell(cur) || cur.v !== w) { mo[ref] = { v: w, src: 'odo' }; changed = true; } }
         else if (isOdoCell(cur)) { delete mo[ref]; changed = true; }
       }
-      if (want && Object.keys(manual).length) {
+      if (want && want.km && Object.keys(manual).length) {
         const mv = c => c && typeof c.v === 'number' ? c.v : null;
-        const diff = refs.filter(([, k]) => manual[k] && (manual[k].f || mv(manual[k]) !== want[k])).map(([, k]) => k);
+        const diff = refs.filter(([, k]) => manual[k] && want[k] !== undefined && (manual[k].f || mv(manual[k]) !== want[k])).map(([, k]) => k);
         if (diff.length) info.conflicts.push({ iso, t, want, mine: { km: mv(manual.km), s: mv(manual.s), e: mv(manual.e) }, diff });
       }
     }
