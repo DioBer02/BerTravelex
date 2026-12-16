@@ -294,6 +294,8 @@
     const offX = MARGIN.l + ((PAGE_W - MARGIN.l - MARGIN.r) - W) / 2 - HALF_PEN;
     const offY = MARGIN.t + ((PAGE_H - MARGIN.t - MARGIN.b) - H) / 2 - HALF_PEN;
     const dl = { offX, offY, W, H, fills: [], texts: [], borders: [], hits: [], img: null };
+    // opts.leer: Zellen, die im Ausdruck leer bleiben (Wert zählt in Formeln weiter, z. B. gefahrene km je Tag – nur die Summe wird gedruckt)
+    const leer = ref => !!(opts.leer && opts.leer.has(ref));
     // größte Schrift je Zeile (alle Spalten des Blatts, beide Seiten) für unten ausgerichteten Text
     const rowMax = [];
     const nCols = layout.colW.length - 1;
@@ -301,6 +303,7 @@
       let m = 0;
       for (let c = 1; c <= nCols; c++) {
         const ref = E.refName(r, c); const ct = tpl.cells[ref];
+        if (leer(ref)) continue;
         if (!ct && !wb.sheets[sheet].ov[ref]) continue;
         if (wb.isBlank(sheet, ref) && !(ct && ct.rich)) continue;
         const v = wb.value(sheet, ref); if (v === 0 || v === '' || v === null || v === undefined) { if (!(ct && ct.rich)) continue; }
@@ -316,7 +319,7 @@
       const x1 = xOf[c], x2 = xEnd(c2);
       return { x: x1, y: yOf[r], w: x2 - x1, h: yOf[r2 + 1] - yOf[r], r2, c2 };
     };
-    const hasContent = (r, c) => !wb.isBlank(sheet, E.refName(r, c));
+    const hasContent = (r, c) => { const ref = E.refName(r, c); return !leer(ref) && !wb.isBlank(sheet, ref); };
 
     for (let r = 1; r <= NROWS; r++) {
       if (layout.rowH[r] === 0) continue;
@@ -337,6 +340,7 @@
           dl.fills.push({ x: rc.x + dx, y: rc.y, w: rc.w + PX2PT - dx, h: rc.h + PX2PT, color: fill }); // Excel füllt 1 Gerätepixel über den Rand
         } // Excel füllt 1 Gerätepixel über den Rand
         if (opts.editable) dl.hits.push({ ref, x: rc.x, y: rc.y, w: rc.w, h: rc.h });
+        if (leer(ref)) continue;
         const cellT = tpl.cells[ref] || {};
         const v = wb.value(sheet, ref);
         let rich = null;

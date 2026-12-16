@@ -1,7 +1,7 @@
 /* leoBerTravelex – Service Worker: App ohne Internet starten (iPhone, Funkloch).
-   Seite und Brücke kommen zuerst vom Netz (immer aktuell), ohne Netz aus dem Gerätespeicher.
+   Seite und Brücke kommen vom Netz, wenn der Server schnell antwortet, sonst sofort aus dem Gerätespeicher.
    Daten laufen nicht hier durch: Die erledigt shim.js mit eigener Warteschlange. */
-const SHELL = 'bt-shell-v32';
+const SHELL = 'bt-shell-v33';
 const FILES = ['/', '/shim.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -15,21 +15,73 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('bt-') && k !== SHELL).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-async function netFirst(req, key, timeoutMs) {
-  const c = await caches.open(SHELL);
-  const net = fetch(req).then((r) => {
-    // Weiterleitung zur Anmeldung nicht als App merken
-    if (r.ok && !r.redirected && r.type === 'basic') c.put(key, r.clone());
-    return r;
-  });
+// Schneller Start (ab v2.21, Wunsch des Nutzers: „Öffnen im Offlinemodus muss wesentlich schneller gehen“):
+// Die Seite kommt vom Netz, wenn der Server binnen NAV_MS antwortet (Antwortkopf, nicht die ganze Datei) – sonst sofort
+// aus dem Gerätespeicher (Render schläft, Funkloch). Dann kommt auch die Brücke ohne Warten aus dem Speicher (gleiche
+// Fassung wie die Seite); die neue Fassung wird im Hintergrund geholt. Ohne Netz (navigator.onLine false) wird gar nicht
+// erst gewartet. Bis v2.20: 6 s + 6 s Wartezeit. Seite und Brücke werden nur gemeinsam gespeichert (immer ein passendes Paar).
+const NAV_MS = 1500, SHIM_MS = 1500, REST_MS = 4000;
+let ausSpeicherBis = 0; // Seite kam gerade aus dem Speicher → Brücke ebenfalls
+let seiteWartet = null; // vom Netz geladene Seite: wird erst zusammen mit ihrer Brücke gespeichert
+const brauchbar = (r) => r && r.ok && !r.redirected && r.type === 'basic';
+const offline = () => self.navigator && self.navigator.onLine === false;
+const frist = (ms) => new Promise((res) => setTimeout(() => res(null), ms));
+const holen = (u) => fetch(u, { credentials: 'same-origin', cache: 'no-cache' });
+async function paar(c, p, s) { await c.put('/', p); await c.put('/shim.js', s); }
+
+// im Hintergrund: Seite (falls schon da) + Brücke holen und nur gemeinsam speichern
+async function shellAuffrischen(c, seite) {
   try {
-    return await Promise.race([net, new Promise((_, rej) => setTimeout(() => rej(new Error('Zeit')), timeoutMs))]);
-  } catch (e) {
-    // kein Netz oder Server schläft noch (Render braucht beim Aufwachen bis zu einer Minute): gespeicherte App nehmen
-    const hit = await c.match(key);
-    if (hit) return hit;
-    return net;
-  }
+    const [p, s] = await Promise.all([seite || holen('/'), holen('/shim.js')]);
+    if (brauchbar(p) && brauchbar(s)) await paar(c, p, s);
+  } catch (e) { /* kein Netz: beim nächsten Mal */ }
+}
+
+async function seite(e) {
+  const c = await caches.open(SHELL);
+  const hit = await c.match('/');
+  if (!hit) return fetch(e.request); // erster Start: nur übers Netz
+  if (offline()) { ausSpeicherBis = Date.now() + 30000; return hit; }
+  let zuSpaet = false;
+  const net = fetch(e.request);
+  e.waitUntil(net.then((r) => {
+    if (!brauchbar(r)) return undefined; // z. B. Weiterleitung zur Anmeldung: nicht merken
+    if (!zuSpaet) { seiteWartet = { r: r.clone(), bis: Date.now() + 60000 }; return undefined; } // gespeichert mit der Brücke
+    return shellAuffrischen(c, r);
+  }).catch(() => {}));
+  const r = await Promise.race([net.catch(() => null), frist(NAV_MS)]);
+  // Antwort da: nehmen (auch Anmeldung), nur bei Serverfehler 5xx die gespeicherte App
+  if (r && r.status < 500) { ausSpeicherBis = 0; return r; }
+  zuSpaet = true; ausSpeicherBis = Date.now() + 30000;
+  if (r) e.waitUntil(shellAuffrischen(c));
+  return hit;
+}
+
+async function bruecke(e) {
+  const c = await caches.open(SHELL);
+  const hit = await c.match('/shim.js');
+  if (hit && (Date.now() < ausSpeicherBis || offline())) return hit; // Seite kam aus dem Speicher: passende Brücke dazu
+  const net = fetch(e.request);
+  e.waitUntil(net.then((r) => {
+    const w = seiteWartet; seiteWartet = null;
+    if (brauchbar(r) && w && Date.now() < w.bis) return paar(c, w.r, r.clone());
+    return undefined;
+  }).catch(() => {}));
+  if (!hit) return net;
+  const r = await Promise.race([net.catch(() => null), frist(SHIM_MS)]);
+  return r && r.status < 500 ? r : hit;
+}
+
+// Symbole und Manifest ändern sich kaum: sofort aus dem Speicher, im Hintergrund auffrischen
+async function speicherZuerst(e, key) {
+  const c = await caches.open(SHELL);
+  const hit = await c.match(key);
+  if (hit && offline()) return hit;
+  const net = (hit ? holen(key) : fetch(e.request));
+  e.waitUntil(net.then((r) => { if (brauchbar(r)) return c.put(key, r.clone()); return undefined; }).catch(() => {}));
+  if (hit) return hit;
+  const r = await Promise.race([net.catch(() => null), frist(REST_MS)]);
+  return r || net;
 }
 
 self.addEventListener('fetch', (e) => {
@@ -37,7 +89,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const u = new URL(req.url);
   if (u.origin !== location.origin || u.pathname.startsWith('/api/') || u.pathname === '/healthz' || u.pathname === '/login' || u.pathname === '/logout') return;
-  if (req.mode === 'navigate' && (u.pathname === '/' || u.pathname === '/index.html')) { e.respondWith(netFirst(req, '/', 6000)); return; }
-  if (u.pathname === '/shim.js') { e.respondWith(netFirst(req, '/shim.js', 6000)); return; }
-  if (FILES.includes(u.pathname) || /^\/(icon|apple-touch-icon)/.test(u.pathname)) e.respondWith(netFirst(req, u.pathname, 4000));
+  if (req.mode === 'navigate' && (u.pathname === '/' || u.pathname === '/index.html')) { e.respondWith(seite(e)); return; }
+  if (u.pathname === '/shim.js') { e.respondWith(bruecke(e)); return; }
+  if (FILES.includes(u.pathname) || /^\/(icon|apple-touch-icon)/.test(u.pathname)) e.respondWith(speicherZuerst(e, u.pathname));
 });
