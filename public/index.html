@@ -272,6 +272,7 @@ body.noscroll{overflow:hidden}
 .fcol label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:600;color:var(--ink2)}
 .fcol .in2{font-size:15px;font-weight:500;color:var(--ink)}
 .frow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fcol .bemf{margin-top:2px}
 .cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .cat{position:relative;display:flex;gap:9px;align-items:center;text-align:left;border:1.5px solid var(--line);background:var(--surf);border-radius:12px;padding:11px 12px;cursor:pointer;font-weight:600;min-height:48px}
 .cat .ci{font-size:19px}
@@ -4283,7 +4284,7 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.15';
+  const APP_VERSION = 'v2.16';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -6366,8 +6367,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (!canStore()) return;
     const el = scanEl(); el.classList.add('open'); document.body.classList.add('noscroll');
     // Nr.-Feld leer = automatisch: im selben Monat bleibt die Nr., in einem anderen Monat gibt es die nächste freie
-    const f = { date: r.date || '', amt: r.amt ? E.formatValue(r.amt, '0.00').text : '', vendor: r.vendor || '', cat: CAT[r.cat] ? r.cat : 'sonst', kat: katGelesen(r), city: '', nr: '' };
-    scan = { kind: 'edit', edit: { y, id: rid }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add' };
+    const f = { date: r.date || '', amt: r.amt ? E.formatValue(r.amt, '0.00').text : '', vendor: r.vendor || '', cat: CAT[r.cat] ? r.cat : 'sonst', kat: katGelesen(r), city: '', nr: '', bem: (r.ap && r.ap.bem) || '' };
+    scan = { kind: 'edit', edit: { y, id: rid }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add', bemAuto: !!(r.ap && r.ap.bem && bemGleich(r.ap.bem, bemName(r))) };
     assignStep();
   }
   // Foto für den Beleg im Editor aufnehmen/ersetzen
@@ -6526,6 +6527,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       <label class="kbase">Betrag in der Abrechnung unter <select class="in2" id="scKBase">${CATS.map(c => `<option value="${c.k}"${c.k === 'sonst' ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
       <div class="kverw" id="scKVerw"></div>
     </div>
+    <label class="bemf">Bemerkung<input class="in2" id="scBem" maxlength="80" placeholder="z. B. Ölwechsel – erscheint in der Spalte „Bemerkung“" autocomplete="off" enterkeyhint="done"></label>
     <div class="frow"><label>Belegdatum<input type="date" class="in2" id="scDate"></label><label>Betrag (€)<input class="in2" id="scAmt" inputmode="decimal" placeholder="0,00"></label></div>
     <div class="frow nrrow"><label>Beleg-Nr.<input class="in2" id="scNr" inputmode="numeric" maxlength="6" placeholder="automatisch"></label><label>Händler / Ort<input class="in2" id="scVen" placeholder="z. B. Aral Heilbronn"></label></div>
     <div class="target" id="scTarget"></div>
@@ -6549,6 +6551,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     katZeichnen(); katNeuVerdrahten();
     const bind = (id, key) => { const i = $(id); i.value = scan.f[key] || ''; i.addEventListener('input', () => { scan.f[key] = i.value; scan.touched[key] = true; updAssign(); }); };
     bind('#scDate', 'date'); bind('#scAmt', 'amt'); bind('#scVen', 'vendor'); bind('#scNr', 'nr');
+    const bi = $('#scBem'); bi.value = scan.f.bem || ''; bi.addEventListener('input', () => { scan.f.bem = bi.value; scan.bemAuto = false; });
     $('[data-save]', el).onclick = saveScan;
     showOut(); updAssign();
     if (!photo && scan.kind === 'manual' && !scan.readMsg) readStatus('Ohne Foto erfasst – ein Foto kann jederzeit ergänzt werden.', 'info');
@@ -6685,6 +6688,10 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   }
   const serialIso = s => { if (typeof s !== 'number') return ''; const d = new Date(Math.round((s - 25569) * 864e5)); return d.toISOString().slice(0, 10); };
   function updAssign() {
+    if (scan.bemAuto !== false) {
+      const a = scan.f.cat ? bemName({ cat: scan.f.cat, kat: scan.f.kat }) : '';
+      if ((scan.f.bem || '') !== a) { scan.f.bem = a; const bi = $('#scBem'); if (bi) bi.value = a; }
+    }
     const fk = scan.f.kat ? katKey(scan.f.kat.n) : '';
     $$('#scCats [data-c]').forEach(b => { b.classList.toggle('act', !fk && b.dataset.c === scan.f.cat); b.classList.toggle('isug', !!(scan.read && scan.read.cat === b.dataset.c)); });
     $$('#scCats [data-u]').forEach(b => { const k = (scan.eigene || [])[+b.dataset.u]; b.classList.toggle('act', !!(k && fk && katKey(k.n) === fk && k.b === scan.f.cat)); });
@@ -6844,23 +6851,32 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
 
   // Kategorie des Belegs in „Bemerkung“ (AH) der Kfz-Tabelle (ab v2.11, Wunsch des Nutzers): nur Kfz-Kategorien,
   // mehrere mit „, “ getrennt; eigene Ergänzungen bleiben. ap.bem merkt, welcher Name vom Beleg stammt.
-  const bemToks = v => String(v === null || v === undefined ? '' : v).split(',').map(s => s.trim()).filter(Boolean);
+  // ab v2.16 (Wunsch des Nutzers): eigenes Feld „Bemerkung“ im Scanner – der eingetippte Text kommt in AH der Tageszeile
+  // (bei Kfz-Kategorien mit dem Kategorienamen vorbelegt). Der Text darf Kommas enthalten; mehrere Belege mit „, “ getrennt.
+  const bemText = v => String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 80);
   const bemGleich = (a, b) => a.toLocaleLowerCase('de') === b.toLocaleLowerCase('de');
-  function bemName(r) { const c = CAT[r && r.cat]; if (!c || c.nr !== 'AG') return ''; const k = rCat(r); return katName(k.short || k.label).replace(/,/g, ' ').trim(); }
-  // Name aus der Bemerkung nehmen, wenn kein anderer Beleg dieser Zeile ihn braucht (aktuelles Jahr = y)
-  function bemWeg(y, r, name) {
-    if (!name || !r.sheet || !r.row) return;
-    if (Object.values(receiptsOf(y)).some(o => o.id !== r.id && o.sheet === r.sheet && o.row === r.row && o.ap && o.ap.nrRef && o.ap.bem && bemGleich(o.ap.bem, name))) return;
-    const ref = 'AH' + r.row; const toks = bemToks(val(r.sheet, ref)); const i = toks.findIndex(t => bemGleich(t, name));
-    if (i >= 0) { toks.splice(i, 1); setCell(r.sheet, ref, toks.length ? { v: toks.join(', ') } : undefined); }
+  const bemPad = v => ', ' + String(v === null || v === undefined ? '' : v).trim().toLowerCase() + ', ';
+  const bemHat = (cur, name) => bemPad(cur).includes(bemPad(name));
+  function bemOhne(cur, name) { // Text ohne diesen Eintrag (null = nicht enthalten)
+    const raw = ', ' + String(cur === null || cur === undefined ? '' : cur).trim() + ', ';
+    const i = raw.toLowerCase().indexOf(bemPad(name)); if (i < 0) return null;
+    return (raw.slice(0, i) + raw.slice(i + String(name).trim().length + 2)).replace(/^(,\s*)+|(,\s*)+$/g, '').trim();
   }
-  // Name eintragen (aktuelles Jahr = y); liefert den Namen, wenn er nun vom Beleg stammt
+  function bemName(r) { const c = CAT[r && r.cat]; if (!c || c.nr !== 'AG') return ''; const k = rCat(r); return katName(k.short || k.label).trim(); }
+  const bemAnderer = (y, r, name) => Object.values(receiptsOf(y)).some(o => o.id !== r.id && o.sheet === r.sheet && o.row === r.row && o.ap && o.ap.nrRef && o.ap.bem && bemGleich(o.ap.bem, name));
+  // Text aus der Bemerkung nehmen, wenn kein anderer Beleg dieser Zeile ihn braucht (aktuelles Jahr = y)
+  function bemWeg(y, r, name) {
+    if (!name || !r.sheet || !r.row || bemAnderer(y, r, name)) return;
+    const ref = 'AH' + r.row; const nv = bemOhne(val(r.sheet, ref), name);
+    if (nv !== null) setCell(r.sheet, ref, nv ? { v: nv } : undefined);
+  }
+  // Text eintragen (aktuelles Jahr = y); liefert ihn, wenn er nun vom Beleg stammt
   function bemDazu(y, r, name) {
     if (!name || !r.sheet || !r.row) return null;
-    const ref = 'AH' + r.row; const toks = bemToks(val(r.sheet, ref));
-    if (!toks.some(t => bemGleich(t, name))) { const cur = val(r.sheet, ref); const alt = cur === null || cur === undefined ? '' : String(cur).trim(); setCell(r.sheet, ref, { v: alt ? alt + ', ' + name : name }); return name; }
+    const ref = 'AH' + r.row; const cur = val(r.sheet, ref);
+    if (!bemHat(cur, name)) { const alt = cur === null || cur === undefined ? '' : String(cur).trim(); setCell(r.sheet, ref, { v: alt ? alt + ', ' + name : name }); return name; }
     // steht schon da: nur „mitbesitzen“, wenn ein anderer Beleg dieser Zeile ihn eingetragen hat (eigene Eingabe bleibt unangetastet)
-    return Object.values(receiptsOf(y)).some(o => o.id !== r.id && o.sheet === r.sheet && o.row === r.row && o.ap && o.ap.nrRef && o.ap.bem && bemGleich(o.ap.bem, name)) ? name : null;
+    return bemAnderer(y, r, name) ? name : null;
   }
   // Betrag und Beleg-Nr. in die Tageszeile eintragen (aktuelles Jahr = t.y)
   function applyReceipt(t, c, amt, nr, mode, cityIn) {
@@ -6978,7 +6994,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       else if (!ed) Object.assign(rec, { noimg: true, paper: null, mm: null, px: null, thumb: null });
       if (scan.f.kat && katName(scan.f.kat.n)) rec.kat = { n: katName(scan.f.kat.n), i: katIco(scan.f.kat.i, '🏷') }; else delete rec.kat;
       if (rec.ap && rec.ap.nrRef && state.current === rec.y) {
-        const neu = bemName(rec), alt = rec.ap.bem || null;
+        const neu = bemText(scan.f.bem), alt = rec.ap.bem || null;
         if (!alt || !neu || !bemGleich(alt, neu)) {
           const ap = Object.assign({}, rec.ap); delete ap.bem;
           if (alt) bemWeg(rec.y, Object.assign({}, rec, { ap }), alt);
