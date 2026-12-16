@@ -184,10 +184,23 @@
     clearTimeout(t);
     if (r.status === 401) { S.authFail = true; badge(); throw err('unauthenticated', 'Bitte neu anmelden'); }
     S.authFail = false;
-    if (opts.raw) { if (!r.ok) throw err(r.status === 404 ? 'not_found' : 'error', 'HTTP ' + r.status); return r; }
-    const j = await r.json().catch(() => ({}));
+    if (opts.raw && !r.ok) throw err(r.status === 404 ? 'not_found' : 'error', 'HTTP ' + r.status);
+    // Inhalt mit Leerlauf-Zeitlimit: bleibt die Antwort mitten im Inhalt stehen (Funkloch), abbrechen statt ewig warten
+    let b;
+    try { b = await inhalt(r, ctl, opts.idle || 30000); }
+    catch (e) { if (opts.signal && opts.signal.aborted) throw err('aborted', 'Abgebrochen'); throw err('offline', 'Verbindung unterbrochen'); }
+    if (opts.raw) return b;
+    let j = {}; try { j = JSON.parse(await b.text()); } catch (e) { /* kein JSON */ }
     if (!r.ok) throw Object.assign(err(j.code || 'error', j.error || 'HTTP ' + r.status), { status: r.status });
     return j;
+  }
+  async function inhalt(r, ctl, ms) {
+    if (!r.body || !r.body.getReader) return r.blob();
+    const rd = r.body.getReader(), teile = []; let w;
+    const wecker = () => { clearTimeout(w); w = setTimeout(() => ctl.abort(), ms); };
+    try { wecker(); for (;;) { const { done, value } = await rd.read(); if (done) break; teile.push(value); wecker(); } }
+    finally { clearTimeout(w); }
+    return new Blob(teile, { type: r.headers.get('Content-Type') || '' });
   }
   function setOnline(on, msg) {
     const was = S.online; S.online = on; S.lastErr = on ? '' : (msg || S.lastErr);
@@ -302,7 +315,7 @@
         loadP.then(() => {
           if (!S.listeners.has(l)) return;
           // Mit gespeichertem Stand sofort starten (auch offline); sonst auf den Server warten
-          if (S.hadMirror || S.queue.length) { S.viewJs = JSON.stringify(S.view); try { next(snapshot()); } catch (e) { console.error(e); } }
+          if (S.hadMirror || S.queue.length || firstSyncDone) { S.viewJs = JSON.stringify(S.view); try { next(snapshot()); } catch (e) { console.error(e); } }
           syncNow();
         });
         return () => S.listeners.delete(l);
@@ -366,8 +379,7 @@
       const q = await getAll('imgq');
       for (const id of Object.keys(S.imgMeta)) {
         if (have.has(id) || q[id]) continue;
-        const r = await api('GET', '/api/beleg/' + id, undefined, { raw: true, timeout: 60000 });
-        const u = await blobToDataUrl(await r.blob());
+        const u = await blobToDataUrl(await api('GET', '/api/beleg/' + id, undefined, { raw: true, timeout: 60000 }));
         await tx('img', 'readwrite', (s) => { s.put(u, id); });
       }
       // auf anderen Geräten gelöschte Bilder auch hier entfernen
@@ -391,7 +403,7 @@
           async get() {
             let u = await imgGet(id);
             if (!u && navigator.onLine !== false) {
-              try { const r = await api('GET', '/api/beleg/' + id, undefined, { raw: true, timeout: 60000 }); u = await blobToDataUrl(await r.blob()); tx('img', 'readwrite', (s) => { s.put(u, id); }).catch(() => {}); }
+              try { u = await blobToDataUrl(await api('GET', '/api/beleg/' + id, undefined, { raw: true, timeout: 60000 })); tx('img', 'readwrite', (s) => { s.put(u, id); }).catch(() => {}); }
               catch (e) { u = null; }
             }
             return { id, exists: !!u, data: () => (u ? { v: 1, img: u } : undefined) };

@@ -320,11 +320,11 @@ body.noscroll{overflow:hidden}
   .rimg .rcv{max-height:32vh;width:auto;max-width:100%}
   .fcol{overflow:visible}
   .cats{grid-template-columns:1fr 1fr}
-  .rgrid{grid-template-columns:1fr}
+  .rgrid{grid-template-columns:minmax(0,1fr)}
 }
 @media print{
   html,body{background:#fff!important;height:auto}
-  #app,.modal,.toast,.menu,.scan,.live,.fab,.suchpop{display:none!important}
+  #app,.modal,.toast,.menu,.scan,.live,.fab,.suchpop,.dd-pan{display:none!important}
   #print-root{display:block}
   #print-root .xl-page{break-after:page;page-break-after:always;margin:0;box-shadow:none}
   #print-root .xl-page:last-child{break-after:auto;page-break-after:auto}

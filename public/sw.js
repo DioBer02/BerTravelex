@@ -1,7 +1,7 @@
 /* leoBerTravelex – Service Worker: App ohne Internet starten (iPhone, Funkloch).
    Seite und Brücke kommen vom Netz, wenn der Server schnell antwortet, sonst sofort aus dem Gerätespeicher.
    Daten laufen nicht hier durch: Die erledigt shim.js mit eigener Warteschlange. */
-const SHELL = 'bt-shell-v33';
+const SHELL = 'bt-shell-v34';
 const FILES = ['/', '/shim.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -20,14 +20,19 @@ self.addEventListener('activate', (e) => {
 // aus dem Gerätespeicher (Render schläft, Funkloch). Dann kommt auch die Brücke ohne Warten aus dem Speicher (gleiche
 // Fassung wie die Seite); die neue Fassung wird im Hintergrund geholt. Ohne Netz (navigator.onLine false) wird gar nicht
 // erst gewartet. Bis v2.20: 6 s + 6 s Wartezeit. Seite und Brücke werden nur gemeinsam gespeichert (immer ein passendes Paar).
-const NAV_MS = 1500, SHIM_MS = 1500, REST_MS = 4000;
+const NAV_MS = 1500, SHIM_MS = 1500, BRUECKE_NEU_MS = 10000, REST_MS = 4000;
 let ausSpeicherBis = 0; // Seite kam gerade aus dem Speicher → Brücke ebenfalls
 let seiteWartet = null; // vom Netz geladene Seite: wird erst zusammen mit ihrer Brücke gespeichert
 const brauchbar = (r) => r && r.ok && !r.redirected && r.type === 'basic';
 const offline = () => self.navigator && self.navigator.onLine === false;
 const frist = (ms) => new Promise((res) => setTimeout(() => res(null), ms));
 const holen = (u) => fetch(u, { credentials: 'same-origin', cache: 'no-cache' });
-async function paar(c, p, s) { await c.put('/', p); await c.put('/shim.js', s); }
+// erst beide Dateien vollständig laden, dann speichern: bricht eine unterwegs ab, bleibt das bisherige Paar
+async function paar(c, p, s) {
+  const [pb, sb] = await Promise.all([p.blob(), s.blob()]);
+  await c.put('/', new Response(pb, { status: p.status, headers: p.headers }));
+  await c.put('/shim.js', new Response(sb, { status: s.status, headers: s.headers }));
+}
 
 // im Hintergrund: Seite (falls schon da) + Brücke holen und nur gemeinsam speichern
 async function shellAuffrischen(c, seite) {
@@ -40,10 +45,15 @@ async function shellAuffrischen(c, seite) {
 async function seite(e) {
   const c = await caches.open(SHELL);
   const hit = await c.match('/');
-  if (!hit) return fetch(e.request); // erster Start: nur übers Netz
+  if (!hit) { // erster Start oder nach dem Abmelden: übers Netz, und mit der Brücke als Paar merken
+    const r = await fetch(e.request);
+    if (brauchbar(r)) seiteWartet = { r: r.clone(), bis: Date.now() + 60000 };
+    return r;
+  }
   if (offline()) { ausSpeicherBis = Date.now() + 30000; return hit; }
   let zuSpaet = false;
-  const net = fetch(e.request);
+  // zählt erst, wenn die ganze Seite da ist (schwaches Netz: Kopf sofort, Inhalt langsam oder bleibt stehen)
+  const net = fetch(e.request).then((r) => (brauchbar(r) ? r.clone().arrayBuffer().then(() => r) : r));
   e.waitUntil(net.then((r) => {
     if (!brauchbar(r)) return undefined; // z. B. Weiterleitung zur Anmeldung: nicht merken
     if (!zuSpaet) { seiteWartet = { r: r.clone(), bis: Date.now() + 60000 }; return undefined; } // gespeichert mit der Brücke
@@ -61,6 +71,7 @@ async function bruecke(e) {
   const c = await caches.open(SHELL);
   const hit = await c.match('/shim.js');
   if (hit && (Date.now() < ausSpeicherBis || offline())) return hit; // Seite kam aus dem Speicher: passende Brücke dazu
+  const w0 = seiteWartet, neu = !!(w0 && Date.now() < w0.bis); // Seite kam in diesem Start vom Netz
   const net = fetch(e.request);
   e.waitUntil(net.then((r) => {
     const w = seiteWartet; seiteWartet = null;
@@ -68,7 +79,9 @@ async function bruecke(e) {
     return undefined;
   }).catch(() => {}));
   if (!hit) return net;
-  const r = await Promise.race([net.catch(() => null), frist(SHIM_MS)]);
+  // Seite vom Netz: auf ihre Brücke warten (die gespeicherte gehört zur alten Seite), aber nicht endlos
+  const voll = net.then((r) => (brauchbar(r) ? r.clone().arrayBuffer().then(() => r) : r));
+  const r = await Promise.race([voll.catch(() => null), frist(neu ? BRUECKE_NEU_MS : SHIM_MS)]);
   return r && r.status < 500 ? r : hit;
 }
 
@@ -88,6 +101,8 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const u = new URL(req.url);
+  // Abmelden: gespeicherte Seite entfernen (erst wenn der Server geantwortet hat) – sonst öffnet das Gerät die App samt Daten ohne Passwort
+  if (u.origin === location.origin && u.pathname === '/logout' && req.mode === 'navigate') { e.respondWith(fetch(req).then((r) => caches.open(SHELL).then((c) => c.delete('/')).then(() => r))); return; }
   if (u.origin !== location.origin || u.pathname.startsWith('/api/') || u.pathname === '/healthz' || u.pathname === '/login' || u.pathname === '/logout') return;
   if (req.mode === 'navigate' && (u.pathname === '/' || u.pathname === '/index.html')) { e.respondWith(seite(e)); return; }
   if (u.pathname === '/shim.js') { e.respondWith(bruecke(e)); return; }

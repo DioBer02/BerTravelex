@@ -158,10 +158,34 @@
     }
     return out;
   }
+  // Beleg aus dem Speicher: per update gelöschte Felder stehen dort als null (auch eine Ebene tiefer, z. B. ap.bem)
+  function ohneNull(b) {
+    const out = {};
+    for (const [k, v] of Object.entries(b)) {
+      if (v === null || v === undefined) continue;
+      if (typeof v === 'object' && !Array.isArray(v)) { const o = {}; for (const [kk, vv] of Object.entries(v)) if (vv !== null && vv !== undefined) o[kk] = vv; out[k] = o; }
+      else out[k] = v;
+    }
+    return out;
+  }
+  // Beleg feldweise schreiben: nur geänderte Felder; Bildfelder als Gruppe (nur wenn hier das Foto geändert wurde)
+  const BILD_FELDER = ['seiten', 'mm', 'px', 'thumb', 'paper', 'filter', 'color', 'noimg', 'txt'];
+  function belegPatch(ob, nb) {
+    const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const bild = BILD_FELDER.some(k => !gleich(ob[k], nb[k]));
+    const d = {};
+    for (const k of new Set([...Object.keys(ob), ...Object.keys(nb)])) {
+      if (BILD_FELDER.includes(k) ? !bild : gleich(ob[k], nb[k])) continue;
+      const v = nb[k] === undefined ? null : JSON.parse(JSON.stringify(nb[k]));
+      if (v && typeof v === 'object' && !Array.isArray(v) && ob[k] && typeof ob[k] === 'object' && !Array.isArray(ob[k])) for (const f of Object.keys(ob[k])) if (!(f in v)) v[f] = null;
+      d[k] = v;
+    }
+    return d;
+  }
   const nullCells = m => (m && typeof m === 'object') ? Object.values(m).reduce((n, v) => n + (v === null ? 1 : (v && typeof v === 'object' ? Object.values(v).filter(x => x === null).length : 0)), 0) : 0;
   function normBody(p, body) {
     if (p.kind === 'i') return { v: 1, info: cleanCells(body.info), signature: body.signature === undefined ? null : body.signature };
-    if (p.kind === 'b') return body.b && typeof body.b === 'object' ? { v: 1, b: body.b } : null;
+    if (p.kind === 'b') return body.b && typeof body.b === 'object' && !Array.isArray(body.b) ? { v: 1, b: ohneNull(body.b) } : null;
     if (p.kind === 'odo') return { v: 1, d: cleanCells(body.d) };
     return { v: 1, ov: cleanCells(body.ov) };
   }
@@ -204,7 +228,7 @@
       uid = user ? await user.id() : null;
     } catch (e) { db = null; }
     if (!db || !uid) { clearTimeout(timer); localOnly = true; setSync('local'); render(); return; }
-    cloud = { db, uid, col: db.collection('data/users/' + uid), ready: false, synced: {}, inflight: {}, queued: {}, failed: {}, deleted: {}, afterWrite: {}, compact: {}, lastRemote: {}, created: {}, readonly: false, loadError: false, timer };
+    cloud = { db, uid, col: db.collection('data/users/' + uid), ready: false, synced: {}, inflight: {}, queued: {}, failed: {}, deleted: {}, afterWrite: {}, compact: {}, lastRemote: {}, created: {}, nach: {}, readonly: false, loadError: false, timer };
     subscribe();
     try { bsMcpHolen(); } catch (e) { /* Kalender-Konnektor nur optional */ }
   }
@@ -213,6 +237,7 @@
     cloud.unsub = cloud.col.onSnapshot(snap => {
       if (snap.metadata.fromCache) return; // nur vom Speicher bestätigte Stände übernehmen
       clearTimeout(cloud.timer);
+      if (cloud.loadError) cloud.ready = false; // erster Stand nach der Fehlerseite: wie ein erster Start übernehmen (Seite neu aufbauen)
       cloud.loadError = false; if (cloud.readonly && cloud.lostConn) { cloud.readonly = false; cloud.lostConn = false; }
       applyRemote(snap);
     }, err => {
@@ -281,6 +306,8 @@
         if (cloud.created[d.id].every(k => k in (norm[key] || {}))) delete cloud.created[d.id];
       }
       if (cloud.synced[d.id] === js) continue;
+      // eigener Beleg zurück aus dem Speicher: nur die null-Felder fehlen (normBody) – kein neuer Stand, nichts neu aufbauen
+      if (p.kind === 'b' && cloud.synced[d.id] !== undefined && JSON.stringify(normBody(p, JSON.parse(cloud.synced[d.id]))) === js) continue;
       if (d.metadata && d.metadata.hasPendingWrites) continue; // eigenes, noch nicht bestätigtes Echo
       const base = cloud.synced[d.id] !== undefined ? JSON.parse(cloud.synced[d.id]) : null;
       // eben neu angelegtes Dokument: fehlen dem Stand im Konto eigene Zellen (gleichzeitiges Anlegen auf zwei Geräten),
@@ -366,7 +393,14 @@
     try {
       const ref = cloud.col.doc(id); const p = parseId(id);
       const base = cloud.synced[id] !== undefined ? JSON.parse(cloud.synced[id]) : null;
-      if (p.kind === 'b' || (cloud.compact[id] && cloud.synced[id] !== undefined && cloud.synced[id] === cloud.lastRemote[id])) { await ref.set(body); delete cloud.compact[id]; }
+      if (p.kind === 'b' && base && base.b && body.b) {
+        const bp = belegPatch(base.b, body.b);
+        if (Object.keys(bp).length) {
+          try { await ref.update({ b: bp }); }
+          catch (e) { if (e && e.code === 'invalid_argument') await ref.set(body); else throw e; } // Dokument fehlt noch: anlegen
+        }
+      }
+      else if (p.kind === 'b' || (cloud.compact[id] && cloud.synced[id] !== undefined && cloud.synced[id] === cloud.lastRemote[id])) { await ref.set(body); delete cloud.compact[id]; }
       else {
         const patch = base ? diffPatch(base, body) : body;
         if (Object.keys(patch).length) {
@@ -375,6 +409,7 @@
         }
       }
       cloud.synced[id] = js; delete cloud.failed[id]; flashSaved();
+      const na = cloud.nach[id]; if (na && body.b && JSON.stringify(bildIds(body.b, p.rid)) === na.want) { delete cloud.nach[id]; na.f(); }
     }
     catch (e) {
       const code = e && e.code;
@@ -395,6 +430,7 @@
   function deleteDoc(id) {
     if (!cloud) return;
     cloud.deleted[id] = true; delete cloud.synced[id]; delete cloud.queued[id]; delete cloud.failed[id];
+    if (cloud.nach[id]) { const na = cloud.nach[id]; delete cloud.nach[id]; na.f(); } // Beleg gelöscht: alte Seiten auch
     const go = (n) => cloud.col.doc(id).delete().then(() => { delete cloud.failed[id]; syncStatus(); }, () => {
       cloud.failed[id] = 'delete'; syncStatus();
       if ((n || 0) === 2) toast('Löschen im Konto noch nicht gelungen – wird weiter versucht. Bitte die Seite geöffnet lassen.', true);
@@ -975,7 +1011,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if ($('#btnKm')) $('#btnKm').onclick = e => kmHolen(e.currentTarget);
     $('#btnScan').onclick = startScan; $('#fabScan').onclick = startScan;
     if (tab === 'belege') { renderReceipts(); refreshMonth(); return; }
-    if (!isMobile()) { const y0 = state.current; setTimeout(() => { if (state.current === y0 && state.ui.month === m && Y()) receiptItems([m]).catch(() => {}); }, 1200); }
+    { const y0 = state.current; setTimeout(() => { if (state.current === y0 && state.ui.month === m && Y()) receiptItems([m]).catch(() => {}); }, 1200); }
     if (tab === 'druck') renderPreview(); else if (isMobile()) renderCards(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab); else renderTable(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab);
     refreshMonth();
     fitTable();
@@ -1740,7 +1776,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     return Promise.race([Promise.all([document.fonts.load('7pt RKSans'), document.fonts.load('bold 7pt RKSans')]), new Promise(r => setTimeout(r, 1500))]).catch(() => {});
   }
   async function doPrint(months, pages, withReceipts) {
-    suchZu();
+    suchZu(); ddClose(); // offene Jahres-/Monatsauswahl nicht mitdrucken
     const root = $('#print-root'); const sig = sigSrc();
     let h = months.map(m => pages.map(p => R.renderPage(layout, wb, m, p, { signature: sig, leer: KM_DRUCK_LEER })).join('')).join('');
     if (withReceipts) {
@@ -1761,21 +1797,30 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if (!wb || !Y() || state.ui.view === 'info') return; // sonst der normale Browser-Druck
     if ($('#live')) { e.preventDefault(); return; } // nicht hinter der Kamera
     e.preventDefault();
-    { const ae = document.activeElement; if (ae && ae.classList && ae.classList.contains('in')) ae.blur(); } // Eingabe im Feld erst übernehmen
+    { const ae = document.activeElement; if (ae && ae.classList && (ae.classList.contains('in') || ae.classList.contains('in2'))) ae.blur(); } // Eingabe im Feld erst übernehmen
     doPrint([state.ui.month || MONTHS[0]], [0, 1], true);
   });
   // Browser-Menü „Drucken“: aktueller Monat, Belege aus den schon geladenen Bildern
+  let druckFehlt = 0; // Belegbilder, die beim Browser-Druck noch nicht geladen waren (Hinweis danach)
   window.addEventListener('beforeprint', () => {
-    suchZu();
-    const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) a.blur();
+    suchZu(); ddClose();
+    // Eingabe im Feld erst übernehmen (Tagestabelle .in, Stammdaten .in2 – die übernehmen erst bei „change“)
+    const a = document.activeElement; if (a && a.classList && (a.classList.contains('in') || a.classList.contains('in2'))) a.blur();
     const root = $('#print-root');
     if (!root.innerHTML && wb) {
       const m = state.ui.month || MONTHS[0];
       const items = Y() ? belegSeiten(monthReceipts(state.current, m), id => imgCache.get(id) || null) : [];
+      const soll = Y() ? monthReceipts(state.current, m).reduce((n, r) => n + bildZahl(r), 0) : 0;
+      druckFehlt = soll - items.length; if (druckFehlt > 0) receiptItems([m]).catch(() => {}); // fürs nächste Mal nachladen
       root.innerHTML = [0, 1].map(p => R.renderPage(layout, wb, m, p, { signature: sigSrc(), leer: KM_DRUCK_LEER })).join('') + planReceiptPages(items).map(receiptPageHtml).join('');
     }
   });
-  window.addEventListener('afterprint', () => { $('#print-root').innerHTML = ''; document.title = TITEL0; });
+  window.addEventListener('afterprint', () => {
+    $('#print-root').innerHTML = ''; document.title = TITEL0;
+    // Hinweis erst nach dem Druckdialog (im Druck ist der Hinweis ausgeblendet und wäre vorher schon wieder weg)
+    if (druckFehlt > 0) toast(`${druckFehlt} Belegbild(er) waren noch nicht geladen und fehlen im Ausdruck – bitte „Drucken“ in der App verwenden.`, true);
+    druckFehlt = 0;
+  });
 
   // ---------------- Stammdaten ----------------
   function renderInfo() {
@@ -2499,7 +2544,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (sig) sig = await shrinkDataUrl(sig);
       // Belegbilder bleiben erhalten, die Beträge stammen aber jetzt aus der Excel-Datei: Verknüpfung zur Zelle lösen
       const rc = (state.years[y] || {}).receipts || {}; const nrc = Object.keys(rc).length;
-      for (const r of Object.values(rc)) if (r.ap) r.ap = Object.assign({}, r.ap, { ref: null, nrRef: null, ort: null, bem: null }); else r.ap = { ref: null, nrRef: null, ort: null };
+      for (const r of Object.values(rc)) if (r.ap) { if (!r.bem && r.ap.bem) r.bem = r.ap.bem; r.ap = Object.assign({}, r.ap, { ref: null, nrRef: null, ort: null, bem: null }); } else r.ap = { ref: null, nrRef: null, ort: null };
       state.years[y] = { info: res.info, months: res.months, signature: sig, receipts: rc };
       if (nrc) setTimeout(() => toast(`${nrc} gescannte Beleg(e) bleiben erhalten; Beträge und Beleg-Nr. stammen jetzt aus der Excel-Datei.`), 2500);
       state.current = y; state.ui.view = 'month'; if (!MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+y);
@@ -2607,10 +2652,10 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   }
   const imgCol = () => cloud.db.collection('data/users/' + cloud.uid + '/lists/belege');
   async function putImage(rid, url) {
-    imgCache.set(rid, url);
-    if (cloud) { if (!cloud.ready || cloud.readonly) throw new Error('Speicher nicht verbunden'); await imgCol().doc(rid).set({ v: 1, img: url }); return; }
-    if (ARTIFACT) return; // ohne Speicher nur in dieser Sitzung
+    if (cloud) { if (!cloud.ready || cloud.readonly) throw new Error('Speicher nicht verbunden'); await imgCol().doc(rid).set({ v: 1, img: url }); imgCache.set(rid, url); return; }
+    if (ARTIFACT) { imgCache.set(rid, url); return; } // ohne Speicher nur in dieser Sitzung
     await idbOp('readwrite', st => st.put(url, rid));
+    imgCache.set(rid, url);
   }
   const IMG_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/; // ganz geprüft, kommt ungeschützt in <img src>
   async function getImage(rid) {
@@ -2936,9 +2981,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (!canStore()) return;
     const el = scanEl(); el.classList.add('open'); document.body.classList.add('noscroll');
     // Nr.-Feld leer = automatisch: im selben Monat bleibt die Nr., in einem anderen Monat gibt es die nächste freie
-    const f = { date: r.date || '', amt: r.amt ? E.formatValue(r.amt, '0.00').text : '', vendor: r.vendor || '', cat: CAT[r.cat] ? r.cat : 'sonst', kat: katGelesen(r), city: '', nr: '', bem: (r.ap && r.ap.bem) || '' };
+    const f = { date: r.date || '', amt: r.amt ? E.formatValue(r.amt, '0.00').text : '', vendor: r.vendor || '', cat: CAT[r.cat] ? r.cat : 'sonst', kat: katGelesen(r), city: '', nr: '', bem: r.bem || (r.ap && r.ap.bem) || '' };
     const filter = FILTER_NAMEN.some(x => x[0] === r.filter) ? r.filter : filterStd();
-    scan = { kind: 'edit', edit: { y, id: rid }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, filter, extra: [], pi: 0, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add', bemAuto: !!(r.ap && r.ap.bem && bemGleich(r.ap.bem, bemName(r))) };
+    scan = { kind: 'edit', edit: { y, id: rid }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, filter, extra: [], pi: 0, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add', bemAuto: !!(f.bem && bemGleich(f.bem, bemName(r))) };
     assignStep();
   }
   // Foto für den Beleg im Editor aufnehmen/ersetzen (mehrere Fotos = Seiten dieses Belegs)
@@ -2996,7 +3041,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (scan.saving || scan.laedt) return; // speichert gerade bzw. Bild wird geladen
     e.preventDefault();
     const kp = $('#scKatNeu'); if (kp && !kp.classList.contains('hidden')) { katNeuZeigen(false); const nb = $('#scCats [data-neu]'); if (nb) nb.focus(); return; } // erst nur „Neue Kategorie“ zuklappen
-    if ($('#scCv')) cancelCrop(); else scanX(); // im Zuschnitt: zurück (Editor bzw. Seite verwerfen)
+    if ($('#scCv')) cancelCrop(true); else scanX(); // im Zuschnitt: zurück (Editor bzw. Seite verwerfen)
   });
   function closeScan() {
     if (scan && scan.saving) return; // speichert gerade – Bild und Beleg müssen zusammenpassen
@@ -3008,7 +3053,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   // Scanner per ✕/Esc/„Fertig“ schließen: noch offene Fotos aus dem Stapel erst nach Rückfrage verwerfen
   async function scanX() {
     if (scan && (scan.saving || scan.laedt)) return false;
-    const seiten = scan && !scan.fertig && scan.kind === 'new' ? [scan, ...scan.extra].filter(p => p.src || p.datei || p.out) : [];
+    const seiten = scan && !scan.fertig ? [scan, ...scan.extra].filter(p => p.src || p.datei || p.out) : []; // Editor: nur neu aufgenommene Fotos haben src/datei/out
     const wert = seiten.length > 1 || seiten.some(p => p.live); // Kamera-Fotos bzw. mehrere Seiten: nicht stumm verwerfen
     if (wert) {
       const t = (seiten.length === 1 ? 'Das Foto ist' : `Die ${seiten.length} Fotos sind`) + ' noch nicht gespeichert' + (stapel.length ? ` (dazu ${stapel.length === 1 ? '1 weiteres' : stapel.length + ' weitere'} im Stapel)` : '') + ' – verwerfen?';
@@ -3047,7 +3092,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     return new Promise(res => {
     const frage = () => {
       const d = dialog(`<h2 style="margin:0 0 6px">${n} Fotos</h2><p class="muted" style="margin:0 0 14px">Gehören die Fotos zu einem Beleg (z. B. mehrseitige Hotelrechnung) oder sind es einzelne Belege?</p>
-<div class="scanpick"><button class="btn primary" data-a="ein">📄 Ein Beleg mit ${n} Seiten</button><button class="btn" data-a="einzeln">🧾 ${n} einzelne Belege nacheinander</button></div>
+<div class="scanpick"><button class="btn primary" data-a="ein">📄 Ein Beleg mit ${Math.min(n, SEITEN_MAX)} Seiten${n > SEITEN_MAX ? ` (Fotos ${SEITEN_MAX + 1}–${n} danach einzeln)` : ''}</button><button class="btn" data-a="einzeln">🧾 ${n} einzelne Belege nacheinander</button></div>
 <div class="mact"><button class="btn ghost" data-n>Abbrechen</button></div>`);
       const done = v => { closeDialog(); res(v); };
       $$('[data-a]', d).forEach(b => b.onclick = () => done(b.dataset.a));
@@ -3066,6 +3111,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       const wie = await stapelFrage(Math.min(pages.length, SEITEN_MAX * 2));
       if (!wie) { closeScan(); return; }
       if (wie === 'einzeln') { stapel = pages.slice(1); pages = pages.slice(0, 1); }
+      else if (pages.length > SEITEN_MAX) { stapel = pages.slice(SEITEN_MAX); pages = pages.slice(0, SEITEN_MAX); } // Rest nicht verwerfen: danach als einzelne Belege
     }
     const [p1, ...rest] = pages.slice(0, SEITEN_MAX).map(neueSeite);
     if (pages.length > SEITEN_MAX) toast(`Höchstens ${SEITEN_MAX} Seiten je Beleg – ${pages.length - SEITEN_MAX} Foto(s) nicht übernommen.`, true);
@@ -3088,11 +3134,18 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (scan.lesen && scan.out) { scan.lesen = false; scan.nachgelesen = false; readReceipt('quick'); }
   }
   // Zuschnitt abbrechen: altes Bild zurück (Editor), neue Folgeseite verwerfen, sonst Scan schließen
-  function cancelCrop() {
+  async function cancelCrop(frage) {
     if (!scan) return;
     const pg = scan.cropPg || scan;
     if (pg.prev) { const p = pg.prev; pg.prev = null; Object.assign(pg, p); scan.cropPg = null; naechsterZuschnitt(); return; }
-    if (pg !== scan) { scan.extra = scan.extra.filter(x => x !== pg); scan.cropPg = null; naechsterZuschnitt(); return; }
+    if (pg !== scan) {
+      if (frage === true) {
+        const my = scan, k = [scan, ...scan.extra].indexOf(pg) + 1;
+        if (!(await askConfirm(`Seite ${k} ist noch nicht gespeichert – dieses Foto verwerfen?`, 'Verwerfen'))) return;
+        if (scan !== my || scan.cropPg !== pg) return;
+      }
+      scan.extra = scan.extra.filter(x => x !== pg); scan.cropPg = null; naechsterZuschnitt(); return;
+    }
     scanX();
   }
   const pgAkt = () => (scan && scan.pi > 0 && scan.extra[scan.pi - 1]) || scan;
@@ -3134,7 +3187,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
 <div class="shead"><button class="ib" data-x aria-label="Schließen">✕</button><div><b>Beleg zuschneiden${n > 1 ? ` · Seite ${idx + 1} von ${n}` : ''}</b><span id="scHint">${hintTxt()}</span></div></div>
 <div class="stage" id="scStage"><canvas id="scCv"></canvas></div>
 <div class="sbar"><button class="btn sm ghost" data-rot>⟳ Drehen</button><button class="btn sm ghost" data-auto>Automatisch</button><button class="btn sm ghost" data-full>Ganzes Bild</button><span class="grow"></span><button class="btn primary" data-next>${mehr ? 'Nächste Seite ›' : 'Weiter ›'}</button></div></div>`;
-    $('[data-x]', el).onclick = cancelCrop;
+    $('[data-x]', el).onclick = () => cancelCrop(true);
     const cv = $('#scCv'), stage = $('#scStage');
     let disp = null, k = 1, drag = -1, loupe = null, start = null;
     const mitten = () => [0, 1, 2, 3].map(i => { const a = pg.quad[i], b = pg.quad[(i + 1) % 4]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, ang: Math.atan2(b.y - a.y, b.x - a.x) }; });
@@ -3211,8 +3264,13 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       el.querySelector('.scanbox').insertAdjacentHTML('beforeend', '<div class="sbusy over"><div class="spin"></div><div>Beleg wird entzerrt …</div></div>');
       setTimeout(() => {
         if (!scan || scan.cropPg !== pg) return;
-        try { pg.warped = window.RKScan.warp(pg.src, pg.quad, IMG_Q.dpi >= 300 ? 3600 : 2600); pg.rot = 0; pg.prev = null; if (pg.datei) pg.src = null; processOut(pg); scan.lesen = true; naechsterZuschnitt(); }
-        catch (e) { console.error(e); toast('Entzerren fehlgeschlagen.', true); cropStep(pg); }
+        try {
+          const w = window.RKScan.warp(pg.src, pg.quad, IMG_Q.dpi >= 300 ? 3600 : 2600);
+          const alt = { warped: pg.warped, rot: pg.rot, out: pg.out, size: pg.size, mini: pg.mini };
+          pg.warped = w; pg.rot = 0;
+          try { processOut(pg); } catch (e) { Object.assign(pg, alt); throw e; }
+          pg.prev = null; if (pg.datei) pg.src = null; scan.lesen = true; naechsterZuschnitt();
+        } catch (e) { console.error(e); toast('Entzerren fehlgeschlagen.', true); if (pg.src) cropStep(pg); else zuschnitt(pg); }
       }, 30);
     };
     requestAnimationFrame(layoutCv);
@@ -3278,13 +3336,13 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const streifen = () => {
       const st = $('#lvStrip', ov);
       st.innerHTML = L.pages.map((p, i) => `<div class="lvth"><img src="${p.mini}" alt="Foto ${i + 1}">${p.unscharf ? '<span class="lvw" title="Foto wirkt unscharf">⚠</span>' : ''}<button type="button" data-del="${i}" aria-label="Foto ${i + 1} löschen">✕</button></div>`).join('');
-      $$('[data-del]', st).forEach(b => b.onclick = () => { L.pages.splice(+b.dataset.del, 1); L.entsch = null; streifen(); });
+      $$('[data-del]', st).forEach(b => b.onclick = () => { const jetzt = Date.now(); if (jetzt - (L.wegT || 0) < 500) return; L.wegT = jetzt; L.pages.splice(+b.dataset.del, 1); L.entsch = null; streifen(); });
       const d = $('[data-done]', ov); d.disabled = !L.pages.length; $('b', d).textContent = L.pages.length;
       st.scrollLeft = st.scrollWidth;
     };
     const voll = () => L.pages.length >= SEITEN_MAX * 2;
     const ausloesen = async art => {
-      if (L.busy || L.closed || !video.videoWidth) return;
+      if (L.busy || L.closed || L.pause || !video.videoWidth) return;
       if (voll()) { if (art !== 'auto') toast(`Höchstens ${SEITEN_MAX * 2} Fotos auf einmal – bitte „Fertig“.`, true); return; }
       L.busy = true;
       try {
@@ -3361,7 +3419,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     };
     const loop = () => {
       clearTimeout(L.timer); if (L.closed) return;
-      L.timer = setTimeout(() => { if (L.closed) return; if (!L.busy && !document.hidden && L.stream) { try { schritt(); } catch (e) { console.error(e); } } loop(); }, 160);
+      L.timer = setTimeout(() => { if (L.closed) return; if (!L.busy && !L.pause && !document.hidden && L.stream) { try { schritt(); } catch (e) { console.error(e); } } loop(); }, 160);
     };
     const stopStream = () => { if (L.stream) { L.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) { /* ignore */ } }); L.stream = null; L.track = null; } try { video.srcObject = null; } catch (e) { /* ignore */ } };
     const torchBtn = () => { const b = $('[data-torch]', ov); b.setAttribute('aria-pressed', L.torch); b.classList.toggle('an', L.torch); };
@@ -3403,7 +3461,11 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     }
     L.zu = zu;
     const schliessen = async () => {
-      if (L.pages.length && !(await askConfirm(`${L.pages.length === 1 ? '1 Foto' : L.pages.length + ' Fotos'} verwerfen?`, 'Verwerfen'))) return;
+      if (L.pages.length) {
+        L.pause = true; let ok = false;
+        try { ok = await askConfirm(`${L.pages.length === 1 ? '1 Foto' : L.pages.length + ' Fotos'} verwerfen?`, 'Verwerfen'); } finally { L.pause = false; }
+        if (!ok) return;
+      }
       zu();
     };
     document.addEventListener('visibilitychange', vis); document.addEventListener('keydown', taste, true);
@@ -3645,7 +3707,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     box.hidden = false;
     box.innerHTML = `<span class="gl">${n} Seiten</span>` + Array.from({ length: n }, (_, i) => `<span class="pgc${i === scan.pi ? ' act' : ''}"><button type="button" data-pi="${i}" aria-pressed="${i === scan.pi}" aria-label="Seite ${i + 1} zeigen">${alle && alle[i].mini ? `<img src="${alle[i].mini}" alt="">` : ''}<span>S. ${i + 1}</span></button>${alle ? `<button type="button" class="pgx" data-pdel="${i}" aria-label="Seite ${i + 1} entfernen" title="Seite entfernen">✕</button>` : ''}</span>`).join('');
     $$('[data-pi]', box).forEach(b => b.onclick = () => { if (scan.pi === +b.dataset.pi) return; scan.pi = +b.dataset.pi; showOut(); });
-    $$('[data-pdel]', box).forEach(b => b.onclick = () => seiteWeg(+b.dataset.pdel));
+    $$('[data-pdel]', box).forEach(b => b.onclick = () => { const jetzt = Date.now(); if (jetzt - (scan.wegT || 0) < 500) return; scan.wegT = jetzt; seiteWeg(+b.dataset.pdel); });
   }
   function amtValue() { const t = String(scan.f.amt || '').trim(); if (!t) return null; const v = parseNum(t); return v === undefined || v === null || !(v > 0) ? undefined : round2(v); }
   // nach Excel-Import: Beleg ist nicht mehr mit einer Zelle verknüpft (Betrag steht bereits in der Excel-Datei)
@@ -3729,8 +3791,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     tg.innerHTML = h;
     $$('input[name=scMode]', tg).forEach(r => r.onchange = () => { scan.mode = r.value; });
     const so = $('#scSetOrt', tg); if (so) so.onchange = () => { scan.setOrt = so.checked; };
-    const mk = $('[data-mky]', tg); if (mk) mk.onclick = () => { if (cloud && (!cloud.ready || cloud.readonly)) { toast('Speicher nicht verbunden.', true); return; } createYear(+mk.dataset.mky); save(); renderSide(); updAssign(); toast(`Jahr ${mk.dataset.mky} angelegt.`); };
-    const sv = $('[data-save]'); if (sv) sv.disabled = !ok;
+    const mk = $('[data-mky]', tg); if (mk) mk.onclick = () => { if (cloud && (!cloud.ready || cloud.readonly)) { toast('Speicher nicht verbunden.', true); return; } createYear(+mk.dataset.mky); applyOdo(); save(); renderSide(); updAssign(); toast(`Jahr ${mk.dataset.mky} angelegt.`); };
+    const sv = $('[data-save]'); if (sv) sv.disabled = !ok || !!scan.saving;
   }
   function readStatus(msg, kind) {
     if (!scan) return;
@@ -3752,7 +3814,10 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (ARTIFACT) {
       if (sampleOff) { readStatus('Bitte Datum und Betrag eingeben.', 'info'); return; }
       let sample = null; try { sample = await window.claude.use('sample'); } catch (e) { sample = null; }
-      let lim = null; try { lim = sample ? await sample.limits() : null; } catch (e) { lim = null; }
+      let lim = null, limFehler = null; try { lim = sample ? await sample.limits() : null; } catch (e) { lim = null; limFehler = e; }
+      if (my !== scan) return;
+      const AUS = ['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'images_unavailable'];
+      if (sample && limFehler && !AUS.includes(limFehler.code)) { readStatus('Lesen gerade nicht möglich (keine Verbindung?) – bitte Werte eingeben oder <button class="link" data-again>erneut versuchen</button>.', 'warn'); return; }
       if (!sample || !lim || !lim.images) { sampleOff = true; readStatus('Automatisches Lesen ist hier nicht verfügbar – bitte Datum und Betrag eingeben.', 'info'); return; }
       if (my !== scan) return;
       if (scan.ctl) try { scan.ctl.abort(); } catch (e) { /* ignore */ }
@@ -3781,7 +3846,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         const c = e && e.code;
         // Nachlesen gescheitert: die Warnung der Gegenprobe bleibt stehen (die schnell gelesenen Werte stehen ja in den Feldern)
         const vor = nachlesen && scan.pruefQ ? scan.pruefQ + '<br>' : '';
-        if (c === 'cancelled') readStatus(vor ? vor + 'Genaueres Lesen abgebrochen.' : 'Lesen abgebrochen – bitte Werte eingeben.', vor ? 'warn' : 'info');
+        if (c === 'cancelled' || c === 'aborted' || ctl.signal.aborted) readStatus(vor ? vor + 'Genaueres Lesen abgebrochen.' : 'Lesen abgebrochen – bitte Werte eingeben.', vor ? 'warn' : 'info');
         else if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared' || c === 'capability_disabled' || c === 'capability_removed' || c === 'images_unavailable') { sampleOff = true; readStatus(vor + 'Automatisches Lesen nicht erlaubt – bitte Datum und Betrag eingeben.', vor ? 'warn' : 'info'); }
         else if (c === 'rate_limited') readStatus(vor + 'Gerade zu viele Anfragen – bitte Werte eingeben oder später <button class="link" data-again>erneut lesen</button>.', 'warn');
         else readStatus(vor + `Beleg konnte nicht ${vor ? 'genauer ' : ''}gelesen werden. <button class="link" data-again>Erneut versuchen</button>`, 'warn');
@@ -3827,6 +3892,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   // gelesenen Text säubern: keine Steuerzeichen, je Zeile einfache Leerzeichen, höchstens 2000 Zeichen
   const belegText = t => typeof t !== 'string' ? '' : t.replace(/\r/g, '').split('\n').map(l => l.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, 2000);
   function applyRead(r, tier) {
+    if (!scan || scan.saving || scan.fertig) return;
     if (!r || typeof r !== 'object') { readStatus('Beleg konnte nicht gelesen werden – bitte Werte eingeben.', 'warn'); return; }
     const S = window.RKScan;
     const iso = typeof r.datum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.datum) && isoSerial(r.datum) ? r.datum : null;
@@ -3885,14 +3951,22 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const i = raw.toLowerCase().indexOf(bemPad(name)); if (i < 0) return null;
     return (raw.slice(0, i) + raw.slice(i + String(name).trim().length + 2)).replace(/^(,\s*)+|(,\s*)+$/g, '').trim();
   }
-  function bemZeige(r) { const b = bemText(r && r.ap && r.ap.bem); if (!b) return ''; const n = bemName(r); return n && bemGleich(b, n) ? '' : b; }
+  function bemZeige(r) { const b = bemText(r && (r.bem || (r.ap && r.ap.bem))); if (!b) return ''; const n = bemName(r); return n && bemGleich(b, n) ? '' : b; }
   function bemName(r) { const c = CAT[r && r.cat]; if (!c || c.nr !== 'AG') return ''; const k = rCat(r); return katName(k.short || k.label).trim(); }
-  const bemAnderer = (y, r, name) => Object.values(receiptsOf(y)).some(o => o.id !== r.id && o.sheet === r.sheet && o.row === r.row && o.ap && o.ap.nrRef && o.ap.bem && bemGleich(o.ap.bem, name));
+  const bemAnderer = (y, r, name, teil) => Object.values(receiptsOf(y)).some(o => o.id !== r.id && o.sheet === r.sheet && o.row === r.row && o.ap && o.ap.nrRef && o.ap.bem && (teil ? bemHat(o.ap.bem, name) : bemGleich(o.ap.bem, name)));
   // Text aus der Bemerkung nehmen, wenn kein anderer Beleg dieser Zeile ihn braucht (aktuelles Jahr = y)
   function bemWeg(y, r, name) {
     if (!name || !r.sheet || !r.row || bemAnderer(y, r, name)) return;
-    const ref = 'AH' + r.row; const nv = bemOhne(val(r.sheet, ref), name);
-    if (nv !== null) setCell(r.sheet, ref, nv ? { v: nv } : undefined);
+    const ref = 'AH' + r.row; const cur = val(r.sheet, ref); let nv = bemOhne(cur, name);
+    if (nv === null) return;
+    // Einträge anderer Belege dieser Zeile: ist der Name Teil ihres Textes → nichts herausnehmen; ist ihr Text Teil des Namens → wieder anhängen
+    for (const o of Object.values(receiptsOf(y))) {
+      if (o.id === r.id || o.sheet !== r.sheet || o.row !== r.row || !o.ap || !o.ap.nrRef || !o.ap.bem) continue;
+      if (!bemHat(cur, o.ap.bem) || bemHat(nv, o.ap.bem)) continue;
+      if (bemHat(o.ap.bem, name)) return;
+      nv = nv ? nv + ', ' + o.ap.bem : o.ap.bem;
+    }
+    setCell(r.sheet, ref, nv ? { v: nv } : undefined);
   }
   // Text eintragen (aktuelles Jahr = y); liefert ihn, wenn er nun vom Beleg stammt
   function bemDazu(y, r, name) {
@@ -3900,14 +3974,15 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const ref = 'AH' + r.row; const cur = val(r.sheet, ref);
     if (!bemHat(cur, name)) { const alt = cur === null || cur === undefined ? '' : String(cur).trim(); setCell(r.sheet, ref, { v: alt ? alt + ', ' + name : name }); return name; }
     // steht schon da: nur „mitbesitzen“, wenn ein anderer Beleg dieser Zeile ihn eingetragen hat (eigene Eingabe bleibt unangetastet)
-    return bemAnderer(y, r, name) ? name : null;
+    return bemAnderer(y, r, name, true) ? name : null;
   }
   // Betrag und Beleg-Nr. in die Tageszeile eintragen (aktuelles Jahr = t.y)
   function applyReceipt(t, c, amt, nr, mode, cityIn) {
     const sheet = t.sheet, row = t.row, ref = c.col + row, nrRef = c.nr + row;
     const cur = val(sheet, ref);
     const ap = { ref, nrRef, mode: mode || 'add', add: amt || 0, prev: typeof cur === 'number' ? cur : null };
-    if (amt) setCell(sheet, ref, { v: ap.mode === 'set' || typeof cur !== 'number' ? amt : round2(cur + amt) });
+    const oc = ovs(sheet)[ref]; if (oc && oc.f && ap.mode === 'set' && amt) ap.prevF = oc.f; // ersetzte eigene Formel merken
+    if (amt) setCell(sheet, ref, ap.mode !== 'set' && oc && oc.f && typeof cur === 'number' ? { f: '(' + oc.f + ')+' + fZahl(amt) } : { v: ap.mode === 'set' || typeof cur !== 'number' ? amt : round2(cur + amt) });
     const nv = val(sheet, nrRef); const old = nv === null || nv === undefined ? '' : String(nv).trim();
     setCell(sheet, nrRef, { v: old ? old + '+' + nr : String(nr) });
     ap.nrPrev = old;
@@ -3916,6 +3991,17 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (city && !orte && scan && scan.setOrt !== false && !hasOverride(sheet, 'C' + row)) { setCell(sheet, 'C' + row, { v: city }); ap.ort = city; }
     return ap;
   }
+  // eigene Formel in der Betragszelle bleibt erhalten: Beleg als „(Formel)+Betrag“, beim Zurücknehmen wieder die Formel
+  const fZahl = n => String(round2(n));
+  const klammerOk = t => { let d = 0; for (const ch of t) { if (ch === '(') d++; else if (ch === ')' && --d < 0) return false; } return d === 0; };
+  function formelOhne(f, amt) { const suf = ')+' + fZahl(amt); return f && f.startsWith('(') && f.endsWith(suf) && klammerOk(f.slice(1, -suf.length)) ? f.slice(1, -suf.length) : null; }
+  function zelleWeg(sheet, ap, amt, nv) {
+    const oc = ovs(sheet)[ap.ref];
+    const inner = ap.mode !== 'set' && oc && oc.f ? formelOhne(oc.f, amt) : null;
+    if (inner) { setCell(sheet, ap.ref, { f: inner }); return; }
+    if (ap.mode === 'set' && ap.prevF && oc && !oc.f && Math.abs(nv - (+ap.prev || 0)) < 0.005) { setCell(sheet, ap.ref, { f: ap.prevF }); return; }
+    setCell(sheet, ap.ref, Math.abs(nv) < 0.005 ? undefined : { v: nv });
+  }
   // Eintrag eines Belegs aus der Tabelle zurücknehmen (aktuelles Jahr = y); liefert den Plan (für Hinweise)
   function unapplyReceipt(y, r) {
     const ap = r.ap || {}; const sheet = r.sheet;
@@ -3923,7 +4009,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (pl.kind === 'replaced') {
       const sp = +pl.laterSet.ap.prev || 0; const prev = ap.prev !== null && ap.prev !== undefined && isFinite(+ap.prev) ? +ap.prev : 0;
       pl.laterSet.ap = Object.assign({}, pl.laterSet.ap, { prev: Math.max(0, round2(ap.mode === 'set' ? sp - r.amt + prev : sp - r.amt)) });
-    } else if (pl.kind === 'sub') setCell(sheet, ap.ref, Math.abs(pl.nv) < 0.005 ? undefined : { v: pl.nv });
+    } else if (pl.kind === 'sub') zelleWeg(sheet, ap, r.amt, pl.nv);
     if (ap.nrRef) {
       const nv = val(sheet, ap.nrRef); const toks = String(nv === null || nv === undefined ? '' : nv).split('+').map(s => s.trim()).filter(Boolean);
       const i = toks.indexOf(String(r.nr)); if (i >= 0) { toks.splice(i, 1); setCell(sheet, ap.nrRef, toks.length ? { v: toks.join('+') } : undefined); }
@@ -3937,6 +4023,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     return pl;
   }
   async function saveScan() {
+    if (!scan || scan.saving) return; // speichert schon (Knopf kann durch updAssign wieder frei sein)
     const kn = $('#scKName');
     if (scan && kn && katName(kn.value)) {
       if (!katUebernehmen()) return;
@@ -3950,6 +4037,11 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (btn) { btn.disabled = true; btn.textContent = 'Wird gespeichert …'; }
     scan.saving = true;
     const S = window.RKScan; const t = scan.target; const c = CAT[scan.f.cat];
+    // alles, was gespeichert wird, jetzt festhalten: ein Leseergebnis/Tipp während des Hochladens ändert sonst Datum, Ort, Bild und Maße
+    const lesAbgebr = !!scan.ctl; if (scan.ctl) { const lc = scan.ctl; scan.ctl = null; try { lc.abort(); } catch (e) { /* ignore */ } }
+    const f = Object.assign({}, scan.f), mode = scan.mode, filter = scan.filter, paper = scan.paper, size = scan.size, out = scan.out;
+    const txt = scan.read && typeof scan.read.text === 'string' ? scan.read.text : '';
+    const ex = out ? scan.extra.filter(p => p.out && p.size).map(p => ({ out: p.out, size: p.size })) : [];
     let neuBilder = null;
     try {
       if (cloud && (!cloud.ready || cloud.readonly)) throw new Error('Speicher nicht verbunden');
@@ -3958,9 +4050,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       const rid = ed ? ed.id : newRid();
       // Bild: nur der Beleg, Auflösung passend zur echten Größe (≈ 200 dpi)
       let img = null; const seiten = [];
-      if (scan.out) {
+      if (out) {
         // gewählte Auflösung; Folgeseiten unter neuen IDs (alte bleiben, bis der Beleg gespeichert ist), Seite 1 zuletzt
-        const ex = scan.extra.filter(p => p.out && p.size);
         const gen = Date.now().toString(36), pre = rid.length + gen.length + 2 <= 40 ? rid : rid.slice(0, 40 - gen.length - 2);
         neuBilder = [];
         try {
@@ -3969,18 +4060,18 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
             const j2 = S.toJpeg(ex[i].out, Object.assign({ mmW: ex[i].size.w }, imgQ())); neuBilder.push(id); await putImage(id, j2.url);
             seiten.push({ id, mm: [Math.round(ex[i].size.w), Math.round(ex[i].size.h)], px: [j2.w, j2.h] });
           }
-          const jp = S.toJpeg(scan.out, Object.assign({ mmW: scan.size.w }, imgQ())); await putImage(rid, jp.url); img = jp;
+          const jp = S.toJpeg(out, Object.assign({ mmW: size.w }, imgQ())); await putImage(rid, jp.url); img = jp;
         } catch (e) { for (const id of neuBilder) delImage(id); neuBilder = null; throw e; }
       }
-      const vendor = String(scan.f.vendor || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      const vendor = String(f.vendor || '').replace(/\s+/g, ' ').trim().slice(0, 80);
       let rec, warn = '';
       if (!ed) {
         if (state.current !== t.y) { state.current = t.y; rebuild(); }
         const nr = nrIn === null ? nextNr(t.y, t.sheet, wb) : nrIn;
-        const ap = applyReceipt(t, c, amt, nr, scan.mode, scan.f.city);
-        rec = { id: rid, y: t.y, sheet: t.sheet, row: t.row, date: scan.f.date, cat: c.k, amt: amt || null, nr, vendor, at: new Date().toISOString(), ap };
+        const ap = applyReceipt(t, c, amt, nr, mode, f.city);
+        rec = { id: rid, y: t.y, sheet: t.sheet, row: t.row, date: f.date, cat: c.k, amt: amt || null, nr, vendor, at: new Date().toISOString(), ap };
       } else {
-        rec = Object.assign({}, ed, { date: scan.f.date, vendor });
+        rec = Object.assign({}, ed, { date: f.date, vendor });
         const nr = nrIn !== null ? nrIn : (ed.y === t.y && ed.sheet === t.sheet ? ed.nr : null);
         const oldAmt = round2(ed.amt || 0), newAmt = round2(amt || 0);
         const sameCell = ed.y === t.y && ed.sheet === t.sheet && ed.row === t.row && ed.cat === c.k && ed.ap && ed.ap.ref;
@@ -3994,14 +4085,17 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
           const ap = Object.assign({}, ed.ap); const ref = ap.ref; const sheet = t.sheet;
           if (oldAmt !== newAmt) {
             if (!oldAmt) {
-              const cur = val(sheet, ref); const mode = scan.mode || 'add';
-              setCell(sheet, ref, { v: mode === 'set' || typeof cur !== 'number' ? newAmt : round2(cur + newAmt) });
-              Object.assign(ap, { mode, add: newAmt, prev: typeof cur === 'number' ? cur : null });
+              const cur = val(sheet, ref); const md = mode || 'add';
+              setCell(sheet, ref, { v: md === 'set' || typeof cur !== 'number' ? newAmt : round2(cur + newAmt) });
+              Object.assign(ap, { mode: md, add: newAmt, prev: typeof cur === 'number' ? cur : null });
             } else {
               const pl = deletePlan(t.y, ed);
               if (pl.kind === 'sub') {
                 const cur = val(sheet, ref); const nv = newAmt ? round2((typeof cur === 'number' ? cur : 0) - oldAmt + newAmt) : pl.nv;
-                setCell(sheet, ref, Math.abs(nv) < 0.005 ? undefined : { v: nv });
+                const oc = ovs(sheet)[ref], inner = ap.mode !== 'set' && oc && oc.f ? formelOhne(oc.f, oldAmt) : null;
+                if (inner && newAmt) setCell(sheet, ref, { f: '(' + inner + ')+' + fZahl(newAmt) });
+                else if (!newAmt) zelleWeg(sheet, ap, oldAmt, nv);
+                else setCell(sheet, ref, Math.abs(nv) < 0.005 ? undefined : { v: nv });
                 if (newAmt) ap.add = newAmt;
               } else if (pl.kind === 'replaced') {
                 pl.laterSet.ap = Object.assign({}, pl.laterSet.ap, { prev: Math.max(0, round2((+pl.laterSet.ap.prev || 0) - oldAmt + newAmt)) });
@@ -4023,21 +4117,22 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
           if (pl.kind === 'warn' || pl.kind === 'gone') warn = ' Hinweis:' + pl.msg;
           if (state.current !== t.y) { state.current = t.y; rebuild(); }
           const nr2 = nr === null ? nextNr(t.y, t.sheet, wb) : nr;
-          const ap = applyReceipt(t, c, amt, nr2, scan.mode, scan.f.city);
+          const ap = applyReceipt(t, c, amt, nr2, mode, f.city);
           Object.assign(rec, { y: t.y, sheet: t.sheet, row: t.row, cat: c.k, amt: amt || null, nr: nr2, ap, at: new Date().toISOString() });
           if (ed.y !== t.y) { delete receiptsOf(ed.y)[rid]; deleteDoc(`y${ed.y}-b-${rid}`); }
         }
       }
       if (img) {
-        rec.filter = scan.filter;
+        rec.filter = filter;
         if (seiten.length) rec.seiten = seiten; else delete rec.seiten;
-        const tx = scan.read && typeof scan.read.text === 'string' ? scan.read.text : ''; if (tx) rec.txt = tx; else delete rec.txt;
+        if (txt) rec.txt = txt; else delete rec.txt;
       }
-      if (img) { thumbSaved.delete(rid); thumbOk.delete(rid); Object.assign(rec, { color: scan.filter === 'farbe' || scan.filter === 'orig', paper: scan.paper, mm: [Math.round(scan.size.w), Math.round(scan.size.h)], px: [img.w, img.h], thumb: S.thumb(scan.out, 180, 260) }); delete rec.noimg; }
+      if (img) { thumbSaved.delete(rid); thumbOk.delete(rid); Object.assign(rec, { color: filter === 'farbe' || filter === 'orig', paper, mm: [Math.round(size.w), Math.round(size.h)], px: [img.w, img.h], thumb: S.thumb(out, 180, 260) }); delete rec.noimg; }
       else if (!ed) Object.assign(rec, { noimg: true, paper: null, mm: null, px: null, thumb: null });
-      if (scan.f.kat && katName(scan.f.kat.n)) rec.kat = { n: katName(scan.f.kat.n), i: katIco(scan.f.kat.i, '🏷') }; else delete rec.kat;
+      if (f.kat && katName(f.kat.n)) rec.kat = { n: katName(f.kat.n), i: katIco(f.kat.i, '🏷') }; else delete rec.kat;
+      { const nb = bemText(f.bem); if (nb) rec.bem = nb; else delete rec.bem; } // eingegebene Bemerkung gehört zum Beleg
       if (rec.ap && rec.ap.nrRef && state.current === rec.y) {
-        const neu = bemText(scan.f.bem), alt = rec.ap.bem || null;
+        const neu = bemText(f.bem), alt = rec.ap.bem || null;
         if (!alt || !neu || !bemGleich(alt, neu)) {
           const ap = Object.assign({}, rec.ap); delete ap.bem;
           if (alt) bemWeg(rec.y, Object.assign({}, rec, { ap }), alt);
@@ -4049,7 +4144,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       state.ui.month = t.sheet; state.ui.view = 'month';
       save();
       neuBilder = null; // gespeichert: neue Bilder gehören jetzt zum Beleg
-      if (img && ed) delBelegBilder(rid, ed, new Set(bildIds(rec, rid))); // alte Seiten der vorigen Fassung
+      if (img && ed) nachGespeichert(rec, bildIds(ed, rid).filter(id => !bildIds(rec, rid).includes(id))); // alte Seiten der vorigen Fassung
       if (scan) scan.saving = false;
       if (ed) { closeScan(); toast(`Beleg Nr. ${rec.nr} geändert.` + warn, !!warn); }
       else doneStep(rec);
@@ -4059,7 +4154,16 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       console.error(e);
       toast('Beleg konnte nicht gespeichert werden' + (e && e.message ? ': ' + e.message : '') + '.', true);
       if (btn) { btn.disabled = false; btn.textContent = btnTxt; }
+      if (scan && lesAbgebr) readStatus('Lesen wurde beim Speichern abgebrochen. <button class="link" data-again>Erneut lesen</button>', 'info');
     }
+  }
+  // alte Seiten einer vorigen Fassung erst löschen, wenn die neue Fassung des Belegs sicher gespeichert ist
+  function nachGespeichert(rec, alt) {
+    if (!alt.length) return;
+    const weg = () => { for (const id of alt) delImage(id); };
+    if (!cloud) { if (!ARTIFACT) { flushSave(); if (localFail) return; } weg(); return; }
+    const id = `y${rec.y}-b-${rec.id}`, vor = cloud.nach[id];
+    cloud.nach[id] = { want: JSON.stringify(bildIds(rec, rec.id)), f: vor ? () => { vor.f(); weg(); } : weg };
   }
   function doneStep(r) {
     const el = scanEl(); const c = rCat(r);
@@ -4129,7 +4233,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         add('Geschäft', suchText(b.vendor), false);
         add('Kategorie', c.label, false);
         if (c.eigen) add('Spalte', (CAT[b.cat] || CAT.sonst).label, false);
-        add('Bemerkung', suchText(b.ap && b.ap.bem), false);
+        add('Bemerkung', suchText(b.bem || (b.ap && b.ap.bem)), false);
         add('Betrag', typeof b.amt === 'number' && b.amt ? suchText(b.amt, 'money') : '', true, typeof b.amt === 'number' ? suchAlt(b.amt, 'money') : '');
         add('Beleg-Nr.', b.nr ? 'Nr. ' + b.nr : '', false);
         if (b.nr) add('', String(b.nr), true);
@@ -4534,10 +4638,10 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
 
   // ---------------- Dialoge (statt alert/confirm/prompt – im Artifact nicht verfügbar) ----------------
   function dialog(html) {
-    const d = $('#dlg'); d.innerHTML = `<div class="mbox">${html}</div>`; d.classList.remove('hidden');
+    const d = $('#dlg'); d.onclick = null; d.innerHTML = `<div class="mbox">${html}</div>`; d.classList.remove('hidden');
     return d;
   }
-  function closeDialog() { const d = $('#dlg'); d.classList.add('hidden'); d.innerHTML = ''; }
+  function closeDialog() { const d = $('#dlg'); d.onclick = null; d.classList.add('hidden'); d.innerHTML = ''; }
   function askConfirm(msg, ok) {
     return new Promise(res => {
       const d = dialog(`<p style="font-size:15px;line-height:1.5;margin:0 0 6px">${esc(msg)}</p><div class="mact"><button class="btn ghost" data-n>Abbrechen</button><button class="btn primary" data-y>${esc(ok || 'OK')}</button></div>`);
