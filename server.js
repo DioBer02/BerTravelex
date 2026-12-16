@@ -1,7 +1,7 @@
 'use strict';
 // leoBerTravelex – Server ohne Zusatzpakete (Node ≥ 20).
 // Liefert die App aus, speichert alle Daten im WebDAV (z. B. MagentaCLOUD) oder in einem lokalen Ordner,
-// liest den Kilometerstand des Renault morgens (05:00) und abends (23:59) und liest Belege mit Claude.
+// liest den Kilometerstand des Renault morgens um 05:00 (Ende Vortag + Anfang heute) und liest Belege mit Claude.
 // Die Oberfläche spricht nur über window.claude.use(...) mit der Außenwelt; public/shim.js bildet das auf diese API ab.
 const http = require('http');
 const fs = require('fs');
@@ -181,27 +181,26 @@ function writeReading(iso, which, km, at, vorl) {
 }
 // Für Tests lässt sich die Uhr des Zeitplans verstellen (BT_JETZT = ISO-Zeit); im Betrieb nie gesetzt.
 const jetzt = () => (env.BT_JETZT && !PROD ? new Date(env.BT_JETZT) : new Date());
-// Vorläufiger Stand: nur ein eigener vorläufiger Renault-Stand darf ersetzt werden – nie ein endgültiger oder einer von Hand.
+// Vorläufiger Stand (Knopf): nur ein eigener vorläufiger Renault-Stand darf ersetzt werden – nie ein endgültiger oder einer von Hand.
 const ersetzbar = (r) => !r || (r.src === 'renault' && r.vorl === true);
 async function rnTick(now = jetzt()) {
   if (RN.busy || !rnConfigured()) return;
-  // feste Ablesung (05:00 Anfang, 23:59 Ende) – ersetzt am Abend den vorläufigen Stand (Knopf) des Tages
-  let ziel = null; // { iso, which }
+  // eine feste Ablesung am Tag: 05:00 = Tacho Anfang heute und Tacho Ende gestern (ersetzt den vorläufigen Stand vom Knopf)
   const due = zeit.faellig(now);
-  if (due && (due.which === 'e' ? ersetzbar(readingOf(due.iso, 'e')) : !readingOf(due.iso, due.which))) ziel = { iso: due.iso, which: due.which };
-  if (!ziel) return; // nichts fällig oder schon da (auch eine eigene Eingabe von Hand bleibt)
-  if (RN.badKey === credKey()) return;                 // falsches Passwort: erst nach Änderung bei Render wieder
+  if (!due || readingOf(due.iso, 's')) return; // nichts fällig oder schon da (auch eine eigene Eingabe von Hand bleibt)
+  if (RN.badKey === credKey()) return;          // falsches Passwort: erst nach Änderung bei Render wieder
   if (Date.now() < RN.nextTry) return;
   RN.busy = true;
   try {
     const r = await rnRead();
-    const da = readingOf(ziel.iso, ziel.which);
-    if (ziel.which === 's' ? da : !ersetzbar(da)) return; // inzwischen von Hand eingetragen
-    const wort = ziel.which === 's' ? 'Anfang' : 'Ende';
-    writeReading(ziel.iso, ziel.which, r.km, now.toISOString());
-    setStatus(true, `Renault: ${deKm(r.km)} km um ${hhmm(now)} als Tacho ${wort} vom ${ddmm(ziel.iso)} übernommen`, { km: r.km });
+    if (readingOf(due.iso, 's')) return; // inzwischen von Hand eingetragen
+    const gestern = zeit.isoAdd(due.iso, -1);
+    const mitEnde = ersetzbar(readingOf(gestern, 'e'));
+    writeReading(due.iso, 's', r.km, now.toISOString());
+    if (mitEnde) writeReading(gestern, 'e', r.km, now.toISOString());
+    setStatus(true, `Renault: ${deKm(r.km)} km um ${hhmm(now)} als ${mitEnde ? `Tacho Ende vom ${ddmm(gestern)} und ` : ''}Tacho Anfang vom ${ddmm(due.iso)} übernommen`, { km: r.km });
     RN.nextTry = 0; RN.fails = 0;
-    console.log('km-Stand', ziel.iso, ziel.which, r.km);
+    console.log('km-Stand', due.iso, 's' + (mitEnde ? ' + ' + gestern + ' e' : ''), r.km);
   } catch (e) {
     RN.fails = (RN.fails || 0) + 1;
     if (e.badLogin) RN.badKey = credKey();
@@ -314,11 +313,11 @@ async function handle(req, res) {
       const r = await rnRead(); RN.badKey = null;
       const da = readingOf(iso, 'e');
       if (!ersetzbar(da)) {
-        const msg = `Renault: ${deKm(r.km)} km – Tacho Ende vom ${ddmm(iso)} ist schon ${da.src === 'renault' ? 'endgültig (23:59)' : 'von Hand'} eingetragen und bleibt.`;
+        const msg = `Renault: ${deKm(r.km)} km – Tacho Ende vom ${ddmm(iso)} ist schon ${da.src === 'renault' ? 'endgültig (05:00 am Folgetag)' : 'von Hand'} eingetragen und bleibt.`;
         return json(res, 200, { ok: true, km: r.km, iso, kept: true, msg });
       }
       writeReading(iso, 'e', r.km, now.toISOString(), true);
-      const msg = `Renault: ${deKm(r.km)} km um ${hhmm(now)} als vorläufiges Tacho Ende vom ${ddmm(iso)} eingetragen – endgültig um 23:59`;
+      const msg = `Renault: ${deKm(r.km)} km um ${hhmm(now)} als vorläufiges Tacho Ende vom ${ddmm(iso)} eingetragen – endgültig wird es morgen um 05:00`;
       setStatus(true, msg, { km: r.km });
       return json(res, 200, { ok: true, km: r.km, iso, msg });
     } catch (e) {
@@ -346,7 +345,7 @@ const server = http.createServer((req, res) => {
 });
 
 // ---------- Wach halten ----------
-// Render (kostenlos) schläft nach 15 Minuten ohne Aufruf. Um 05:00 und 23:59 muss der Server wach sein: Die GitHub-Aufgabe
+// Render (kostenlos) schläft nach 15 Minuten ohne Aufruf. Um 05:00 muss der Server wach sein: Die GitHub-Aufgabe
 // „Server wecken“ ruft ihn vorher auf, danach hält er sich in diesen Zeiten selbst wach.
 const SELF_URL = (env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
 let timers = [];

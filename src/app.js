@@ -806,7 +806,7 @@ ${tabsR ? actHtml : ''}</div>`;
     <div class="period" id="period"></div>
   </div>
   <div class="actions">
-    ${tab === 'kfz' && kmKnopf() ? '<button class="btn ghost kmjetzt" id="btnKm" title="Aktuellen km-Stand vom Renault holen – als vorläufiges Tacho Ende von heute (endgültig um 23:59)">⟳ km-Stand</button>' : ''}
+    ${tab === 'kfz' && kmKnopf() ? '<button class="btn ghost kmjetzt" id="btnKm" title="Aktuellen km-Stand vom Renault holen – als vorläufiges Tacho Ende von heute (endgültig mit dem Stand morgen um 05:00)">⟳ km-Stand</button>' : ''}
     <button class="btn ghost heute" id="btnHeute" title="Zum heutigen Tag springen">Heute</button>
     <button class="btn ghost" id="prevM" title="Vormonat">‹</button>
     <button class="btn ghost" id="nextM" title="Folgemonat">›</button>
@@ -1182,7 +1182,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       const oc = ov ? ovs(m)[ref] : null;
       const auto = isOdoCell(oc), vj = !!(oc && oc.src === 'vj');
       inp.classList.toggle('odo', auto);
-      if (auto) { inp.value = inputDisplay(m, ref, inp.dataset.kind); inp.placeholder = ''; inp.classList.remove('ovr'); inp.title = 'Automatisch aus dem Kilometerstand (Renault, 05:00 / 23:59) – überschreiben oder leeren möglich'; return; }
+      if (auto) { inp.value = inputDisplay(m, ref, inp.dataset.kind); inp.placeholder = ''; inp.classList.remove('ovr'); inp.title = 'Automatisch aus dem Kilometerstand (Renault, Stand um 05:00) – überschreiben oder leeren möglich'; return; }
       if (vj) { inp.value = ''; inp.placeholder = disp(m, ref) + '  ƒ'; inp.classList.remove('ovr'); inp.title = 'Automatisch: Tacho-Ende Dezember des Vorjahres – Eingabe überschreibt'; return; }
       if (inp.dataset.formula) {
         const auto = disp(m, ref);
@@ -1841,9 +1841,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     try { if (cloud) await imgCol().doc(rid).delete(); else if (!ARTIFACT) await idbOp('readwrite', st => st.delete(rid)); } catch (e) { /* bleibt als Leiche, stört nicht */ }
   }
 
-  // ---- Kilometerstand (Renault): 05:00 = Tacho Anfang, 23:59 = Tacho Ende ----
-  // Der Server liest den km-Stand morgens und abends und legt ihn in odo-YYYY-MM ab; Ablesungen von Hand gehen genauso.
-  // Für jeden Tag bis heute: Anfang = Ablesung morgens (sonst Ende des Vortags), Ende = Ablesung abends (sonst Anfang des Folgetags).
+  // ---- Kilometerstand (Renault): Stand um 05:00 = Tacho Ende des Vortags und Tacho Anfang des Tages ----
+  // Der Server liest den km-Stand morgens und legt ihn in odo-YYYY-MM ab (s heute, e gestern); Ablesungen von Hand gehen genauso.
+  // Für jeden Tag bis heute: Anfang = s (sonst Ende des Vortags), Ende = e (sonst Anfang des Folgetags).
   // gefahrene km > 0 → Tacho Anfang, Tacho Ende und km als automatische Zellen ({ v, src: 'odo' }); 0 km → leer (wie Excel).
   // Eigene Eingaben bleiben immer stehen; weicht der km-Stand davon ab, zeigt die Kfz-Karte einen Hinweis.
   const isOdoCell = c => !!(c && typeof c === 'object' && c.src === 'odo');
@@ -1860,7 +1860,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     let s = odoKm(t.s), e = odoKm(t.e), sFrom = 's', eFrom = 'e';
     if (s === null) { s = odoKm((odoDay(isoAddDays(iso, -1)) || {}).e); sFrom = 'prev'; }
     if (e === null) { e = odoKm((odoDay(isoAddDays(iso, 1)) || {}).s); eFrom = 'next'; }
-    // vorläufiges Ende (tagsüber gelesen) und der 23:59-Stand fehlt: der Anfang des Folgetags ist genauer, sobald es ihn gibt
+    // vorläufiges Ende (Knopf) und der Morgenstand hat es noch nicht ersetzt: der Anfang des Folgetags ist genauer, sobald es ihn gibt
     if (e !== null && t.e && t.e.vorl) { const n = odoKm((odoDay(isoAddDays(iso, 1)) || {}).s); if (n !== null && n >= e) { e = n; eFrom = 'next'; } }
     return { s, e, sFrom, eFrom, off: !!t.off };
   }
@@ -1955,7 +1955,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (Object.keys(day).length) state.odo[ym][dd] = day; else delete state.odo[ym][dd];
     applyOdo(); rebuild(); save(); render();
   }
-  // Tagsüber km-Stand per Knopf holen (nur mit eigenem Server); automatisch kommen nur 05:00 und 23:59
+  // Tagsüber km-Stand per Knopf holen (nur mit eigenem Server); automatisch kommt nur der Stand um 05:00
   function kmKnopf() { return !!(window.BT_SHIM && window.BT_SHIM.kmJetzt); }
   let kmLaeuft = false;
   async function kmHolen(btn) {
@@ -1981,7 +1981,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     let h = `<h3><span class="oi">⛽</span> Kilometerstand automatisch <span class="muted">(Renault)</span></h3>`;
     if (st && st.msg) h += `<div class="ost ${st.ok ? 'ok' : 'bad'}">${esc(st.msg)}${st.at ? ` <span class="muted">· ${esc(when(st.at))}</span>` : ''}</div>`;
     else if (!st) h += `<div class="ost">${ARTIFACT && !window.BT_SERVER ? 'In dieser Ansicht gibt es keinen automatischen Abruf – km-Stand unten von Hand eintragen. Automatisch geht es mit der leoBerTravelex-App (eigener Server).' : 'Noch kein Abruf vom Renault-Server.'}</div>`;
-    h += `<p class="muted small">Automatisch: morgens 05:00 = Tacho Anfang, abends 23:59 = Tacho Ende. Tagsüber holt der Knopf „⟳ km-Stand“ den aktuellen Stand als vorläufiges Tacho Ende (<span class="muted">≈</span>). Tage ohne Fahrt bleiben leer. Eigene Eingaben haben immer Vorrang. Felder mit <span class="odot">R</span> stammen aus dem km-Stand.</p>`;
+    h += `<p class="muted small">Automatisch: der Stand um 05:00 ist Tacho Ende des Vortags und Tacho Anfang des Tages. Tagsüber holt der Knopf „⟳ km-Stand“ den aktuellen Stand als vorläufiges Tacho Ende (<span class="muted">≈</span>). Tage ohne Fahrt bleiben leer. Eigene Eingaben haben immer Vorrang. Felder mit <span class="odot">R</span> stammen aus dem km-Stand.</p>`;
     const cs = odoInfo.conflicts.filter(inMonth), es = odoInfo.errors.filter(inMonth), os = odoInfo.off.filter(inMonth);
     // Tachostand stimmig? (Ende < Anfang oder Rücksprung gegenüber dem Vortag)
     const tw = []; let lastE = null;
@@ -1999,8 +1999,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     // Ablesungen dieses Abrechnungsmonats
     const rows = [];
     if (from && to) for (let iso = from; iso <= to; iso = isoAddDays(iso, 1)) { const t = odoDay(iso); if (t && (t.s || t.e)) rows.push([iso, t]); }
-    const cell = x => x && odoKm(x) !== null ? `${kmFmt(x.km)}${x.src === 'hand' ? ' <span class="muted" title="von Hand">✎</span>' : x.vorl ? ` <span class="muted" title="vorläufig, endgültig um 23:59">≈ ${esc(new Date(x.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }))}</span>` : ''}` : '–';
-    if (rows.length) h += `<details class="olist"><summary>Ablesungen in diesem Monat (${rows.length} Tage)</summary><table><thead><tr><th>Tag</th><th>05:00</th><th>23:59</th></tr></thead><tbody>${rows.map(([iso, t]) => `<tr><td>${day(iso)}</td><td>${cell(t.s)}</td><td>${cell(t.e)}</td></tr>`).join('')}</tbody></table></details>`;
+    const cell = x => x && odoKm(x) !== null ? `${kmFmt(x.km)}${x.src === 'hand' ? ' <span class="muted" title="von Hand">✎</span>' : x.vorl ? ` <span class="muted" title="vorläufig, endgültig mit dem Stand am nächsten Morgen um 05:00">≈ ${esc(new Date(x.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }))}</span>` : ''}` : '–';
+    if (rows.length) h += `<details class="olist"><summary>Ablesungen in diesem Monat (${rows.length} Tage)</summary><table><thead><tr><th>Tag</th><th>Anfang</th><th>Ende</th></tr></thead><tbody>${rows.map(([iso, t]) => `<tr><td>${day(iso)}</td><td>${cell(t.s)}</td><td>${cell(t.e)}</td></tr>`).join('')}</tbody></table></details>`;
     const today = isoLocal(new Date());
     h += `<div class="oform"><label>Tag<input type="date" class="in2" id="oDate" value="${today}" max="${today}"></label><label>Zeitpunkt<select class="in2" id="oWhich"><option value="s">Anfang (morgens)</option><option value="e">Ende (abends)</option></select></label><label>km-Stand<input class="in2" id="oKm" inputmode="numeric" placeholder="z. B. 48213" autocomplete="off"></label><button class="btn" id="oSave">Eintragen</button></div>`;
     if (el._h === h) return; // unverändert: nicht neu aufbauen (sonst gehen Klicks verloren, wenn ein Feld gerade den Fokus abgibt)

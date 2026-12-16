@@ -1,11 +1,10 @@
 # leoBerTravelex wecken: Der kostenlose Render-Server schläft nach 15 Minuten ohne Aufruf.
-# Für den km-Stand um 05:00 und 23:59 (deutsche Zeit) muss er wach sein. Diese Aufgabe ruft ihn vorher auf
+# Für den km-Stand um 05:00 (deutsche Zeit) muss er wach sein. Diese Aufgabe ruft ihn vorher auf
 # (je zwei Versuche, für Sommer- und Winterzeit); danach hält er sich bis nach dem Abruf selbst wach.
 name: Server wecken
 on:
   schedule:
     - cron: '20,40 2,3 * * *'    # UTC: 04:20/04:40 deutsche Zeit (Sommer 2 Uhr, Winter 3 Uhr UTC)
-    - cron: '15,35 21,22 * * *'  # UTC: 23:15/23:35 deutsche Zeit
   workflow_dispatch:
 jobs:
   wecken:

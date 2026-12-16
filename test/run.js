@@ -196,7 +196,7 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   ok('05:00 → Tacho Anfang 15.12. gelesen', odo && odo.km === 12345 && odo.src === 'renault', odo);
   const st = (dbDatei('odo') || {})['odo-status'];
   ok('Status für die App', st && st.ok && /12\.345 km/.test(st.msg), st && st.msg);
-  // tagsüber: kein automatischer Abruf von Tacho Ende – nur per Knopf „km-Stand“ (vorläufig), 23:59 ersetzt es endgültig
+  // tagsüber: kein automatischer Abruf von Tacho Ende – nur per Knopf „km-Stand“ (vorläufig); 05:00 am Folgetag ersetzt es endgültig
   const odoE = (dd) => { const d = dbDatei('odo'); return d && d['odo-2026-12'] && d['odo-2026-12'].d[dd] && d['odo-2026-12'].d[dd].e; };
   await serverStop(); R.st.km = 12400;
   await serverStart({ BT_JETZT: '2026-12-15T13:00:00Z' }); // 14:00 deutsche Zeit
@@ -212,11 +212,16 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   ok('Tacho Anfang bleibt', (dbDatei('odo')['odo-2026-12'].d['15'].s || {}).km === 12345);
   const logins1 = R.st.logins;
   await serverStop(); R.st.km = 12460;
-  await serverStart({ BT_JETZT: '2026-12-15T22:59:10Z' }); // 23:59 deutsche Zeit
+  await serverStart({ BT_JETZT: '2026-12-16T04:02:00Z' }); // 05:02 deutsche Zeit am Folgetag
   odo = await bis(() => { const e = odoE('15'); return e && !e.vorl ? e : null; }, 15000);
-  ok('23:59 → Tacho Ende 15.12. endgültig gelesen (ersetzt den vorläufigen)', odo && odo.km === 12460 && !odo.vorl, odo || odoE('15'));
+  ok('05:00 am Folgetag → Tacho Ende 15.12. endgültig (ersetzt den vorläufigen)', odo && odo.km === 12460 && !odo.vorl, odo || odoE('15'));
+  const s16 = (dbDatei('odo')['odo-2026-12'].d['16'] || {}).s;
+  ok('derselbe Stand ist Tacho Anfang 16.12.', s16 && s16.km === 12460 && s16.src === 'renault', s16);
+  const st16 = (dbDatei('odo') || {})['odo-status'];
+  ok('Status nennt Ende Vortag und Anfang', st16 && /Tacho Ende vom 15\.12\. und Tacho Anfang vom 16\.12\./.test(st16.msg), st16 && st16.msg);
+  ok('abends kein automatischer Abruf mehr', require('../lib/zeitplan').faellig(new Date('2026-12-16T22:59:30Z')) === null);
   const ck = R.st.cockpit; await warte(2000);
-  ok('nach dem endgültigen Stand keine weiteren Abrufe', R.st.cockpit === ck, (R.st.cockpit - ck) + ' Abrufe');
+  ok('nach der Morgen-Ablesung keine weiteren Abrufe', R.st.cockpit === ck, (R.st.cockpit - ck) + ' Abrufe');
   ok('gemerkte Anmeldung wiederverwendet (keine neue Anmeldung)', R.st.logins === logins1, R.st.logins + ' Anmeldungen');
   ok('Anfang blieb erhalten', (dbDatei('odo')['odo-2026-12'].d['15'].s || {}).km === 12345);
   // App übernimmt: 115 km am 15.12.
@@ -231,20 +236,20 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
     const h = await bis(async () => A.p.evaluate(() => { for (const m of Object.values(RKApp.state.years['2026'].months || {})) for (const [k, v] of Object.entries(m)) if (/^W\d+$/.test(k) && v && v.src === 'odo' && v.v === 40000) return k; return null; }), 15000);
     ok('heute: Tacho Anfang steht schon vor der ersten Fahrt drin', !!h, h);
   }
-  // eigene Eingabe von Hand wird nicht überschrieben (16.12. morgens)
-  await A.p.evaluate(async () => { const db = await window.claude.use('db'); await db.collection('data/users/owner').doc('odo-2026-12').update({ d: { 16: { s: { km: 12470, at: new Date().toISOString(), src: 'hand' } } } }); });
-  await bis(() => ((dbDatei('odo')['odo-2026-12'].d['16'] || {}).s || {}).src === 'hand', 10000);
+  // eigene Eingabe von Hand wird nicht überschrieben (17.12. morgens)
+  await A.p.evaluate(async () => { const db = await window.claude.use('db'); await db.collection('data/users/owner').doc('odo-2026-12').update({ d: { 17: { s: { km: 12470, at: new Date().toISOString(), src: 'hand' } } } }); });
+  await bis(() => ((dbDatei('odo')['odo-2026-12'].d['17'] || {}).s || {}).src === 'hand', 10000);
   await serverStop(); R.st.km = 12999;
-  await serverStart({ BT_JETZT: '2026-12-16T04:01:00Z' });
+  await serverStart({ BT_JETZT: '2026-12-17T04:01:00Z' });
   await warte(2500);
-  ok('Handeingabe 16.12. bleibt', dbDatei('odo')['odo-2026-12'].d['16'].s.km === 12470);
+  ok('Handeingabe 17.12. bleibt', dbDatei('odo')['odo-2026-12'].d['17'].s.km === 12470);
   // abgelaufene Anmeldung → einmal neu anmelden
   R.st.tokenOk = false;
   r = await A.p.evaluate(async () => (await fetch('/api/renault/test', { method: 'POST' })).json());
   ok('abgelaufenes Token: neu angemeldet und gelesen', r.ok && r.km === 12999, r);
   // falsches Passwort → Meldung, kein Dauerversuch
   await serverStop(); R.st.password = 'neu'; const l0 = R.st.logins; R.st.tokenOk = false;
-  await serverStart({ BT_JETZT: '2026-12-16T22:59:30Z' });
+  await serverStart({ BT_JETZT: '2026-12-18T04:02:00Z' });
   await warte(3000);
   const st2 = (dbDatei('odo') || {})['odo-status'];
   ok('falsches Passwort: verständliche Meldung', st2 && !st2.ok && /Passwort falsch/.test(st2.msg), st2 && st2.msg);
@@ -258,6 +263,12 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   kr = await A.p.evaluate(() => window.BT_SHIM.kmJetzt());
   ok('Knopf bei Eingabe von Hand: Hinweis, nichts ersetzt', kr && kr.kept && /von Hand/.test(kr.msg), kr);
   ok('Tacho Ende von Hand bleibt', (odoE('17') || {}).km === 13100 && odoE('17').src === 'hand', odoE('17'));
+  // 05:00 am Folgetag: Anfang 18.12. kommt, Tacho Ende 17.12. von Hand bleibt
+  await serverStop(); R.st.km = 13200;
+  await serverStart({ BT_JETZT: '2026-12-18T04:05:00Z' });
+  const s18 = await bis(() => { const d = (dbDatei('odo')['odo-2026-12'].d['18'] || {}).s; return d && d.km === 13200 ? d : null; }, 15000);
+  ok('05:00 → Tacho Anfang 18.12.', !!s18, s18);
+  ok('Tacho Ende 17.12. von Hand bleibt beim Morgenstand', (odoE('17') || {}).km === 13100 && odoE('17').src === 'hand', odoE('17'));
 
   // ---------- 6. Abmelden ----------
   console.log('6. Sonstiges');
