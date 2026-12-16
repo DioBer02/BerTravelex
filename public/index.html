@@ -179,7 +179,7 @@ table.hol{width:100%;border-collapse:collapse;font-size:13.5px}
 .quick{font-size:13px;margin-top:6px;color:var(--ink3)}
 .note{font-size:12.5px;background:var(--acc2);border-radius:10px;padding:10px 12px;color:var(--notec);line-height:1.5}
 .mact{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
-.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:11px 18px;border-radius:12px;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:13.5px;transition:opacity .2s}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:11px 18px;border-radius:12px;z-index:68;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:13.5px;transition:opacity .2s}
 .toast.err{background:var(--bad)}.toast.hidden{opacity:0;pointer-events:none}
 .prevbar{font-size:13px;color:var(--ink2);margin-bottom:10px}
 .preview .pvbel{align-self:stretch;text-align:center;font-size:13px;font-weight:600;color:var(--ink2);padding:6px 0 0;border-top:1px dashed var(--line,#cbd5e1)}
@@ -335,7 +335,7 @@ body.noscroll{overflow:hidden}
 }
 @media print{
   html,body{background:#fff!important;height:auto}
-  #app,.modal,.toast,.menu,.scan,.fab,.suchpop{display:none!important}
+  #app,.modal,.toast,.menu,.scan,.live,.fab,.suchpop{display:none!important}
   #print-root{display:block}
   #print-root .xl-page{break-after:page;page-break-after:always;margin:0;box-shadow:none}
   #print-root .xl-page:last-child{break-after:auto;page-break-after:auto}
@@ -1186,6 +1186,57 @@ textarea.in2.mz{width:100%}
 :root[data-theme=dark] .aco mark{background:rgba(250,204,21,.38)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .aco mark{background:rgba(250,204,21,.38)}}
 @media print{.acpop{display:none!important}}
+
+/* Scanner ab v2.21: Live-Kamera mit Auto-Auslöser, Filter, mehrseitige Belege (Wunsch des Nutzers, Vorbild Scanner Pro) */
+.live{position:fixed;inset:0;z-index:65;background:#000;color:#fff;display:flex;flex-direction:column;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.lvstage{position:relative;flex:1;min-height:0;overflow:hidden}
+.lvstage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.lvov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.lvstage::after{content:'';position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.live.blitz .lvstage::after{animation:lvBlitz .35s ease-out}
+@keyframes lvBlitz{0%{opacity:.85}100%{opacity:0}}
+.lvtop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));background:linear-gradient(rgba(0,0,0,.6),rgba(0,0,0,0));z-index:2}
+.lvhint{flex:1;text-align:center;font-size:14px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.7);line-height:1.3}
+.lvb{width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:19px;display:grid;place-items:center;cursor:pointer;flex:0 0 auto;padding:0}
+.lvb[hidden]{display:none}
+.lvb.an{background:#facc15;color:#111}
+.lvauto{border:0;border-radius:999px;padding:9px 14px;background:rgba(255,255,255,.18);color:#fff;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+.lvauto.an{background:#22c55e;color:#052e14}
+.lvstrip{display:flex;gap:8px;overflow-x:auto;padding:8px 12px 0;scrollbar-width:none}
+.lvstrip:empty{display:none}
+.lvth{position:relative;flex:0 0 auto;width:46px;height:62px;border-radius:6px;overflow:hidden;background:#fff;border:2px solid rgba(255,255,255,.75)}
+.lvth img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.lvth button{position:absolute;top:0;right:0;width:22px;height:22px;border:0;border-radius:0 0 0 6px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;padding:0;cursor:pointer}
+.lvw{position:absolute;left:2px;bottom:1px;font-size:13px}
+.lvbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:14px 18px;padding-bottom:max(14px,env(safe-area-inset-bottom));gap:12px}
+.lvbar .lvb{justify-self:start;width:50px;height:50px;font-size:22px}
+.lvshot{width:74px;height:74px;border-radius:50%;border:4px solid #fff;background:transparent;padding:4px;cursor:pointer}
+.lvshot span{display:block;width:100%;height:100%;border-radius:50%;background:#fff;transition:transform .1s}
+.lvshot:active span{transform:scale(.86)}
+.lvdone{justify-self:end;border:0;border-radius:999px;padding:11px 16px;background:var(--acc);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer;display:flex;gap:6px;align-items:center}
+.lvdone b{background:rgba(255,255,255,.25);border-radius:999px;padding:0 7px;font-size:13px}
+.lvdone:disabled{opacity:.45;cursor:default}
+.fstrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.fbtn{border:1.5px solid var(--line);background:var(--surf);border-radius:10px;padding:4px 4px 5px;cursor:pointer;display:flex;flex-direction:column;align-items:stretch;gap:3px;font:inherit;font-size:12px;color:var(--ink2);text-align:center;min-width:0}
+.fbtn .fprev{display:block;height:54px;border-radius:6px;overflow:hidden;background:#fff}
+.fbtn img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.fbtn img:not([src]){visibility:hidden}
+.fbtn.act{border-color:var(--acc);color:var(--acc);font-weight:700;background:var(--acc2)}
+.pstrip{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:4px}
+.pstrip[hidden]{display:none}
+.pstrip .gl{margin:0}
+.pgc{position:relative;display:inline-flex}
+.pgc>button:first-child{border:1.5px solid var(--line);background:var(--surf);border-radius:8px;padding:3px 7px;display:flex;gap:5px;align-items:center;cursor:pointer;font:inherit;font-size:12px;color:var(--ink)}
+.pgc img{width:22px;height:30px;object-fit:cover;object-position:top;border-radius:3px;background:#fff}
+.pgc.act>button:first-child{border-color:var(--acc);background:var(--acc2);color:var(--acc);font-weight:700}
+.pgx{position:absolute;top:-7px;right:-7px;width:18px;height:18px;border-radius:50%;border:0;background:var(--bad);color:#fff;font-size:10px;line-height:18px;padding:0;cursor:pointer}
+.rimg.busy{opacity:.45;transition:opacity .1s}
+.readst .sumok{color:var(--ok);font-weight:700}
+.rvs{font-size:12px;color:var(--ink2);margin:10px 0 4px;justify-self:start}
+.rvs:first-child{margin-top:0}
+.rtxt{margin-top:10px;font-size:13px}
+.rtxt summary{cursor:pointer;color:var(--ink2);font-weight:600}
+.rtxt pre{white-space:pre-wrap;word-break:break-word;font-size:12.5px;max-height:30vh;overflow:auto;background:var(--bg);border-radius:8px;padding:10px;margin:6px 0 0;font-family:ui-monospace,Menlo,Consolas,monospace}
 </style>
 <script>try{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}catch(e){}</script>
 <script>window.RK_SERVER=true</script>
@@ -2840,9 +2891,10 @@ textarea.in2.mz{width:100%}
   }
 
   // ---------------- Kantenerkennung ----------------
-  function detectQuad(cv) {
+  function detectQuad(cv, opts) {
+    opts = opts || {};
     const W = cv.width, H = cv.height;
-    const k = DET / Math.max(W, H);
+    const k = (opts.det || DET) / Math.max(W, H);
     const w = Math.max(16, Math.round(W * k)), h = Math.max(16, Math.round(H * k)), N = w * h;
     const c = mkCanvas(w, h); const x = ctx2d(c); x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, 0, w, h);
     const d = x.getImageData(0, 0, w, h).data;
@@ -2871,12 +2923,12 @@ textarea.in2.mz{width:100%}
     };
     maps.push(...thrMasks(dist, 'bg'), ...thrMasks(bright, 'hell'));
     // Kanten (Sobel) → umschlossene Fläche
-    const mag = new Float32Array(N);
+    const mag = new Float32Array(N), ang = new Float32Array(N);
     for (let y = 1; y < h - 1; y++) for (let xx = 1; xx < w - 1; xx++) {
       const i = y * w + xx;
       const gx = gray[i - w + 1] + 2 * gray[i + 1] + gray[i + w + 1] - gray[i - w - 1] - 2 * gray[i - 1] - gray[i + w - 1];
       const gy = gray[i + w - 1] + 2 * gray[i + w] + gray[i + w + 1] - gray[i - w - 1] - 2 * gray[i - w] - gray[i - w + 1];
-      mag[i] = Math.hypot(gx, gy);
+      mag[i] = Math.hypot(gx, gy); ang[i] = Math.atan2(gy, gx);
     }
     const et = otsu(mag, N); const edge = new Uint8Array(N); for (let i = 0; i < N; i++) edge[i] = mag[i] > et * 0.8 ? 1 : 0;
     maps.push({ name: 'kante', mask: open(enclosed(morph(edge, w, h, 1, true), w, h), w, h, 2) });
@@ -2903,6 +2955,18 @@ textarea.in2.mz{width:100%}
       return { sup: tot ? hit / tot : 0, con: tot ? con / tot : 0, neu: neu / Math.max(1, neu + tot) };
     };
     let best = null; const cands = [];
+    // Linien-Kandidaten (ab v2.21): gerade Papierkanten auch bei weißem Beleg auf hellem Tisch, Schatten oder gewellten Rändern
+    try {
+      for (const q of houghQuads(mag, ang, w, h, et)) {
+        const qa = Math.abs(polyArea(q.map(p => [p.x, p.y]))), frac = qa / N;
+        if (frac < 0.04) continue;
+        const angOk = quadAngles(q).every(a => a > 45 && a < 135);
+        const sp = support(q);
+        const score = 0.97 * sp.sup * Math.min(1, sp.con / 0.75) * (sp.neu > 0.6 ? 0.5 : 1) * (angOk ? 1 : 0.3) * (frac < 0.985 ? 1 : 0.5);
+        cands.push({ method: 'linie', score: +score.toFixed(3), sup: +sp.sup.toFixed(3), con: +sp.con.toFixed(3), neu: +sp.neu.toFixed(3) });
+        if (score > (best ? best.score + 0.02 : 0)) best = { score, q, method: 'linie', frac };
+      }
+    } catch (e) { /* nur Zusatz */ }
     for (const m of maps) {
       const cm = open(close(m.mask, w, h, 3), w, h, 2);
       for (const comp of components(cm, w, h, 3, N * 0.03)) {
@@ -2931,11 +2995,82 @@ textarea.in2.mz{width:100%}
     // in Originalkoordinaten (etwas nach außen, damit der Rand nicht abgeschnitten wird)
     const cx = best.q.reduce((s, p) => s + p.x, 0) / 4, cy = best.q.reduce((s, p) => s + p.y, 0) / 4;
     let quad = best.q.map(p => ({ x: Math.max(0, Math.min(W, (p.x + (p.x - cx) * 0.004) / k)), y: Math.max(0, Math.min(H, (p.y + (p.y - cy) * 0.004) / k)) }));
-    try { quad = refineQuad(cv, quad); } catch (e) { /* grobe Ecken behalten */ }
+    if (!opts.fast) try { quad = refineQuad(cv, quad); } catch (e) { /* grobe Ecken behalten */ }
     // minimal nach innen, damit keine Kante des Untergrunds mit in den Scan kommt
     const mx = quad.reduce((s, p) => s + p.x, 0) / 4, my = quad.reduce((s, p) => s + p.y, 0) / 4;
     quad = quad.map(p => ({ x: p.x + (mx - p.x) * 0.008, y: p.y + (my - p.y) * 0.008 }));
     return { quad, auto: true, score: best.score, method: best.method, full, cands };
+  }
+
+  // Geraden aus Kantenpunkten (Hough, je Punkt nur Winkel nahe seiner Gradientenrichtung) → Vierecke aus zwei fast parallelen Paaren
+  function houghQuads(mag, ang, w, h, et) {
+    const NT = 120, D = Math.ceil(Math.hypot(w, h)), NR = 2 * D + 1;
+    const acc = new Float32Array(NT * NR), cs = new Float32Array(NT), sn = new Float32Array(NT);
+    for (let t = 0; t < NT; t++) { cs[t] = Math.cos(t * Math.PI / NT); sn[t] = Math.sin(t * Math.PI / NT); }
+    const thr = et * 0.6;
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      const i = y * w + x; const m = mag[i]; if (m < thr) continue;
+      let a = ang[i]; if (a < 0) a += Math.PI; // Normale der Geraden = Gradient, Richtung egal
+      const tb = Math.round(a / Math.PI * NT);
+      const wt = Math.min(2, m / et);
+      for (let d = -2; d <= 2; d++) {
+        const t = ((tb + d) % NT + NT) % NT;
+        const r = Math.round(x * cs[t] + y * sn[t]) + D;
+        acc[t * NR + r] += wt * (d === 0 ? 1 : d === 1 || d === -1 ? 0.8 : 0.5);
+      }
+    }
+    // Spitzen mit Nachbarschaftsunterdrückung
+    const minV = Math.min(w, h) * 0.1, peaks = [];
+    for (let t = 0; t < NT; t++) for (let r = 1; r < NR - 1; r++) {
+      const v = acc[t * NR + r]; if (v < minV) continue;
+      let isMax = true;
+      for (let dt = -3; dt <= 3 && isMax; dt++) for (let dr = -5; dr <= 5; dr++) {
+        if (!dt && !dr) continue;
+        let tt = t + dt, rr = r + dr;
+        if (tt < 0) { tt += NT; rr = 2 * D - rr; } else if (tt >= NT) { tt -= NT; rr = 2 * D - rr; }
+        if (rr < 0 || rr >= NR) continue;
+        const o = acc[tt * NR + rr]; if (o > v || (o === v && (tt * NR + rr) < t * NR + r)) { isMax = false; break; }
+      }
+      if (isMax) peaks.push({ th: t * Math.PI / NT, r: r - D, v });
+    }
+    peaks.sort((a, b) => b.v - a.v);
+    const L = peaks.slice(0, 16);
+    const diffA = (a, b) => { let d = Math.abs(a - b) % Math.PI; return Math.min(d, Math.PI - d); };
+    // Paare gegenüberliegender Seiten: fast parallel, deutlich auseinander
+    const pairs = [], mn = Math.min(w, h);
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const a = L[i], b = L[j]; if (diffA(a.th, b.th) > 0.4) continue;
+      const sgn = Math.cos(a.th - b.th) > 0 ? 1 : -1;
+      if (Math.abs(a.r - sgn * b.r) < mn * 0.12) continue;
+      pairs.push([a, b, (a.v + b.v)]);
+    }
+    const meet = (a, b) => { const den = Math.cos(a.th) * Math.sin(b.th) - Math.sin(a.th) * Math.cos(b.th); if (Math.abs(den) < 1e-6) return null; return { x: (a.r * Math.sin(b.th) - b.r * Math.sin(a.th)) / den, y: (b.r * Math.cos(a.th) - a.r * Math.cos(b.th)) / den }; };
+    const out = [];
+    for (let i = 0; i < pairs.length; i++) for (let j = i + 1; j < pairs.length; j++) {
+      const P = pairs[i], Q = pairs[j];
+      if (P.slice(0, 2).some(l => Q.slice(0, 2).includes(l))) continue;
+      const da = diffA(P[0].th, Q[0].th); if (da < 0.9 || da > Math.PI - 0.9) continue; // ~52°–128°
+      const cs4 = [meet(P[0], Q[0]), meet(Q[0], P[1]), meet(P[1], Q[1]), meet(Q[1], P[0])];
+      if (cs4.some(p => !p || p.x < -w * 0.08 || p.y < -h * 0.08 || p.x > w * 1.08 || p.y > h * 1.08)) continue;
+      out.push({ q: orderQuad(cs4), v: P[2] + Q[2] });
+    }
+    out.sort((a, b) => b.v - a.v);
+    return out.slice(0, 60).map(o => o.q);
+  }
+  // Schärfe: Varianz des Laplace-Operators (Graustufen, längste Seite ≤ 800 px) – klein = verwackelt/unscharf
+  function sharpness(cv, region) {
+    const r = region || { x: 0, y: 0, w: cv.width, h: cv.height };
+    const k = Math.min(1, 800 / Math.max(r.w, r.h));
+    const w = Math.max(8, Math.round(r.w * k)), h = Math.max(8, Math.round(r.h * k));
+    const c = mkCanvas(w, h); const x = ctx2d(c); x.drawImage(cv, r.x, r.y, r.w, r.h, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data; const g = new Float32Array(w * h);
+    for (let i = 0, j = 0; i < w * h; i++, j += 4) g[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+    let s = 0, s2 = 0, n = 0;
+    for (let y = 1; y < h - 1; y++) for (let xx = 1; xx < w - 1; xx++) {
+      const i = y * w + xx; const v = g[i - 1] + g[i + 1] + g[i - w] + g[i + w] - 4 * g[i];
+      s += v; s2 += v * v; n++;
+    }
+    return n ? s2 / n - (s / n) * (s / n) : 0;
   }
 
   // Ecken verfeinern: je Kante stärkste Helligkeitskante entlang der Normalen suchen, Gerade anpassen, Geraden schneiden
@@ -3077,9 +3212,14 @@ textarea.in2.mz{width:100%}
     return out;
   }
 
-  // ---------------- Bildverbesserung (Schatten ausgleichen, Kontrast) ----------------
-  function enhance(cv, color) {
+  // ---------------- Bildverbesserung (Schatten ausgleichen, Kontrast, Schärfe) ----------------
+  // Filter (ab v2.21, nach Vorbild Scanner Pro): dok = Dokument (Papier rein weiß, Schrift kräftig schwarz), grau = Graustufen,
+  // farbe = Farbe (Schatten ausgeglichen), orig = Original (nur entzerrt). Alte Aufrufe: true = Farbe, false = Graustufen.
+  const FILTER = ['dok', 'grau', 'farbe', 'orig'];
+  function enhance(cv, mode) {
+    if (mode === true) mode = 'farbe'; else if (!FILTER.includes(mode)) mode = 'grau';
     const w = cv.width, h = cv.height, N = w * h;
+    if (mode === 'orig') { const o = mkCanvas(w, h); o.getContext('2d').drawImage(cv, 0, 0); return o; }
     const id = ctx2d(cv).getImageData(0, 0, w, h); const d = id.data;
     const gray = new Float32Array(N);
     for (let i = 0, j = 0; i < N; i++, j += 4) gray[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
@@ -3104,16 +3244,23 @@ textarea.in2.mz{width:100%}
     };
     const fac = new Float32Array(N); const norm = new Float32Array(N);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; const bgv = Math.max(40, bgAt(x, y)); fac[i] = 255 / bgv; norm[i] = Math.min(255, gray[i] * fac[i]); }
+    // Schärfen (Unschärfemaske auf der Helligkeit): Schrift wird klarer, auch bei leicht verwackelten Fotos
+    const amt = mode === 'dok' ? 1.0 : mode === 'grau' ? 0.6 : 0.45;
+    const bl = boxBlur(norm, w, h, 1); const dl = new Float32Array(N);
+    for (let i = 0; i < N; i++) dl[i] = amt * (norm[i] - bl[i]);
     // Tonwert: dunkelstes 0,5 % → Schwarz, Papier → Weiß, Mitteltöne etwas dunkler (blasse Thermobelege)
     const hist = new Uint32Array(256); for (let i = 0; i < N; i++) hist[norm[i] | 0]++;
     let acc = 0, lo = 0; for (; lo < 255; lo++) { acc += hist[lo]; if (acc > N * 0.005) break; }
-    lo = Math.min(lo, 150); const hi = 238; const gam = 1.35;
+    lo = Math.min(lo, 150);
+    // Dokument: hellgraues Papier und Schatten ganz weiß, Schrift satt schwarz
+    const hi = mode === 'dok' ? 218 : 238, gam = mode === 'dok' ? 1.8 : 1.35;
     const lut = new Uint8ClampedArray(256);
     for (let v = 0; v < 256; v++) { const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo))); lut[v] = Math.round(Math.pow(t, gam) * 255); }
+    const L = v => lut[v < 0 ? 0 : v > 255 ? 255 : v | 0];
     for (let i = 0, j = 0; i < N; i++, j += 4) {
-      if (color) {
-        for (let c = 0; c < 3; c++) d[j + c] = lut[Math.min(255, d[j + c] * fac[i]) | 0];
-      } else { const v = lut[norm[i] | 0]; d[j] = d[j + 1] = d[j + 2] = v; }
+      if (mode === 'farbe') {
+        for (let c = 0; c < 3; c++) d[j + c] = L(d[j + c] * fac[i] + dl[i]);
+      } else { const v = L(norm[i] + dl[i]); d[j] = d[j + 1] = d[j + 2] = v; }
       d[j + 3] = 255;
     }
     const out = mkCanvas(w, h); out.getContext('2d').putImageData(id, 0, 0);
@@ -3302,7 +3449,7 @@ textarea.in2.mz{width:100%}
     return { text: (data && data.text) || '', cols, handNr };
   }
 
-  G.RKScan = { refineQuad, loadImageFile, rotateCanvas, detectQuad, warp, enhance, toJpeg, thumb, canvasBlob, trueAspect, homography, orderQuad, paperSize, guessPaper, PAPER, validYMD, parseReceiptText, guessCat, ocr, dataUrlBytes, mkCanvas };
+  G.RKScan = { FILTER, sharpness, refineQuad, loadImageFile, rotateCanvas, detectQuad, warp, enhance, toJpeg, thumb, canvasBlob, trueAspect, homography, orderQuad, paperSize, guessPaper, PAPER, validYMD, parseReceiptText, guessCat, ocr, dataUrlBytes, mkCanvas };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /* Urlaubskalender-Screenshot auswerten: Jahresraster (12 Monate × 31 Tage), blaue Felder „UL“ = genehmigter Urlaub.
@@ -4426,7 +4573,7 @@ textarea.in2.mz{width:100%}
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.20';
+  const APP_VERSION = 'v2.21';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -5310,13 +5457,14 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     $$('.hit', body).forEach(h => h.onclick = e => cellEditor(m, h.dataset.ref, h));
     // gescannte Belege des Monats: so wie sie beim Drucken / im PDF angehängt werden
     const tok = renderPreview.tok = (renderPreview.tok || 0) + 1; const y0 = state.current;
-    const mitBild = monthReceipts(y0, m).filter(r => !r.noimg).length;
+    const mitBild = monthReceipts(y0, m).reduce((n, r) => n + bildZahl(r), 0);
     if (!mitBild) return;
     receiptItems([m]).then(items => {
       const box = $('.preview .pvbel'); if (!box || renderPreview.tok !== tok || state.current !== y0) return;
       const fehlt = mitBild - items.length;
       box.hidden = false;
-      box.outerHTML = `<div class="pvbel">🧾 ${items.length === 1 ? '1 Beleg wird' : items.length + ' Belege werden'} beim Drucken und im PDF angehängt (Originalgröße)${fehlt > 0 ? ` – ${fehlt} Belegbild(er) auf diesem Gerät nicht verfügbar` : ''}</div>` + planReceiptPages(items).map(receiptPageHtml).join('');
+      const nB = new Set(items.map(i => i.r.id)).size;
+      box.outerHTML = `<div class="pvbel">🧾 ${nB === 1 ? '1 Beleg wird' : nB + ' Belege werden'}${items.length > nB ? ` (${items.length} Seiten)` : ''} beim Drucken und im PDF angehängt (Originalgröße)${fehlt > 0 ? ` – ${fehlt} Belegbild(er) auf diesem Gerät nicht verfügbar` : ''}</div>` + planReceiptPages(items).map(receiptPageHtml).join('');
     });
   }
   function fitPreview() {
@@ -5420,11 +5568,11 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const dls = []; for (const m of months) for (const p of pages) dls.push(R.buildPage(layout, wb, m, p, { signature: sig }));
     if (withReceipts) {
       const items = await receiptItems(months);
-      const n = months.reduce((s, m) => s + monthReceipts(state.current, m).filter(r => !r.noimg).length, 0);
+      const n = months.reduce((s, m) => s + monthReceipts(state.current, m).reduce((k, r) => k + bildZahl(r), 0), 0);
       if (items.length < n) toast(`${n - items.length} Belegbild(er) nicht verfügbar – fehlen im PDF.`, true);
       for (const pg of planReceiptPages(items)) dls.push(receiptPageDl(pg));
     }
-    if (!dls.length) { const n = withReceipts ? months.reduce((s, m) => s + monthReceipts(state.current, m).filter(r => !r.noimg).length, 0) : 0; const nn = withReceipts ? months.reduce((s, m) => s + monthReceipts(state.current, m).filter(r => r.noimg).length, 0) : 0; toast(n ? `${n} Belegbild(er) nicht verfügbar – nichts zu speichern.` : nn ? 'Nur Belege ohne Foto vorhanden – Belege ohne Foto werden nicht angehängt.' : 'Keine Belege in den gewählten Monaten.', true); return null; }
+    if (!dls.length) { const n = withReceipts ? months.reduce((s, m) => s + monthReceipts(state.current, m).reduce((k, r) => k + bildZahl(r), 0), 0) : 0; const nn = withReceipts ? months.reduce((s, m) => s + monthReceipts(state.current, m).filter(r => r.noimg).length, 0) : 0; toast(n ? `${n} Belegbild(er) nicht verfügbar – nichts zu speichern.` : nn ? 'Nur Belege ohne Foto vorhanden – Belege ohne Foto werden nicht angehängt.' : 'Keine Belege in den gewählten Monaten.', true); return null; }
     const bytes = await window.RKPdf.makePdf(dls, { title: pdfName(months).replace(/\.pdf$/, '') });
     return { name: pdfName(months), blob: new Blob([bytes], { type: 'application/pdf' }) };
   }
@@ -5454,7 +5602,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const root = $('#print-root'); const sig = sigSrc();
     let h = months.map(m => pages.map(p => R.renderPage(layout, wb, m, p, { signature: sig })).join('')).join('');
     if (withReceipts) {
-      const items = await receiptItems(months); const cnt = months.reduce((n, m) => n + monthReceipts(state.current, m).filter(r => !r.noimg).length, 0);
+      const items = await receiptItems(months); const cnt = months.reduce((n, m) => n + monthReceipts(state.current, m).reduce((k, r) => k + bildZahl(r), 0), 0);
       if (!pages.length && !items.length) { const nn = months.reduce((n, m) => n + monthReceipts(state.current, m).filter(r => r.noimg).length, 0); toast(cnt ? `${cnt} Belegbild(er) nicht verfügbar – nichts zu drucken.` : nn ? 'Nur Belege ohne Foto vorhanden – Belege ohne Foto werden nicht angehängt.' : 'Keine Belege in den gewählten Monaten.', true); return; }
       if (items.length < cnt) toast(`${cnt - items.length} Belegbild(er) nicht verfügbar – sie fehlen im Ausdruck.`, true);
       h += planReceiptPages(items).map(receiptPageHtml).join('');
@@ -5480,7 +5628,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const root = $('#print-root');
     if (!root.innerHTML && wb) {
       const m = state.ui.month || MONTHS[0];
-      const items = Y() ? monthReceipts(state.current, m).filter(r => !r.noimg && imgCache.has(r.id)).map(r => ({ r, url: imgCache.get(r.id), mm: r.mm && r.mm[0] > 0 ? r.mm : [80, 150] })) : [];
+      const items = Y() ? belegSeiten(monthReceipts(state.current, m), id => imgCache.get(id) || null) : [];
       root.innerHTML = [0, 1].map(p => R.renderPage(layout, wb, m, p, { signature: sigSrc() })).join('') + planReceiptPages(items).map(receiptPageHtml).join('');
     }
   });
@@ -5642,7 +5790,7 @@ ${bsGruppe()}
     wsAnzeigen(modal);
     $('#exJson').onclick = async () => {
       const images = {};
-      for (const ys of Object.values(state.years)) for (const rid of Object.keys(ys.receipts || {})) { const u = await getImage(rid); if (u) images[rid] = u; }
+      for (const ys of Object.values(state.years)) for (const [rid, r] of Object.entries(ys.receipts || {})) for (let k = 1; k <= 1 + seitenVon(r).length; k++) { const id = seiteId(rid, k); const u = await getImage(id); if (u) images[id] = u; }
       const blob = new Blob([JSON.stringify({ version: 1, current: state.current, years: state.years, odo: state.odo || {}, ui: state.ui, images }, null, 1)], { type: 'application/json' });
       if (await saveFile(`Reisekosten-Sicherung-${new Date().toISOString().slice(0, 10)}.json`, blob)) toast('Datensicherung gespeichert.');
     };
@@ -6184,7 +6332,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
           if (/^[a-z0-9]{4,40}$/.test(rid) && r && typeof r === 'object' && MONTHS.includes(r.sheet)) { rc[rid] = Object.assign({}, r, { id: rid, y }); thumbSaved.delete(rid); thumbOk.delete(rid); if (cloud) delete cloud.deleted[`y${y}-b-${rid}`]; }
         }
         // Belege, die nicht in der Sicherung sind, gehören nicht zu den wiederhergestellten Beträgen → entfernen
-        for (const rid of Object.keys((state.years[y] || {}).receipts || {})) if (!rc[rid]) { deleteDoc(`y${y}-b-${rid}`); delImage(rid); }
+        for (const [rid, r0] of Object.entries((state.years[y] || {}).receipts || {})) if (!rc[rid]) { deleteDoc(`y${y}-b-${rid}`); delBelegBilder(rid, r0); }
         state.years[y] = { info: s.years[y].info, months: s.years[y].months, signature: sig, receipts: rc };
       }
       if (s.images && typeof s.images === 'object') for (const [rid, url] of Object.entries(s.images)) { if (typeof url === 'string' && IMG_RE.test(url)) { try { await putImage(rid, url); } catch (e) { /* Bild fehlt dann */ } } }
@@ -6351,6 +6499,16 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     }
     if (n && Y() && state.ui.tab === 'belege' && !$('#scan.open')) render();
   }
+  // mehrseitige Belege (ab v2.21): Seite 1 = Bild unter der Beleg-ID, Seite k ≥ 2 unter „<id>s<k>“; r.seiten = Angaben zu Seite 2 … n
+  const SEITEN_MAX = 20;
+  const seiteId = (rid, k) => k <= 1 ? rid : rid + 's' + k;
+  function seitenVon(r) {
+    const s = r && Array.isArray(r.seiten) ? r.seiten.slice(0, SEITEN_MAX - 1) : [];
+    return s.map(p => ({ mm: p && Array.isArray(p.mm) && +p.mm[0] > 0 && +p.mm[1] > 0 ? [+p.mm[0], +p.mm[1]] : null, px: p && Array.isArray(p.px) ? p.px : null }));
+  }
+  const bildZahl = r => !r || r.noimg ? 0 : 1 + seitenVon(r).length;
+  // alle Bilder eines Belegs löschen (ab Seite „ab“; Standard: alle)
+  function delBelegBilder(rid, r, ab) { const n = 1 + seitenVon(r).length; for (let k = ab || 1; k <= n; k++) delImage(seiteId(rid, k)); }
   async function delImage(rid) {
     imgCache.delete(rid);
     if (!cloud && !ARTIFACT) { thumbSaved.delete(rid); thumbOk.delete(rid); idbOp('readwrite', st => st.delete('t:' + rid)).catch(() => {}); }
@@ -6592,30 +6750,39 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (cloud && (!cloud.ready || cloud.readonly)) { toast('Speicher nicht verbunden – Belege können gerade nicht gespeichert werden.', true); return false; }
     return true;
   }
-  // Foto wählen: am Handy Kamera oder Datei, am PC Dateiauswahl
-  function pickPhoto(cb, title) {
-    if (isMobile()) {
-      const d = dialog(`<h2 style="margin:0 0 6px">${esc(title || 'Beleg scannen')}</h2><p class="muted" style="margin:0 0 14px">Beleg flach auf eine dunkle, ruhige Unterlage legen und von oben fotografieren – der Beleg wird automatisch zugeschnitten.</p>
-<div class="scanpick"><label class="btn primary"><span>📷</span> Kamera<input type="file" accept="image/*" capture="environment" hidden data-in></label><label class="btn"><span>🖼</span> Foto / Datei wählen<input type="file" accept="image/*" hidden data-in></label></div>
-<div class="mact"><button class="btn ghost" data-n>Abbrechen</button></div>`);
-      $('[data-n]', d).onclick = closeDialog;
-      $$('[data-in]', d).forEach(i => i.onchange = () => { const f = i.files[0]; closeDialog(); if (f) cb(f); });
+  // Foto wählen: am Handy/Tablet die Live-Kamera (ab v2.21, eigene App), sonst Kamera oder Datei; am PC Dateiauswahl.
+  // cb(file) für ein Bild; mehr = { pages(seiten), files(dateien) } für Live-Kamera bzw. mehrere Dateien (Stapel/mehrseitig)
+  function pickPhoto(cb, title, mehr) {
+    if (mehr && LIVE_OK()) {
+      liveCam(p => mehr.pages(p), { title, fallback: e => { toast(e && e.name === 'NotAllowedError' ? 'Kamera nicht erlaubt – bitte Foto aufnehmen oder wählen.' : 'Live-Kamera nicht verfügbar – bitte Foto aufnehmen oder wählen.', true); pickDialog(cb, title, mehr); } });
       return;
     }
-    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
-    inp.onchange = () => { const f = inp.files[0]; if (f) cb(f); };
+    if (isMobile()) { pickDialog(cb, title, mehr); return; }
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; if (mehr) inp.multiple = true;
+    inp.onchange = () => { const fs = Array.from(inp.files || []); if (fs.length > 1 && mehr) mehr.files(fs); else if (fs[0]) cb(fs[0]); };
     inp.click();
   }
+  function pickDialog(cb, title, mehr) {
+    const d = dialog(`<h2 style="margin:0 0 6px">${esc(title || 'Beleg scannen')}</h2><p class="muted" style="margin:0 0 14px">Beleg flach auf eine dunkle, ruhige Unterlage legen und von oben fotografieren – der Beleg wird automatisch zugeschnitten.${mehr ? ' Mehrere Fotos auf einmal wählen = Stapel oder mehrseitiger Beleg.' : ''}</p>
+<div class="scanpick"><label class="btn primary"><span>📷</span> Kamera<input type="file" accept="image/*" capture="environment" hidden data-in></label><label class="btn"><span>🖼</span> Foto / Datei wählen<input type="file" accept="image/*" hidden data-in${mehr ? ' multiple' : ''}></label></div>
+<div class="mact"><button class="btn ghost" data-n>Abbrechen</button></div>`);
+    $('[data-n]', d).onclick = closeDialog;
+    $$('[data-in]', d).forEach(i => i.onchange = () => { const fs = Array.from(i.files || []); closeDialog(); if (fs.length > 1 && mehr) mehr.files(fs); else if (fs[0]) cb(fs[0]); });
+  }
+  let stapel = []; // Stapel (ab v2.21): weitere Fotos, die als einzelne Belege nacheinander zugeordnet werden
   function startScan() {
     if (!canStore()) return;
-    pickPhoto(f => openScan(f));
+    stapel = [];
+    pickPhoto(f => openFiles([f]), null, { pages: p => openPages(p), files: fs => openFiles(fs) });
   }
   const emptyFields = () => ({ date: '', amt: '', vendor: '', cat: null, kat: null, city: '', nr: '' });
+  const FILTER_NAMEN = [['dok', 'Dokument'], ['grau', 'Graustufen'], ['farbe', 'Farbe'], ['orig', 'Original']];
+  const filterStd = () => (state.ui && FILTER_NAMEN.some(f => f[0] === state.ui.scanFilter) ? state.ui.scanFilter : 'dok');
   // Beleg ohne Foto erfassen (Foto lässt sich jederzeit ergänzen)
   function addReceipt(preset) {
     if (!canStore()) return;
     const el = scanEl(); el.classList.add('open'); document.body.classList.add('noscroll');
-    scan = { kind: 'manual', src: null, quad: null, auto: false, rot: 0, color: false, warped: null, out: null, paper: null, customW: 80, f: Object.assign(emptyFields(), preset || {}), touched: {}, read: null };
+    scan = { kind: 'manual', src: null, quad: null, auto: false, rot: 0, color: false, filter: filterStd(), extra: [], pi: 0, warped: null, out: null, paper: null, customW: 80, f: Object.assign(emptyFields(), preset || {}), touched: {}, read: null };
     assignStep();
   }
   // vorhandenen Beleg bearbeiten
@@ -6625,14 +6792,40 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const el = scanEl(); el.classList.add('open'); document.body.classList.add('noscroll');
     // Nr.-Feld leer = automatisch: im selben Monat bleibt die Nr., in einem anderen Monat gibt es die nächste freie
     const f = { date: r.date || '', amt: r.amt ? E.formatValue(r.amt, '0.00').text : '', vendor: r.vendor || '', cat: CAT[r.cat] ? r.cat : 'sonst', kat: katGelesen(r), city: '', nr: '', bem: (r.ap && r.ap.bem) || '' };
-    scan = { kind: 'edit', edit: { y, id: rid }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add', bemAuto: !!(r.ap && r.ap.bem && bemGleich(r.ap.bem, bemName(r))) };
+    const filter = FILTER_NAMEN.some(x => x[0] === r.filter) ? r.filter : filterStd();
+    scan = { kind: 'edit', edit: { y, id: rid }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, filter, extra: [], pi: 0, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add', bemAuto: !!(r.ap && r.ap.bem && bemGleich(r.ap.bem, bemName(r))) };
     assignStep();
   }
-  // Foto für den Beleg im Editor aufnehmen/ersetzen
+  // Foto für den Beleg im Editor aufnehmen/ersetzen (mehrere Fotos = Seiten dieses Belegs)
   function photoForEditor() {
     if (!scan || scan.saving) return;
     const keep = scan;
-    pickPhoto(f => { if (scan === keep) openScan(f, keep); }, scan.out || scan.hasImg ? 'Foto ersetzen' : 'Foto hinzufügen');
+    pickPhoto(f => { if (scan === keep) openFiles([f], keep); }, scan.out || scan.hasImg ? 'Foto ersetzen' : 'Foto hinzufügen',
+      { pages: p => { if (scan === keep) openPages(p, keep); }, files: fs => { if (scan === keep) openFiles(fs, keep); } });
+  }
+  // weitere Seite(n) an den gerade gescannten Beleg anhängen
+  function seiteDazu() {
+    if (!scan || scan.saving || !scan.out) return;
+    if (1 + scan.extra.length >= SEITEN_MAX) { toast(`Höchstens ${SEITEN_MAX} Seiten je Beleg.`, true); return; }
+    const keep = scan;
+    pickPhoto(f => { if (scan === keep) openFiles([f], keep, true); }, 'Seite hinzufügen',
+      { pages: p => { if (scan === keep) seitenDazu(p); }, files: fs => { if (scan === keep) openFiles(fs, keep, true); } });
+  }
+  function seitenDazu(pages) {
+    const frei = Math.max(0, SEITEN_MAX - 1 - scan.extra.length);
+    if (pages.length > frei) toast(`Höchstens ${SEITEN_MAX} Seiten je Beleg – ${pages.length - frei} Foto(s) nicht übernommen.`, true);
+    const neu = pages.slice(0, frei).map(neueSeite);
+    scan.extra.push(...neu);
+    if (neu.length) scan.pi = scan.extra.length - neu.length + 1;
+    naechsterZuschnitt();
+  }
+  // Seite aus dem gescannten Beleg entfernen (Seite 1 entfernen: Seite 2 rückt nach)
+  function seiteWeg(i) {
+    if (!scan || !scan.out || !scan.extra.length) return;
+    if (i === 0) { const n = scan.extra.shift(); ['src', 'quad', 'auto', 'rot', 'warped', 'out', 'size', 'mini', 'unscharf'].forEach(k => { scan[k] = n[k]; }); }
+    else scan.extra.splice(i - 1, 1);
+    if (scan.pi > scan.extra.length) scan.pi = scan.extra.length;
+    showOut(); filterVorschau();
   }
   function scanEl() {
     let el = $('#scan');
@@ -6640,13 +6833,13 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     return el;
   }
   document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || !scan) return;
+    if (e.key !== 'Escape' || !scan || live) return;
     const el = $('#scan'); if (!el || !el.classList.contains('open')) return;
     const d = $('#dlg'); if (d && !d.classList.contains('hidden')) return;
     if (scan.saving) return; // speichert gerade
     e.preventDefault();
     const kp = $('#scKatNeu'); if (kp && !kp.classList.contains('hidden')) { katNeuZeigen(false); const nb = $('#scCats [data-neu]'); if (nb) nb.focus(); return; } // erst nur „Neue Kategorie“ zuklappen
-    if ($('#scCv') && scan.prev) cancelCrop(); else closeScan(); // im Zuschnitt beim Bearbeiten: zurück zum Editor
+    if ($('#scCv')) cancelCrop(); else scanX(); // im Zuschnitt: zurück (Editor bzw. Seite verwerfen)
   });
   function closeScan() {
     if (scan && scan.saving) return; // speichert gerade – Bild und Beleg müssen zusammenpassen
@@ -6655,102 +6848,364 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     document.body.classList.remove('noscroll');
     if (Y()) render();
   }
-  async function openScan(file, keep) {
+  // Scanner per ✕/Esc/„Fertig“ schließen: noch offene Fotos aus dem Stapel erst nach Rückfrage verwerfen
+  async function scanX() {
+    if (scan && scan.saving) return false;
+    if (stapel.length && !(await askConfirm(`Noch ${stapel.length === 1 ? '1 weiteres Foto' : stapel.length + ' weitere Fotos'} im Stapel – verwerfen?`, 'Verwerfen'))) return false;
+    stapel = []; closeScan(); return true;
+  }
+  // Bilddatei → Seite (Arbeitsbild + erkannte Kanten)
+  async function ladeSeite(file) {
+    const S = window.RKScan;
+    const src = await S.loadImageFile(file);
+    await new Promise(r => setTimeout(r, 20));
+    const det = S.detectQuad(src);
+    return { src, quad: det.quad, auto: det.auto };
+  }
+  const neueSeite = p => ({ src: p.src, quad: p.quad, auto: !!p.auto, unscharf: !!p.unscharf, rot: 0, warped: null, out: null, size: null, mini: null, prev: null });
+  async function openFiles(files, keep, zuSeiten) {
     const el = scanEl(); el.classList.add('open'); document.body.classList.add('noscroll');
-    // beim Ergänzen/Ersetzen im Editor: bisheriges Bild merken, damit „Abbrechen“ zurück zum Editor führt
-    const prev = keep ? { src: keep.src, quad: keep.quad, auto: keep.auto, rot: keep.rot, warped: keep.warped, out: keep.out, paper: keep.paper, size: keep.size } : null;
-    el.innerHTML = `<div class="scanbox"><div class="sbusy"><div class="spin"></div><div>Bild wird geladen …</div></div></div>`;
-    try {
-      const S = window.RKScan;
-      const src = await S.loadImageFile(file);
-      if (keep) {
-        if (scan !== keep) return;
-        Object.assign(keep, { src, quad: null, auto: false, rot: 0, warped: null, out: null, paper: keep.touched.paper ? keep.paper : null, prev });
-      } else scan = { kind: 'new', src, quad: null, auto: false, rot: 0, color: false, warped: null, out: null, paper: null, customW: 80, f: emptyFields(), touched: {}, read: null };
-      await new Promise(r => setTimeout(r, 30));
-      const det = S.detectQuad(src); scan.quad = det.quad; scan.auto = det.auto;
-      cropStep();
-    } catch (e) {
-      console.error(e); toast('Bild konnte nicht gelesen werden.', true);
-      if (keep && scan === keep) { Object.assign(keep, prev || {}); keep.prev = null; assignStep(); } else closeScan();
+    el.innerHTML = `<div class="scanbox"><div class="sbusy"><div class="spin"></div><div id="scLad">Bild wird geladen …</div></div></div>`;
+    const pages = [];
+    for (let i = 0; i < files.length && i < SEITEN_MAX * 2; i++) {
+      if (files.length > 1) { const z = $('#scLad'); if (z) z.textContent = `Bild ${i + 1} von ${files.length} wird geladen …`; }
+      try { pages.push(await ladeSeite(files[i])); }
+      catch (e) { console.error(e); toast(files.length > 1 ? `Bild ${i + 1} konnte nicht gelesen werden.` : 'Bild konnte nicht gelesen werden.', true); }
+      if (keep && scan !== keep) return;
     }
+    if (!pages.length) { if (keep && scan === keep) { if (zuSeiten) naechsterZuschnitt(); else assignStep(); } else if (!keep) closeScan(); return; }
+    if (zuSeiten) seitenDazu(pages); else openPages(pages, keep);
   }
-  // Zuschnitt abbrechen: im Editor zurück (altes Bild bleibt), sonst Scan schließen
+  // mehrere Fotos: ein Beleg mit mehreren Seiten oder einzelne Belege?
+  function stapelFrage(n) {
+    return new Promise(res => {
+      const d = dialog(`<h2 style="margin:0 0 6px">${n} Fotos</h2><p class="muted" style="margin:0 0 14px">Gehören die Fotos zu einem Beleg (z. B. mehrseitige Hotelrechnung) oder sind es einzelne Belege?</p>
+<div class="scanpick"><button class="btn primary" data-a="ein">📄 Ein Beleg mit ${n} Seiten</button><button class="btn" data-a="einzeln">🧾 ${n} einzelne Belege nacheinander</button></div>
+<div class="mact"><button class="btn ghost" data-n>Abbrechen</button></div>`);
+      const done = v => { closeDialog(); res(v); };
+      $$('[data-a]', d).forEach(b => b.onclick = () => done(b.dataset.a));
+      $('[data-n]', d).onclick = () => done(null);
+      d.onclick = e => { if (e.target === d) done(null); };
+    });
+  }
+  async function openPages(pages, keep, einzeln) {
+    if (!pages || !pages.length) return;
+    if (keep && scan !== keep) return;
+    const el = scanEl(); el.classList.add('open'); document.body.classList.add('noscroll');
+    if (!keep && pages.length > 1 && !einzeln) {
+      el.innerHTML = '<div class="scanbox"><div class="sbusy"><div>📄</div></div></div>';
+      const wie = await stapelFrage(Math.min(pages.length, SEITEN_MAX * 2));
+      if (!wie) { closeScan(); return; }
+      if (wie === 'einzeln') { stapel = pages.slice(1); pages = pages.slice(0, 1); }
+    }
+    const [p1, ...rest] = pages.slice(0, SEITEN_MAX).map(neueSeite);
+    if (pages.length > SEITEN_MAX) toast(`Höchstens ${SEITEN_MAX} Seiten je Beleg – ${pages.length - SEITEN_MAX} Foto(s) nicht übernommen.`, true);
+    if (keep) {
+      // beim Ergänzen/Ersetzen im Editor: bisheriges Bild merken, damit „Abbrechen“ zurück zum Editor führt
+      const prev = { src: keep.src, quad: keep.quad, auto: keep.auto, rot: keep.rot, warped: keep.warped, out: keep.out, paper: keep.paper, size: keep.size, mini: keep.mini, unscharf: keep.unscharf, extra: keep.extra, pi: keep.pi };
+      Object.assign(keep, p1, { paper: keep.touched.paper ? keep.paper : null, prev, extra: rest, pi: 0 });
+    } else scan = Object.assign({ kind: 'new' }, p1, { color: false, filter: filterStd(), extra: rest, pi: 0, paper: null, customW: 80, f: emptyFields(), touched: {}, read: null });
+    cropStep(scan);
+  }
+  // nächste noch nicht zugeschnittene Seite – sonst Zuordnen (und neu lesen, wenn sich ein Bild geändert hat)
+  function naechsterZuschnitt() {
+    if (!scan) return;
+    const offen = [scan, ...scan.extra].find(p => p.src && !p.warped);
+    if (offen) { cropStep(offen); return; }
+    scan.cropPg = null;
+    if (!(scan.pi <= scan.extra.length)) scan.pi = 0;
+    assignStep();
+    if (scan.lesen && scan.out) { scan.lesen = false; scan.nachgelesen = false; readReceipt('quick'); }
+  }
+  // Zuschnitt abbrechen: altes Bild zurück (Editor), neue Folgeseite verwerfen, sonst Scan schließen
   function cancelCrop() {
-    if (scan && scan.prev) { Object.assign(scan, scan.prev); scan.prev = null; assignStep(); return; }
-    closeScan();
+    if (!scan) return;
+    const pg = scan.cropPg || scan;
+    if (pg.prev) { const p = pg.prev; pg.prev = null; Object.assign(pg, p); scan.cropPg = null; naechsterZuschnitt(); return; }
+    if (pg !== scan) { scan.extra = scan.extra.filter(x => x !== pg); scan.cropPg = null; naechsterZuschnitt(); return; }
+    scanX();
   }
+  const pgAkt = () => (scan && scan.pi > 0 && scan.extra[scan.pi - 1]) || scan;
 
-  // Schritt 1: Zuschneiden (Ecken ziehen)
-  function cropStep() {
+  // Schritt 1: Zuschneiden (Ecken oder ganze Seiten ziehen)
+  function cropStep(pg) {
+    pg = pg || scan; scan.cropPg = pg;
     const el = scanEl();
+    const alle = [scan, ...scan.extra], idx = alle.indexOf(pg), n = alle.length;
+    const mehr = alle.some((p, i) => i !== idx && !p.warped);
+    const hintTxt = () => (pg.auto ? 'Kanten erkannt – Ecken oder Seiten bei Bedarf verschieben' : 'Kanten nicht sicher erkannt – bitte die vier Ecken auf die Belegecken ziehen') + (pg.unscharf ? ' · ⚠ Foto wirkt unscharf – ggf. neu aufnehmen' : '');
     el.innerHTML = `<div class="scanbox crop">
-<div class="shead"><button class="ib" data-x aria-label="Schließen">✕</button><div><b>Beleg zuschneiden</b><span id="scHint">${scan.auto ? 'Kanten erkannt – Ecken bei Bedarf verschieben' : 'Kanten nicht sicher erkannt – bitte die vier Ecken auf die Belegecken ziehen'}</span></div></div>
+<div class="shead"><button class="ib" data-x aria-label="Schließen">✕</button><div><b>Beleg zuschneiden${n > 1 ? ` · Seite ${idx + 1} von ${n}` : ''}</b><span id="scHint">${hintTxt()}</span></div></div>
 <div class="stage" id="scStage"><canvas id="scCv"></canvas></div>
-<div class="sbar"><button class="btn sm ghost" data-rot>⟳ Drehen</button><button class="btn sm ghost" data-auto>Automatisch</button><button class="btn sm ghost" data-full>Ganzes Bild</button><span class="grow"></span><button class="btn primary" data-next>Weiter ›</button></div></div>`;
+<div class="sbar"><button class="btn sm ghost" data-rot>⟳ Drehen</button><button class="btn sm ghost" data-auto>Automatisch</button><button class="btn sm ghost" data-full>Ganzes Bild</button><span class="grow"></span><button class="btn primary" data-next>${mehr ? 'Nächste Seite ›' : 'Weiter ›'}</button></div></div>`;
     $('[data-x]', el).onclick = cancelCrop;
     const cv = $('#scCv'), stage = $('#scStage');
-    let disp = null, k = 1, drag = -1, loupe = null;
+    let disp = null, k = 1, drag = -1, loupe = null, start = null;
+    const mitten = () => [0, 1, 2, 3].map(i => { const a = pg.quad[i], b = pg.quad[(i + 1) % 4]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, ang: Math.atan2(b.y - a.y, b.x - a.x) }; });
     const layoutCv = () => {
-      const W = scan.src.width, H = scan.src.height;
+      const W = pg.src.width, H = pg.src.height;
       const sw = stage.clientWidth - 16, sh = stage.clientHeight - 16;
+      if (!cv.isConnected || sw <= 0 || sh <= 0) return; // Zuschnitt schon verlassen
       k = Math.min(sw / W, sh / H);
       const dpr = window.devicePixelRatio || 1;
       cv.style.width = Math.round(W * k) + 'px'; cv.style.height = Math.round(H * k) + 'px';
       cv.width = Math.round(W * k * dpr); cv.height = Math.round(H * k * dpr);
       disp = document.createElement('canvas'); disp.width = cv.width; disp.height = cv.height;
-      const dx = disp.getContext('2d'); dx.imageSmoothingQuality = 'high'; dx.drawImage(scan.src, 0, 0, disp.width, disp.height);
+      const dx = disp.getContext('2d'); dx.imageSmoothingQuality = 'high'; dx.drawImage(pg.src, 0, 0, disp.width, disp.height);
       draw();
     };
     const draw = () => {
-      const x = cv.getContext('2d'); const dpr = cv.width / (scan.src.width * k);
-      const s = k * dpr; const q = scan.quad;
+      if (!disp) return;
+      const x = cv.getContext('2d'); const dpr = cv.width / (pg.src.width * k);
+      const s = k * dpr; const q = pg.quad;
       x.clearRect(0, 0, cv.width, cv.height); x.drawImage(disp, 0, 0);
       x.save(); x.fillStyle = 'rgba(8,12,24,.55)'; x.beginPath(); x.rect(0, 0, cv.width, cv.height);
       x.moveTo(q[0].x * s, q[0].y * s); for (let i = 1; i < 4; i++) x.lineTo(q[i].x * s, q[i].y * s); x.closePath(); x.fill('evenodd'); x.restore();
       x.strokeStyle = '#7c93ff'; x.lineWidth = 2.5 * dpr; x.beginPath(); x.moveTo(q[0].x * s, q[0].y * s); for (let i = 1; i < 4; i++) x.lineTo(q[i].x * s, q[i].y * s); x.closePath(); x.stroke();
+      // Griffe in der Mitte jeder Seite: verschieben die ganze Kante
+      mitten().forEach((m, i) => {
+        const L = 11 * dpr, cx = m.x * s, cy = m.y * s, dx = Math.cos(m.ang) * L, dy = Math.sin(m.ang) * L;
+        x.save(); x.lineCap = 'round';
+        x.lineWidth = 10 * dpr; x.strokeStyle = 'rgba(8,12,24,.55)'; x.beginPath(); x.moveTo(cx - dx, cy - dy); x.lineTo(cx + dx, cy + dy); x.stroke();
+        x.lineWidth = 6.5 * dpr; x.strokeStyle = drag === 4 + i ? '#7c93ff' : '#fff'; x.beginPath(); x.moveTo(cx - dx, cy - dy); x.lineTo(cx + dx, cy + dy); x.stroke();
+        x.restore();
+      });
       q.forEach((p, i) => { x.beginPath(); x.arc(p.x * s, p.y * s, (drag === i ? 15 : 12) * dpr, 0, 7); x.fillStyle = drag === i ? 'rgba(124,147,255,.55)' : 'rgba(255,255,255,.35)'; x.fill(); x.lineWidth = 2.5 * dpr; x.strokeStyle = '#fff'; x.stroke(); });
-      if (loupe) {
-        const R = 58 * dpr, Z = 3, p = scan.quad[drag];
+      if (loupe && drag >= 0 && drag < 4) {
+        const R = 58 * dpr, Z = 3, p = pg.quad[drag];
         const cx = (p.x * s < cv.width / 2 ? cv.width - R - 10 * dpr : R + 10 * dpr), cy = R + 10 * dpr;
         x.save(); x.beginPath(); x.arc(cx, cy, R, 0, 7); x.clip();
         x.fillStyle = '#000'; x.fillRect(cx - R, cy - R, 2 * R, 2 * R);
-        const sz = (2 * R) / (s * Z); x.drawImage(scan.src, p.x - sz / 2, p.y - sz / 2, sz, sz, cx - R, cy - R, 2 * R, 2 * R);
+        const sz = (2 * R) / (s * Z); x.drawImage(pg.src, p.x - sz / 2, p.y - sz / 2, sz, sz, cx - R, cy - R, 2 * R, 2 * R);
         x.strokeStyle = '#7c93ff'; x.lineWidth = 1.5 * dpr; x.beginPath(); x.moveTo(cx - R, cy); x.lineTo(cx + R, cy); x.moveTo(cx, cy - R); x.lineTo(cx, cy + R); x.stroke();
         x.restore(); x.beginPath(); x.arc(cx, cy, R, 0, 7); x.lineWidth = 3 * dpr; x.strokeStyle = '#fff'; x.stroke();
       }
     };
     const pos = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k }; };
+    const klemm = p => ({ x: Math.max(0, Math.min(pg.src.width, p.x)), y: Math.max(0, Math.min(pg.src.height, p.y)) });
     cv.addEventListener('pointerdown', e => {
       const p = pos(e); let best = -1, bd = 34 / k;
-      scan.quad.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = i; } });
+      pg.quad.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = i; } });
+      if (best < 0) { let bm = 30 / k; mitten().forEach((m, i) => { const d = Math.hypot(m.x - p.x, m.y - p.y); if (d < bm) { bm = d; best = 4 + i; } }); }
       if (best < 0) return;
-      drag = best; loupe = true; cv.setPointerCapture(e.pointerId); e.preventDefault(); draw();
+      drag = best; loupe = best < 4; start = { p, q: pg.quad.map(o => Object.assign({}, o)) };
+      cv.setPointerCapture(e.pointerId); e.preventDefault(); draw();
     });
     cv.addEventListener('pointermove', e => {
       if (drag < 0) return; const p = pos(e);
-      scan.quad[drag] = { x: Math.max(0, Math.min(scan.src.width, p.x)), y: Math.max(0, Math.min(scan.src.height, p.y)) }; draw();
+      if (drag < 4) { pg.quad[drag] = klemm(p); draw(); return; }
+      // Seite verschieben: Abstand senkrecht zur Seite; die Ecken gleiten an den Nachbarseiten entlang (Form bleibt am Beleg)
+      const i = drag - 4, j = (i + 1) % 4, a = start.q[i], b = start.q[j];
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
+      const d = (p.x - start.p.x) * nx + (p.y - start.p.y) * ny;
+      const gleite = (c, nb) => {
+        const ux = nb.x - c.x, uy = nb.y - c.y, ul = Math.hypot(ux, uy) || 1, un = (ux * nx + uy * ny) / ul;
+        if (Math.abs(un) < 0.25) return { x: c.x + nx * d, y: c.y + ny * d }; // fast parallel: senkrecht schieben
+        const t = d / un; return { x: c.x + ux / ul * t, y: c.y + uy / ul * t };
+      };
+      pg.quad[i] = klemm(gleite(a, start.q[(i + 3) % 4])); pg.quad[j] = klemm(gleite(b, start.q[(j + 1) % 4]));
+      draw();
     });
-    const up = () => { if (drag < 0) return; drag = -1; loupe = null; scan.quad = window.RKScan.orderQuad(scan.quad); draw(); };
+    const up = () => { if (drag < 0) return; drag = -1; loupe = null; start = null; pg.quad = window.RKScan.orderQuad(pg.quad); draw(); };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-    $('[data-rot]', el).onclick = () => { scan.src = window.RKScan.rotateCanvas(scan.src, 1); const d = window.RKScan.detectQuad(scan.src); scan.quad = d.quad; scan.auto = d.auto; layoutCv(); };
-    $('[data-auto]', el).onclick = () => { const d = window.RKScan.detectQuad(scan.src); scan.quad = d.quad; scan.auto = d.auto; $('#scHint').textContent = d.auto ? 'Kanten erkannt' : 'Kanten nicht sicher erkannt – Ecken bitte von Hand setzen'; draw(); };
-    $('[data-full]', el).onclick = () => { const W = scan.src.width, H = scan.src.height; scan.quad = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }]; draw(); };
+    $('[data-rot]', el).onclick = () => { pg.src = window.RKScan.rotateCanvas(pg.src, 1); const d = window.RKScan.detectQuad(pg.src); pg.quad = d.quad; pg.auto = d.auto; $('#scHint').textContent = hintTxt(); layoutCv(); };
+    $('[data-auto]', el).onclick = () => { const d = window.RKScan.detectQuad(pg.src); pg.quad = d.quad; pg.auto = d.auto; $('#scHint').textContent = d.auto ? 'Kanten erkannt' : 'Kanten nicht sicher erkannt – Ecken bitte von Hand setzen'; draw(); };
+    $('[data-full]', el).onclick = () => { const W = pg.src.width, H = pg.src.height; pg.quad = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }]; draw(); };
     $('[data-next]', el).onclick = () => {
       el.querySelector('.scanbox').insertAdjacentHTML('beforeend', '<div class="sbusy over"><div class="spin"></div><div>Beleg wird entzerrt …</div></div>');
-      setTimeout(() => { try { scan.warped = window.RKScan.warp(scan.src, scan.quad, IMG_Q.dpi >= 300 ? 3600 : 2600); scan.rot = 0; scan.prev = null; processOut(); assignStep(); readReceipt('quick'); } catch (e) { console.error(e); toast('Entzerren fehlgeschlagen.', true); cropStep(); } }, 30);
+      setTimeout(() => {
+        if (!scan || scan.cropPg !== pg) return;
+        try { pg.warped = window.RKScan.warp(pg.src, pg.quad, IMG_Q.dpi >= 300 ? 3600 : 2600); pg.rot = 0; pg.prev = null; processOut(pg); scan.lesen = true; naechsterZuschnitt(); }
+        catch (e) { console.error(e); toast('Entzerren fehlgeschlagen.', true); cropStep(pg); }
+      }, 30);
     };
     requestAnimationFrame(layoutCv);
     scan.onResize = layoutCv;
   }
   window.addEventListener('resize', () => { if (scan && scan.onResize && $('#scCv')) scan.onResize(); });
-  function processOut() {
+  // Bild einer Seite fertig machen: drehen, Filter, Größe (Papierformat gilt für alle Seiten)
+  function processOut(pg) {
+    pg = pg || scan; if (!pg || !pg.warped) return;
     const S = window.RKScan;
-    const w = S.rotateCanvas(scan.warped, scan.rot);
-    scan.out = S.enhance(w, scan.color);
-    const ratio = scan.out.height / scan.out.width;
+    const w = S.rotateCanvas(pg.warped, pg.rot);
+    pg.out = S.enhance(w, scan.filter);
+    const ratio = pg.out.height / pg.out.width;
     if (!scan.paper) scan.paper = S.guessPaper(ratio, null, 0);
-    scan.size = S.paperSize(scan.paper, ratio, scan.customW);
+    pg.size = S.paperSize(scan.paper, ratio, scan.customW);
+    pg.mini = S.thumb(pg.out, 44, 60);
+  }
+  const alleOut = () => { if (scan) [scan, ...scan.extra].forEach(p => processOut(p)); };
+
+  // ---- Live-Kamera mit Auto-Auslöser (ab v2.21, Vorbild Scanner Pro): Rahmen um den erkannten Beleg, löst selbst aus,
+  // sobald er ruhig und scharf im Bild liegt; mehrere Belege/Seiten nacheinander, ohne die Kamera zu verlassen.
+  // Nur eigene App/lokale Datei auf Handy/Tablet – im claude.ai-Artefakt bleibt die Fotoauswahl.
+  const LIVE_OK = () => (isMobile() || !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) && (!ARTIFACT || !!window.BT_SERVER) && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  let live = null;
+  function liveCam(onPages, opts) {
+    opts = opts || {};
+    const S = window.RKScan;
+    if (live) live.zu();
+    const ov = document.createElement('div'); ov.id = 'live'; ov.className = 'live';
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', opts.title || 'Beleg scannen');
+    ov.innerHTML = `<div class="lvstage"><video playsinline muted autoplay></video><canvas class="lvov" aria-hidden="true"></canvas></div>
+<div class="lvtop"><button type="button" class="lvb" data-x aria-label="Schließen">✕</button><div class="lvhint" id="lvHint" role="status">Kamera wird gestartet …</div><button type="button" class="lvb" data-torch hidden aria-label="Licht" aria-pressed="false">⚡</button><button type="button" class="lvauto" data-auto aria-pressed="true">Auto</button></div>
+<div class="lvstrip" id="lvStrip"></div>
+<div class="lvbar"><button type="button" class="lvb lvgal" data-galb aria-label="Fotos aus der Galerie wählen">🖼</button><input type="file" accept="image/*" multiple hidden data-gal><button type="button" class="lvshot" data-shot aria-label="Foto aufnehmen"><span></span></button><button type="button" class="lvdone" data-done disabled>Fertig <b>0</b></button></div>`;
+    document.body.appendChild(ov); document.body.classList.add('noscroll');
+    const L = live = { pages: [], stream: null, track: null, timer: null, auto: state.ui.scanAuto !== 'aus', armed: true, q: null, ruhig: 0, lost: 0, lastG: null, capG: null, capQ: null, wegSeit: false, scharf: [], busy: false, closed: false, starting: false, torch: false };
+    const video = $('video', ov), oc = $('.lvov', ov), stage = $('.lvstage', ov), hint = $('#lvHint', ov);
+    const small = S.mkCanvas(2, 2);
+    const setHint = t => { if (hint.textContent !== t) hint.textContent = t; };
+    const bbox = (q, W, H) => { const xs = q.map(p => p.x), ys = q.map(p => p.y); const x0 = Math.max(0, Math.min(...xs)), y0 = Math.max(0, Math.min(...ys)), x1 = Math.min(W, Math.max(...xs)), y1 = Math.min(H, Math.max(...ys)); return { x: x0, y: y0, w: Math.max(8, x1 - x0), h: Math.max(8, y1 - y0) }; };
+    const zeichne = (q, gut) => {
+      const sw = stage.clientWidth, sh = stage.clientHeight, vw = video.videoWidth || 1, vh = video.videoHeight || 1, k = Math.min(sw / vw, sh / vh), ox = (sw - vw * k) / 2, oy = (sh - vh * k) / 2;
+      const dpr = window.devicePixelRatio || 1;
+      if (oc.width !== Math.round(sw * dpr) || oc.height !== Math.round(sh * dpr)) { oc.width = Math.round(sw * dpr); oc.height = Math.round(sh * dpr); }
+      const x = oc.getContext('2d'); x.clearRect(0, 0, oc.width, oc.height);
+      if (!q) return;
+      x.beginPath(); q.forEach((p, i) => { const a = (ox + p.x * k) * dpr, b = (oy + p.y * k) * dpr; if (i) x.lineTo(a, b); else x.moveTo(a, b); }); x.closePath();
+      x.fillStyle = gut ? 'rgba(34,197,94,.22)' : 'rgba(124,147,255,.2)'; x.fill();
+      x.lineWidth = 3 * dpr; x.strokeStyle = gut ? '#22c55e' : '#7c93ff'; x.stroke();
+    };
+    const miniBild = (cv, q) => {
+      try { const k = Math.min(1, 700 / Math.max(cv.width, cv.height)); return S.warp(scaleFor(cv, 700), q.map(p => ({ x: p.x * k, y: p.y * k })), 160).toDataURL('image/jpeg', 0.6); }
+      catch (e) { return S.thumb(cv, 46, 62); }
+    };
+    const streifen = () => {
+      const st = $('#lvStrip', ov);
+      st.innerHTML = L.pages.map((p, i) => `<div class="lvth"><img src="${p.mini}" alt="Foto ${i + 1}">${p.unscharf ? '<span class="lvw" title="Foto wirkt unscharf">⚠</span>' : ''}<button type="button" data-del="${i}" aria-label="Foto ${i + 1} löschen">✕</button></div>`).join('');
+      $$('[data-del]', st).forEach(b => b.onclick = () => { L.pages.splice(+b.dataset.del, 1); L.armed = true; streifen(); });
+      const d = $('[data-done]', ov); d.disabled = !L.pages.length; $('b', d).textContent = L.pages.length;
+      st.scrollLeft = st.scrollWidth;
+    };
+    const ausloesen = async art => {
+      if (L.busy || L.closed || !video.videoWidth) return;
+      if (L.pages.length >= SEITEN_MAX * 2) { toast(`Höchstens ${SEITEN_MAX * 2} Fotos auf einmal – bitte „Fertig“.`, true); return; }
+      L.busy = true;
+      try {
+        const vw = video.videoWidth, vh = video.videoHeight, kk = Math.min(1, 3200 / Math.max(vw, vh));
+        const cv = S.mkCanvas(vw * kk, vh * kk); cv.getContext('2d').drawImage(video, 0, 0, cv.width, cv.height);
+        ov.classList.remove('blitz'); void ov.offsetWidth; ov.classList.add('blitz');
+        if (navigator.vibrate) try { navigator.vibrate(25); } catch (e) { /* ignore */ }
+        L.armed = false; L.capG = L.lastG; L.capQ = L.q; L.wegSeit = false; L.ruhig = 0;
+        setHint('✓ Aufgenommen');
+        await new Promise(r => setTimeout(r, 30));
+        if (L.closed) return;
+        const det = S.detectQuad(cv);
+        let unscharf = false;
+        try { const mx = Math.max(0, ...L.scharf.map(s => s.v)); const sv = S.sharpness(cv, bbox(det.quad, cv.width, cv.height)); unscharf = art !== 'auto' && mx > 0 && sv < mx * 0.45; } catch (e) { unscharf = false; }
+        L.pages.push({ src: cv, quad: det.quad, auto: det.auto, unscharf, mini: miniBild(cv, det.quad) });
+        streifen();
+      } catch (e) { console.error(e); toast('Aufnahme fehlgeschlagen.', true); }
+      finally { L.busy = false; }
+    };
+    const schritt = () => {
+      const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh) return;
+      const k = 320 / Math.max(vw, vh), w = Math.max(16, Math.round(vw * k)), h = Math.max(16, Math.round(vh * k));
+      if (small.width !== w || small.height !== h) { small.width = w; small.height = h; }
+      const sx = small.getContext('2d', { willReadFrequently: true }); sx.drawImage(video, 0, 0, w, h);
+      // Bewegung: mittlerer Helligkeitsunterschied zum letzten Bild (jedes 4. Pixel)
+      const dd = sx.getImageData(0, 0, w, h).data, g = new Uint8Array(Math.ceil(w / 4) * Math.ceil(h / 4)); let gi = 0;
+      for (let y = 0; y < h; y += 4) for (let xx = 0; xx < w; xx += 4) { const j = (y * w + xx) * 4; g[gi++] = (dd[j] + 2 * dd[j + 1] + dd[j + 2]) >> 2; }
+      const diff = (a, b) => { if (!a || a.length !== b.length) return 99; let s = 0; for (let i = 0; i < b.length; i++) s += Math.abs(a[i] - b[i]); return s / b.length; };
+      const bew = diff(L.lastG, g); L.lastG = g;
+      const det = S.detectQuad(small, { fast: true, det: Math.max(w, h) });
+      const q = det.auto && det.score >= 0.7 ? det.quad.map(p => ({ x: p.x / k, y: p.y / k })) : null;
+      const diag = Math.hypot(vw, vh);
+      if (q) {
+        const stabil = L.q && q.every((p, i) => Math.hypot(p.x - L.q[i].x, p.y - L.q[i].y) < diag * 0.018);
+        L.ruhig = stabil && bew < 7 ? L.ruhig + 1 : 0; L.lost = 0; L.q = q;
+      } else { L.lost++; L.ruhig = 0; if (L.lost >= 3) { L.q = null; L.wegSeit = true; } }
+      // nach einer Aufnahme erst wieder auslösen, wenn ein anderer Beleg daliegt (Bild deutlich anders und Beleg war weg oder liegt woanders)
+      if (!L.armed && q && diff(L.capG, g) > 10) {
+        const mitte = a => a.reduce((s, p) => [s[0] + p.x / 4, s[1] + p.y / 4], [0, 0]);
+        const a = mitte(q), b = L.capQ ? mitte(L.capQ) : null;
+        if (L.wegSeit || !b || Math.hypot(a[0] - b[0], a[1] - b[1]) > diag * 0.15) L.armed = true;
+      }
+      // Schärfe: im Vergleich zu den letzten 2,5 s (Autofokus) – ausgelöst wird im schärfsten Moment
+      let scharfOk = false;
+      if (q && L.ruhig >= 1) {
+        const now = performance.now(), sv = S.sharpness(video, bbox(q, vw, vh));
+        L.scharf = L.scharf.filter(s => now - s.t < 2500); L.scharf.push({ t: now, v: sv });
+        scharfOk = sv > 8 && sv >= 0.8 * Math.max(...L.scharf.map(s => s.v));
+      }
+      zeichne(q, !!q && L.ruhig >= 2 && L.armed);
+      if (!q) setHint(L.pages.length ? 'Nächsten Beleg ins Bild legen – oder „Fertig“' : 'Beleg suchen … – flach auf eine ruhige, möglichst dunkle Unterlage legen');
+      else if (!L.armed) setHint('✓ Aufgenommen – nächsten Beleg hinlegen oder „Fertig“');
+      else if (!L.auto) setHint('Beleg erkannt – Auslöser drücken');
+      else if (L.ruhig < 3 || bew >= 7) setHint('Beleg erkannt – ruhig halten …');
+      else if (!scharfOk) setHint('Wird scharf gestellt …');
+      if (L.auto && L.armed && q && L.ruhig >= 3 && (scharfOk || L.ruhig >= 10)) ausloesen('auto');
+    };
+    const loop = () => {
+      clearTimeout(L.timer); if (L.closed) return;
+      L.timer = setTimeout(() => { if (L.closed) return; if (!L.busy && !document.hidden && L.stream) { try { schritt(); } catch (e) { console.error(e); } } loop(); }, 160);
+    };
+    const stopStream = () => { if (L.stream) { L.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) { /* ignore */ } }); L.stream = null; L.track = null; } try { video.srcObject = null; } catch (e) { /* ignore */ } };
+    const torchBtn = () => { const b = $('[data-torch]', ov); b.setAttribute('aria-pressed', L.torch); b.classList.toggle('an', L.torch); };
+    const autoBtn = () => { const b = $('[data-auto]', ov); b.setAttribute('aria-pressed', L.auto); b.textContent = L.auto ? 'Auto' : 'Manuell'; b.classList.toggle('an', L.auto); };
+    const start = async () => {
+      if (L.starting || L.closed) return; L.starting = true;
+      let st = null;
+      try {
+        try { st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } }); }
+        catch (e) { if (e && (e.name === 'OverconstrainedError' || e.name === 'ConstraintNotSatisfiedError')) st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment' } }); else throw e; }
+      } catch (e) {
+        L.starting = false; if (L.closed) return;
+        if (!L.pages.length) { zu(); if (opts.fallback) opts.fallback(e); } else setHint('Kamera nicht verfügbar – „Fertig“ übernimmt die Fotos');
+        return;
+      }
+      L.starting = false;
+      if (L.closed || document.hidden) { st.getTracks().forEach(t => t.stop()); return; }
+      L.stream = st; video.srcObject = st;
+      try { await video.play(); } catch (e) { /* stumm: startet trotzdem */ }
+      const tr = st.getVideoTracks()[0]; L.track = tr || null;
+      if (tr) tr.onended = () => { if (!L.closed && L.track === tr) { L.stream = null; L.track = null; start(); } };
+      try {
+        const cap = tr && tr.getCapabilities ? tr.getCapabilities() : {};
+        $('[data-torch]', ov).hidden = !cap.torch;
+        if (cap.focusMode && cap.focusMode.includes('continuous')) await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+      } catch (e) { /* nicht jede Kamera kann das */ }
+      L.torch = false; torchBtn();
+      setHint('Beleg suchen …');
+      loop();
+    };
+    const vis = () => { if (L.closed) return; if (document.hidden) { clearTimeout(L.timer); stopStream(); } else if (!L.stream) start(); };
+    const taste = e => { if (e.key !== 'Escape' || L.closed) return; const d = $('#dlg'); if (d && !d.classList.contains('hidden')) return; e.preventDefault(); e.stopImmediatePropagation(); schliessen(); };
+    function zu() {
+      if (L.closed) return; L.closed = true; clearTimeout(L.timer); stopStream();
+      document.removeEventListener('visibilitychange', vis); document.removeEventListener('keydown', taste, true);
+      ov.remove(); if (live === L) live = null;
+      if (!$('#scan.open')) document.body.classList.remove('noscroll');
+    }
+    L.zu = zu;
+    const schliessen = async () => {
+      if (L.pages.length && !(await askConfirm(`${L.pages.length === 1 ? '1 Foto' : L.pages.length + ' Fotos'} verwerfen?`, 'Verwerfen'))) return;
+      zu();
+    };
+    document.addEventListener('visibilitychange', vis); document.addEventListener('keydown', taste, true);
+    $('[data-x]', ov).onclick = schliessen;
+    $('[data-shot]', ov).onclick = () => ausloesen('hand');
+    $('[data-done]', ov).onclick = () => { if (!L.pages.length || L.busy) return; const p = L.pages.map(x => ({ src: x.src, quad: x.quad, auto: x.auto, unscharf: x.unscharf })); zu(); onPages(p); };
+    $('[data-auto]', ov).onclick = () => { L.auto = !L.auto; state.ui.scanAuto = L.auto ? '' : 'aus'; save(); autoBtn(); };
+    $('[data-torch]', ov).onclick = async () => { if (!L.track) return; try { await L.track.applyConstraints({ advanced: [{ torch: !L.torch }] }); L.torch = !L.torch; } catch (e) { toast('Licht lässt sich nicht einschalten.', true); } torchBtn(); };
+    const gal = $('[data-gal]', ov);
+    $('[data-galb]', ov).onclick = () => gal.click();
+    gal.onchange = async () => {
+      const fs = Array.from(gal.files || []); gal.value = ''; if (!fs.length) return;
+      L.busy = true;
+      try {
+        for (let i = 0; i < fs.length && L.pages.length < SEITEN_MAX * 2; i++) {
+          setHint(fs.length > 1 ? `Foto ${i + 1} von ${fs.length} wird geladen …` : 'Foto wird geladen …');
+          try { const p = await ladeSeite(fs[i]); if (L.closed) return; p.mini = miniBild(p.src, p.quad); L.pages.push(p); streifen(); }
+          catch (e) { toast('Bild konnte nicht gelesen werden.', true); }
+        }
+      } finally { L.busy = false; }
+    };
+    autoBtn();
+    $('[data-shot]', ov).focus();
+    start();
+    return L;
   }
 
   // Schritt 2: Zuordnen – Kategorie erfragen, Datum/Betrag bestätigen
@@ -6768,10 +7223,12 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
 <div class="asg">
   <div class="rcol">
     <div class="rimg" id="scImg"></div>
-    ${photo ? `<div class="rtools"><button class="btn sm ghost" data-rot2>⟳ Drehen</button><div class="seg sm" role="group" aria-label="Belegfarbe"><button type="button" class="${scan.color ? '' : 'act'}" data-col="0" aria-pressed="${!scan.color}">◐ Schwarz-Weiß</button><button type="button" class="${scan.color ? 'act' : ''}" data-col="1" aria-pressed="${!!scan.color}">🎨 Farbe</button></div><button class="btn sm ghost" data-back>‹ Zuschnitt</button>${scan.kind !== 'new' ? photoBtn : ''}</div>
+    ${photo ? `<div class="rtools"><button class="btn sm ghost" data-rot2>⟳ Drehen</button><button class="btn sm ghost" data-back>‹ Zuschnitt</button><button class="btn sm ghost" data-addpg title="Weitere Seite dieses Belegs fotografieren (z. B. mehrseitige Rechnung)">＋ Seite</button>${scan.kind !== 'new' ? photoBtn : ''}</div>
+    <div class="pstrip" id="scPages" hidden></div>
+    <div class="psize"><div class="gl">Filter</div><div class="fstrip" id="scFilt" role="group" aria-label="Filter">${FILTER_NAMEN.map(([k, l]) => `<button type="button" class="fbtn${scan.filter === k ? ' act' : ''}" data-f="${k}" aria-pressed="${scan.filter === k}"><span class="fprev"><img alt=""></span>${l}</button>`).join('')}</div></div>
     <div class="psize"><div class="gl">Belegformat <b id="scDim"></b></div><div class="chips" id="scPaper">${PAPERS.map(([k, l]) => `<button class="chip" data-p="${k}">${l}</button>`).join('')}</div>
     <label class="cw hidden" id="scCustom">Breite (mm)<input class="in2" id="scCw" inputmode="numeric" value="${esc(scan.customW)}"></label></div>
-    <div class="psize aufl"><div class="gl">Auflösung <b id="scRes"></b></div><div class="seg sm" id="scAufl" role="group" aria-label="Auflösung des Belegbilds">${AUFL.map(([k, l, t]) => `<button type="button" data-q="${k}" title="${esc(t)}" class="${auflStufe() === k ? 'act' : ''}" aria-pressed="${auflStufe() === k}">${l}</button>`).join('')}</div></div>` : `<div class="rtools">${photoBtn}</div>`}
+    <div class="psize aufl"><div class="gl">Auflösung <b id="scRes"></b></div><div class="seg sm" id="scAufl" role="group" aria-label="Auflösung des Belegbilds">${AUFL.map(([k, l, t]) => `<button type="button" data-q="${k}" title="${esc(t)}" class="${auflStufe() === k ? 'act' : ''}" aria-pressed="${auflStufe() === k}">${l}</button>`).join('')}</div></div>` : `<div class="rtools">${photoBtn}</div><div class="pstrip" id="scPages" hidden></div>`}
   </div>
   <div class="fcol">
     <div class="readst" id="scRead"></div>
@@ -6791,14 +7248,27 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   </div>
 </div>
 <div class="sbar"><span class="grow"></span><button class="btn ghost" data-x2>Abbrechen</button><button class="btn primary" data-save>✓ ${scan.kind === 'edit' ? 'Änderungen speichern' : 'Beleg speichern'}</button></div></div>`;
-    $('[data-x]', el).onclick = closeScan; $('[data-x2]', el).onclick = closeScan;
+    $('[data-x]', el).onclick = () => scanX(); $('[data-x2]', el).onclick = () => scanX();
     const ph = $('[data-photo]', el); if (ph) ph.onclick = photoForEditor;
     if (photo) {
-      $('[data-back]', el).onclick = () => { if (scan.ctl) scan.ctl.abort(); scan.prev = { src: scan.src, quad: scan.quad.map(q => Object.assign({}, q)), auto: scan.auto, rot: scan.rot, warped: scan.warped, out: scan.out, paper: scan.paper, size: scan.size }; cropStep(); };
-      $('[data-rot2]', el).onclick = () => { scan.rot = (scan.rot + 1) % 4; processOut(); showOut(); };
-      $$('[data-col]').forEach(b => b.onclick = () => { const c = b.dataset.col === '1'; if (c === !!scan.color) return; scan.color = c; $$('[data-col]').forEach(x => { const on = (x.dataset.col === '1') === c; x.classList.toggle('act', on); x.setAttribute('aria-pressed', on); }); processOut(); showOut(); });
-      $$('#scPaper .chip').forEach(b => b.onclick = () => { scan.paper = b.dataset.p; scan.touched.paper = true; processOut(); showOut(); });
-      $('#scCw').onchange = e => { const v = parseNum(e.target.value); if (v && v > 20 && v < 500) { scan.customW = v; processOut(); showOut(); } };
+      $('[data-back]', el).onclick = () => {
+        if (scan.ctl) scan.ctl.abort();
+        const p = pgAkt();
+        p.prev = { src: p.src, quad: p.quad.map(q => Object.assign({}, q)), auto: p.auto, rot: p.rot, warped: p.warped, out: p.out, size: p.size, mini: p.mini };
+        if (p === scan) Object.assign(p.prev, { paper: scan.paper, extra: scan.extra, pi: scan.pi });
+        cropStep(p);
+      };
+      $('[data-rot2]', el).onclick = () => { const p = pgAkt(); p.rot = (p.rot + 1) % 4; processOut(p); showOut(); if (p === scan) filterVorschau(); };
+      $('[data-addpg]', el).onclick = seiteDazu;
+      $$('#scFilt [data-f]', el).forEach(b => b.onclick = () => {
+        const f = b.dataset.f; if (f === scan.filter) return;
+        scan.filter = f; state.ui.scanFilter = f; save();
+        $$('#scFilt [data-f]', el).forEach(x => { const on = x.dataset.f === f; x.classList.toggle('act', on); x.setAttribute('aria-pressed', on); });
+        const box = $('#scImg'); if (box) box.classList.add('busy');
+        const my = scan; setTimeout(() => { if (my !== scan) return; alleOut(); showOut(); }, 30);
+      });
+      $$('#scPaper .chip').forEach(b => b.onclick = () => { scan.paper = b.dataset.p; scan.touched.paper = true; alleOut(); showOut(); });
+      $('#scCw').onchange = e => { const v = parseNum(e.target.value); if (v && v > 20 && v < 500) { scan.customW = v; alleOut(); showOut(); } };
       $$('#scAufl [data-q]', el).forEach(b => b.onclick = () => {
         state.ui.scanQ = b.dataset.q; save();
         $$('#scAufl [data-q]', el).forEach(x => { const on = x.dataset.q === b.dataset.q; x.classList.toggle('act', on); x.setAttribute('aria-pressed', on); });
@@ -6810,7 +7280,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     bind('#scDate', 'date'); bind('#scAmt', 'amt'); bind('#scVen', 'vendor'); bind('#scNr', 'nr');
     const bi = $('#scBem'); bi.value = scan.f.bem || ''; bi.addEventListener('input', () => { scan.f.bem = bi.value; scan.bemAuto = false; });
     $('[data-save]', el).onclick = saveScan;
-    showOut(); updAssign();
+    showOut(); updAssign(); filterVorschau();
     if (!photo && scan.kind === 'manual' && !scan.readMsg) readStatus('Ohne Foto erfasst – ein Foto kann jederzeit ergänzt werden.', 'info');
     else readStatus();
   }
@@ -6897,32 +7367,62 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     clearTimeout(auflT);
     const z = $('#scRes'); if (z) z.textContent = '…';
     auflT = setTimeout(() => {
-      const el = $('#scRes'); if (!el || !scan || !scan.out || !scan.size) return;
+      const el = $('#scRes'); const p = pgAkt(); if (!el || !p || !p.out || !p.size) return;
       try {
-        const jp = window.RKScan.toJpeg(scan.out, Object.assign({ mmW: scan.size.w }, imgQ()));
+        const jp = window.RKScan.toJpeg(p.out, Object.assign({ mmW: p.size.w }, imgQ()));
         const kb = Math.round((jp.url.length - jp.url.indexOf(',') - 1) * 3 / 4 / 1024);
-        const dpi = scan.size.w ? Math.round(jp.w / (scan.size.w / 25.4)) : null;
+        const dpi = p.size.w ? Math.round(jp.w / (p.size.w / 25.4)) : null;
         el.textContent = `${dpi ? '≈ ' + dpi + ' dpi · ' : ''}${kb >= 1024 ? (kb / 1024).toFixed(1).replace('.', ',') + ' MB' : kb + ' KB'}`;
       } catch (e) { el.textContent = ''; }
     }, 150);
   }
   async function showOut() {
     const box = $('#scImg'); if (!box) return;
+    box.classList.remove('busy');
+    seitenLeiste();
     if (!scan.out) {
       const my = scan; const ed = editRec();
       if (scan.hasImg && ed) {
         box.innerHTML = '<div class="spin"></div>';
-        const url = await getImage(ed.id);
-        if (my !== scan || !$('#scImg')) return;
+        const pi = scan.pi || 0;
+        const url = await getImage(seiteId(ed.id, pi + 1));
+        if (my !== scan || !$('#scImg') || (scan.pi || 0) !== pi) return;
         $('#scImg').innerHTML = url ? `<img class="rcv" src="${url}" alt="Beleg">` : '<div class="noimg"><span>🧾</span>Bild nicht verfügbar</div>';
       } else box.innerHTML = '<div class="noimg"><span>🧾</span>Kein Foto</div>';
       return;
     }
-    box.innerHTML = ''; const c = scan.out; c.className = 'rcv'; box.appendChild(c);
-    $('#scDim').textContent = `${Math.round(scan.size.w)} × ${Math.round(scan.size.h)} mm` + (scan.size.sideways ? ' – Beleg liegt quer? Bitte ⟳ drehen' : '');
+    const pa = pgAkt();
+    box.innerHTML = ''; const c = pa.out; c.className = 'rcv'; box.appendChild(c);
+    $('#scDim').textContent = `${Math.round(pa.size.w)} × ${Math.round(pa.size.h)} mm` + (pa.size.sideways ? ' – Beleg liegt quer? Bitte ⟳ drehen' : '');
     $$('#scPaper .chip').forEach(b => b.classList.toggle('act', b.dataset.p === scan.paper));
     auflInfo();
     $('#scCustom').classList.toggle('hidden', scan.paper !== 'custom');
+  }
+  // kleine Vorschau je Filter (aus Seite 1)
+  function filterVorschau() {
+    if (!$('#scFilt') || !scan || !scan.warped) return;
+    const my = scan;
+    setTimeout(() => {
+      if (my !== scan || !scan.warped || !$('#scFilt')) return;
+      const S = window.RKScan;
+      try {
+        const w = S.rotateCanvas(scaleFor(scan.warped, 240), scan.rot);
+        $$('#scFilt [data-f]').forEach(b => { const img = $('img', b); if (img) img.src = S.enhance(w, b.dataset.f).toDataURL('image/jpeg', 0.7); });
+      } catch (e) { /* nur Vorschau */ }
+    }, 40);
+  }
+  // Seitenleiste bei mehrseitigen Belegen: Seite zeigen, Seite entfernen
+  function seitenLeiste() {
+    const box = $('#scPages'); if (!box || !scan) return;
+    const ed = editRec();
+    const alle = scan.out ? [scan, ...scan.extra] : null;
+    const n = alle ? alle.length : (scan.hasImg && ed ? bildZahl(ed) : 1);
+    if (n < 2) { box.innerHTML = ''; box.hidden = true; return; }
+    if (!(scan.pi < n)) scan.pi = 0;
+    box.hidden = false;
+    box.innerHTML = `<span class="gl">${n} Seiten</span>` + Array.from({ length: n }, (_, i) => `<span class="pgc${i === scan.pi ? ' act' : ''}"><button type="button" data-pi="${i}" aria-pressed="${i === scan.pi}" aria-label="Seite ${i + 1} zeigen">${alle && alle[i].mini ? `<img src="${alle[i].mini}" alt="">` : ''}<span>S. ${i + 1}</span></button>${alle ? `<button type="button" class="pgx" data-pdel="${i}" aria-label="Seite ${i + 1} entfernen" title="Seite entfernen">✕</button>` : ''}</span>`).join('');
+    $$('[data-pi]', box).forEach(b => b.onclick = () => { if (scan.pi === +b.dataset.pi) return; scan.pi = +b.dataset.pi; showOut(); });
+    $$('[data-pdel]', box).forEach(b => b.onclick = () => seiteWeg(+b.dataset.pdel));
   }
   function amtValue() { const t = String(scan.f.amt || '').trim(); if (!t) return null; const v = parseNum(t); return v === undefined || v === null || !(v > 0) ? undefined : round2(v); }
   // nach Excel-Import: Beleg ist nicht mehr mit einer Zelle verknüpft (Betrag steht bereits in der Excel-Datei)
@@ -7018,92 +7518,125 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const st = $('[data-stop]', el); if (st) st.onclick = () => { if (scan.ctl) scan.ctl.abort(); };
     const ag = $('[data-again]', el); if (ag) ag.onclick = () => readReceipt('default');
   }
-  // Belegdaten lesen: im Claude-Artifact mit Claude, in der lokalen Datei per Texterkennung (falls online)
+  // Belegdaten lesen: im Claude-Artifact/eigener App mit Claude, in der lokalen Datei per Texterkennung (falls online).
+  // Ab v2.21: alle Seiten eines mehrseitigen Belegs, Gegenprobe (Summe der Positionen, bezahlter Betrag, Datum) und der ganze Belegtext (für die Suche).
   let sampleOff = false;
-  async function readReceipt(tier) {
+  async function readReceipt(tier, nachlesen) {
     if (!scan || !scan.out) return;
-    const my = scan;
+    const my = scan; const S = window.RKScan;
+    const alle = [scan, ...scan.extra].filter(p => p.out);
     if (ARTIFACT) {
       if (sampleOff) { readStatus('Bitte Datum und Betrag eingeben.', 'info'); return; }
       let sample = null; try { sample = await window.claude.use('sample'); } catch (e) { sample = null; }
       let lim = null; try { lim = sample ? await sample.limits() : null; } catch (e) { lim = null; }
       if (!sample || !lim || !lim.images) { sampleOff = true; readStatus('Automatisches Lesen ist hier nicht verfügbar – bitte Datum und Betrag eingeben.', 'info'); return; }
       if (my !== scan) return;
+      if (scan.ctl) try { scan.ctl.abort(); } catch (e) { /* ignore */ }
       const ctl = new AbortController(); scan.ctl = ctl;
-      readStatus(`<span class="spin sm"></span> Beleg wird gelesen … <button class="link" data-stop>Abbrechen</button>`, 'busy');
+      readStatus(`<span class="spin sm"></span> ${nachlesen ? 'Gegenprobe stimmt nicht – Beleg wird genauer gelesen' : alle.length > 1 ? `${alle.length} Seiten werden gelesen` : 'Beleg wird gelesen'} … <button class="link" data-stop>Abbrechen</button>`, 'busy');
       try {
-        const S = window.RKScan;
-        scan.sentRot = scan.rot;
-        const imgs = [await S.canvasBlob(scaleFor(scan.out, 1600), 0.85)];
-        const r = scan.out.height / scan.out.width;
-        if (r > 2.2 && lim.images.maxCount >= 3) { // lange Kassenbons zusätzlich in zwei Hälften (bessere Auflösung)
-          const h2 = Math.round(scan.out.height * 0.54);
-          for (const y0 of [0, scan.out.height - h2]) { const c = S.mkCanvas(scan.out.width, h2); c.getContext('2d').drawImage(scan.out, 0, y0, scan.out.width, h2, 0, 0, scan.out.width, h2); imgs.push(await S.canvasBlob(c, 0.85)); }
+        scan.sentPg = alle.map(p => ({ p, rot: p.rot }));
+        const max = Math.max(1, Math.floor(+lim.images.maxCount) || 1);
+        const imgs = []; let art = 'eins';
+        if (alle.length > 1) { art = 'seiten'; for (const p of alle.slice(0, max)) imgs.push(await S.canvasBlob(scaleFor(p.out, 1600), 0.85)); }
+        else {
+          imgs.push(await S.canvasBlob(scaleFor(scan.out, 1600), 0.85));
+          const r = scan.out.height / scan.out.width;
+          if (r > 2.2 && max >= 3) { // lange Kassenbons zusätzlich in zwei Hälften (bessere Auflösung)
+            const h2 = Math.round(scan.out.height * 0.54);
+            for (const y0 of [0, scan.out.height - h2]) { const c = S.mkCanvas(scan.out.width, h2); c.getContext('2d').drawImage(scan.out, 0, y0, scan.out.width, h2, 0, 0, scan.out.width, h2); imgs.push(await S.canvasBlob(c, 0.85)); }
+            art = 'haelften';
+          }
         }
-        const res = await sample.json(samplePrompt(imgs.length), { images: imgs, modelTier: tier || 'quick', signal: ctl.signal });
-        if (my !== scan) return;
-        applyRead(res, tier !== 'default' ? `<button class="link" data-again>Genauer lesen</button>` : '');
+        const res = await sample.json(samplePrompt(art, imgs.length, alle.length), { images: imgs, modelTier: tier || 'quick', signal: ctl.signal });
+        if (my !== scan || scan.ctl !== ctl) return;
+        scan.ctl = null;
+        applyRead(res, tier || 'quick');
       } catch (e) {
-        if (my !== scan) return;
+        if (my !== scan || scan.ctl !== ctl) return;
         const c = e && e.code;
         if (c === 'cancelled') readStatus('Lesen abgebrochen – bitte Werte eingeben.', 'info');
         else if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared' || c === 'capability_disabled' || c === 'capability_removed' || c === 'images_unavailable') { sampleOff = true; readStatus('Automatisches Lesen nicht erlaubt – bitte Datum und Betrag eingeben.', 'info'); }
         else if (c === 'rate_limited') readStatus('Gerade zu viele Anfragen – bitte Werte eingeben oder später <button class="link" data-again>erneut lesen</button>.', 'warn');
         else readStatus('Beleg konnte nicht gelesen werden. <button class="link" data-again>Erneut versuchen</button>', 'warn');
-      } finally { if (my === scan) scan.ctl = null; }
+      } finally { if (my === scan && scan.ctl === ctl) scan.ctl = null; }
       return;
     }
-    // lokale Datei: Tesseract (lädt bei Bedarf aus dem Internet)
+    // lokale Datei: Tesseract (lädt bei Bedarf aus dem Internet), bis zu 3 Seiten
     readStatus(`<span class="spin sm"></span> Texterkennung läuft …`, 'busy');
     try {
-      const S = window.RKScan;
-      const oc = await S.ocr(scaleFor(scan.out, 2000), (st, p) => { if (my === scan) readStatus(`<span class="spin sm"></span> Texterkennung ${/load|init/i.test(st) ? 'wird geladen' : 'läuft'} … ${Math.round(p * 100)} %`, 'busy'); });
-      if (my !== scan) return;
-      const pr = S.parseReceiptText(oc.text, +state.current);
-      applyRead({ datum: pr.date, betrag: pr.total, haendler: pr.vendor, kategorie: pr.cat, belegnr: oc.handNr || null, papier: S.guessPaper(scan.out.height / scan.out.width, null, oc.cols) }, '');
+      const ps = alle.slice(0, 3), texts = []; let cols = 0, handNr = null;
+      for (let i = 0; i < ps.length; i++) {
+        const oc = await S.ocr(scaleFor(ps[i].out, 2000), (st, p) => { if (my === scan) readStatus(`<span class="spin sm"></span> Texterkennung${ps.length > 1 ? ` (Seite ${i + 1}/${ps.length})` : ''} ${/load|init/i.test(st) ? 'wird geladen' : 'läuft'} … ${Math.round(p * 100)} %`, 'busy'); });
+        if (my !== scan) return;
+        texts.push(oc.text || ''); if (!i) { cols = oc.cols; handNr = oc.handNr; }
+      }
+      const text = texts.join('\n');
+      const pr = S.parseReceiptText(text, +state.current);
+      applyRead({ datum: pr.date, betrag: pr.total, haendler: pr.vendor, kategorie: pr.cat, belegnr: handNr || null, papier: S.guessPaper(scan.out.height / scan.out.width, null, cols), text }, 'lokal');
     } catch (e) { if (my === scan) readStatus('Automatisches Lesen nicht verfügbar (offline?) – bitte Datum und Betrag eingeben.', 'info'); }
   }
   function scaleFor(cv, maxSide) {
     const k = Math.min(1, maxSide / Math.max(cv.width, cv.height)); if (k === 1) return cv;
     const c = window.RKScan.mkCanvas(cv.width * k, cv.height * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, 0, c.width, c.height); return c;
   }
-  function samplePrompt(n) {
+  function samplePrompt(art, n, gesamt) {
     return `Du liest einen fotografierten und bereits zugeschnittenen Beleg (Kassenbon, Quittung oder Rechnung) für eine deutsche Reisekostenabrechnung des Jahres ${state.current}.` +
-      (n > 1 ? ` Bild 1 zeigt den ganzen Beleg, Bild 2 die obere und Bild 3 die untere Hälfte desselben Belegs in höherer Auflösung.` : '') +
-      `\nAntworte nur mit einem JSON-Objekt dieser Form:\n{"datum":"JJJJ-MM-TT oder null","betrag":Zahl oder null,"haendler":"Name oder null","ort":"Ort/Stadt oder null","kategorie":"verpfl|uebern|sprit|pflege|rep|garage|sonst","papier":"57mm|80mm|A6|A5|A4|sonstig","drehung":0,"belegnr":Zahl oder null}\n` +
+      (art === 'haelften' ? ` Bild 1 zeigt den ganzen Beleg, Bild 2 die obere und Bild 3 die untere Hälfte desselben Belegs in höherer Auflösung.` : '') +
+      (art === 'seiten' ? ` Die ${n} Bilder sind ${n < gesamt ? `die ersten ${n} von ${gesamt}` : 'die'} Seiten desselben Belegs (z. B. einer mehrseitigen Hotelrechnung) in der richtigen Reihenfolge – werte sie zusammen als einen Beleg aus.` : '') +
+      `\nAntworte nur mit einem JSON-Objekt dieser Form:\n{"datum":"JJJJ-MM-TT oder null","betrag":Zahl oder null,"haendler":"Name oder null","ort":"Ort/Stadt oder null","kategorie":"verpfl|uebern|sprit|pflege|rep|garage|sonst","papier":"57mm|80mm|A6|A5|A4|sonstig","drehung":0,"belegnr":Zahl oder null,"positionen_summe":Zahl oder null,"bezahlt":Zahl oder null,"text":"gesamter Belegtext"}\n` +
       `Regeln:\n- betrag: tatsächlich bezahlter Gesamtbetrag in Euro inkl. MwSt. ("Summe", "zu zahlen", "Gesamt", "Total", Kartenzahlung) – nicht Netto, nicht MwSt., nicht "gegeben"/Rückgeld. Dezimalzahl mit Punkt, z. B. 79.29.\n` +
       `- datum: Belegdatum; bei Hotelrechnungen das Abreise- bzw. Rechnungsdatum.\n` +
       `- kategorie: verpfl = Essen, Getränke, Restaurant, Bäckerei; uebern = Hotel, Pension, Übernachtung; sprit = Kraftstoff an der Tankstelle (Diesel, Super, AdBlue); pflege = Autowäsche, Ölwechsel, Kundendienst, Scheibenreiniger; rep = Werkstatt, Reparatur, Reifen, Ersatzteile; garage = Parkhaus, Parkgebühren, Garage; sonst = alles andere (Maut, Fahrkarte, Material …).\n` +
       `- papier: Thermobeleg-Breite 57 oder 80 mm, sonst DIN-Format der Rechnung.\n` +
-      `- drehung: um wie viel Grad (0, 90, 180, 270) das Bild im Uhrzeigersinn gedreht werden muss, damit der Text aufrecht steht.\n` +
+      `- drehung: um wie viel Grad (0, 90, 180, 270) ${art === 'seiten' ? 'die Bilder' : 'das Bild'} im Uhrzeigersinn gedreht werden ${art === 'seiten' ? 'müssen' : 'muss'}, damit der Text aufrecht steht.\n` +
       `- belegnr: Steht oben auf dem Beleg groß eine von Hand (mit Stift) geschriebene Zahl, ist das die Belegnummer – als ganze Zahl, z. B. 12. Gedruckte Bon-, Rechnungs-, Kassen-, Transaktions- oder Terminalnummern sind KEINE belegnr. Ohne handschriftliche Zahl: null.\n` +
+      `- positionen_summe: zur Gegenprobe die Summe aller einzelnen Artikel- bzw. Leistungspositionen (je Zeile der Endpreis; Rabatte negativ, Pfand als eigene Position), selbst nachgerechnet – ohne Zwischensummen, MwSt.-Zeilen und Zahlungszeilen. null, wenn der Beleg keine einzelnen Positionen hat.\n` +
+      `- bezahlt: bezahlter Betrag laut Zahlungszeile (Karte, EC, bar – bei Barzahlung ohne Rückgeld), sonst null.\n` +
+      `- text: der gesamte lesbare Text des Belegs Zeile für Zeile (Zeilen mit \\n getrennt, höchstens 1500 Zeichen, ohne Markdown).\n` +
       `- Unlesbare Angaben als null.`;
   }
-  function applyRead(r, extra) {
+  const lesZahl = v => { if (typeof v === 'number') return isFinite(v) ? v : null; if (typeof v === 'string' && v.trim()) { const n = parseNum(v.trim()); return typeof n === 'number' && isFinite(n) ? n : null; } return null; };
+  const isoHeute = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  // gelesenen Text säubern: keine Steuerzeichen, je Zeile einfache Leerzeichen, höchstens 2000 Zeichen
+  const belegText = t => typeof t !== 'string' ? '' : t.replace(/\r/g, '').split('\n').map(l => l.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, 2000);
+  function applyRead(r, tier) {
     if (!r || typeof r !== 'object') { readStatus('Beleg konnte nicht gelesen werden – bitte Werte eingeben.', 'warn'); return; }
     const S = window.RKScan;
     const iso = typeof r.datum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.datum) && isoSerial(r.datum) ? r.datum : null;
-    const amt = typeof r.betrag === 'number' && isFinite(r.betrag) && r.betrag > 0 && r.betrag < 100000 ? round2(r.betrag) : (typeof r.betrag === 'string' && parseNum(r.betrag) ? round2(parseNum(r.betrag)) : null);
+    const a0 = lesZahl(r.betrag); const amt = a0 !== null && a0 > 0 && a0 < 100000 ? round2(a0) : null;
     const cat = typeof r.kategorie === 'string' && CAT[r.kategorie] ? r.kategorie : null;
     const ven = [r.haendler, r.ort].filter(x => typeof x === 'string' && x.trim()).map(x => x.replace(/\s+/g, ' ').trim()).filter((x, i, a) => a.indexOf(x) === i).join(' ').slice(0, 80);
     const bn = typeof r.belegnr === 'number' || (typeof r.belegnr === 'string' && /^\s*\d{1,5}\s*$/.test(r.belegnr)) ? +r.belegnr : null;
     const hnr = bn && Number.isInteger(bn) && bn > 0 && bn < 100000 ? bn : null;
-    scan.read = { date: iso, amt, cat, vendor: ven, nr: hnr };
+    const text = belegText(r.text);
+    scan.read = { date: iso, amt, cat, vendor: ven, nr: hnr, text };
     if (hnr && !scan.touched.nr) scan.f.nr = String(hnr);
     if (iso && !scan.touched.date) scan.f.date = iso;
     if (amt !== null && !scan.touched.amt) scan.f.amt = E.formatValue(amt, '0.00').text;
     if (ven && !scan.touched.vendor) scan.f.vendor = ven;
     if (typeof r.ort === 'string' && r.ort.trim()) scan.f.city = r.ort.trim().slice(0, 40);
     const rot = [90, 180, 270].includes(+r.drehung) ? +r.drehung / 90 : 0;
-    if (rot && scan.sentRot !== undefined && scan.rot === scan.sentRot) scan.rot = (scan.sentRot + rot) % 4; // nicht, wenn inzwischen von Hand gedreht
+    // drehen, außer die Seite wurde inzwischen von Hand gedreht
+    if (rot && scan.sentPg) for (const { p, rot: r0 } of scan.sentPg) if (p.rot === r0) p.rot = (r0 + rot) % 4;
     if (typeof r.papier === 'string' && S.PAPER[r.papier] && !scan.touched.paper) scan.paper = r.papier;
-    processOut();
+    alleOut();
     // Felder auffüllen (Eingaben der Nutzerin/des Nutzers bleiben)
     const set = (id, v) => { const i = $(id); if (i && document.activeElement !== i) { i.value = v || ''; if (i.classList.contains('mz')) mzHoehe([i]); } };
     set('#scDate', scan.f.date); set('#scAmt', scan.f.amt); set('#scVen', scan.f.vendor); set('#scNr', scan.f.nr);
-    showOut(); updAssign();
+    showOut(); updAssign(); if (rot) filterVorschau();
+    // Gegenprobe: Summe der Einzelpositionen und bezahlter Betrag = Gesamtbetrag? Datum plausibel?
+    const pruef = []; let summeOk = false;
+    const pos = lesZahl(r.positionen_summe), bez = lesZahl(r.bezahlt);
+    if (amt !== null && pos !== null && pos > 0) { if (Math.abs(round2(pos) - amt) <= 0.02) summeOk = true; else pruef.push(`Einzelpositionen ergeben ${euro(round2(pos))}, Gesamtbetrag ${euro(amt)}`); }
+    if (amt !== null && bez !== null && bez > 0 && Math.abs(round2(bez) - amt) > 0.02) pruef.push(`bezahlt ${euro(round2(bez))}, Gesamtbetrag ${euro(amt)}`);
+    if (iso) { const h = isoHeute(); if (iso > h) pruef.push('Datum liegt in der Zukunft'); else if (isoSerial(h) - isoSerial(iso) > 400) pruef.push('Datum ist über ein Jahr alt'); }
+    // schnelles Lesen passt nicht zusammen → einmal automatisch genauer lesen
+    if (pruef.length && tier === 'quick' && !scan.nachgelesen && !sampleOff) { scan.nachgelesen = true; readReceipt('default', true); return; }
     const parts = []; if (hnr) parts.push('Beleg-Nr. ' + hnr); if (iso) parts.push(isoDe(iso)); if (amt !== null) parts.push(euro(amt)); if (cat) parts.push('Vorschlag: ' + (CAT[cat].short || CAT[cat].label));
-    readStatus(parts.length ? `<b>Erkannt:</b> ${esc(parts.join(' · '))} – bitte prüfen. ${extra || ''}` : `Nichts sicher erkannt – bitte Werte eingeben. ${extra || ''}`, parts.length ? 'ok' : 'warn');
+    const extra = tier === 'quick' ? `<button class="link" data-again>Genauer lesen</button>` : '';
+    if (pruef.length) readStatus(`${parts.length ? `<b>Erkannt:</b> ${esc(parts.join(' · '))}<br>` : ''}⚠ <b>Bitte prüfen:</b> ${esc(pruef.join('; '))}. ${extra}`, 'warn');
+    else readStatus(parts.length ? `<b>Erkannt:</b> ${esc(parts.join(' · '))}${summeOk ? ' · <span class="sumok">✓ Summe geprüft</span>' : ''} – bitte prüfen. ${extra}` : `Nichts sicher erkannt – bitte Werte eingeben. ${extra}`, parts.length ? 'ok' : 'warn');
   }
 
   // Kategorie des Belegs in „Bemerkung“ (AH) der Kfz-Tabelle (ab v2.11, Wunsch des Nutzers): nur Kfz-Kategorien,
@@ -7189,8 +7722,13 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (scan.edit && !ed) throw new Error('der Beleg wurde inzwischen gelöscht');
       const rid = ed ? ed.id : newRid();
       // Bild: nur der Beleg, Auflösung passend zur echten Größe (≈ 200 dpi)
-      let img = null;
-      if (scan.out) { const jp = S.toJpeg(scan.out, Object.assign({ mmW: scan.size.w }, imgQ())); await putImage(rid, jp.url); img = jp; } // gewählte Auflösung
+      let img = null; const seiten = [];
+      if (scan.out) {
+        // gewählte Auflösung; Folgeseiten zuerst, Seite 1 zuletzt
+        const ex = scan.extra.filter(p => p.out && p.size);
+        for (let i = 0; i < ex.length; i++) { const j2 = S.toJpeg(ex[i].out, Object.assign({ mmW: ex[i].size.w }, imgQ())); await putImage(seiteId(rid, i + 2), j2.url); seiten.push({ mm: [Math.round(ex[i].size.w), Math.round(ex[i].size.h)], px: [j2.w, j2.h] }); }
+        const jp = S.toJpeg(scan.out, Object.assign({ mmW: scan.size.w }, imgQ())); await putImage(rid, jp.url); img = jp;
+      }
       const vendor = String(scan.f.vendor || '').replace(/\s+/g, ' ').trim().slice(0, 80);
       let rec, warn = '';
       if (!ed) {
@@ -7247,7 +7785,12 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
           if (ed.y !== t.y) { delete receiptsOf(ed.y)[rid]; deleteDoc(`y${ed.y}-b-${rid}`); }
         }
       }
-      if (img) { thumbSaved.delete(rid); thumbOk.delete(rid); Object.assign(rec, { color: !!scan.color, paper: scan.paper, mm: [Math.round(scan.size.w), Math.round(scan.size.h)], px: [img.w, img.h], thumb: S.thumb(scan.out, 180, 260) }); delete rec.noimg; }
+      if (img) {
+        rec.filter = scan.filter;
+        if (seiten.length) rec.seiten = seiten; else delete rec.seiten;
+        const tx = scan.read && typeof scan.read.text === 'string' ? scan.read.text : ''; if (tx) rec.txt = tx; else delete rec.txt;
+      }
+      if (img) { thumbSaved.delete(rid); thumbOk.delete(rid); Object.assign(rec, { color: scan.filter === 'farbe' || scan.filter === 'orig', paper: scan.paper, mm: [Math.round(scan.size.w), Math.round(scan.size.h)], px: [img.w, img.h], thumb: S.thumb(scan.out, 180, 260) }); delete rec.noimg; }
       else if (!ed) Object.assign(rec, { noimg: true, paper: null, mm: null, px: null, thumb: null });
       if (scan.f.kat && katName(scan.f.kat.n)) rec.kat = { n: katName(scan.f.kat.n), i: katIco(scan.f.kat.i, '🏷') }; else delete rec.kat;
       if (rec.ap && rec.ap.nrRef && state.current === rec.y) {
@@ -7262,6 +7805,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       receiptsOf(t.y)[rid] = rec;
       state.ui.month = t.sheet; state.ui.view = 'month';
       save();
+      if (img && ed) for (let k = 2 + seiten.length; k <= bildZahl(ed); k++) delImage(seiteId(rid, k)); // übrige alte Seiten
       if (scan) scan.saving = false;
       if (ed) { closeScan(); toast(`Beleg Nr. ${rec.nr} geändert.` + warn, !!warn); }
       else doneStep(rec);
@@ -7275,10 +7819,11 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   function doneStep(r) {
     const el = scanEl(); const c = rCat(r);
     el.innerHTML = `<div class="scanbox done"><div class="dn"><div class="ok">✓</div><h2>Beleg Nr. ${r.nr} gespeichert</h2>
-<p>${esc(c.label)}${r.amt ? ' · <b>' + euro(r.amt) + '</b>' : ''}<br>${esc(isoDe(r.date, true))} · ${esc(r.sheet)} ${esc(r.y)}<br><span class="muted">${r.mm ? `${r.mm[0]} × ${r.mm[1]} mm` : 'ohne Foto'}</span></p>
-<div class="mact"><button class="btn" data-list>Belege ansehen</button>${r.noimg ? '<button class="btn primary" data-more2>＋ Nächster Beleg</button>' : '<button class="btn primary" data-more>📷 Nächster Beleg</button>'}</div><button class="link" data-x>Fertig</button></div></div>`;
-    $('[data-x]', el).onclick = closeScan;
-    $('[data-list]', el).onclick = () => { state.ui.tab = 'belege'; save(); closeScan(); };
+<p>${esc(c.label)}${r.amt ? ' · <b>' + euro(r.amt) + '</b>' : ''}<br>${esc(isoDe(r.date, true))} · ${esc(r.sheet)} ${esc(r.y)}<br><span class="muted">${r.mm ? `${r.mm[0]} × ${r.mm[1]} mm` : 'ohne Foto'}${bildZahl(r) > 1 ? ` · ${bildZahl(r)} Seiten` : ''}</span></p>
+<div class="mact"><button class="btn" data-list>Belege ansehen</button>${stapel.length ? `<button class="btn primary" data-st>📷 Nächstes Foto (noch ${stapel.length}) ›</button>` : r.noimg ? '<button class="btn primary" data-more2>＋ Nächster Beleg</button>' : '<button class="btn primary" data-more>📷 Nächster Beleg</button>'}</div><button class="link" data-x>Fertig</button></div></div>`;
+    $('[data-x]', el).onclick = () => scanX();
+    $('[data-list]', el).onclick = async () => { if (stapel.length && !(await scanX())) return; state.ui.tab = 'belege'; save(); closeScan(); };
+    const st = $('[data-st]', el); if (st) { st.onclick = () => { const nx = stapel.shift(); closeScan(); if (nx) openPages([nx], null, true); }; st.focus(); }
     const mo = $('[data-more]', el); if (mo) mo.onclick = () => { closeScan(); startScan(); };
     const mo2 = $('[data-more2]', el); if (mo2) mo2.onclick = () => { const d = r.date; closeScan(); addReceipt({ date: d }); };
   }
@@ -7342,6 +7887,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         add('Betrag', typeof b.amt === 'number' && b.amt ? suchText(b.amt, 'money') : '', true, typeof b.amt === 'number' ? suchAlt(b.amt, 'money') : '');
         add('Beleg-Nr.', b.nr ? 'Nr. ' + b.nr : '', false);
         if (b.nr) add('', String(b.nr), true);
+        if (typeof b.txt === 'string') add('Belegtext', b.txt.replace(/\s*\n\s*/g, ' · ').slice(0, 2500), false);
         const ds = isoDe(b.date), bs = isoSerial(b.date);
         const bd = ['beleg', 'belege', fold(b.sheet), y];
         if (ds) bd.push(fold(ds), fold(ds.slice(0, 6) + ds.slice(8)), fold(E.formatValue(bs, 'd.m.yyyy').text));
@@ -7368,6 +7914,15 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (!ok) return null;
     }
     return { hit: e.p.filter(pc => hit.has(pc)), datum };
+  }
+  // langer Text (erkannter Belegtext): nur die Umgebung des ersten Treffers zeigen
+  function suchAusschnitt(t, ws) {
+    const f = fold(t); let i = -1;
+    for (const a of ws) for (const w of a) { const j = w ? f.indexOf(w) : -1; if (j >= 0 && (i < 0 || j < i)) i = j; }
+    if (t.length <= 90) return t;
+    if (i < 0) return t.slice(0, 80) + ' …';
+    const a = Math.max(0, i - 35), b = Math.min(t.length, i + 55);
+    return (a > 0 ? '… ' : '') + t.slice(a, b) + (b < t.length ? ' …' : '');
   }
   function suchMark(t, ws) {
     const f = fold(t), mk = new Array(t.length).fill(false);
@@ -7398,7 +7953,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         const zeig = t.hit.filter(pc => pc.lbl && pc.lbl !== 'Kategorie' && pc.lbl !== 'Betrag' && pc.lbl !== 'Beleg-Nr.' && pc.lbl !== 'Geschäft');
         h += `<div class="sres sbel" role="option" id="sr${i}" data-i="${i}"><div class="sth">${th}</div><div class="stx"><div class="st1"><b>${b.vendor ? suchMark(String(b.vendor).replace(/\s+/g, ' ').trim(), ws) : suchMark(e.c.label, ws)}</b>${b.amt ? `<span class="sbet">${suchMark(suchText(b.amt, 'money'), ws)}</span>` : ''}</div>`
           + `<div class="st2">${esc(e.c.ico)} ${suchMark(e.c.label, ws)} · Nr. ${suchMark(String(b.nr || '–'), ws)} · ${suchMark(e.ds || '–', ws)} <span class="sjm">${esc(e.m)} ${esc(e.y)}</span></div>`
-          + zeig.map(pc => `<div class="st3">${esc(pc.lbl)}: ${suchMark(pc.t, ws)}</div>`).join('') + '</div></div>';
+          + zeig.map(pc => `<div class="st3">${esc(pc.lbl)}: ${suchMark(pc.lbl === 'Belegtext' ? suchAusschnitt(pc.t, ws) : pc.t, ws)}</div>`).join('') + '</div></div>';
       }
       if (res.nB > res.belege.length) h += `<div class="smehr" role="presentation">… und ${res.nB - res.belege.length} weitere Belege – Suche genauer eingeben</div>`;
     }
@@ -7553,7 +8108,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       for (const r of list) {
         const c = rCat(r);
         h += `<div class="rcard" style="--cc:${c.clr}" data-rid="${esc(r.id)}"><button class="rth" data-view aria-label="Beleg ansehen">${r.thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.thumb) ? `<img src="${r.thumb}" alt="">` : '<span>🧾</span>'}</button>
-<div class="rinf"><div class="rt"><span class="rnr">Nr. ${esc(r.nr)}</span><b>${r.amt ? euro(r.amt) : '–'}</b></div><div class="rcat">${esc(c.ico)} ${esc(c.short || c.label)}</div><div class="muted">${esc(isoDe(r.date, true))}</div>${r.vendor ? `<div class="muted ell">${esc(r.vendor)}</div>` : ''}<div class="muted">${r.mm ? esc(r.mm.join(' × ')) + ' mm' : 'ohne Foto'}</div>
+<div class="rinf"><div class="rt"><span class="rnr">Nr. ${esc(r.nr)}</span><b>${r.amt ? euro(r.amt) : '–'}</b></div><div class="rcat">${esc(c.ico)} ${esc(c.short || c.label)}</div><div class="muted">${esc(isoDe(r.date, true))}</div>${r.vendor ? `<div class="muted ell">${esc(r.vendor)}</div>` : ''}<div class="muted">${r.mm ? esc(r.mm.join(' × ')) + ' mm' : 'ohne Foto'}${bildZahl(r) > 1 ? ` · 📄 ${bildZahl(r)} Seiten` : ''}</div>
 <div class="ract"><button class="link" data-view>Ansehen</button><button class="link" data-edit>Bearbeiten</button><button class="link danger" data-del>Löschen</button></div></div></div>`;
       }
       h += '</div>';
@@ -7573,17 +8128,19 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const c = rCat(r);
     const modal = $('#modal');
     modal.innerHTML = `<div class="mbox rview"><h2>Beleg Nr. ${esc(r.nr)} <span class="muted">· ${esc(c.label)}</span></h2>
-<p class="muted">${esc(isoDe(r.date, true))}${r.amt ? ' · ' + euro(r.amt) : ''}${r.vendor ? ' · ' + esc(r.vendor) : ''} · ${r.mm ? esc(r.mm.join(' × ')) + ' mm' : 'ohne Foto'}</p>
+<p class="muted">${esc(isoDe(r.date, true))}${r.amt ? ' · ' + euro(r.amt) : ''}${r.vendor ? ' · ' + esc(r.vendor) : ''} · ${r.mm ? esc(r.mm.join(' × ')) + ' mm' : 'ohne Foto'}${bildZahl(r) > 1 ? ` · ${bildZahl(r)} Seiten` : ''}</p>
 <div class="rbig" id="rvImg" data-rid="${esc(rid)}">${r.noimg ? '<span class="muted">Kein Foto – über „Bearbeiten“ ergänzen.</span>' : '<div class="spin"></div>'}</div>
+${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Erkannter Text</summary><pre>${esc(r.txt)}</pre></details>` : ''}
 <div class="mact"><button class="btn ghost danger" data-del>Löschen</button><button class="btn" data-edit>Bearbeiten</button><button class="btn primary" data-x>Schließen</button></div></div>`;
     modal.classList.remove('hidden');
     $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
     $('[data-edit]', modal).onclick = () => { modal.classList.add('hidden'); editReceipt(y, rid); };
     $('[data-del]', modal).onclick = async () => { if (await deleteReceipt(y, rid)) modal.classList.add('hidden'); };
     if (r.noimg) return;
-    const url = await getImage(rid);
+    const n = bildZahl(r), urls = [];
+    for (let k = 1; k <= n; k++) urls.push(await getImage(seiteId(rid, k)));
     const box = $('#rvImg'); if (!box || box.dataset.rid !== rid) return; // inzwischen anderer Beleg geöffnet
-    box.innerHTML = url ? `<img src="${url}" alt="Beleg">` : '<span class="muted">Bild nicht verfügbar.</span>';
+    box.innerHTML = urls.map((u, i) => (n > 1 ? `<div class="rvs">Seite ${i + 1} von ${n}</div>` : '') + (u ? `<img src="${u}" alt="Beleg${n > 1 ? ', Seite ' + (i + 1) : ''}">` : '<span class="muted">Bild nicht verfügbar.</span>')).join('');
   }
   // Was beim Löschen mit dem Betrag passiert (vor der Rückfrage und danach mit frischen Daten berechnet)
   function deletePlan(y, r) {
@@ -7612,7 +8169,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const pl = unapplyReceipt(y, r);
     delete receiptsOf(y)[rid];
     deleteDoc(`y${y}-b-${rid}`);
-    delImage(rid);
+    delBelegBilder(rid, r);
     save(); render();
     toast(`Beleg Nr. ${r.nr} gelöscht.` + (pl.kind === 'warn' ? pl.msg : ''), pl.kind === 'warn');
     return true;
@@ -7634,10 +8191,10 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       const parts = Math.max(1, Math.ceil(h / maxH - 1e-6));
       const ph = h / parts;
       for (let p = 0; p < parts; p++) {
-        const cw = Math.min(maxW, Math.max(w, labelWidthMm(it.r, p, parts))); // Spalte mindestens so breit wie die Beschriftung
+        const cw = Math.min(maxW, Math.max(w, labelWidthMm(it, p, parts))); // Spalte mindestens so breit wie die Beschriftung
         if (x + cw > PWm - MG + 0.01) { x = MG; y += shelfH + GAP; shelfH = 0; }
         if (y + LBL + ph > PHm - MG + 0.01) { newPage(); }
-        page.items.push({ it, x, y, w, h, part: p, parts, off: p * ph, ph, cw, lw: Math.min(cw, labelWidthMm(it.r, p, parts)) });
+        page.items.push({ it, x, y, w, h, part: p, parts, off: p * ph, ph, cw, lw: Math.min(cw, labelWidthMm(it, p, parts)) });
         x += cw + GAP; shelfH = Math.max(shelfH, LBL + ph);
       }
     }
@@ -7658,24 +8215,37 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     return out;
   }
   const RLBL = 8.5, RLFONT = { name: 'Arial', sz: 7.5, b: false };
-  function receiptLabel(r, part, parts) {
-    const c = rCat(r);
-    return [`Beleg Nr. ${r.nr} · ${isoDe(r.date)}`, `${c.short || c.label}${r.amt ? ' · ' + euro(r.amt) : ''}${parts > 1 ? ` (Teil ${part + 1}/${parts})` : ''}`].map(t => R.normText(t));
+  function receiptLabel(it, part, parts) {
+    const r = it.r, c = rCat(r);
+    return [`Beleg Nr. ${r.nr} · ${isoDe(r.date)}${it.seiten > 1 ? ` · Seite ${it.seite}/${it.seiten}` : ''}`, `${c.short || c.label}${r.amt ? ' · ' + euro(r.amt) : ''}${parts > 1 ? ` (Teil ${part + 1}/${parts})` : ''}`].map(t => R.normText(t));
   }
-  const labelWidthMm = (r, part, parts) => Math.max(...receiptLabel(r, part, parts).map(t => R.measure(t, RLFONT))) / MM + 1;
-  async function receiptItems(months) {
+  const labelWidthMm = (it, part, parts) => Math.max(...receiptLabel(it, part, parts).map(t => R.measure(t, RLFONT))) / MM + 1;
+  // je Seite ein Eintrag (ab v2.21 mehrseitige Belege); fehlende Bilder fallen weg
+  function belegSeiten(list, bild) {
     const out = [];
-    for (const m of months) for (const r of monthReceipts(state.current, m)) {
+    for (const r of list) {
       if (r.noimg) continue;
-      const url = await getImage(r.id);
-      if (url) out.push({ r, url, mm: r.mm && r.mm[0] > 0 ? r.mm : [80, 150] });
+      const sz = seitenVon(r), n = 1 + sz.length;
+      for (let k = 1; k <= n; k++) {
+        const url = bild(seiteId(r.id, k)); if (!url) continue;
+        const mm = k === 1 ? r.mm : sz[k - 2].mm;
+        out.push({ r, url, mm: mm && mm[0] > 0 ? mm : [80, 150], seite: k, seiten: n });
+      }
     }
     return out;
+  }
+  async function receiptItems(months) {
+    const urls = new Map(), list = [];
+    for (const m of months) for (const r of monthReceipts(state.current, m)) {
+      if (r.noimg) continue; list.push(r);
+      for (let k = 1; k <= 1 + seitenVon(r).length; k++) { const id = seiteId(r.id, k); urls.set(id, await getImage(id)); }
+    }
+    return belegSeiten(list, id => urls.get(id) || null);
   }
   function receiptPageDl(pg) {
     const dl = { offX: 0, offY: 0, fills: [], texts: [], borders: [], img: null, rimgs: [], labels: [] };
     for (const p of pg.items) {
-      receiptLabel(p.it.r, p.part, p.parts).forEach((t, i) => dl.labels.push({ x: (p.lx === undefined ? p.x : p.lx) * MM, y: (p.y + 3.1 + i * 3.3) * MM, t, sz: 7.5 }));
+      receiptLabel(p.it, p.part, p.parts).forEach((t, i) => dl.labels.push({ x: (p.lx === undefined ? p.x : p.lx) * MM, y: (p.y + 3.1 + i * 3.3) * MM, t, sz: 7.5 }));
       dl.rimgs.push({ src: p.it.url, x: p.x * MM, y: (p.y + RLBL) * MM - p.off * MM, w: p.w * MM, h: p.h * MM, clip: { x: p.x * MM, y: (p.y + RLBL) * MM, w: p.w * MM, h: p.ph * MM } });
     }
     return dl;
@@ -7683,7 +8253,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   function receiptPageHtml(pg) {
     let h = '<div class="xl-page rpage">';
     for (const p of pg.items) {
-      receiptLabel(p.it.r, p.part, p.parts).forEach((t, i) => { h += `<div class="rlbl" style="left:${((p.lx === undefined ? p.x : p.lx) * MM).toFixed(2)}pt;top:${((p.y + 3.1 + i * 3.3) * MM - 7.5 * 0.905).toFixed(2)}pt">${esc(t)}</div>`; });
+      receiptLabel(p.it, p.part, p.parts).forEach((t, i) => { h += `<div class="rlbl" style="left:${((p.lx === undefined ? p.x : p.lx) * MM).toFixed(2)}pt;top:${((p.y + 3.1 + i * 3.3) * MM - 7.5 * 0.905).toFixed(2)}pt">${esc(t)}</div>`; });
       h += `<div class="rclip" style="left:${(p.x * MM).toFixed(2)}pt;top:${((p.y + RLBL) * MM).toFixed(2)}pt;width:${(p.w * MM).toFixed(2)}pt;height:${(p.ph * MM).toFixed(2)}pt"><img src="${p.it.url}" style="top:${(-p.off * MM).toFixed(2)}pt;width:${(p.w * MM).toFixed(2)}pt;height:${(p.h * MM).toFixed(2)}pt" alt=""></div>`;
     }
     return h + '</div>';
@@ -7809,7 +8379,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { bsVorschau, bsPlan, rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, get cloud() { return cloud; }, openScan, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { bsVorschau, bsPlan, rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();
 </script>
 </body></html>

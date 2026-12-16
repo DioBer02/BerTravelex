@@ -177,9 +177,10 @@
   }
 
   // ---------------- Kantenerkennung ----------------
-  function detectQuad(cv) {
+  function detectQuad(cv, opts) {
+    opts = opts || {};
     const W = cv.width, H = cv.height;
-    const k = DET / Math.max(W, H);
+    const k = (opts.det || DET) / Math.max(W, H);
     const w = Math.max(16, Math.round(W * k)), h = Math.max(16, Math.round(H * k)), N = w * h;
     const c = mkCanvas(w, h); const x = ctx2d(c); x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, 0, w, h);
     const d = x.getImageData(0, 0, w, h).data;
@@ -208,12 +209,12 @@
     };
     maps.push(...thrMasks(dist, 'bg'), ...thrMasks(bright, 'hell'));
     // Kanten (Sobel) → umschlossene Fläche
-    const mag = new Float32Array(N);
+    const mag = new Float32Array(N), ang = new Float32Array(N);
     for (let y = 1; y < h - 1; y++) for (let xx = 1; xx < w - 1; xx++) {
       const i = y * w + xx;
       const gx = gray[i - w + 1] + 2 * gray[i + 1] + gray[i + w + 1] - gray[i - w - 1] - 2 * gray[i - 1] - gray[i + w - 1];
       const gy = gray[i + w - 1] + 2 * gray[i + w] + gray[i + w + 1] - gray[i - w - 1] - 2 * gray[i - w] - gray[i - w + 1];
-      mag[i] = Math.hypot(gx, gy);
+      mag[i] = Math.hypot(gx, gy); ang[i] = Math.atan2(gy, gx);
     }
     const et = otsu(mag, N); const edge = new Uint8Array(N); for (let i = 0; i < N; i++) edge[i] = mag[i] > et * 0.8 ? 1 : 0;
     maps.push({ name: 'kante', mask: open(enclosed(morph(edge, w, h, 1, true), w, h), w, h, 2) });
@@ -240,6 +241,18 @@
       return { sup: tot ? hit / tot : 0, con: tot ? con / tot : 0, neu: neu / Math.max(1, neu + tot) };
     };
     let best = null; const cands = [];
+    // Linien-Kandidaten (ab v2.21): gerade Papierkanten auch bei weißem Beleg auf hellem Tisch, Schatten oder gewellten Rändern
+    try {
+      for (const q of houghQuads(mag, ang, w, h, et)) {
+        const qa = Math.abs(polyArea(q.map(p => [p.x, p.y]))), frac = qa / N;
+        if (frac < 0.04) continue;
+        const angOk = quadAngles(q).every(a => a > 45 && a < 135);
+        const sp = support(q);
+        const score = 0.97 * sp.sup * Math.min(1, sp.con / 0.75) * (sp.neu > 0.6 ? 0.5 : 1) * (angOk ? 1 : 0.3) * (frac < 0.985 ? 1 : 0.5);
+        cands.push({ method: 'linie', score: +score.toFixed(3), sup: +sp.sup.toFixed(3), con: +sp.con.toFixed(3), neu: +sp.neu.toFixed(3) });
+        if (score > (best ? best.score + 0.02 : 0)) best = { score, q, method: 'linie', frac };
+      }
+    } catch (e) { /* nur Zusatz */ }
     for (const m of maps) {
       const cm = open(close(m.mask, w, h, 3), w, h, 2);
       for (const comp of components(cm, w, h, 3, N * 0.03)) {
@@ -268,11 +281,82 @@
     // in Originalkoordinaten (etwas nach außen, damit der Rand nicht abgeschnitten wird)
     const cx = best.q.reduce((s, p) => s + p.x, 0) / 4, cy = best.q.reduce((s, p) => s + p.y, 0) / 4;
     let quad = best.q.map(p => ({ x: Math.max(0, Math.min(W, (p.x + (p.x - cx) * 0.004) / k)), y: Math.max(0, Math.min(H, (p.y + (p.y - cy) * 0.004) / k)) }));
-    try { quad = refineQuad(cv, quad); } catch (e) { /* grobe Ecken behalten */ }
+    if (!opts.fast) try { quad = refineQuad(cv, quad); } catch (e) { /* grobe Ecken behalten */ }
     // minimal nach innen, damit keine Kante des Untergrunds mit in den Scan kommt
     const mx = quad.reduce((s, p) => s + p.x, 0) / 4, my = quad.reduce((s, p) => s + p.y, 0) / 4;
     quad = quad.map(p => ({ x: p.x + (mx - p.x) * 0.008, y: p.y + (my - p.y) * 0.008 }));
     return { quad, auto: true, score: best.score, method: best.method, full, cands };
+  }
+
+  // Geraden aus Kantenpunkten (Hough, je Punkt nur Winkel nahe seiner Gradientenrichtung) → Vierecke aus zwei fast parallelen Paaren
+  function houghQuads(mag, ang, w, h, et) {
+    const NT = 120, D = Math.ceil(Math.hypot(w, h)), NR = 2 * D + 1;
+    const acc = new Float32Array(NT * NR), cs = new Float32Array(NT), sn = new Float32Array(NT);
+    for (let t = 0; t < NT; t++) { cs[t] = Math.cos(t * Math.PI / NT); sn[t] = Math.sin(t * Math.PI / NT); }
+    const thr = et * 0.6;
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      const i = y * w + x; const m = mag[i]; if (m < thr) continue;
+      let a = ang[i]; if (a < 0) a += Math.PI; // Normale der Geraden = Gradient, Richtung egal
+      const tb = Math.round(a / Math.PI * NT);
+      const wt = Math.min(2, m / et);
+      for (let d = -2; d <= 2; d++) {
+        const t = ((tb + d) % NT + NT) % NT;
+        const r = Math.round(x * cs[t] + y * sn[t]) + D;
+        acc[t * NR + r] += wt * (d === 0 ? 1 : d === 1 || d === -1 ? 0.8 : 0.5);
+      }
+    }
+    // Spitzen mit Nachbarschaftsunterdrückung
+    const minV = Math.min(w, h) * 0.1, peaks = [];
+    for (let t = 0; t < NT; t++) for (let r = 1; r < NR - 1; r++) {
+      const v = acc[t * NR + r]; if (v < minV) continue;
+      let isMax = true;
+      for (let dt = -3; dt <= 3 && isMax; dt++) for (let dr = -5; dr <= 5; dr++) {
+        if (!dt && !dr) continue;
+        let tt = t + dt, rr = r + dr;
+        if (tt < 0) { tt += NT; rr = 2 * D - rr; } else if (tt >= NT) { tt -= NT; rr = 2 * D - rr; }
+        if (rr < 0 || rr >= NR) continue;
+        const o = acc[tt * NR + rr]; if (o > v || (o === v && (tt * NR + rr) < t * NR + r)) { isMax = false; break; }
+      }
+      if (isMax) peaks.push({ th: t * Math.PI / NT, r: r - D, v });
+    }
+    peaks.sort((a, b) => b.v - a.v);
+    const L = peaks.slice(0, 16);
+    const diffA = (a, b) => { let d = Math.abs(a - b) % Math.PI; return Math.min(d, Math.PI - d); };
+    // Paare gegenüberliegender Seiten: fast parallel, deutlich auseinander
+    const pairs = [], mn = Math.min(w, h);
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const a = L[i], b = L[j]; if (diffA(a.th, b.th) > 0.4) continue;
+      const sgn = Math.cos(a.th - b.th) > 0 ? 1 : -1;
+      if (Math.abs(a.r - sgn * b.r) < mn * 0.12) continue;
+      pairs.push([a, b, (a.v + b.v)]);
+    }
+    const meet = (a, b) => { const den = Math.cos(a.th) * Math.sin(b.th) - Math.sin(a.th) * Math.cos(b.th); if (Math.abs(den) < 1e-6) return null; return { x: (a.r * Math.sin(b.th) - b.r * Math.sin(a.th)) / den, y: (b.r * Math.cos(a.th) - a.r * Math.cos(b.th)) / den }; };
+    const out = [];
+    for (let i = 0; i < pairs.length; i++) for (let j = i + 1; j < pairs.length; j++) {
+      const P = pairs[i], Q = pairs[j];
+      if (P.slice(0, 2).some(l => Q.slice(0, 2).includes(l))) continue;
+      const da = diffA(P[0].th, Q[0].th); if (da < 0.9 || da > Math.PI - 0.9) continue; // ~52°–128°
+      const cs4 = [meet(P[0], Q[0]), meet(Q[0], P[1]), meet(P[1], Q[1]), meet(Q[1], P[0])];
+      if (cs4.some(p => !p || p.x < -w * 0.08 || p.y < -h * 0.08 || p.x > w * 1.08 || p.y > h * 1.08)) continue;
+      out.push({ q: orderQuad(cs4), v: P[2] + Q[2] });
+    }
+    out.sort((a, b) => b.v - a.v);
+    return out.slice(0, 60).map(o => o.q);
+  }
+  // Schärfe: Varianz des Laplace-Operators (Graustufen, längste Seite ≤ 800 px) – klein = verwackelt/unscharf
+  function sharpness(cv, region) {
+    const r = region || { x: 0, y: 0, w: cv.width, h: cv.height };
+    const k = Math.min(1, 800 / Math.max(r.w, r.h));
+    const w = Math.max(8, Math.round(r.w * k)), h = Math.max(8, Math.round(r.h * k));
+    const c = mkCanvas(w, h); const x = ctx2d(c); x.drawImage(cv, r.x, r.y, r.w, r.h, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data; const g = new Float32Array(w * h);
+    for (let i = 0, j = 0; i < w * h; i++, j += 4) g[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+    let s = 0, s2 = 0, n = 0;
+    for (let y = 1; y < h - 1; y++) for (let xx = 1; xx < w - 1; xx++) {
+      const i = y * w + xx; const v = g[i - 1] + g[i + 1] + g[i - w] + g[i + w] - 4 * g[i];
+      s += v; s2 += v * v; n++;
+    }
+    return n ? s2 / n - (s / n) * (s / n) : 0;
   }
 
   // Ecken verfeinern: je Kante stärkste Helligkeitskante entlang der Normalen suchen, Gerade anpassen, Geraden schneiden
@@ -414,9 +498,14 @@
     return out;
   }
 
-  // ---------------- Bildverbesserung (Schatten ausgleichen, Kontrast) ----------------
-  function enhance(cv, color) {
+  // ---------------- Bildverbesserung (Schatten ausgleichen, Kontrast, Schärfe) ----------------
+  // Filter (ab v2.21, nach Vorbild Scanner Pro): dok = Dokument (Papier rein weiß, Schrift kräftig schwarz), grau = Graustufen,
+  // farbe = Farbe (Schatten ausgeglichen), orig = Original (nur entzerrt). Alte Aufrufe: true = Farbe, false = Graustufen.
+  const FILTER = ['dok', 'grau', 'farbe', 'orig'];
+  function enhance(cv, mode) {
+    if (mode === true) mode = 'farbe'; else if (!FILTER.includes(mode)) mode = 'grau';
     const w = cv.width, h = cv.height, N = w * h;
+    if (mode === 'orig') { const o = mkCanvas(w, h); o.getContext('2d').drawImage(cv, 0, 0); return o; }
     const id = ctx2d(cv).getImageData(0, 0, w, h); const d = id.data;
     const gray = new Float32Array(N);
     for (let i = 0, j = 0; i < N; i++, j += 4) gray[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
@@ -441,16 +530,23 @@
     };
     const fac = new Float32Array(N); const norm = new Float32Array(N);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; const bgv = Math.max(40, bgAt(x, y)); fac[i] = 255 / bgv; norm[i] = Math.min(255, gray[i] * fac[i]); }
+    // Schärfen (Unschärfemaske auf der Helligkeit): Schrift wird klarer, auch bei leicht verwackelten Fotos
+    const amt = mode === 'dok' ? 1.0 : mode === 'grau' ? 0.6 : 0.45;
+    const bl = boxBlur(norm, w, h, 1); const dl = new Float32Array(N);
+    for (let i = 0; i < N; i++) dl[i] = amt * (norm[i] - bl[i]);
     // Tonwert: dunkelstes 0,5 % → Schwarz, Papier → Weiß, Mitteltöne etwas dunkler (blasse Thermobelege)
     const hist = new Uint32Array(256); for (let i = 0; i < N; i++) hist[norm[i] | 0]++;
     let acc = 0, lo = 0; for (; lo < 255; lo++) { acc += hist[lo]; if (acc > N * 0.005) break; }
-    lo = Math.min(lo, 150); const hi = 238; const gam = 1.35;
+    lo = Math.min(lo, 150);
+    // Dokument: hellgraues Papier und Schatten ganz weiß, Schrift satt schwarz
+    const hi = mode === 'dok' ? 218 : 238, gam = mode === 'dok' ? 1.8 : 1.35;
     const lut = new Uint8ClampedArray(256);
     for (let v = 0; v < 256; v++) { const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo))); lut[v] = Math.round(Math.pow(t, gam) * 255); }
+    const L = v => lut[v < 0 ? 0 : v > 255 ? 255 : v | 0];
     for (let i = 0, j = 0; i < N; i++, j += 4) {
-      if (color) {
-        for (let c = 0; c < 3; c++) d[j + c] = lut[Math.min(255, d[j + c] * fac[i]) | 0];
-      } else { const v = lut[norm[i] | 0]; d[j] = d[j + 1] = d[j + 2] = v; }
+      if (mode === 'farbe') {
+        for (let c = 0; c < 3; c++) d[j + c] = L(d[j + c] * fac[i] + dl[i]);
+      } else { const v = L(norm[i] + dl[i]); d[j] = d[j + 1] = d[j + 2] = v; }
       d[j + 3] = 255;
     }
     const out = mkCanvas(w, h); out.getContext('2d').putImageData(id, 0, 0);
@@ -639,5 +735,5 @@
     return { text: (data && data.text) || '', cols, handNr };
   }
 
-  G.RKScan = { refineQuad, loadImageFile, rotateCanvas, detectQuad, warp, enhance, toJpeg, thumb, canvasBlob, trueAspect, homography, orderQuad, paperSize, guessPaper, PAPER, validYMD, parseReceiptText, guessCat, ocr, dataUrlBytes, mkCanvas };
+  G.RKScan = { FILTER, sharpness, refineQuad, loadImageFile, rotateCanvas, detectQuad, warp, enhance, toJpeg, thumb, canvasBlob, trueAspect, homography, orderQuad, paperSize, guessPaper, PAPER, validYMD, parseReceiptText, guessCat, ocr, dataUrlBytes, mkCanvas };
 })(typeof window !== 'undefined' ? window : globalThis);
