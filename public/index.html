@@ -3808,7 +3808,13 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
   }
   function mergeDoc(p, ys, base, remote) {
     if (p.kind === 'odo') { state.odo = state.odo || {}; state.odo[p.ym] = merge3(base && base.d, state.odo[p.ym] || {}, remote.d); return; }
-    if (p.kind === 'm') { ys.months = ys.months || {}; ys.months[p.month] = merge3(base && base.ov, ys.months[p.month] || {}, remote.ov); }
+    if (p.kind === 'm') {
+      ys.months = ys.months || {};
+      // aus dem Tacho berechnete km sind abgeleitet: wie unverändert behandeln (rebuild rechnet sie aus dem neuen Stand neu)
+      const loc = Object.assign({}, ys.months[p.month] || {}); const bo = (base && base.ov) || {};
+      for (const k of Object.keys(loc)) if (loc[k] && loc[k].src === 'tacho') { if (bo[k] === undefined) delete loc[k]; else loc[k] = bo[k]; }
+      ys.months[p.month] = merge3(base && base.ov, loc, remote.ov);
+    }
     else if (p.kind === 'i') {
       ys.info = merge3(base && base.info, ys.info || {}, remote.info);
       const ls = JSON.stringify(ys.signature === undefined ? null : ys.signature), bs = JSON.stringify(base ? base.signature : null);
@@ -3981,7 +3987,52 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
   }
   const Y = () => state.years[state.current];
   let wbJahr = null; // Jahr, zu dem `wb` gehört (odoIndex darf wb nur dafür verwenden)
-  function rebuild() { if (Y() && syncCarry(state.current)) save(); wb = Y() ? M.buildWorkbook(TPL, Y()) : null; wbJahr = wb ? state.current : null; }
+  function rebuild() {
+    if (Y() && syncCarry(state.current)) save();
+    wb = Y() ? M.buildWorkbook(TPL, Y()) : null;
+    // gefahrene km aus Tacho Ende − Tacho Anfang (ab v2.12); Monatsanfang hängt am Vormonat → bis zu 3 Durchläufe
+    for (let i = 0; i < 3 && wb && syncTachoKm(); i++) { save(); wb = M.buildWorkbook(TPL, Y()); }
+    wbJahr = wb ? state.current : null;
+  }
+  // Gefahrene km (X) = Tacho Ende − Tacho Anfang (Wunsch des Nutzers, ab v2.12): steht Tacho Ende eines Tages als Zahl da
+  // (von Hand oder Renault), rechnet die App X aus (src 'tacho'). Tacho Anfang = eigener Wert oder wie Excel W5 + Summe der
+  // km davor. Eigene km-Eingaben haben Vorrang; nur eine 0 (z. B. aus der Excel-Datei) wird ersetzt und kommt zurück,
+  // wenn das Tacho Ende wieder fehlt (was0). Renault-Zellen (src 'odo') bleiben, wie sie sind.
+  // 0 km aus der Excel-Datei (nicht selbst eingetippt – eigene 0 trägt own) – darf aus dem Tacho ersetzt werden
+  const isImport0 = c => !!(c && typeof c === 'object' && !c.src && !c.f && !c.own && c.v === 0);
+  function syncTachoKm() {
+    const ys = Y(); if (!ys || !wb) return false;
+    ys.months = ys.months || {}; let changed = false;
+    const num = c => c && typeof c === 'object' && !c.f && typeof c.v === 'number' && isFinite(c.v) ? c.v : null;
+    for (const m of MONTHS) {
+      const mo = ys.months[m] || {};
+      let w5; try { w5 = num(mo.W5) !== null ? num(mo.W5) : wb.value(m, 'W5'); } catch (e) { w5 = null; }
+      let cum = typeof w5 === 'number' && isFinite(w5) ? w5 : null;
+      for (const r of DAY_ROWS) {
+        const xr = 'X' + r, cur = mo[xr];
+        const anf = r === 5 ? cum : (num(mo['W' + r]) !== null ? num(mo['W' + r]) : cum);
+        const end = num(mo['W' + (r + 1)]);
+        const was0 = !!(cur && ((cur.src === 'tacho' && cur.was0) || isImport0(cur)));
+        const frei = cur === undefined || (cur && cur.src === 'tacho') || (was0 && !cur.src);
+        if (frei) {
+          let want = null;
+          if (end !== null && anf !== null) { const km = Math.round((end - anf) * 10) / 10; if (km >= 0 && km <= 2500) want = km; }
+          if (want !== null) {
+            const nc = was0 ? { v: want, src: 'tacho', was0: 1 } : { v: want, src: 'tacho' };
+            if (JSON.stringify(cur) !== JSON.stringify(nc)) { (ys.months[m] = mo)[xr] = nc; changed = true; }
+          } else if (cur && cur.src === 'tacho') {
+            if (cur.was0) mo[xr] = { v: 0 }; else delete mo[xr];
+            changed = true;
+          }
+        }
+        let x = 0;
+        if (mo[xr] && mo[xr].src === 'tacho') x = mo[xr].v;
+        else { let wv = null; try { wv = wb.value(m, xr); } catch (e) { wv = null; } x = typeof wv === 'number' && isFinite(wv) ? wv : 0; }
+        if (cum !== null) cum = Math.round((cum + x) * 10) / 10;
+      }
+    }
+    return changed;
+  }
   // Tacho-Startwert Januar = Tacho-Ende Dezember des Vorjahres; bleibt aktuell, solange er nicht von Hand überschrieben ist
   function syncCarry(y) {
     const ys = state.years[y], prev = state.years[String(+y - 1)]; if (!ys || !prev) return false;
@@ -4185,7 +4236,7 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.11';
+  const APP_VERSION = 'v2.12';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -4638,10 +4689,12 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if (inp.dataset.formula && (inp.value.trim() === '')) entry = undefined;
     const wasOdo = isOdoCell(ovs(m)[ref]);
     if (inp.dataset.formula && ovs(m)[ref] && ovs(m)[ref].src === 'vj' && inp.value.trim() === '') { refreshMonth(); return; }
+    const tk = ovs(m)[ref]; if (tk && tk.src === 'tacho' && inp.value.trim() === '') { refreshMonth(); return; } // berechnete km bleiben
+    if (entry && /^X\d+$/.test(ref) && entry.v === 0) entry = Object.assign({}, entry, { own: 1 }); // eigene 0 km (nicht aus dem Tacho ersetzen)
     if (JSON.stringify(entry) === before) { refreshMonth(); return; }
     if (wasOdo && (entry === undefined || entry.v === null || entry.v === '')) { odoExclude(m, ref); refreshMonth(); setTimeout(renderSide, 0); return; }
     setCell(m, ref, entry);
-    if (m === 'Januar' && ref === 'W5' && entry === undefined) rebuild(); // wieder automatisch vom Vorjahr
+    if ((m === 'Januar' && ref === 'W5' && entry === undefined) || /^[WX]\d+$/.test(ref)) rebuild(); // Vorjahres-Tachostand / km aus dem Tacho neu
     if (/^[WX]\d+$/.test(ref) && Object.keys(state.odo || {}).length && applyOdo()) save(); // Abweichungen zum km-Stand neu prüfen
     refreshMonth(); setTimeout(renderSide, 0);
   }
@@ -4802,7 +4855,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         sx.textContent = parts.length ? '· ' + parts.join(' · ') : '';
       }
     }
-    $$('[data-calc]', body).forEach(s => { s.textContent = disp(m, s.dataset.calc); });
+    $$('[data-calc]', body).forEach(s => { s.textContent = disp(m, s.dataset.calc, s.dataset.calc === 'X68' ? { zero: true } : undefined); });
     $$('.in', body).forEach(inp => {
       if (document.activeElement === inp) return;
       const ref = inp.dataset.ref;
@@ -4817,6 +4870,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       inp.classList.toggle('odo', auto);
       if (auto) { inp.value = inputDisplay(m, ref, inp.dataset.kind); inp.placeholder = ''; inp.classList.remove('ovr'); inp.title = 'Automatisch aus dem Kilometerstand (Renault, Stand um 05:00) – überschreiben oder leeren möglich'; return; }
       if (vj) { inp.value = ''; inp.placeholder = disp(m, ref) + '  ƒ'; inp.classList.remove('ovr'); inp.title = 'Automatisch: Tacho-Ende Dezember des Vorjahres – Eingabe überschreibt'; return; }
+      if (oc && oc.src === 'tacho') { inp.value = ''; inp.placeholder = disp(m, ref, { zero: true }) + '  ƒ'; inp.classList.remove('ovr'); inp.title = 'Berechnet: Tacho Ende − Tacho Anfang – Eingabe überschreibt'; return; }
       if (inp.dataset.formula) {
         const auto = disp(m, ref);
         inp.value = ov ? disp(m, ref) : '';
@@ -4986,13 +5040,14 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         else if (t === '') entry = undefined;
         else entry = entryFromInput(sheet, ref, t, st.fmt === '@' ? 'text' : null);
         if (b && entry && JSON.stringify(entry) === JSON.stringify(b)) entry = undefined;
-        setCell(sheet, ref, entry); if (sheet === 'Januar' && ref === 'W5' && entry === undefined) rebuild(); // Vorjahres-Tachostand wieder einsetzen
+        if (entry && /^X\d+$/.test(ref) && entry.v === 0) entry = Object.assign({}, entry, { own: 1 });
+        setCell(sheet, ref, entry); if ((sheet === 'Januar' && ref === 'W5' && entry === undefined) || /^[WX]\d+$/.test(ref)) rebuild(); // Vorjahres-Tachostand / km aus dem Tacho
         ed.remove(); refreshMonth(); renderSide();
       } catch (err) { toast(err.message, true); }
     };
     $('.primary', ed).onclick = apply;
     $('[data-x]', ed).onclick = () => ed.remove();
-    const rs = $('[data-reset]', ed); if (rs) rs.onclick = () => { setCell(sheet, ref, undefined); if (sheet === 'Januar' && ref === 'W5') rebuild(); ed.remove(); refreshMonth(); renderSide(); };
+    const rs = $('[data-reset]', ed); if (rs) rs.onclick = () => { setCell(sheet, ref, undefined); if (/^[WX]\d+$/.test(ref)) rebuild(); ed.remove(); refreshMonth(); renderSide(); };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') apply(); if (e.key === 'Escape') ed.remove(); });
   }
 
@@ -5994,7 +6049,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   // gefahrene km > 0 → Tacho Anfang, Tacho Ende und km als automatische Zellen ({ v, src: 'odo' }); 0 km → leer (wie Excel).
   // Eigene Eingaben bleiben immer stehen; weicht der km-Stand davon ab, zeigt die Kfz-Karte einen Hinweis.
   const isOdoCell = c => !!(c && typeof c === 'object' && c.src === 'odo');
-  const isAutoCell = c => !!(c && typeof c === 'object' && (c.src === 'odo' || c.src === 'vj'));
+  const isAutoCell = c => !!(c && typeof c === 'object' && (c.src === 'odo' || c.src === 'vj' || c.src === 'tacho'));
   const isoAddDays = (iso, n) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + n)).toISOString().slice(0, 10);
   const isoLocal = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   const odoDay = iso => ((state.odo || {})[iso.slice(0, 7)] || {})[iso.slice(8, 10)] || null;
@@ -6050,12 +6105,17 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       }
       if (sp.off) { if (want && want.km) info.off.push({ iso, t, want }); want = null; }
       const manual = {};
+      // eigene Tachowerte der Zeile → die daraus berechneten km gelten als eigene Eingabe (Abweichung statt überschreiben)
+      const eigenW = c => c !== undefined && !isAutoCell(c);
+      const wEigen = eigenW(mo['W' + r]) || eigenW(mo['W' + (r + 1)]);
       for (const [ref, k] of refs) {
         const cur = mo[ref];
-        if (cur !== undefined && !isAutoCell(cur)) { manual[k] = cur; continue; }
+        const autoX = k === 'km' && (isImport0(cur) || (cur && cur.src === 'tacho' && !wEigen));
+        if (cur !== undefined && (k === 'km' ? !(isOdoCell(cur) || cur.src === 'vj' || autoX) : !isAutoCell(cur))) { manual[k] = cur; continue; }
         const w = want ? want[k] : undefined;
-        if (w !== undefined) { if (!isOdoCell(cur) || cur.v !== w) { mo[ref] = { v: w, src: 'odo' }; changed = true; } }
-        else if (isOdoCell(cur)) { delete mo[ref]; changed = true; }
+        const w0 = cur && (cur.was0 || isImport0(cur)) ? { was0: 1 } : {}; // importierte 0 merken (kommt zurück, wenn der km-Stand wegfällt)
+        if (w !== undefined) { if (!isOdoCell(cur) || cur.v !== w) { mo[ref] = Object.assign({ v: w, src: 'odo' }, w0); changed = true; } }
+        else if (isOdoCell(cur)) { if (cur.was0) mo[ref] = { v: 0 }; else delete mo[ref]; changed = true; }
       }
       if (want && want.km && Object.keys(manual).length) {
         const mv = c => c && typeof c.v === 'number' ? c.v : null;
