@@ -995,3 +995,17 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 .fcol .katneu .kbase{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px 8px;align-items:center;justify-content:flex-start;text-align:left;font-size:13px;font-weight:600;color:var(--ink2)}
 .fcol .katneu .kbase .in2{flex:1;min-width:160px}
 .cat{min-width:0}
+/* Kennzahl „Zeitkonto“ (ab v2.8): Überstunden auf Zeitkonto (D73) direkt in der Leiste eingeben – sieben Karten */
+.kpi.k7{background:linear-gradient(135deg,#0d9488,#0f766e)}
+.kpis{grid-template-columns:repeat(7,minmax(0,1fr))}
+@media (min-width:761px) and (max-width:1200px){.d1 .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.d1 .kpis .kpi.k5{grid-column:span 2}}
+@media (min-width:761px) and (max-width:1100px){.kpis,.d2 .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.kpis .kpi.k5{grid-column:span 2}}
+@media (max-width:760px){.kpis,.d2 .kpis{grid-template-columns:1fr 1fr}.kpis .kpi:first-child{grid-column:1/-1}.kpis .kpi.k5{grid-column:auto}}
+.kpi .kv .kin{display:block;width:100%;min-width:3.5ch;margin:0;padding:0 4px;border:0;border-bottom:1.5px dashed rgba(255,255,255,.6);border-radius:6px 6px 0 0;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-weight:inherit;line-height:1.25;cursor:text;box-shadow:none}
+.kpi .kv .kin:hover{background:rgba(255,255,255,.16);border-color:transparent;border-bottom-color:#fff}
+.kpi .kv .kin:focus{background:rgba(255,255,255,.24);border-bottom-color:#fff;border-radius:6px;box-shadow:0 0 0 2px rgba(255,255,255,.55)}
+.kpi .kv .kin::placeholder{color:rgba(255,255,255,.75);font-style:normal}
+.kpi .kv .kin.err{background:rgba(220,38,38,.55)}
+.kpi label.kl{cursor:text}
+@media (min-width:761px){ .d2 .kpi.k7 .kl{flex:none;overflow:visible} .d2 .kpi .kv:has(.kin){flex:0 1 8ch;min-width:4ch} .d2 .kpi .kv .kin{text-align:right} }
+@media (min-width:1101px) and (max-width:1500px){ .d2 .kpi .kic{display:none} .d2 .kpi{padding:6px 10px;gap:6px} }

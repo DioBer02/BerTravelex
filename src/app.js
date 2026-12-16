@@ -1005,7 +1005,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   function notesHtml(tab) {
     let h = '';
     if (tab === 'kfz') h += `<div class="card odo${zuKlasse('odo')}" id="odoCard"></div>`;
-    if (tab === 'kfz') h += `<div class="card notes${zuKlasse('knotes')}">${zuKopf('knotes', '📝', 'Bemerkung · Überstunden · Tacho-Startwert')}<label>Bemerkung (Kfz-Blatt)<textarea class="in" data-ref="Y69" data-kind="text" rows="3"></textarea></label><label>Überstunden auf Zeitkonto<input class="in" data-ref="D73" data-kind="num"></label><label>Tacho-Startwert des Monats<input class="in" data-ref="W5" data-kind="num" data-formula="1"></label></div>`;
+    if (tab === 'kfz') h += `<div class="card notes${zuKlasse('knotes')}">${zuKopf('knotes', '📝', 'Bemerkung · Tacho-Startwert')}<label>Bemerkung (Kfz-Blatt)<textarea class="in" data-ref="Y69" data-kind="text" rows="3"></textarea></label><label>Tacho-Startwert des Monats<input class="in" data-ref="W5" data-kind="num" data-formula="1"></label></div>`;
     else if (!isMobile()) { /* Desktop: Tipps am 💡-Knopf oben rechts an der Tabelle */ }
     else h += `<details class="card tipps"${state.ui.tippsZu ? '' : ' open'}><summary title="Tipps ein- oder ausklappen">💡 Tipps</summary><div class="hint">Uhrzeiten als <code>7</code>, <code>715</code>, <code>7,30</code> oder <code>7,5</code> (= 7:30) eingeben · Über <b>▾</b> Urlaub, Krank, Ü-frei oder Bereitschaft eintragen · Felder mit <span class="fx">ƒ</span> werden automatisch berechnet (leeren = wieder automatisch).</div></details>`;
     return h;
@@ -1014,7 +1014,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   document.addEventListener('click', () => { const tp = $('#tippPop'), tb = $('#tblTipps'); if (tp && !tp.classList.contains('hidden')) { tp.classList.add('hidden'); if (tb) { tb.setAttribute('aria-expanded', 'false'); tb.classList.remove('act'); } } });
   // Tipps ein-/ausklappen (je Gerät gemerkt)
   document.addEventListener('toggle', e => { const t = e.target; if (t && t.classList && t.classList.contains('tipps')) { const zu = !t.open; if (!!state.ui.tippsZu !== zu) { state.ui.tippsZu = zu; save(); } } }, true);
-  function wireInputs(body) {
+  function wireInputs(body, nurFelder) {
     const m = state.ui.month;
     $$('.in', body).forEach(inp => {
       inp.addEventListener('focus', () => { if (inp.tagName !== 'SELECT') { inp.value = editString(m, inp.dataset.ref); inp.dataset.orig = inp.value; } inp.classList.add('editing'); if (inp.select && inp.tagName === 'INPUT') inp.select(); });
@@ -1027,7 +1027,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       });
     });
     $$('.stbtn', body).forEach(b => b.onclick = e => { e.preventDefault(); statusMenu(b, +b.dataset.st); });
-    fillDatalist();
+    if (!nurFelder) fillDatalist();
   }
 
   function moveVert(inp, dir) {
@@ -1258,6 +1258,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 
   function renderKpis(m) {
     const k = $('#kpis'); if (!k) return;
+    // Zeitkonto wird gerade eingegeben: Leiste nicht neu aufbauen (sonst wäre die Eingabe weg) – kommt nach dem Übernehmen
+    const zk = $('#kpis .in'); if (zk && document.activeElement === zk) return;
     const n = (ref, f) => { const v = val(m, ref); return typeof v === 'number' ? E.formatValue(v, f).text : '–'; };
     const ue = val(m, 'M70');
     k.innerHTML = `
@@ -1265,8 +1267,10 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 <div class="kpi k6" title="Summe Verpflegung · Übernachtung ${n('R67', '#,##0.00 "€"')}"><div class="kl"><span class="kic">🍴</span>Verpflegung</div><div class="kv">${n('P67', '#,##0.00 "€"')}</div><div class="ks">Übernachtung ${n('R67', '#,##0.00 "€"')}</div></div>
 <div class="kpi k2" title="Soll ${n('M68', '#,##0.00')} h"><div class="kl"><span class="kic">⏱</span>Arbeitsstunden</div><div class="kv">${n('M69', '#,##0.00')}</div><div class="ks">Soll ${n('M68', '#,##0.00')} h</div></div>
 <div class="kpi k3" title="Reinraum ${n('M71', '#,##0.00')} h"><div class="kl"><span class="kic">＋</span>Überstunden</div><div class="kv ${typeof ue === 'number' && ue > 0 ? 'pos' : ''}">${typeof ue === 'number' ? E.formatValue(ue, '#,##0.00').text : '0,00'}</div><div class="ks">Reinraum ${n('M71', '#,##0.00')} h</div></div>
+<div class="kpi k7" title="Überstunden auf Zeitkonto – hier eingeben"><label class="kl" for="kpiZk"><span class="kic">⏳</span>Zeitkonto</label><div class="kv"><input class="in kin" id="kpiZk" data-ref="D73" data-kind="num" inputmode="decimal" autocomplete="off" placeholder="–" aria-label="Überstunden auf Zeitkonto" value="${esc(inputDisplay(m, 'D73', 'num'))}"></div><div class="ks">Überstunden auf Zeitkonto</div></div>
 <div class="kpi k4" title="Feiertag ${disp(m, 'D69', { zero: true }) || 0} · Urlaub ${disp(m, 'D70', { zero: true }) || 0} · Krank ${disp(m, 'D71', { zero: true }) || 0} · Ü-frei ${disp(m, 'D72', { zero: true }) || 0}"><div class="kl"><span class="kic">📅</span>Arbeitstage</div><div class="kv">${disp(m, 'D68', { zero: true }) || '0'} <small>/ ${disp(m, 'D67', { zero: true })}</small></div><div class="ks">Feiertag ${disp(m, 'D69', { zero: true }) || 0} · Urlaub ${disp(m, 'D70', { zero: true }) || 0} · Krank ${disp(m, 'D71', { zero: true }) || 0} · Ü-frei ${disp(m, 'D72', { zero: true }) || 0}</div></div>
 <div class="kpi k5" title="Tacho Monatsende ${n('X73', '#,##0')}"><div class="kl"><span class="kic">🚗</span>Gefahrene km</div><div class="kv">${n('X68', '#,##0')}</div><div class="ks">Tacho Monatsende ${n('X73', '#,##0')}</div></div>`;
+    wireInputs(k, true);
   }
 
   // ---------------- Druckansicht (WYSIWYG, jede Zelle editierbar) ----------------
