@@ -824,16 +824,27 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 }
 
 /* ---- Monat per Auswahlfeld in der Leiste oben (v1.7) ---- */
-.monthbox{display:none}
+.monthbox,.topheute{display:none}
 @media (min-width:761px){
-  .d2 .side{grid-template-columns:auto auto auto 1fr auto;grid-template-areas:"brand year month . foot" "nav nav nav nav nav"}
+  .d2 .side{grid-template-columns:auto auto auto auto 1fr auto;grid-template-areas:"brand year month heute . foot" "nav nav nav nav nav nav"}
+  /* „Heute“ neben der Monatsauswahl (v2.2); Pfeile hat die Monatsauswahl selbst – im Monatskopf daher ausgeblendet */
+  .d2 .side .topheute{display:inline-flex;grid-area:heute;align-items:center;gap:7px;height:40px;padding:0 16px;border:0;border-radius:12px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
+  .d2 .side .topheute::before{content:"";width:8px;height:8px;border-radius:50%;background:#fb923c;box-shadow:0 0 0 3px rgba(251,146,60,.3)}
+  .d2 .side .topheute:hover{background:rgba(255,255,255,.24)}
+  .d2 .side .topheute:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .d2 .mhead #btnHeute,.d2 .mhead #prevM,.d2 .mhead #nextM{display:none}
+  /* Monatskopf schmaler (v2.2, Wunsch des Nutzers) */
+  .d2 .mhead{padding:4px 16px;margin-bottom:10px;border-radius:12px}
+  .d2 .mhead h1{font-size:19px}
+  .d2 .mhead .period{font-size:12.5px}
+  .d2 .mhead .btn{padding:4px 11px;font-size:13.5px}
   .d2 .side .monthbox{display:flex;grid-area:month;background:rgba(255,255,255,.14);min-width:170px}
   .d2 .side .monthbox select{color:#fff;font-size:15px}.d2 .side .monthbox select option{color:#0f172a}
   .d2.ohne-mreiter .side nav{display:none}
   .d2.ohne-mreiter .side{padding-bottom:6px}
 }
 @media (min-width:761px) and (max-width:1100px){
-  .d2 .side{grid-template-columns:auto auto auto 1fr;grid-template-areas:"brand year month foot" "nav nav nav nav"}
+  .d2 .side{grid-template-columns:auto auto auto auto 1fr;grid-template-areas:"brand year month heute foot" "nav nav nav nav nav"}
   .d2 .side .yearbox,.d2 .side .monthbox{min-width:140px}
 }
 
@@ -918,3 +929,13 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 .btn.kmjetzt.busy{opacity:.75;cursor:progress}
 :root[data-theme=dark] .btn.kmjetzt{color:#5eead4}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .btn.kmjetzt{color:#5eead4}}
+/* Karten einklappbar (v2.3) */
+.card>h3.ckopf{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin:0 0 12px}
+.card>h3.ckopf .muted{font-weight:500}
+.card>h3.ckopf .zuk{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;background:var(--bg);color:var(--ink2);font-size:13px;flex:0 0 28px}
+.card>h3.ckopf:hover .zuk{background:var(--line);color:var(--ink)}
+.card>h3.ckopf:focus-visible{outline:2px solid var(--acc,#6366f1);outline-offset:3px;border-radius:8px}
+.card.notes>h3.ckopf{flex:1 1 100%;margin-bottom:0}
+.card.zu>:not(h3.ckopf){display:none!important}
+.card.zu>h3.ckopf{margin:0}
+.card.zu{padding-top:10px;padding-bottom:10px}

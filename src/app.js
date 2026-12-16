@@ -541,6 +541,7 @@
     <div class="who" id="who"></div>
     <div class="yearbox"><button class="ib" id="yPrev" title="Vorjahr">‹</button><select id="yearSel" aria-label="Abrechnungsjahr"></select><button class="ib" id="yNext" title="Folgejahr">›</button></div>
     <div class="yearbox monthbox" id="monthBox"><button class="ib" id="mbPrev" title="Vormonat">‹</button><select id="monthSel" aria-label="Monat"></select><button class="ib" id="mbNext" title="Folgemonat">›</button></div>
+    <button class="topheute" id="topHeute" title="Zum heutigen Tag springen">Heute</button>
     <nav id="monthNav"></nav>
     <div class="sidefoot">
       <button class="navbtn" id="btnInfo" title="Stammdaten &amp; Feiertage"><span class="ico">⚙</span><span>Stammdaten &amp; Feiertage</span></button>
@@ -561,7 +562,7 @@
     ddEnhance($('#yearSel'), { cols: 3, title: 'Jahr wählen' }); ddEnhance($('#monthSel'), { cols: 3, title: 'Monat wählen', months: true });
     // Monat per Auswahlfeld (Leiste oben)
     $('#monthSel').addEventListener('change', e => { if (!MONTHS.includes(e.target.value)) return; state.ui.month = e.target.value; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
-    $('#mbPrev').onclick = () => stepMonth(-1); $('#mbNext').onclick = () => stepMonth(1);
+    $('#mbPrev').onclick = () => stepMonth(-1); $('#mbNext').onclick = () => stepMonth(1); $('#topHeute').onclick = () => goToday();
     $('#yPrev').onclick = () => stepYear(-1);
     $('#yNext').onclick = () => stepYear(1);
     $('#btnInfo').onclick = () => { drawer(false); if (!Y()) return; state.ui.view = 'info'; save(); render(); };
@@ -789,10 +790,12 @@
     // Reiter wahlweise als schmale senkrechte Leiste rechts neben der Tabelle (Symbol + Kurzname, voller Name als Hinweis)
     const tabsR = state.ui.reiter === 'rechts' && !isMobile();
     // bei Reitern rechts wandern „Beleg scannen“ und „Drucken“ in dieselbe Leiste unter die Reiter
-    const printLbl = ARTIFACT ? 'PDF / Drucken' : 'Drucken / PDF';
+    const printLbl = OWN_PAGE ? 'Drucken / PDF' : 'PDF / Drucken';
+    const kmTip = 'Aktuellen km-Stand vom Renault holen – als vorläufiges Tacho Ende von heute (endgültig mit dem Stand morgen um 05:00)';
+    const kmHier = tab === 'kfz' && kmKnopf();
     const actHtml = `<span class="tsep" aria-hidden="true"></span>
   <button class="tact" id="btnScan" title="Beleg scannen"><span class="ti">📷</span><span class="ts">Scannen</span></button>
-  <button class="tact prim" id="btnPrint" title="${printLbl}"><span class="ti">🖨</span><span class="ts">${ARTIFACT ? 'PDF' : 'Drucken'}</span></button>`;
+  <button class="tact prim" id="btnPrint" title="${printLbl}"><span class="ti">🖨</span><span class="ts">${OWN_PAGE ? 'Drucken' : 'PDF'}</span></button>`;
     const tabsHtml = `<div class="tabs${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
   <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit"><span class="ti">🗓</span><span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten"><span class="ti">🚗</span><span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
@@ -806,7 +809,7 @@ ${tabsR ? actHtml : ''}</div>`;
     <div class="period" id="period"></div>
   </div>
   <div class="actions">
-    ${tab === 'kfz' && kmKnopf() ? '<button class="btn ghost kmjetzt" id="btnKm" title="Aktuellen km-Stand vom Renault holen – als vorläufiges Tacho Ende von heute (endgültig mit dem Stand morgen um 05:00)">⟳ km-Stand</button>' : ''}
+    ${kmHier ? `<button class="btn ghost kmjetzt" id="btnKm" title="${kmTip}">⟳ km-Stand</button>` : ''}
     <button class="btn ghost heute" id="btnHeute" title="Zum heutigen Tag springen">Heute</button>
     <button class="btn ghost" id="prevM" title="Vormonat">‹</button>
     <button class="btn ghost" id="nextM" title="Folgemonat">›</button>
@@ -956,10 +959,25 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     wireInputs(body);
   }
   function tippsDesktop() { return `Uhrzeiten als <code>7</code>, <code>715</code> oder <code>7:15</code> eingeben · <kbd>Enter</kbd> springt zum nächsten Tag · Über <b>▾</b> Urlaub, Krank, Ü-frei oder Bereitschaft eintragen · Felder mit <span class="fx">ƒ</span> werden automatisch berechnet und können überschrieben werden (leeren = wieder automatisch).`; }
+  // Karten unter der Tabelle einklappbar (v2.3): Zustand je Karte in state.ui.zu
+  const zuKlasse = k => (state.ui.zu && state.ui.zu[k] ? ' zu' : '');
+  const zuKopf = (k, ico, titel, extra) => { const z = !!(state.ui.zu && state.ui.zu[k]); return `<h3 class="ckopf" data-zu="${k}" role="button" tabindex="0" aria-expanded="${!z}" title="${z ? 'Ausklappen' : 'Einklappen'}"><span class="oi">${ico}</span> ${esc(titel)}${extra || ''}<span class="zuk" aria-hidden="true">${z ? '▸' : '▾'}</span></h3>`; };
+  function zuToggle(kopf) {
+    const k = kopf.dataset.zu, card = kopf.closest('.card'); if (!k || !card) return;
+    if (!state.ui.zu || typeof state.ui.zu !== 'object') state.ui.zu = {};
+    const z = !state.ui.zu[k]; state.ui.zu[k] = z; save();
+    card.classList.toggle('zu', z);
+    kopf.setAttribute('aria-expanded', String(!z)); kopf.title = z ? 'Ausklappen' : 'Einklappen';
+    const i = $('.zuk', kopf); if (i) i.textContent = z ? '▸' : '▾';
+    if (!z && k === 'odo') { const el = $('#odoCard'); if (el) { el._h = null; renderOdoCard(); } }
+    fitTable();
+  }
+  document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-zu]'); if (t) zuToggle(t); });
+  document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-zu]')) { e.preventDefault(); zuToggle(e.target); } });
   function notesHtml(tab) {
     let h = '';
-    if (tab === 'kfz') h += `<div class="card odo" id="odoCard"></div>`;
-    if (tab === 'kfz') h += `<div class="card notes"><label>Bemerkung (Kfz-Blatt)<textarea class="in" data-ref="Y69" data-kind="text" rows="3"></textarea></label><label>Überstunden auf Zeitkonto<input class="in" data-ref="D73" data-kind="num"></label><label>Tacho-Startwert des Monats<input class="in" data-ref="W5" data-kind="num" data-formula="1"></label></div>`;
+    if (tab === 'kfz') h += `<div class="card odo${zuKlasse('odo')}" id="odoCard"></div>`;
+    if (tab === 'kfz') h += `<div class="card notes${zuKlasse('knotes')}">${zuKopf('knotes', '📝', 'Bemerkung · Überstunden · Tacho-Startwert')}<label>Bemerkung (Kfz-Blatt)<textarea class="in" data-ref="Y69" data-kind="text" rows="3"></textarea></label><label>Überstunden auf Zeitkonto<input class="in" data-ref="D73" data-kind="num"></label><label>Tacho-Startwert des Monats<input class="in" data-ref="W5" data-kind="num" data-formula="1"></label></div>`;
     else if (!isMobile()) { /* Desktop: Tipps am 💡-Knopf oben rechts an der Tabelle */ }
     else h += `<details class="card tipps"${state.ui.tippsZu ? '' : ' open'}><summary title="Tipps ein- oder ausklappen">💡 Tipps</summary><div class="hint">Uhrzeiten als <code>7</code>, <code>715</code>, <code>7,30</code> oder <code>7,5</code> (= 7:30) eingeben · Über <b>▾</b> Urlaub, Krank, Ü-frei oder Bereitschaft eintragen · Felder mit <span class="fx">ƒ</span> werden automatisch berechnet (leeren = wieder automatisch).</div></details>`;
     return h;
@@ -1994,13 +2012,13 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   let kmLaeuft = false;
   async function kmHolen(btn) {
     if (kmLaeuft || !kmKnopf()) return;
-    kmLaeuft = true; const alt = btn ? btn.textContent : '';
-    if (btn) { btn.disabled = true; btn.textContent = '⟳ frage Renault …'; btn.classList.add('busy'); }
+    kmLaeuft = true; const alt = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; if (btn.classList.contains('tact')) btn.innerHTML = '<span class="ti">⟳</span><span class="ts">frage …</span>'; else btn.textContent = '⟳ frage Renault …'; btn.classList.add('busy'); }
     try {
       const r = await window.BT_SHIM.kmJetzt();
       toast(r && r.msg ? r.msg : 'km-Stand geholt.', !(r && r.ok));
     } catch (e) { toast('km-Stand nicht abrufbar: ' + (e.message || e) + (navigator.onLine === false ? ' (offline)' : ''), true); }
-    finally { kmLaeuft = false; if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = alt; btn.classList.remove('busy'); } }
+    finally { kmLaeuft = false; if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = alt; btn.classList.remove('busy'); } }
   }
   function renderOdoCard() {
     const el = $('#odoCard'); if (!el || !Y()) return;
@@ -2012,7 +2030,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const st = state.odoStatus && typeof state.odoStatus === 'object' ? state.odoStatus : null;
     const when = at => { const d = new Date(at); return isNaN(d) ? '' : d.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
     const day = iso => `<b>${esc(isoDe(iso, true).replace(/\.\d{4}$/, '.'))}</b>`;
-    let h = `<h3><span class="oi">⛽</span> Kilometerstand automatisch <span class="muted">(Renault)</span></h3>`;
+    let h = zuKopf('odo', '⛽', 'Kilometerstand automatisch', ' <span class="muted">(Renault)</span>');
     if (st && st.msg) h += `<div class="ost ${st.ok ? 'ok' : 'bad'}">${esc(st.msg)}${st.at ? ` <span class="muted">· ${esc(when(st.at))}</span>` : ''}</div>`;
     else if (!st) h += `<div class="ost">${ARTIFACT && !window.BT_SERVER ? 'In dieser Ansicht gibt es keinen automatischen Abruf – km-Stand unten von Hand eintragen. Automatisch geht es mit der leoBerTravelex-App (eigener Server).' : 'Noch kein Abruf vom Renault-Server.'}</div>`;
     h += `<p class="muted small">Automatisch: der Stand um 05:00 ist Tacho Ende des Vortags und Tacho Anfang des Tages. Tagsüber holt der Knopf „⟳ km-Stand“ den aktuellen Stand als vorläufiges Tacho Ende (<span class="muted">≈</span>). Tage ohne Fahrt bleiben leer. Eigene Eingaben haben immer Vorrang. Felder mit <span class="odot">R</span> stammen aus dem km-Stand.</p>`;
