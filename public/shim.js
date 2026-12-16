@@ -473,7 +473,8 @@ ${me && !me.local ? `<a href="/logout" style="${BTN};text-decoration:none">Abmel
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // Knopf „km-Stand“: aktuellen Renault-Stand als vorläufiges Tacho Ende von heute holen
   async function kmJetzt() { const r = await api('POST', '/api/renault/jetzt', {}, { timeout: 90000 }); kick(200); return r; }
-  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt };
+  async function kalender(von, bis) { return api('GET', '/api/kalender/bereitschaft?von=' + encodeURIComponent(von) + '&bis=' + encodeURIComponent(bis), undefined, { timeout: 45000 }); }
+  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt, kalender };
 
   // Zugang zum Verbindungs-Fenster auch über die Fußzeile der App („Automatisch … gespeichert“)
   document.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('#saved'); if (t) openPanel(); });

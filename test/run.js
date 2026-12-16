@@ -2,13 +2,14 @@
 // Gesamttest: node test/run.js   (braucht Playwright mit Chromium)
 // Startet einen nachgebauten Renault-Server und leoBerTravelex mit lokalem Speicher, dann zwei „Geräte“ im Browser.
 const { spawn } = require('child_process');
+const http = require('http');
 const fs = require('fs'); const path = require('path');
 const { chromium } = require('playwright');
 const mock = require('./renault-mock');
 
 const ROOT = path.join(__dirname, '..');
 const TMP = path.join(__dirname, 'tmp', 'lauf-' + process.pid);
-const PORT = 3960, RPORT = 3961, URL0 = 'http://127.0.0.1:' + PORT;
+const PORT = 3960, RPORT = 3961, KPORT = 3962, URL0 = 'http://127.0.0.1:' + PORT;
 const PW = 'test-passwort';
 let fehler = 0;
 const o2 = (o, r) => (o && o[r] ? o[r].v : undefined);
@@ -21,7 +22,7 @@ function serverStart(extra = {}) {
   return new Promise((resolve, reject) => {
     srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(PORT), APP_PASSWORD: PW, DATA_DIR: path.join(TMP, 'daten'), NODE_ENV: 'test',
       RENAULT_EMAIL: 'a@b.de', RENAULT_PASSWORD: 'rn-pw', RENAULT_GIGYA_URL: 'http://127.0.0.1:' + RPORT, RENAULT_KAMEREON_URL: 'http://127.0.0.1:' + RPORT, RENAULT_TAKT_MS: '400',
-      WEBDAV_USER: '', WEBDAV_PASSWORD: '', ANTHROPIC_API_KEY: '' }, extra), stdio: ['ignore', 'pipe', 'pipe'] });
+      WEBDAV_USER: '', WEBDAV_PASSWORD: '', ANTHROPIC_API_KEY: '', KALENDER_ICS_URL: 'http://127.0.0.1:' + KPORT + '/familie.ics' }, extra), stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     srv.stdout.on('data', (d) => { out += d; if (/läuft auf/.test(out)) resolve(); });
     srv.stderr.on('data', (d) => process.stderr.write('[server] ' + d));
@@ -50,6 +51,9 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
 (async () => {
   fs.mkdirSync(TMP, { recursive: true });
   const R = await mock.start(RPORT);
+  // nachgebauter Google-Kalender „Familie“ (geheime iCal-Adresse)
+  const KAL = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\n' + [['k1', '20261219', 'Bereitschaft'], ['k2', '20261218', 'Bereitschaft'], ['k3', '20261212', 'Weihnachtsmarkt']].map(([u, d, t]) => `BEGIN:VEVENT\r\nUID:${u}\r\nDTSTART;VALUE=DATE:${d}\r\nDTEND;VALUE=DATE:${+d + 1}\r\nSUMMARY:${t}\r\nEND:VEVENT\r\n`).join('') + 'END:VCALENDAR\r\n';
+  const kalSrv = http.createServer((q, s) => { if (q.url === '/familie.ics') { s.writeHead(200, { 'Content-Type': 'text/calendar' }); s.end(KAL); } else { s.writeHead(404); s.end(); } }).listen(KPORT);
   // ---------- 1. Server, Anmeldung ----------
   console.log('1. Anmeldung und Start');
   await serverStart({ BT_JETZT: '2026-12-15T12:00:00Z' });
@@ -285,6 +289,19 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   console.log('6. Sonstiges');
   r = await A.p.evaluate(async () => (await fetch('/api/sample/limits')).json());
   ok('ohne Anthropic-Schlüssel: Belege lesen sauber abgeschaltet', r.images === null);
+  // Samstag-Bereitschaft aus dem Google-Kalender (ab v2.4, nur auf Knopfdruck)
+  r = await A.p.evaluate(async () => (await fetch('/api/kalender/bereitschaft?von=2025-12-21&bis=2026-12-20')).json());
+  ok('Kalender: Bereitschafts-Termine vom Server', r.ok && r.termine.some((t) => t.iso === '2026-12-19' && t.wd === 6) && r.termine.some((t) => t.iso === '2026-12-18') && !r.termine.some((t) => t.iso === '2026-12-12'), JSON.stringify(r).slice(0, 200));
+  r = await A.p.evaluate(async () => (await fetch('/api/kalender/bereitschaft')).status);
+  ok('Kalender: ohne Zeitraum → 400', r === 400);
+  const bsVor = await A.p.evaluate(() => RKApp.bsPlan('2026-12-19'));
+  ok('19.12. ist frei', bsVor.k === 'add', JSON.stringify(bsVor));
+  await A.p.click('#btnData'); await A.p.click('#bsSync'); await A.p.waitForSelector('.bstab', { timeout: 20000 });
+  ok('Vorschau: 19.12. angehakt, Freitag nicht', await A.p.evaluate(() => { const c = document.querySelector('.bstab input[data-iso="2026-12-19"]'); return !!c && c.checked && !document.querySelector('.bstab input[data-iso="2026-12-18"]'); }));
+  await A.p.click('.bsim [data-go]');
+  const bsZ = () => A.p.evaluate(() => { const z = RKApp.bsPlan('2026-12-19'); const mo = RKApp.state.years['2026'].months[z.mName] || {}; return [mo['C' + z.r] && mo['C' + z.r].v, mo['B' + z.r] && Math.round(mo['B' + z.r].v * 1440), mo['B' + (z.r + 1)] && Math.round(mo['B' + (z.r + 1)].v * 1440)].join('|'); });
+  ok('19.12.: Bereitschaft 7:15–12:15 eingetragen', (await bsZ()) === 'Bereitschaft|435|735', await bsZ());
+  ok('Gerät B bekommt die Bereitschaft', await bis(() => B.p.evaluate(() => { const m = RKApp.state.years['2026'].months.Dezember || {}; return Object.values(m).some((c) => c && c.v === 'Bereitschaft'); }), 20000));
   // Hell / Dunkel (je Gerät, bleibt nach dem Neuladen)
   const thema = () => A.p.evaluate(() => document.documentElement.getAttribute('data-theme'));
   const vorher = await A.p.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -302,7 +319,7 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
 
   const errs = [...A.p.errs, ...B.p.errs];
   ok('keine Fehler in der Seite', !errs.length, errs.slice(0, 5));
-  await browser.close(); await serverStop(); R.srv.close();
+  await browser.close(); await serverStop(); R.srv.close(); kalSrv.close();
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log(fehler ? `\n${fehler} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden');
   process.exit(fehler ? 1 : 0);

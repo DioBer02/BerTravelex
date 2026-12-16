@@ -824,11 +824,14 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 }
 
 /* ---- Monat per Auswahlfeld in der Leiste oben (v1.7) ---- */
-.monthbox,.topheute{display:none}
+.monthbox,.topnav{display:none}
 @media (min-width:761px){
   .d2 .side{grid-template-columns:auto auto auto auto 1fr auto;grid-template-areas:"brand year month heute . foot" "nav nav nav nav nav nav"}
   /* „Heute“ neben der Monatsauswahl (v2.2); Pfeile hat die Monatsauswahl selbst – im Monatskopf daher ausgeblendet */
-  .d2 .side .topheute{display:inline-flex;grid-area:heute;align-items:center;gap:7px;height:40px;padding:0 16px;border:0;border-radius:12px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
+  .d2 .side .topnav{display:flex;grid-area:heute;align-items:center;gap:10px}
+  .d2 .side .topmn{display:flex;gap:6px;background:rgba(255,255,255,.14);border-radius:12px;padding:5px}
+  .d2 .side .topmn .ib{width:30px;height:30px}
+  .d2 .side .topheute{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px;border:0;border-radius:12px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
   .d2 .side .topheute::before{content:"";width:8px;height:8px;border-radius:50%;background:#fb923c;box-shadow:0 0 0 3px rgba(251,146,60,.3)}
   .d2 .side .topheute:hover{background:rgba(255,255,255,.24)}
   .d2 .side .topheute:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -846,6 +849,7 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 @media (min-width:761px) and (max-width:1100px){
   .d2 .side{grid-template-columns:auto auto auto auto 1fr;grid-template-areas:"brand year month heute foot" "nav nav nav nav nav"}
   .d2 .side .yearbox,.d2 .side .monthbox{min-width:140px}
+  .d2 .side .topmn{display:none} /* schmal: Pfeile der Monatsauswahl genügen */
 }
 
 /* Leiste oben: Knopftexte nie umbrechen; bis 1700 px nur Symbole (Text als Hinweis beim Darüberfahren) */
@@ -939,3 +943,17 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 .card.zu>:not(h3.ckopf){display:none!important}
 .card.zu>h3.ckopf{margin:0}
 .card.zu{padding-top:10px;padding-bottom:10px}
+/* Abgleich Samstag-Bereitschaft (v2.4) */
+.mbox.bsim{max-width:860px}
+.bswrap{max-height:min(52vh,460px);overflow:auto;border:1px solid var(--line);border-radius:12px;margin:10px 0}
+.bstab{width:100%;border-collapse:collapse;font-size:13.5px}
+.bstab td{padding:7px 10px;border-bottom:1px solid var(--line2);vertical-align:middle}
+.bstab tr:last-child td{border-bottom:0}
+.bstab td:first-child{white-space:nowrap;width:1%}
+.bstab td:nth-child(2){white-space:nowrap}
+.bstab .chk{margin:0}
+.bstab tr.bs-add td:first-child,.bstab tr.bs-ergaenzen td:first-child{color:#0f766e;font-weight:600}
+.bstab tr.bs-done{color:var(--ink2)}
+.bstab tr.bs-conf td:nth-child(4),.bstab tr.bs-weg td:nth-child(4){color:#b45309}
+.bstab tr.bs-nojahr,.bstab tr.bs-err{color:var(--ink2);opacity:.75}
+@media (max-width:760px){.bstab td:nth-child(3){display:none}.bstab{font-size:12.5px}.bstab td{padding:6px 6px}}

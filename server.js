@@ -11,10 +11,11 @@ const { makeBackend } = require('./lib/backend');
 const { Store } = require('./lib/store');
 const renault = require('./lib/renault');
 const zeit = require('./lib/zeitplan');
+const ical = require('./src/ical');
 
 const env = process.env;
 // Falsch geschriebene Namen bei Render (z. B. „App_PASSWORD“, „ANTROPIC_API_KEY“) im Protokoll mit dem richtigen Namen melden
-const NAMEN = ['APP_PASSWORD', 'WEBDAV_URL', 'WEBDAV_USER', 'WEBDAV_PASSWORD', 'WEBDAV_DIR', 'ANTHROPIC_API_KEY', 'RENAULT_EMAIL', 'RENAULT_PASSWORD', 'RENAULT_VIN', 'RENAULT_COUNTRY', 'CLAUDE_MODELL', 'CLAUDE_MODELL_SCHNELL'];
+const NAMEN = ['APP_PASSWORD', 'WEBDAV_URL', 'WEBDAV_USER', 'WEBDAV_PASSWORD', 'WEBDAV_DIR', 'ANTHROPIC_API_KEY', 'RENAULT_EMAIL', 'RENAULT_PASSWORD', 'RENAULT_VIN', 'RENAULT_COUNTRY', 'CLAUDE_MODELL', 'CLAUDE_MODELL_SCHNELL', 'KALENDER_ICS_URL'];
 function abstand(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
@@ -239,7 +240,7 @@ async function handle(req, res) {
   // ---- API (nur angemeldet) ----
   if (!loggedIn(req)) return json(res, 401, { error: 'Nicht angemeldet.', code: 'unauthenticated' });
   if (p === '/api/me') {
-    return json(res, 200, { version: VERSION, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), renault: { configured: rnConfigured(), status: store.get('odo/odo-status') || null } });
+    return json(res, 200, { version: VERSION, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), renault: { configured: rnConfigured(), status: store.get('odo/odo-status') || null } });
   }
   if (p === '/api/sync' && m === 'GET') {
     const since = u.searchParams.get('epoch') === store.epoch ? Number(u.searchParams.get('since')) || 0 : 0;
@@ -325,6 +326,22 @@ async function handle(req, res) {
       setStatus(false, e.message); return json(res, 200, { ok: false, msg: e.message });
     } finally { RN.busy = false; }
   }
+  // Abgleich Samstag-Bereitschaft: Google-Kalender „Familie“ über die geheime iCal-Adresse (KALENDER_ICS_URL bei Render)
+  if (p === '/api/kalender/bereitschaft' && m === 'GET') {
+    const von = u.searchParams.get('von') || '', bis = u.searchParams.get('bis') || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(von) || !/^\d{4}-\d{2}-\d{2}$/.test(bis) || von > bis) return json(res, 400, { error: 'Zeitraum fehlt', code: 'bad_request' });
+    if (!kalRoh()) return json(res, 200, { ok: false, code: 'nicht_eingerichtet', msg: 'Die geheime iCal-Adresse des Kalenders „Familie“ ist bei Render noch nicht als KALENDER_ICS_URL eingetragen.' });
+    if (!kalUrl()) return json(res, 200, { ok: false, code: 'adresse', msg: 'KALENDER_ICS_URL ist bei Render eingetragen, aber keine gültige Adresse – bitte nur die „geheime Adresse im iCal-Format“ (beginnt mit https://) ohne Anführungszeichen eintragen.' });
+    try {
+      const text = await kalHolen();
+      const termine = ical.days(text, von, bis, 'Bereitschaft');
+      return json(res, 200, { ok: true, termine, abgerufen: new Date(KAL.at).toISOString() });
+    } catch (e) {
+      const eigen = typeof e.code === 'string' && ['offline', 'adresse', 'fehler'].includes(e.code);
+      if (!eigen) console.error('Kalender-Abgleich:', e && e.name); // nur der Fehlertyp, nie die Adresse
+      return json(res, 200, { ok: false, code: eigen ? e.code : 'fehler', msg: eigen ? e.message : 'Kalender konnte nicht gelesen werden.' });
+    }
+  }
   if (p === '/api/renault/test' && m === 'POST') {
     if (!rnConfigured()) return json(res, 200, { ok: false, msg: 'RENAULT_EMAIL und RENAULT_PASSWORD sind bei Render noch nicht eingetragen.' });
     if (RN.busy) return json(res, 200, { ok: false, msg: 'Ein Abruf läuft gerade.' });
@@ -334,6 +351,47 @@ async function handle(req, res) {
     finally { RN.busy = false; }
   }
   return json(res, 404, { error: 'Unbekannt', code: 'not_found' });
+}
+
+// ---- Google-Kalender (iCal) ----
+// Die Adresse ist geheim: nie ins Protokoll, nie in Antworten.
+// Bereinigt typische Einfügefehler (Anführungszeichen, <…>, „URL:“ davor, Zeilenumbrüche); '' = fehlt oder unbrauchbar
+const kalRoh = () => String(env.KALENDER_ICS_URL || '').trim();
+const kalUrl = () => {
+  const v = kalRoh().replace(/\s+/g, '').replace(/^(?:url|adresse)?:?["'<„“]*/i, '').replace(/["'>“”]+$/, '').replace(/^webcals?:\/\//i, 'https://');
+  return /^https?:\/\/\S+$/i.test(v) ? v : '';
+};
+const KAL = { text: null, at: 0, key: '', laeuft: null };
+async function kalHolen() {
+  const url = kalUrl(); const key = crypto.createHash('sha256').update(url).digest('hex');
+  if (KAL.text && KAL.key === key && Date.now() - KAL.at < 60000) return KAL.text; // eine Minute zwischenspeichern
+  if (KAL.laeuft) return KAL.laeuft;
+  KAL.laeuft = (async () => {
+    let r;
+    try { r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(25000), headers: { Accept: 'text/calendar, */*' } }); }
+    catch (e) { throw Object.assign(new Error('Kalender nicht erreichbar (' + (e.name === 'TimeoutError' ? 'Zeitüberschreitung' : 'keine Verbindung') + ').'), { code: 'offline' }); }
+    if (r.status === 404 || r.status === 403 || r.status === 401) throw Object.assign(new Error(`Kalender-Adresse ungültig (HTTP ${r.status}) – bitte die geheime iCal-Adresse von „Familie“ neu bei Render eintragen.`), { code: 'adresse' });
+    if (!r.ok) throw Object.assign(new Error(`Kalender antwortet nicht (HTTP ${r.status}).`), { code: 'fehler' });
+    const MAX = 30 * 1024 * 1024, zuGross = () => Object.assign(new Error('Kalender zu groß.'), { code: 'fehler' });
+    if (Number(r.headers.get('content-length')) > MAX) { r.body && r.body.cancel().catch(() => {}); throw zuGross(); }
+    // Antwort stückweise lesen und beim Überschreiten der Grenze abbrechen (kein unbegrenztes Puffern)
+    const teile = []; let n = 0;
+    try {
+      for await (const stueck of r.body) {
+        n += stueck.length;
+        if (n > MAX) { r.body.cancel().catch(() => {}); throw zuGross(); }
+        teile.push(stueck);
+      }
+    } catch (e) {
+      if (e.code === 'fehler') throw e;
+      throw Object.assign(new Error('Kalender nicht erreichbar (' + (e.name === 'TimeoutError' ? 'Zeitüberschreitung' : 'Verbindung abgebrochen') + ').'), { code: 'offline' });
+    }
+    const text = Buffer.concat(teile.map((t) => Buffer.from(t))).toString('utf8');
+    if (!/BEGIN:VCALENDAR/i.test(text.slice(0, 2000))) throw Object.assign(new Error('Unter der Adresse liegt kein iCal-Kalender – bitte die „geheime Adresse im iCal-Format“ verwenden.'), { code: 'adresse' });
+    KAL.text = text; KAL.at = Date.now(); KAL.key = key;
+    return text;
+  })();
+  try { return await KAL.laeuft; } finally { KAL.laeuft = null; }
 }
 
 const server = http.createServer((req, res) => {

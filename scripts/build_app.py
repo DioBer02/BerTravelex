@@ -17,7 +17,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src')
-JSFILES = ['engine.js', 'model.js', 'render.js', 'pdf.js', 'xlsx.js', 'scan.js', 'urlaub.js']
+JSFILES = ['engine.js', 'model.js', 'render.js', 'pdf.js', 'xlsx.js', 'scan.js', 'urlaub.js', 'ical.js']
 ART = '--artifact' in sys.argv
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 

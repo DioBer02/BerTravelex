@@ -541,7 +541,7 @@
     <div class="who" id="who"></div>
     <div class="yearbox"><button class="ib" id="yPrev" title="Vorjahr">‹</button><select id="yearSel" aria-label="Abrechnungsjahr"></select><button class="ib" id="yNext" title="Folgejahr">›</button></div>
     <div class="yearbox monthbox" id="monthBox"><button class="ib" id="mbPrev" title="Vormonat">‹</button><select id="monthSel" aria-label="Monat"></select><button class="ib" id="mbNext" title="Folgemonat">›</button></div>
-    <button class="topheute" id="topHeute" title="Zum heutigen Tag springen">Heute</button>
+    <div class="topnav" id="topNav"><button class="topheute" id="topHeute" title="Zum heutigen Tag springen">Heute</button><div class="topmn"><button class="ib" id="topPrev" title="Monat zurück" aria-label="Monat zurück">‹</button><button class="ib" id="topNext" title="Monat vor" aria-label="Monat vor">›</button></div></div>
     <nav id="monthNav"></nav>
     <div class="sidefoot">
       <button class="navbtn" id="btnInfo" title="Stammdaten &amp; Feiertage"><span class="ico">⚙</span><span>Stammdaten &amp; Feiertage</span></button>
@@ -562,7 +562,7 @@
     ddEnhance($('#yearSel'), { cols: 3, title: 'Jahr wählen' }); ddEnhance($('#monthSel'), { cols: 3, title: 'Monat wählen', months: true });
     // Monat per Auswahlfeld (Leiste oben)
     $('#monthSel').addEventListener('change', e => { if (!MONTHS.includes(e.target.value)) return; state.ui.month = e.target.value; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
-    $('#mbPrev').onclick = () => stepMonth(-1); $('#mbNext').onclick = () => stepMonth(1); $('#topHeute').onclick = () => goToday();
+    $('#mbPrev').onclick = () => stepMonth(-1); $('#mbNext').onclick = () => stepMonth(1); $('#topHeute').onclick = () => goToday(); $('#topPrev').onclick = () => stepMonth(-1); $('#topNext').onclick = () => stepMonth(1);
     $('#yPrev').onclick = () => stepYear(-1);
     $('#yNext').onclick = () => stepYear(1);
     $('#btnInfo').onclick = () => { drawer(false); if (!Y()) return; state.ui.view = 'info'; save(); render(); };
@@ -1552,9 +1552,11 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 <div class="grp"><div class="gl">Urlaub importieren</div>
 <p class="muted">Screenshot der Urlaubsübersicht (Jahreskalender, genehmigter Urlaub blau mit „UL“) wählen, ins Feld ziehen oder einfügen (Rechtsklick → Einfügen, Strg+V oder „Aus Zwischenablage“). Die Urlaubstage kommen in die passende Abrechnung; Tage, an denen schon Urlaub eingetragen ist, bleiben unverändert. Vor dem Eintragen sehen Sie alles in einer Vorschau.</p>
 <div class="row"><label class="ulyr">Kalenderjahr <select id="ulYear" class="in2">${ulYearOptions(+state.current || new Date().getFullYear())}</select></label><label class="btn filebtn">🏖 Urlaub aus Screenshot<input type="file" accept="image/*" id="imUrlaub" hidden></label><button class="btn ghost" id="ulClip" type="button">📋 Aus Zwischenablage</button></div><div class="pastezone" id="ulPaste" contenteditable="true" role="textbox" aria-label="Screenshot hier einfügen" spellcheck="false" data-ph="Screenshot hier einfügen: Rechtsklick → Einfügen, Strg+V – oder Bild hierher ziehen"></div></div>
+${bsGruppe()}
 <div class="mact"><button class="btn ghost" data-x>Schließen</button></div></div>`;
     modal.classList.remove('hidden');
     $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
+    bsVerdrahten(modal);
     $('#exJson').onclick = async () => {
       const images = {};
       for (const ys of Object.values(state.years)) for (const rid of Object.keys(ys.receipts || {})) { const u = await getImage(rid); if (u) images[rid] = u; }
@@ -1646,7 +1648,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   function wbOf(y) {
     if (String(y) === String(state.current) && wb) return wb;
     const ys = state.years[y]; if (!ys) return null;
-    const key = y + ':' + JSON.stringify(ys.months).length + ':' + JSON.stringify(ys.info).length;
+    const key = y + ':' + JSON.stringify(ys.months) + ':' + JSON.stringify(ys.info); // voller Inhalt – gleich lange Änderungen dürfen keine alte Mappe liefern
     if (!wbCache.has(key)) { wbCache.clear(); try { wbCache.set(key, M.buildWorkbook(TPL, ys)); } catch (e) { return null; } }
     return wbCache.get(key);
   }
@@ -1671,6 +1673,161 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const b1 = w.value(mName, 'B' + r), b2 = w.value(mName, 'B' + (r + 1));
     if (typeof b1 === 'number' || typeof b2 === 'number') return { k: 'conf', lbl, txt: 'Arbeitszeit eingetragen' };
     return { k: 'add', lbl, ay, mName, ref: 'C' + r };
+  }
+  // ---- Samstag-Bereitschaft aus dem Google-Kalender „Familie“ (nur auf Knopfdruck) ----
+  // Jeder Samstag mit einem Termin „Bereitschaft“ → Reiseanlass „Bereitschaft“, Beginn 7:15, Ende 12:15 (Wunsch des Nutzers).
+  const BS_TXT = 'Bereitschaft', BS_B = 435 / 1440, BS_E = 735 / 1440;
+  const bsZeit = v => (typeof v === 'number' ? E.formatValue(v, 'h:mm').text : '');
+  const bsGleich = (v, t) => typeof v === 'number' && Math.abs(v - t) < 1e-6;
+  const bsLeer = v => v === null || v === undefined || v === '';
+  // Abrechnungsjahre → Kalenderbereich (21.12. Vorjahr bis 20.12.)
+  function bsBereich() {
+    const ys = Object.keys(state.years).filter(y => /^\d{4}$/.test(y)).map(Number).sort((a, b) => a - b);
+    if (!ys.length) return null;
+    return { von: `${ys[0] - 1}-12-21`, bis: `${ys[ys.length - 1]}-12-20` };
+  }
+  // Kalendertag → Zeile der Abrechnung
+  function bsZeile(iso) {
+    const cy = +iso.slice(0, 4), mo = +iso.slice(5, 7) - 1, d = +iso.slice(8, 10);
+    let ay = cy, am = mo; if (d >= 21) { am++; if (am > 11) { am = 0; ay++; } }
+    const mName = MONTHS[am], lbl = `${mName} ${ay}`;
+    const start = Date.UTC(am === 0 ? ay - 1 : ay, am === 0 ? 11 : am - 1, 21);
+    const r = 5 + 2 * Math.round((Date.UTC(cy, mo, d) - start) / 864e5);
+    return { ay: String(ay), mName, lbl, r };
+  }
+  // Was passiert mit einem Bereitschafts-Samstag?
+  function bsPlan(iso) {
+    const z = bsZeile(iso);
+    if (!state.years[z.ay]) return Object.assign(z, { k: 'nojahr' });
+    const w = wbOf(z.ay); if (!w || z.r < 5 || z.r > 65) return Object.assign(z, { k: 'err' });
+    const c = String(w.value(z.mName, 'C' + z.r) == null ? '' : w.value(z.mName, 'C' + z.r)).trim();
+    const b1 = w.value(z.mName, 'B' + z.r), b2 = w.value(z.mName, 'B' + (z.r + 1));
+    const istBs = /^bereitschaft/i.test(c);
+    const jetzt = [c ? `„${c}“` : '', (typeof b1 === 'number' || typeof b2 === 'number') ? `${bsZeit(b1) || '–'}–${bsZeit(b2) || '–'}` : ''].filter(Boolean).join(' · ');
+    if (istBs && bsGleich(b1, BS_B) && bsGleich(b2, BS_E)) return Object.assign(z, { k: 'done' });
+    if ((!c || istBs) && (bsLeer(b1) || bsGleich(b1, BS_B)) && (bsLeer(b2) || bsGleich(b2, BS_E))) return Object.assign(z, { k: c || !bsLeer(b1) || !bsLeer(b2) ? 'ergaenzen' : 'add', jetzt });
+    return Object.assign(z, { k: 'conf', jetzt });
+  }
+  // Samstage mit „Bereitschaft“ in der Abrechnung, die im Kalender nicht (mehr) stehen
+  function bsNurAbrechnung(kalSet, ber) {
+    const out = [];
+    for (const y of Object.keys(state.years)) {
+      const w = wbOf(y); if (!w) continue;
+      for (const mName of MONTHS) for (const r of DAY_ROWS) {
+        const c = String(w.value(mName, 'C' + r) == null ? '' : w.value(mName, 'C' + r)).trim();
+        if (!/^bereitschaft/i.test(c)) continue;
+        const d = w.value(mName, 'A' + r); if (typeof d !== 'number') continue;
+        const iso = serialIso(d); if (!iso || iso < ber.von || iso > ber.bis || kalSet.has(iso)) continue;
+        if (window.RKIcal.wday(window.RKIcal.dnum(iso)) !== 6) continue;
+        const b1 = w.value(mName, 'B' + r), b2 = w.value(mName, 'B' + (r + 1));
+        out.push({ iso, ay: y, mName, r, lbl: `${mName} ${y}`, k: 'weg', jetzt: `„${c}“${typeof b1 === 'number' || typeof b2 === 'number' ? ` · ${bsZeit(b1) || '–'}–${bsZeit(b2) || '–'}` : ''}` });
+      }
+    }
+    return out.sort((a, b) => (a.iso < b.iso ? -1 : 1));
+  }
+  function bsGruppe() {
+    const srv = !!(window.BT_SHIM && window.BT_SHIM.kalender);
+    const last = state.ui && state.ui.bsZuletzt ? `<p class="muted small">Zuletzt abgeglichen: ${esc(new Date(state.ui.bsZuletzt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</p>` : '';
+    return `<div class="grp"><div class="gl">Samstag-Bereitschaft aus dem Google-Kalender „Familie“</div>
+<p class="muted">Nur auf Knopfdruck: Samstage mit einem Termin „Bereitschaft“ kommen in die passende Abrechnung – Reiseanlass „Bereitschaft“, Beginn 7:15, Ende 12:15. Eigene Einträge werden nicht überschrieben; vor dem Eintragen sehen Sie alles in einer Vorschau.${srv ? '' : ' In dieser Ansicht: Kalender in Google exportieren und die .ics-Datei wählen.'}</p>
+<div class="row">${srv ? '<button class="btn" id="bsSync" type="button">📅 Mit Kalender abgleichen</button>' : ''}<label class="btn ${srv ? 'ghost ' : ''}filebtn">⤒ Kalenderdatei (.ics) wählen<input type="file" accept=".ics,text/calendar" id="bsFile" hidden></label></div>${last}</div>`;
+  }
+  function bsVerdrahten(modal) {
+    const b = $('#bsSync', modal);
+    if (b) b.onclick = async () => {
+      if (!canWrite()) return;
+      const ber = bsBereich(); if (!ber) { toast('Noch kein Abrechnungsjahr angelegt.', true); return; }
+      const t = b.innerHTML; b.disabled = true; b.textContent = '📅 Kalender wird gelesen …';
+      try {
+        const r = await window.BT_SHIM.kalender(ber.von, ber.bis);
+        if (!b.isConnected) return; // Fenster inzwischen geschlossen – keinen anderen Dialog ersetzen
+        if (!r || !r.ok) { toast((r && r.msg) || 'Kalender nicht abrufbar.', true); return; }
+        bsVorschau(r.termine || [], ber, 'Google-Kalender „Familie“');
+      } catch (e) { toast('Kalender nicht abrufbar: ' + (e.message || e), true); }
+      finally { if (b.isConnected) { b.disabled = false; b.innerHTML = t; } }
+    };
+    const f = $('#bsFile', modal);
+    if (f) f.onchange = async e => {
+      const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+      if (!canWrite()) return;
+      const ber = bsBereich(); if (!ber) { toast('Noch kein Abrechnungsjahr angelegt.', true); return; }
+      try {
+        if (file.size > 30 * 1024 * 1024) throw new Error('Datei zu groß');
+        const termine = window.RKIcal.days(await file.text(), ber.von, ber.bis, BS_TXT);
+        bsVorschau(termine, ber, 'Datei „' + file.name + '“');
+      } catch (err) { toast('Kalenderdatei nicht lesbar: ' + (err.message || err), true); }
+    };
+  }
+  function bsVorschau(termine, ber, quelle) {
+    const modal = $('#modal');
+    wbCache.clear(); if (Y()) rebuild(); // immer vom aktuellen Stand ausgehen
+    const sa = termine.filter(t => t.wd === 6), andere = termine.filter(t => t.wd !== 6);
+    const kalSet = new Set(sa.map(t => t.iso));
+    const plans = sa.map(t => Object.assign(bsPlan(t.iso), { iso: t.iso, titel: t.titel }));
+    const weg = bsNurAbrechnung(kalSet, ber);
+    const alle = plans.concat(weg);
+    const an = new Set(alle.filter(p => p.k === 'add' || p.k === 'ergaenzen').map(p => p.iso));
+    const KTXT = { add: 'wird eingetragen', ergaenzen: 'wird ergänzt', conf: 'anderer Eintrag – bleibt, außer angehakt', weg: 'steht nicht (mehr) im Kalender – bleibt, außer angehakt', done: 'steht schon da', nojahr: 'Abrechnungsjahr nicht angelegt', err: 'nicht zuzuordnen' };
+    const dat = iso => esc(isoDe(iso, true));
+    const draw = () => {
+      const wahl = alle.filter(p => an.has(p.iso) && ['add', 'ergaenzen', 'conf', 'weg'].includes(p.k));
+      const nEin = wahl.filter(p => p.k !== 'weg').length, nWeg = wahl.filter(p => p.k === 'weg').length;
+      const zeile = p => {
+        const box = ['add', 'ergaenzen', 'conf', 'weg'].includes(p.k);
+        const was = p.k === 'weg' ? 'entfernen' : p.k === 'conf' ? 'überschreiben' : p.k === 'ergaenzen' ? 'ergänzen' : 'eintragen';
+        return `<tr class="bs-${p.k}"><td>${box ? `<label class="chk"><input type="checkbox" data-iso="${p.iso}" ${an.has(p.iso) ? 'checked' : ''}> ${was}</label>` : (p.k === 'done' ? '✓' : '·')}</td><td><b>${dat(p.iso)}</b></td><td>${esc(p.lbl || '')}</td><td>${esc(KTXT[p.k] || '')}${p.jetzt ? ` <span class="muted">(jetzt: ${esc(p.jetzt)})</span>` : ''}</td></tr>`;
+      };
+      const sortiert = alle.slice().sort((a, b) => (a.iso < b.iso ? -1 : 1));
+      modal.innerHTML = `<div class="mbox bsim">
+<h2>Samstag-Bereitschaft abgleichen</h2>
+<p class="muted">Quelle: ${esc(quelle)} · ${sa.length} Bereitschafts-Samstag(e) zwischen ${esc(isoDe(ber.von))} und ${esc(isoDe(ber.bis))}. Eingetragen wird Reiseanlass „Bereitschaft“, Beginn 7:15, Ende 12:15.</p>
+${sortiert.length ? `<div class="bswrap"><table class="bstab"><tbody>${sortiert.map(zeile).join('')}</tbody></table></div>` : '<p><b>Im Kalender wurde keine Samstag-Bereitschaft gefunden.</b></p>'}
+${andere.length ? `<p class="muted small">Nicht übernommen (kein Samstag): ${esc(andere.slice(0, 12).map(t => isoDe(t.iso, true)).join(', '))}${andere.length > 12 ? ' …' : ''}</p>` : ''}
+<div class="mact"><button class="btn ghost" data-x>Abbrechen</button><button class="btn primary" data-go ${nEin + nWeg ? '' : 'disabled'}>${nEin + nWeg ? [nEin ? `${nEin} Samstag(e) eintragen` : '', nWeg ? `${nWeg} entfernen` : ''].filter(Boolean).join(', ') : 'Nichts zu ändern'}</button></div></div>`;
+      $$('input[data-iso]', modal).forEach(c => c.onchange = () => { if (c.checked) an.add(c.dataset.iso); else an.delete(c.dataset.iso); draw(); });
+      $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
+      $('[data-go]', modal).onclick = () => {
+        if (!canWrite()) return;
+        const done = {}; let nE = 0, nW = 0, nGeaendert = 0;
+        wbCache.clear(); if (Y()) rebuild();
+        const setz = (ay, mName, ref, entry) => {
+          const ys = state.years[ay]; ys.months = ys.months || {}; const mo = ys.months[mName] || (ys.months[mName] = {});
+          const w = wbOf(ay);
+          const base = w && w.sheets[mName] && w.sheets[mName].base ? w.sheets[mName].base(ref) : null;
+          if (entry === undefined) { if (base && (base.f || base.v != null)) mo[ref] = { v: null }; else delete mo[ref]; }
+          else mo[ref] = entry;
+        };
+        for (const p of alle) {
+          if (!an.has(p.iso)) continue;
+          // frisch prüfen: hat sich der Tag seit der Vorschau geändert (z. B. Eingabe auf einem anderen Gerät), nichts tun
+          const neu = p.k === 'weg' ? p : bsPlan(p.iso);
+          if (!state.years[neu.ay]) continue;
+          if (p.k === 'weg') {
+            const w = wbOf(neu.ay); const c = String(w.value(neu.mName, 'C' + neu.r) || '').trim();
+            const b1 = w.value(neu.mName, 'B' + neu.r), b2 = w.value(neu.mName, 'B' + (neu.r + 1));
+            const jetzt = `„${c}“${typeof b1 === 'number' || typeof b2 === 'number' ? ` · ${bsZeit(b1) || '–'}–${bsZeit(b2) || '–'}` : ''}`;
+            if (!/^bereitschaft/i.test(c) || jetzt !== p.jetzt) { nGeaendert++; continue; }
+            setz(neu.ay, neu.mName, 'C' + neu.r, undefined);
+            if (bsGleich(b1, BS_B)) setz(neu.ay, neu.mName, 'B' + neu.r, undefined);
+            if (bsGleich(b2, BS_E)) setz(neu.ay, neu.mName, 'B' + (neu.r + 1), undefined);
+            nW++; wbCache.clear(); continue;
+          }
+          if (neu.k !== p.k || (neu.jetzt || '') !== (p.jetzt || '')) { if (neu.k !== 'done') nGeaendert++; continue; }
+          if (!['add', 'ergaenzen', 'conf'].includes(neu.k)) continue;
+          // Ergänzen: eigener Reiseanlass („Bereitschaft …“) bleibt, nur Leeres wird gefüllt; Überschreiben nur bei angehaktem „conf“
+          const w = wbOf(neu.ay), cJetzt = String(w.value(neu.mName, 'C' + neu.r) == null ? '' : w.value(neu.mName, 'C' + neu.r)).trim();
+          if (neu.k === 'conf' || !cJetzt) setz(neu.ay, neu.mName, 'C' + neu.r, { v: BS_TXT });
+          if (neu.k === 'conf' || bsLeer(w.value(neu.mName, 'B' + neu.r))) setz(neu.ay, neu.mName, 'B' + neu.r, { v: BS_B });
+          if (neu.k === 'conf' || bsLeer(w.value(neu.mName, 'B' + (neu.r + 1)))) setz(neu.ay, neu.mName, 'B' + (neu.r + 1), { v: BS_E });
+          done[neu.lbl] = (done[neu.lbl] || 0) + 1; nE++; wbCache.clear();
+        }
+        state.ui.bsZuletzt = new Date().toISOString();
+        wbCache.clear(); if (Y()) rebuild();
+        save(); modal.classList.add('hidden'); render();
+        toast([nE ? `${nE} Bereitschafts-Samstag(e) eingetragen – ${Object.entries(done).map(([l, c]) => `${l}: ${c}`).join(', ')}` : '', nW ? `${nW} entfernt` : '', nGeaendert ? `${nGeaendert} zwischenzeitlich geändert – nicht angefasst, bitte neu abgleichen` : ''].filter(Boolean).join(' · ') || 'Nichts geändert.');
+      };
+    };
+    draw(); modal.classList.remove('hidden');
   }
   function openUrlaubPreview(res, calYear) {
     const modal = $('#modal');
@@ -2862,5 +3019,5 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, get cloud() { return cloud; }, openScan, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { bsVorschau, bsPlan, rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, get cloud() { return cloud; }, openScan, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();
