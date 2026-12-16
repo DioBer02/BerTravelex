@@ -2268,7 +2268,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (sig) sig = await shrinkDataUrl(sig);
       // Belegbilder bleiben erhalten, die Beträge stammen aber jetzt aus der Excel-Datei: Verknüpfung zur Zelle lösen
       const rc = (state.years[y] || {}).receipts || {}; const nrc = Object.keys(rc).length;
-      for (const r of Object.values(rc)) if (r.ap) r.ap = Object.assign({}, r.ap, { ref: null, nrRef: null, ort: null }); else r.ap = { ref: null, nrRef: null, ort: null };
+      for (const r of Object.values(rc)) if (r.ap) r.ap = Object.assign({}, r.ap, { ref: null, nrRef: null, ort: null, bem: null }); else r.ap = { ref: null, nrRef: null, ort: null };
       state.years[y] = { info: res.info, months: res.months, signature: sig, receipts: rc };
       if (nrc) setTimeout(() => toast(`${nrc} gescannte Beleg(e) bleiben erhalten; Beträge und Beleg-Nr. stammen jetzt aus der Excel-Datei.`), 2500);
       state.current = y; state.ui.view = 'month'; if (!MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+y);
@@ -2823,6 +2823,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       <div class="gl">Symbol</div>
       <div class="kicos" id="scKIcos" role="group" aria-label="Symbol wählen">${KAT_ICOS.map(i => `<button type="button" class="kicb" data-ico="${i}" aria-label="Symbol ${i}" aria-pressed="false">${i}</button>`).join('')}</div>
       <label class="kbase">Betrag in der Abrechnung unter <select class="in2" id="scKBase">${CATS.map(c => `<option value="${c.k}"${c.k === 'sonst' ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
+      <div class="kverw" id="scKVerw"></div>
     </div>
     <div class="frow"><label>Belegdatum<input type="date" class="in2" id="scDate"></label><label>Betrag (€)<input class="in2" id="scAmt" inputmode="decimal" placeholder="0,00"></label></div>
     <div class="frow nrrow"><label>Beleg-Nr.<input class="in2" id="scNr" inputmode="numeric" maxlength="6" placeholder="automatisch"></label><label>Händler / Ort<input class="in2" id="scVen" placeholder="z. B. Aral Heilbronn"></label></div>
@@ -2864,6 +2865,12 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     });
     $$('[data-ux]', box).forEach(x => x.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); const k = scan.eigene[+x.dataset.ux]; if (k) katWeg(k); } });
     $('[data-neu]', box).onclick = () => katNeuZeigen($('#scKatNeu').classList.contains('hidden'));
+    // eigene Kategorien verwalten (löschen)
+    const vw = $('#scKVerw');
+    if (vw) {
+      vw.innerHTML = eig.length ? `<div class="gl">Eigene Kategorien</div><ul class="kvl">${eig.map((k, i) => `<li><span class="ci">${esc(k.i)}</span><span class="cn">${esc(k.n)}</span><span class="muted">→ ${esc(CAT[k.b].short || CAT[k.b].label)}</span><button type="button" class="btn sm ghost danger" data-kdel="${i}" aria-label="Kategorie ${esc(k.n)} löschen">🗑 Löschen</button></li>`).join('')}</ul>` : '';
+      $$('[data-kdel]', vw).forEach(b => b.onclick = () => { const k = scan.eigene[+b.dataset.kdel]; if (k) katWeg(k); });
+    }
     updAssign();
   }
   // Kategorie für den Beleg setzen; andere Spalte → Wahl „addieren/ersetzen“ gilt nicht mehr
@@ -2872,7 +2879,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     scan.f.cat = cat; scan.f.kat = kat; scan.touched.cat = true; updAssign();
   }
   async function katWeg(k) {
-    if (!(await askConfirm(`Kategorie „${k.n}“ aus der Auswahl entfernen? Vorhandene Belege behalten ihre Kategorie und ihren Betrag.`, 'Entfernen'))) return;
+    if (!(await askConfirm(`Kategorie „${k.n}“ löschen? Sie verschwindet aus der Auswahl. Schon gespeicherte Belege behalten ihre Kategorie, ihren Betrag und die Bemerkung.`, 'Löschen'))) return;
     if (!scan || !$('#scCats')) return;
     katEntfernen(k.n);
     if (scan.f.kat && katKey(scan.f.kat.n) === katKey(k.n) && !scan.edit) { scan.f.kat = null; scan.f.cat = null; scan.mode = null; }
@@ -3114,6 +3121,26 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     readStatus(parts.length ? `<b>Erkannt:</b> ${esc(parts.join(' · '))} – bitte prüfen. ${extra || ''}` : `Nichts sicher erkannt – bitte Werte eingeben. ${extra || ''}`, parts.length ? 'ok' : 'warn');
   }
 
+  // Kategorie des Belegs in „Bemerkung“ (AH) der Kfz-Tabelle (ab v2.11, Wunsch des Nutzers): nur Kfz-Kategorien,
+  // mehrere mit „, “ getrennt; eigene Ergänzungen bleiben. ap.bem merkt, welcher Name vom Beleg stammt.
+  const bemToks = v => String(v === null || v === undefined ? '' : v).split(',').map(s => s.trim()).filter(Boolean);
+  const bemGleich = (a, b) => a.toLocaleLowerCase('de') === b.toLocaleLowerCase('de');
+  function bemName(r) { const c = CAT[r && r.cat]; if (!c || c.nr !== 'AG') return ''; const k = rCat(r); return katName(k.short || k.label).replace(/,/g, ' ').trim(); }
+  // Name aus der Bemerkung nehmen, wenn kein anderer Beleg dieser Zeile ihn braucht (aktuelles Jahr = y)
+  function bemWeg(y, r, name) {
+    if (!name || !r.sheet || !r.row) return;
+    if (Object.values(receiptsOf(y)).some(o => o.id !== r.id && o.sheet === r.sheet && o.row === r.row && o.ap && o.ap.nrRef && o.ap.bem && bemGleich(o.ap.bem, name))) return;
+    const ref = 'AH' + r.row; const toks = bemToks(val(r.sheet, ref)); const i = toks.findIndex(t => bemGleich(t, name));
+    if (i >= 0) { toks.splice(i, 1); setCell(r.sheet, ref, toks.length ? { v: toks.join(', ') } : undefined); }
+  }
+  // Name eintragen (aktuelles Jahr = y); liefert den Namen, wenn er nun vom Beleg stammt
+  function bemDazu(y, r, name) {
+    if (!name || !r.sheet || !r.row) return null;
+    const ref = 'AH' + r.row; const toks = bemToks(val(r.sheet, ref));
+    if (!toks.some(t => bemGleich(t, name))) { const cur = val(r.sheet, ref); const alt = cur === null || cur === undefined ? '' : String(cur).trim(); setCell(r.sheet, ref, { v: alt ? alt + ', ' + name : name }); return name; }
+    // steht schon da: nur „mitbesitzen“, wenn ein anderer Beleg dieser Zeile ihn eingetragen hat (eigene Eingabe bleibt unangetastet)
+    return Object.values(receiptsOf(y)).some(o => o.id !== r.id && o.sheet === r.sheet && o.row === r.row && o.ap && o.ap.nrRef && o.ap.bem && bemGleich(o.ap.bem, name)) ? name : null;
+  }
   // Betrag und Beleg-Nr. in die Tageszeile eintragen (aktuelles Jahr = t.y)
   function applyReceipt(t, c, amt, nr, mode, cityIn) {
     const sheet = t.sheet, row = t.row, ref = c.col + row, nrRef = c.nr + row;
@@ -3140,6 +3167,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       const nv = val(sheet, ap.nrRef); const toks = String(nv === null || nv === undefined ? '' : nv).split('+').map(s => s.trim()).filter(Boolean);
       const i = toks.indexOf(String(r.nr)); if (i >= 0) { toks.splice(i, 1); setCell(sheet, ap.nrRef, toks.length ? { v: toks.join('+') } : undefined); }
     }
+    if (ap.bem) bemWeg(y, r, ap.bem);
     if (ap.ort) {
       const cv = val(sheet, 'C' + r.row);
       const other = Object.values(receiptsOf(y)).some(o => o.id !== r.id && o.sheet === sheet && o.row === r.row && o.ap && o.ap.ort);
@@ -3228,6 +3256,15 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (img) { thumbSaved.delete(rid); thumbOk.delete(rid); Object.assign(rec, { color: !!scan.color, paper: scan.paper, mm: [Math.round(scan.size.w), Math.round(scan.size.h)], px: [img.w, img.h], thumb: S.thumb(scan.out, 180, 260) }); delete rec.noimg; }
       else if (!ed) Object.assign(rec, { noimg: true, paper: null, mm: null, px: null, thumb: null });
       if (scan.f.kat && katName(scan.f.kat.n)) rec.kat = { n: katName(scan.f.kat.n), i: katIco(scan.f.kat.i, '🏷') }; else delete rec.kat;
+      if (rec.ap && rec.ap.nrRef && state.current === rec.y) {
+        const neu = bemName(rec), alt = rec.ap.bem || null;
+        if (!alt || !neu || !bemGleich(alt, neu)) {
+          const ap = Object.assign({}, rec.ap); delete ap.bem;
+          if (alt) bemWeg(rec.y, Object.assign({}, rec, { ap }), alt);
+          const b = bemDazu(rec.y, Object.assign({}, rec, { ap }), neu); if (b) ap.bem = b;
+          rec.ap = ap;
+        }
+      }
       receiptsOf(t.y)[rid] = rec;
       state.ui.month = t.sheet; state.ui.view = 'month';
       save();
@@ -3347,11 +3384,25 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         const cw = Math.min(maxW, Math.max(w, labelWidthMm(it.r, p, parts))); // Spalte mindestens so breit wie die Beschriftung
         if (x + cw > PWm - MG + 0.01) { x = MG; y += shelfH + GAP; shelfH = 0; }
         if (y + LBL + ph > PHm - MG + 0.01) { newPage(); }
-        page.items.push({ it, x, y, w, h, part: p, parts, off: p * ph, ph });
+        page.items.push({ it, x, y, w, h, part: p, parts, off: p * ph, ph, cw, lw: Math.min(cw, labelWidthMm(it.r, p, parts)) });
         x += cw + GAP; shelfH = Math.max(shelfH, LBL + ph);
       }
     }
-    return pages.filter(p => p.items.length);
+    // mittig drucken (ab v2.11, Wunsch des Nutzers): jede Reihe waagrecht, der ganze Block senkrecht auf der Seite;
+    // in ihrer Spalte stehen Bild und Beschriftung jeweils mittig
+    const out = pages.filter(p => p.items.length);
+    for (const pg of out) {
+      const reihen = new Map(); for (const it of pg.items) { if (!reihen.has(it.y)) reihen.set(it.y, []); reihen.get(it.y).push(it); }
+      let unten = MG;
+      for (const r of reihen.values()) {
+        const breite = r.reduce((s, it) => s + it.cw, 0) + GAP * (r.length - 1);
+        const dx = Math.max(0, (maxW - breite) / 2);
+        for (const it of r) { const sx = it.x + dx; it.x = sx + (it.cw - it.w) / 2; it.lx = sx + (it.cw - it.lw) / 2; unten = Math.max(unten, it.y + LBL + it.ph); }
+      }
+      const dy = Math.max(0, (PHm - MG - unten) / 2);
+      for (const it of pg.items) it.y += dy;
+    }
+    return out;
   }
   const RLBL = 8.5, RLFONT = { name: 'Arial', sz: 7.5, b: false };
   function receiptLabel(r, part, parts) {
@@ -3371,7 +3422,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   function receiptPageDl(pg) {
     const dl = { offX: 0, offY: 0, fills: [], texts: [], borders: [], img: null, rimgs: [], labels: [] };
     for (const p of pg.items) {
-      receiptLabel(p.it.r, p.part, p.parts).forEach((t, i) => dl.labels.push({ x: p.x * MM, y: (p.y + 3.1 + i * 3.3) * MM, t, sz: 7.5 }));
+      receiptLabel(p.it.r, p.part, p.parts).forEach((t, i) => dl.labels.push({ x: (p.lx === undefined ? p.x : p.lx) * MM, y: (p.y + 3.1 + i * 3.3) * MM, t, sz: 7.5 }));
       dl.rimgs.push({ src: p.it.url, x: p.x * MM, y: (p.y + RLBL) * MM - p.off * MM, w: p.w * MM, h: p.h * MM, clip: { x: p.x * MM, y: (p.y + RLBL) * MM, w: p.w * MM, h: p.ph * MM } });
     }
     return dl;
@@ -3379,7 +3430,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   function receiptPageHtml(pg) {
     let h = '<div class="xl-page rpage">';
     for (const p of pg.items) {
-      receiptLabel(p.it.r, p.part, p.parts).forEach((t, i) => { h += `<div class="rlbl" style="left:${(p.x * MM).toFixed(2)}pt;top:${((p.y + 3.1 + i * 3.3) * MM - 7.5 * 0.905).toFixed(2)}pt">${esc(t)}</div>`; });
+      receiptLabel(p.it.r, p.part, p.parts).forEach((t, i) => { h += `<div class="rlbl" style="left:${((p.lx === undefined ? p.x : p.lx) * MM).toFixed(2)}pt;top:${((p.y + 3.1 + i * 3.3) * MM - 7.5 * 0.905).toFixed(2)}pt">${esc(t)}</div>`; });
       h += `<div class="rclip" style="left:${(p.x * MM).toFixed(2)}pt;top:${((p.y + RLBL) * MM).toFixed(2)}pt;width:${(p.w * MM).toFixed(2)}pt;height:${(p.ph * MM).toFixed(2)}pt"><img src="${p.it.url}" style="top:${(-p.off * MM).toFixed(2)}pt;width:${(p.w * MM).toFixed(2)}pt;height:${(p.h * MM).toFixed(2)}pt" alt=""></div>`;
     }
     return h + '</div>';
