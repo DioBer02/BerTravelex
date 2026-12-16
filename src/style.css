@@ -1133,3 +1133,25 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 @keyframes btfundk{0%,35%{box-shadow:0 0 0 3px #f59e0b}100%{box-shadow:0 0 0 3px transparent}}
 .days tbody tr.fund>td{animation:btfund 2.4s ease}
 #tabbody .dcard.fund,#tabbody .rcard.fund{animation:btfundk 2.4s ease}
+
+/* ---- Handy: Kopfbereich (Zeitraum, Heute/Drucken, Reiter) bleibt beim Scrollen oben stehen (v2.19) ---- */
+@media (max-width:760px){
+  .mkopf{position:sticky;top:var(--kopftop,56px);z-index:20;margin:-14px -12px 12px;padding:10px 12px 10px;background:var(--bg);box-shadow:0 8px 14px -10px rgba(15,23,42,.35)}
+  :root[data-kraeftig] .mkopf{background:var(--pagebg)}
+  .mkopf .mhead{margin-bottom:10px}
+  .mkopf .tabs{margin-bottom:0}
+  .d2 .mkopf{padding-bottom:10px}
+  .d2 .mkopf .mhead{margin-bottom:0}
+  .d2 .mstrip{top:var(--mtoph,calc(56px + env(safe-area-inset-top)))}
+  /* Beim Tippen (Tastatur offen) läuft der Kopf mit weg – mehr Platz; danach steht er wieder */
+  #main:has(#tabbody :is(input,select,textarea):focus) .mkopf{position:relative;top:auto}
+  /* Sprung zu einem Tag/Beleg: nicht unter dem Kopf verstecken (html scroll-padding deckt die Kopfzeile schon ab) */
+  #tabbody .dcard,#tabbody .rcard{scroll-margin-top:calc(var(--kopfh,0px) + 10px)}
+  /* Knöpfe im Kopf immer einzeilig (Kfz: drei Knöpfe) */
+  .mkopf .mhead .actions{gap:8px}
+  .mkopf .mhead .actions .btn{white-space:nowrap;min-width:0;padding-left:8px;padding-right:8px}
+  .mkopf .mhead .actions:has(#btnKm) .btn{flex:1 1 0;font-size:13.5px;padding-left:4px;padding-right:4px;overflow:hidden}
+  .mkopf .mhead .actions:has(#btnKm) #btnPrint>span{display:none}
+}
+/* Handy quer (wenig Höhe): Kopf läuft mit, sonst bliebe kaum Platz für die Tage */
+@media (max-width:760px) and (max-height:520px){ .mkopf{position:relative;top:auto} }

@@ -705,6 +705,25 @@
     $('#mNext').onclick = () => stepMonth(1);
     sucheVerdrahten();
   }
+  // Höhen für den stehenbleibenden Kopf (Handy): Kopfzeile (+ Monatsleiste in Design b) und Kopfbereich selbst
+  let kopfRO = null, kopfEl = null;
+  function kopfMessen() {
+    const st = document.documentElement.style, t = $('.mtop'), ms = $('#mStrip'), k = $('#mKopf');
+    const th = t && t.offsetParent !== null ? t.offsetHeight : 0;
+    const sh = ms && ms.offsetHeight && getComputedStyle(ms).position === 'sticky' ? ms.offsetHeight : 0;
+    st.setProperty('--mtoph', th + 'px'); st.setProperty('--kopftop', (th + sh) + 'px');
+    st.setProperty('--kopfh', (k ? k.offsetHeight : 0) + 'px');
+  }
+  function kopfBeobachten() {
+    if (!window.ResizeObserver) { kopfMessen(); return; }
+    if (!kopfRO) { kopfRO = new ResizeObserver(() => kopfMessen()); const t = $('.mtop'), ms = $('#mStrip'); if (t) kopfRO.observe(t); if (ms) kopfRO.observe(ms); }
+    const k = $('#mKopf');
+    if (kopfEl && kopfEl !== k) kopfRO.unobserve(kopfEl); // alten Kopf nicht weiter beobachten
+    if (k && k !== kopfEl) kopfRO.observe(k);
+    kopfEl = k;
+    kopfMessen();
+  }
+  window.addEventListener('resize', () => kopfMessen());
   function drawer(open) { $('#app').classList.toggle('drawer', !!open); }
   // Welches Fenster gerade in #modal offen ist ('data' = Import/Export, 'look' = Aussehen), sonst ''
   function modalArt() { const m = $('#modal'), b = m && !m.classList.contains('hidden') && m.firstElementChild; return (b && b.dataset.art) || ''; }
@@ -942,7 +961,9 @@
   <button data-tab="belege" class="t-belege ${tab === 'belege' ? 'act' : ''}" title="Belege"><span class="ti">🧾</span><span class="tl">Belege</span><span class="ts">Belege</span>${nRec ? ` <span class="cnt">${nRec}</span>` : ''}</button>
   <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht"><span class="ti">🖨</span><span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
 ${tabsR ? actHtml : ''}</div>`;
-    main.innerHTML = `
+    // Handy: Zeitraum, Heute/Drucken und Reiter bleiben beim Scrollen oben stehen (ab v2.19)
+    const kopf = isMobile() && !tabsR;
+    main.innerHTML = `${kopf ? '<div class="mkopf" id="mKopf">' : ''}
 <header class="mhead">
   <div>
     <h1>${esc(m)} <span class="yr">${esc(state.current)}</span></h1>
@@ -957,12 +978,13 @@ ${tabsR ? '' : `    <button class="btn" id="btnScan"><span>📷</span> Beleg sca
     <button class="btn primary" id="btnPrint"><span>🖨</span> ${printLbl}</button>
 `}  </div>
 </header>
-${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + '<section id="tabbody"></section>'}
+${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + (kopf ? '</div>' : '') + '<section id="tabbody"></section>'}
 <section class="kpis" id="kpis"></section>
 <button class="fab" id="fabScan" aria-label="Beleg scannen">📷</button>`;
     $$('.tabs button[data-tab]', main).forEach(b => b.onclick = () => { state.ui.tab = b.dataset.tab; save(); renderMonth(); });
     $('#prevM').onclick = () => stepMonth(-1);
     $('#nextM').onclick = () => stepMonth(1);
+    kopfBeobachten();
     $('#btnPrint').onclick = () => openPrintDialog();
     $('#btnHeute').onclick = goToday;
     if ($('#btnKm')) $('#btnKm').onclick = e => kmHolen(e.currentTarget);

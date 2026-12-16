@@ -1145,6 +1145,28 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 @keyframes btfundk{0%,35%{box-shadow:0 0 0 3px #f59e0b}100%{box-shadow:0 0 0 3px transparent}}
 .days tbody tr.fund>td{animation:btfund 2.4s ease}
 #tabbody .dcard.fund,#tabbody .rcard.fund{animation:btfundk 2.4s ease}
+
+/* ---- Handy: Kopfbereich (Zeitraum, Heute/Drucken, Reiter) bleibt beim Scrollen oben stehen (v2.19) ---- */
+@media (max-width:760px){
+  .mkopf{position:sticky;top:var(--kopftop,56px);z-index:20;margin:-14px -12px 12px;padding:10px 12px 10px;background:var(--bg);box-shadow:0 8px 14px -10px rgba(15,23,42,.35)}
+  :root[data-kraeftig] .mkopf{background:var(--pagebg)}
+  .mkopf .mhead{margin-bottom:10px}
+  .mkopf .tabs{margin-bottom:0}
+  .d2 .mkopf{padding-bottom:10px}
+  .d2 .mkopf .mhead{margin-bottom:0}
+  .d2 .mstrip{top:var(--mtoph,calc(56px + env(safe-area-inset-top)))}
+  /* Beim Tippen (Tastatur offen) läuft der Kopf mit weg – mehr Platz; danach steht er wieder */
+  #main:has(#tabbody :is(input,select,textarea):focus) .mkopf{position:relative;top:auto}
+  /* Sprung zu einem Tag/Beleg: nicht unter dem Kopf verstecken (html scroll-padding deckt die Kopfzeile schon ab) */
+  #tabbody .dcard,#tabbody .rcard{scroll-margin-top:calc(var(--kopfh,0px) + 10px)}
+  /* Knöpfe im Kopf immer einzeilig (Kfz: drei Knöpfe) */
+  .mkopf .mhead .actions{gap:8px}
+  .mkopf .mhead .actions .btn{white-space:nowrap;min-width:0;padding-left:8px;padding-right:8px}
+  .mkopf .mhead .actions:has(#btnKm) .btn{flex:1 1 0;font-size:13.5px;padding-left:4px;padding-right:4px;overflow:hidden}
+  .mkopf .mhead .actions:has(#btnKm) #btnPrint>span{display:none}
+}
+/* Handy quer (wenig Höhe): Kopf läuft mit, sonst bliebe kaum Platz für die Tage */
+@media (max-width:760px) and (max-height:520px){ .mkopf{position:relative;top:auto} }
 </style>
 <script>try{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}catch(e){}</script>
 <script>window.RK_SERVER=true</script>
@@ -4359,6 +4381,25 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
     $('#mNext').onclick = () => stepMonth(1);
     sucheVerdrahten();
   }
+  // Höhen für den stehenbleibenden Kopf (Handy): Kopfzeile (+ Monatsleiste in Design b) und Kopfbereich selbst
+  let kopfRO = null, kopfEl = null;
+  function kopfMessen() {
+    const st = document.documentElement.style, t = $('.mtop'), ms = $('#mStrip'), k = $('#mKopf');
+    const th = t && t.offsetParent !== null ? t.offsetHeight : 0;
+    const sh = ms && ms.offsetHeight && getComputedStyle(ms).position === 'sticky' ? ms.offsetHeight : 0;
+    st.setProperty('--mtoph', th + 'px'); st.setProperty('--kopftop', (th + sh) + 'px');
+    st.setProperty('--kopfh', (k ? k.offsetHeight : 0) + 'px');
+  }
+  function kopfBeobachten() {
+    if (!window.ResizeObserver) { kopfMessen(); return; }
+    if (!kopfRO) { kopfRO = new ResizeObserver(() => kopfMessen()); const t = $('.mtop'), ms = $('#mStrip'); if (t) kopfRO.observe(t); if (ms) kopfRO.observe(ms); }
+    const k = $('#mKopf');
+    if (kopfEl && kopfEl !== k) kopfRO.unobserve(kopfEl); // alten Kopf nicht weiter beobachten
+    if (k && k !== kopfEl) kopfRO.observe(k);
+    kopfEl = k;
+    kopfMessen();
+  }
+  window.addEventListener('resize', () => kopfMessen());
   function drawer(open) { $('#app').classList.toggle('drawer', !!open); }
   // Welches Fenster gerade in #modal offen ist ('data' = Import/Export, 'look' = Aussehen), sonst ''
   function modalArt() { const m = $('#modal'), b = m && !m.classList.contains('hidden') && m.firstElementChild; return (b && b.dataset.art) || ''; }
@@ -4366,7 +4407,7 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.18';
+  const APP_VERSION = 'v2.19';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -4596,7 +4637,9 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
   <button data-tab="belege" class="t-belege ${tab === 'belege' ? 'act' : ''}" title="Belege"><span class="ti">🧾</span><span class="tl">Belege</span><span class="ts">Belege</span>${nRec ? ` <span class="cnt">${nRec}</span>` : ''}</button>
   <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht"><span class="ti">🖨</span><span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
 ${tabsR ? actHtml : ''}</div>`;
-    main.innerHTML = `
+    // Handy: Zeitraum, Heute/Drucken und Reiter bleiben beim Scrollen oben stehen (ab v2.19)
+    const kopf = isMobile() && !tabsR;
+    main.innerHTML = `${kopf ? '<div class="mkopf" id="mKopf">' : ''}
 <header class="mhead">
   <div>
     <h1>${esc(m)} <span class="yr">${esc(state.current)}</span></h1>
@@ -4611,12 +4654,13 @@ ${tabsR ? '' : `    <button class="btn" id="btnScan"><span>📷</span> Beleg sca
     <button class="btn primary" id="btnPrint"><span>🖨</span> ${printLbl}</button>
 `}  </div>
 </header>
-${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + '<section id="tabbody"></section>'}
+${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + (kopf ? '</div>' : '') + '<section id="tabbody"></section>'}
 <section class="kpis" id="kpis"></section>
 <button class="fab" id="fabScan" aria-label="Beleg scannen">📷</button>`;
     $$('.tabs button[data-tab]', main).forEach(b => b.onclick = () => { state.ui.tab = b.dataset.tab; save(); renderMonth(); });
     $('#prevM').onclick = () => stepMonth(-1);
     $('#nextM').onclick = () => stepMonth(1);
+    kopfBeobachten();
     $('#btnPrint').onclick = () => openPrintDialog();
     $('#btnHeute').onclick = goToday;
     if ($('#btnKm')) $('#btnKm').onclick = e => kmHolen(e.currentTarget);
