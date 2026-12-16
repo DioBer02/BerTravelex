@@ -1,7 +1,7 @@
 /* leoBerTravelex – Service Worker: App ohne Internet starten (iPhone, Funkloch).
    Seite und Brücke kommen zuerst vom Netz (immer aktuell), ohne Netz aus dem Gerätespeicher.
    Daten laufen nicht hier durch: Die erledigt shim.js mit eigener Warteschlange. */
-const SHELL = 'bt-shell-v14';
+const SHELL = 'bt-shell-v15';
 const FILES = ['/', '/shim.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

@@ -957,3 +957,8 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 .bstab tr.bs-conf td:nth-child(4),.bstab tr.bs-weg td:nth-child(4){color:#b45309}
 .bstab tr.bs-nojahr,.bstab tr.bs-err{color:var(--ink2);opacity:.75}
 @media (max-width:760px){.bstab td:nth-child(3){display:none}.bstab{font-size:12.5px}.bstab td{padding:6px 6px}}
+/* Wöchentliche Sicherung (v2.5): Stand im Import/Export-Dialog */
+.wsinfo{margin:10px 0 0;line-height:1.5}
+.wsfehler{color:#b91c1c}
+:root[data-theme=dark] .wsfehler{color:#fca5a5}
+@media (prefers-color-scheme:dark){ :root:not([data-theme=light]) .wsfehler{color:#fca5a5} }

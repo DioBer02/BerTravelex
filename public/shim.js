@@ -457,6 +457,7 @@
 <p style="margin:0 0 6px">${S.queue.length ? S.queue.length + ' Änderung(en) warten auf das Hochladen.' : 'Alle Änderungen sind hochgeladen.'}</p>
 <p style="margin:0 0 6px">${imgN} Belegbild(er) auf diesem Gerät gespeichert (für offline).</p>
 ${me ? `<p style="margin:0 0 6px">Speicher: ${me.storage === 'webdav' ? 'MagentaCLOUD (WebDAV)' : 'Ordner auf dem Server'} · Version ${esc(me.version)}</p>
+${me.sicherung ? `<p style="margin:0 0 6px">Wöchentliche Sicherung (sonntags 12:00): ${!me.sicherung.bekannt ? 'Stand wird geladen …' : me.sicherung.ueberfaellig ? 'Sicherung von ' + esc(deDatum(me.sicherung.naechste)) + ' wird nachgeholt' : me.sicherung.letzte ? 'zuletzt ' + esc(deDatum(me.sicherung.letzte)) + ', nächste ' + esc(deDatum(me.sicherung.naechste)) : 'erste am ' + esc(deDatum(me.sicherung.naechste))}${me.sicherung.fehler ? ' – <b style="color:#b91c1c">Fehler: ' + esc(me.sicherung.fehler) + '</b>' : ''}</p>` : ''}
 <p style="margin:0 0 6px">Renault: ${me.renault.configured ? (st ? esc(st.msg) : 'eingerichtet, noch kein Abruf') : 'nicht eingerichtet (RENAULT_EMAIL / RENAULT_PASSWORD bei Render)'}</p>` : ''}
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
 <button data-a="sync" style="${BTN}">Jetzt abgleichen</button>${me && me.renault.configured ? `<button data-a="rn" style="${BTN}">km-Stand jetzt testen</button>` : ''}
@@ -469,12 +470,14 @@ ${me && !me.local ? `<a href="/logout" style="${BTN};text-decoration:none">Abmel
     const rn = box.querySelector('[data-a="rn"]');
     if (rn) rn.onclick = async () => { const o = box.querySelector('[data-out]'); o.textContent = 'Frage Renault …'; try { const r = await api('POST', '/api/renault/test', {}, { timeout: 90000 }); o.textContent = r.ok ? `Verbunden: ${r.km.toLocaleString('de-DE')} km` : r.msg; kick(300); } catch (e) { o.textContent = e.message; } };
   }
+  const deDatum = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '')); return m ? `${m[3]}.${m[2]}.${m[1]}` : String(iso || ''); };
   const BTN = 'border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;border-radius:10px;padding:8px 12px;font:600 13px system-ui,sans-serif;cursor:pointer';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // Knopf „km-Stand“: aktuellen Renault-Stand als vorläufiges Tacho Ende von heute holen
   async function kmJetzt() { const r = await api('POST', '/api/renault/jetzt', {}, { timeout: 90000 }); kick(200); return r; }
   async function kalender(von, bis) { return api('GET', '/api/kalender/bereitschaft?von=' + encodeURIComponent(von) + '&bis=' + encodeURIComponent(bis), undefined, { timeout: 45000 }); }
-  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt, kalender };
+  async function info() { return api('GET', '/api/me', undefined, { timeout: 8000 }); }
+  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt, kalender, info };
 
   // Zugang zum Verbindungs-Fenster auch über die Fußzeile der App („Automatisch … gespeichert“)
   document.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('#saved'); if (t) openPanel(); });

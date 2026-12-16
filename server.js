@@ -12,6 +12,7 @@ const { Store } = require('./lib/store');
 const renault = require('./lib/renault');
 const zeit = require('./lib/zeitplan');
 const ical = require('./src/ical');
+const { wochenSicherung } = require('./lib/sicherung');
 
 const env = process.env;
 // Falsch geschriebene Namen bei Render (z. B. „App_PASSWORD“, „ANTROPIC_API_KEY“) im Protokoll mit dem richtigen Namen melden
@@ -69,6 +70,7 @@ function decrypt(buf) {
 // Angaben zu den Belegbildern in db/bilder.json; die Bilder selbst als Dateien unter belege/<id>.
 const backend = makeBackend(env);
 const store = new Store(backend);
+const woche = wochenSicherung({ backend, store, version: VERSION }); // sonntags 12:00 alles sichern
 const DOC_RE = /^(?:y\d{4}-(?:i|m(?:0[1-9]|1[0-2])|b-[a-z0-9]{4,40})|y\d{4}|odo-\d{4}-(?:0[1-9]|1[0-2]))$/;
 const IMG_RE = /^[a-z0-9]{4,40}$/;
 const collOf = (id) => (id.startsWith('odo') ? 'odo' : 'y' + id.slice(1, 5));
@@ -240,7 +242,7 @@ async function handle(req, res) {
   // ---- API (nur angemeldet) ----
   if (!loggedIn(req)) return json(res, 401, { error: 'Nicht angemeldet.', code: 'unauthenticated' });
   if (p === '/api/me') {
-    return json(res, 200, { version: VERSION, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), renault: { configured: rnConfigured(), status: store.get('odo/odo-status') || null } });
+    return json(res, 200, { version: VERSION, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), sicherung: woche.status(), renault: { configured: rnConfigured(), status: store.get('odo/odo-status') || null } });
   }
   if (p === '/api/sync' && m === 'GET') {
     const since = u.searchParams.get('epoch') === store.epoch ? Number(u.searchParams.get('since')) || 0 : 0;
@@ -433,10 +435,15 @@ async function start() {
       if (PROD) process.exit(1); throw e;
     }
   }
+  // Wöchentliche Sicherung: Stand laden; war ein Sonntag 12:00 verschlafen, jetzt (vor der ersten Anfrage) den Datenstand sichern
+  await Promise.race([woche.vorbereiten(), new Promise((r) => setTimeout(r, 30000))]);
   await new Promise((r) => server.listen(PORT, r));
   console.log('leoBerTravelex ' + VERSION + ' läuft auf http://localhost:' + PORT + ' · Speicher: ' + backend.kind + (LOCAL_OPEN ? ' · lokal ohne Passwort' : '') + (rnConfigured() ? ' · Renault an' : ''));
   timers.push(setInterval(() => rnTick().catch(() => {}), Number(env.RENAULT_TAKT_MS) || 20000));
   setTimeout(() => rnTick().catch(() => {}), 3000);
+  // Wöchentliche Sicherung: jede Minute prüfen, ob die von Sonntag 12:00 fällig ist (nach dem Aufwachen sofort nachholen)
+  timers.push(setTimeout(() => woche.pruefen(), 4000));
+  timers.push(setInterval(() => { if (!store.closing) woche.pruefen(); }, 60000));
   if (PROD && SELF_URL) timers.push(setInterval(() => { if (zeit.wachJetzt(new Date())) fetch(SELF_URL + '/healthz').catch(() => {}); }, 5 * 60000));
   // Dateien regelmäßig auf fremde Änderungen prüfen (beim Neustart speichert die alte Instanz noch ihre letzten Änderungen)
   const t0 = Date.now();
@@ -461,4 +468,4 @@ async function start() {
   return server;
 }
 if (require.main === module) start();
-module.exports = { start, store, rnTick, server };
+module.exports = { start, store, rnTick, server, woche };

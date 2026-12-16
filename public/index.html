@@ -969,6 +969,11 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 .bstab tr.bs-conf td:nth-child(4),.bstab tr.bs-weg td:nth-child(4){color:#b45309}
 .bstab tr.bs-nojahr,.bstab tr.bs-err{color:var(--ink2);opacity:.75}
 @media (max-width:760px){.bstab td:nth-child(3){display:none}.bstab{font-size:12.5px}.bstab td{padding:6px 6px}}
+/* Wöchentliche Sicherung (v2.5): Stand im Import/Export-Dialog */
+.wsinfo{margin:10px 0 0;line-height:1.5}
+.wsfehler{color:#b91c1c}
+:root[data-theme=dark] .wsfehler{color:#fca5a5}
+@media (prefers-color-scheme:dark){ :root:not([data-theme=light]) .wsfehler{color:#fca5a5} }
 </style>
 <script>try{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}catch(e){}</script>
 <script>window.RK_SERVER=true</script>
@@ -4057,7 +4062,7 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
   }
   function drawer(open) { $('#app').classList.toggle('drawer', !!open); }
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.4';
+  const APP_VERSION = 'v2.5';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -5015,6 +5020,23 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     state.years[y] = { info, months, signature: src.signature === undefined ? null : src.signature, receipts: {} };
   }
 
+  // Wöchentliche Sicherung auf dem Server (sonntags 12:00, ab v2.5) – nur Anzeige des Stands
+  async function wsAnzeigen(modal) {
+    const el = $('#wsInfo', modal); if (!el) return;
+    let me = null; try { me = await window.BT_SHIM.info(); } catch (e) { me = null; }
+    if (!el.isConnected) return;
+    const w = me && me.sicherung;
+    if (!w) { el.textContent = '💾 Automatische Sicherung: jeden Sonntag um 12:00 (Stand gerade nicht abrufbar – offline?)'; return; }
+    const de = iso => isoDe(iso, true);
+    const wo = me.storage === 'webdav' ? 'in der MagentaCLOUD' : 'auf dem Server';
+    const zuletzt = w.letzte ? `Zuletzt: <b>${esc(de(w.letzte))}</b>${w.ordner ? ` <span class="muted">(${esc(w.ordner)})</span>` : ''}` : '';
+    el.innerHTML = `💾 Automatische Sicherung jeden Sonntag um 12:00 ${esc(wo)} (Ordner „backup“). ` +
+      (!w.bekannt ? 'Stand wird gerade geladen …' :
+        w.ueberfaellig ? `${zuletzt ? zuletzt + ' · ' : ''}<b>Sicherung von ${esc(de(w.naechste))} wird ${w.laeuft ? 'gerade' : 'gleich'} nachgeholt</b>` :
+        w.letzte ? `${zuletzt} · nächste: ${esc(de(w.naechste))}` : `Erste Sicherung: <b>${esc(de(w.naechste))}, 12:00</b>`) +
+      (w.fehler ? ` <b class="wsfehler">– letzter Versuch fehlgeschlagen: ${esc(w.fehler)}</b>` : '');
+  }
+
   // ---------------- Import / Export ----------------
   function openDataDialog() {
     const modal = $('#modal');
@@ -5023,7 +5045,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 <h2>Import / Export</h2>
 <div class="grp"><div class="gl">Datensicherung</div>
 <p class="muted">Alle Jahre, Stammdaten und Einträge als Datei sichern oder wiederherstellen. ${where}</p>
-<div class="row"><button class="btn" id="exJson" ${Object.keys(state.years).length ? '' : 'disabled'}>⤓ Datensicherung speichern</button><label class="btn ghost filebtn">⤒ Datensicherung laden<input type="file" accept=".json,application/json" id="imJson" hidden></label></div></div>
+<div class="row"><button class="btn" id="exJson" ${Object.keys(state.years).length ? '' : 'disabled'}>⤓ Datensicherung speichern</button><label class="btn ghost filebtn">⤒ Datensicherung laden<input type="file" accept=".json,application/json" id="imJson" hidden></label></div>${window.BT_SHIM && window.BT_SHIM.info ? '<p class="muted small wsinfo" id="wsInfo">💾 Automatische Sicherung: jeden Sonntag um 12:00 …</p>' : ''}</div>
 <div class="grp"><div class="gl">Excel-Datei übernehmen</div>
 <p class="muted">Eine Excel-Abrechnung (z. B. „RK - 2026.xlsx“) einlesen. Alle Einträge der 12 Monatsblätter und das Blatt „Info“ werden übernommen; das Jahr wird aus der Datei gelesen und ersetzt ein vorhandenes gleiches Jahr.</p>
 <label class="btn filebtn">⤒ Excel-Datei (.xlsx) einlesen<input type="file" accept=".xlsx" id="imXlsx" hidden></label></div>
@@ -5035,6 +5057,7 @@ ${bsGruppe()}
     modal.classList.remove('hidden');
     $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
     bsVerdrahten(modal);
+    wsAnzeigen(modal);
     $('#exJson').onclick = async () => {
       const images = {};
       for (const ys of Object.values(state.years)) for (const rid of Object.keys(ys.receipts || {})) { const u = await getImage(rid); if (u) images[rid] = u; }
