@@ -825,6 +825,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if ($('#btnKm')) $('#btnKm').onclick = e => kmHolen(e.currentTarget);
     $('#btnScan').onclick = startScan; $('#fabScan').onclick = startScan;
     if (tab === 'belege') { renderReceipts(); refreshMonth(); return; }
+    if (!isMobile()) { const y0 = state.current; setTimeout(() => { if (state.current === y0 && state.ui.month === m && Y()) receiptItems([m]).catch(() => {}); }, 1200); }
     if (tab === 'druck') renderPreview(); else if (isMobile()) renderCards(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab); else renderTable(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab);
     refreshMonth();
     fitTable();
@@ -1225,9 +1226,19 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const m = state.ui.month; const body = $('#tabbody');
     const sig = sigSrc();
     body.innerHTML = `<div class="prevbar"><span>Exakte Druckausgabe (A4, 100 %). Klick auf eine Zelle bearbeitet sie direkt – wie in Excel.</span></div>
-<div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig })}</div>`;
+<div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig })}<div class="pvbel" hidden></div></div>`;
     fitPreview();
     $$('.hit', body).forEach(h => h.onclick = e => cellEditor(m, h.dataset.ref, h));
+    // gescannte Belege des Monats: so wie sie beim Drucken / im PDF angehängt werden
+    const tok = renderPreview.tok = (renderPreview.tok || 0) + 1; const y0 = state.current;
+    const mitBild = monthReceipts(y0, m).filter(r => !r.noimg).length;
+    if (!mitBild) return;
+    receiptItems([m]).then(items => {
+      const box = $('.preview .pvbel'); if (!box || renderPreview.tok !== tok || state.current !== y0) return;
+      const fehlt = mitBild - items.length;
+      box.hidden = false;
+      box.outerHTML = `<div class="pvbel">🧾 ${items.length === 1 ? '1 Beleg wird' : items.length + ' Belege werden'} beim Drucken und im PDF angehängt (Originalgröße)${fehlt > 0 ? ` – ${fehlt} Belegbild(er) auf diesem Gerät nicht verfügbar` : ''}</div>` + planReceiptPages(items).map(receiptPageHtml).join('');
+    });
   }
   function fitPreview() {
     const pv = $('.preview'); if (!pv) return;
@@ -1273,22 +1284,33 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 
   // ---------------- Drucken ----------------
   function sigSrc() { const s = Y().signature; return s === null || s === undefined ? TPL.signature : s; }
-  const CAN_PRINT = !ARTIFACT && typeof window.print === 'function';
+  // eigene App (Server): echtes Drucken wie im Browser; im claude.ai-Artefakt nur PDF
+  const OWN_PAGE = !ARTIFACT || !!window.BT_SERVER;
+  const CAN_PRINT = OWN_PAGE && typeof window.print === 'function';
   function openPrintDialog() {
     const m = state.ui.month;
     const modal = $('#modal');
-    const canShare = !ARTIFACT && isMobile() && navigator.canShare && (() => { try { return navigator.canShare({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] }); } catch (e) { return false; } })();
+    const canShare = OWN_PAGE && isMobile() && navigator.canShare && (() => { try { return navigator.canShare({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] }); } catch (e) { return false; } })();
     modal.innerHTML = `<div class="mbox">
 <h2>${CAN_PRINT ? 'Drucken / PDF' : 'PDF erstellen'}</h2>
 <div class="grp"><div class="gl">Monate</div><div class="mgrid">${MONTHS.map(x => `<label class="chk"><input type="checkbox" value="${esc(x)}" ${x === m ? 'checked' : ''}>${esc(x)}</label>`).join('')}</div>
 <div class="quick"><button class="link" data-q="cur">nur aktueller Monat</button> · <button class="link" data-q="filled">alle mit Einträgen</button> · <button class="link" data-q="all">alle</button></div></div>
-<div class="grp"><div class="gl">Seiten</div><label class="chk"><input type="checkbox" id="pg1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="pg2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="pgB" ${Object.values(receiptsOf(state.current)).some(r => !r.noimg) ? 'checked' : ''}>Belege anhängen (Originalgröße)</label></div>
+<div class="grp"><div class="gl">Seiten</div><label class="chk"><input type="checkbox" id="pg1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="pg2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="pgB" checked>Gescannte Belege anhängen (Originalgröße) <span class="muted" id="pgBn"></span></label></div>
 <div class="note">${CAN_PRINT ? '<b>Drucken:</b> Im Druckdialog Papierformat <b>A4</b>, Skalierung <b>100 % / Standard</b>, Ränder <b>Standard</b>, <b>Hintergrundgrafiken an</b>.<br>' : ''}<b>PDF:</b> Seitenbild identisch zum Excel-Ausdruck (A4 hoch). Beim Drucken der PDF <b>„Tatsächliche Größe“ bzw. 100 %</b> wählen – nicht „An Seite anpassen“.</div>
 <div class="mact"><button class="btn ghost" data-x>Abbrechen</button>${canShare ? '<button class="btn" data-share>⇪ Teilen</button>' : ''}<button class="btn ${CAN_PRINT ? '' : 'primary'}" data-pdf>⤓ PDF speichern</button>${CAN_PRINT ? '<button class="btn primary" data-go>🖨 Drucken</button>' : ''}</div></div>`;
     modal.classList.remove('hidden');
+    const belN = () => {
+      const ms = $$('.mgrid input', modal).filter(c => c.checked).map(c => c.value);
+      const n = ms.reduce((s, x) => s + monthReceipts(state.current, x).filter(r => !r.noimg).length, 0);
+      $('#pgBn').textContent = n === 1 ? '– 1 Beleg' : n ? `– ${n} Belege` : '– keine in den gewählten Monaten';
+      receiptItems(ms).catch(() => {}); // Bilder schon laden (auch für Strg+P)
+    };
+    $$('.mgrid input', modal).forEach(c => c.addEventListener('change', belN));
+    belN();
     $$('[data-q]', modal).forEach(b => b.onclick = () => {
       const filled = x => Object.entries(Y().months[x] || {}).some(([k, c]) => !(c && c.src === 'vj')) || monthReceipts(state.current, x).length > 0;
       $$('.mgrid input', modal).forEach(c => { c.checked = b.dataset.q === 'all' ? true : b.dataset.q === 'cur' ? c.value === m : filled(c.value); });
+      belN();
     });
     const sel = () => {
       const months = $$('.mgrid input', modal).filter(c => c.checked).map(c => c.value);
@@ -1361,11 +1383,22 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     document.title = `RK - ${state.current}` + (months.length === 1 ? ' - ' + months[0] : '');
     fontsReady().then(() => setTimeout(() => { try { window.print(); } catch (e) { toast('Drucken ist hier nicht möglich – bitte „PDF speichern“ verwenden.', true); } }, 60));
   }
-  // Strg+P / Browser-Menü: aktuellen Monat drucken
+  // Strg+P: aktuellen Monat wie „Drucken“ mit den gescannten Belegen
+  document.addEventListener('keydown', e => {
+    if (!CAN_PRINT || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 'p') return;
+    if (!wb || !Y() || state.ui.view === 'info') return; // sonst der normale Browser-Druck
+    e.preventDefault();
+    doPrint([state.ui.month || MONTHS[0]], [0, 1], true);
+  });
+  // Browser-Menü „Drucken“: aktueller Monat, Belege aus den schon geladenen Bildern
   window.addEventListener('beforeprint', () => {
     const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) a.blur();
     const root = $('#print-root');
-    if (!root.innerHTML && wb) { const m = state.ui.month || MONTHS[0]; root.innerHTML = [0, 1].map(p => R.renderPage(layout, wb, m, p, { signature: sigSrc() })).join(''); }
+    if (!root.innerHTML && wb) {
+      const m = state.ui.month || MONTHS[0];
+      const items = Y() ? monthReceipts(state.current, m).filter(r => !r.noimg && imgCache.has(r.id)).map(r => ({ r, url: imgCache.get(r.id), mm: r.mm && r.mm[0] > 0 ? r.mm : [80, 150] })) : [];
+      root.innerHTML = [0, 1].map(p => R.renderPage(layout, wb, m, p, { signature: sigSrc() })).join('') + planReceiptPages(items).map(receiptPageHtml).join('');
+    }
   });
   window.addEventListener('afterprint', () => { $('#print-root').innerHTML = ''; document.title = 'Reisekosten'; });
 

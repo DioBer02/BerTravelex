@@ -136,6 +136,17 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   const offBild = await B.p.evaluate(async () => { const db = await window.claude.use('db'); const s = await db.collection('data/users/owner/lists/belege').doc('bel0001').get(); return s.exists ? s.data().img.length : 0; });
   ok('Bild auf Gerät B auch offline lesbar', offBild === imgB);
   await B.ctx.setOffline(false);
+  // gescannte Belege werden beim Drucken und im PDF mit ausgegeben (ab v2.2)
+  await A.p.evaluate(() => { const ys = RKApp.state.years['2026']; ys.receipts = ys.receipts || {}; ys.receipts.bel0001 = { id: 'bel0001', y: '2026', sheet: 'Dezember', row: 20, date: '2026-12-03', cat: 'sonst', amt: 42.5, nr: 7, mm: [80, 125], px: [900, 1400], paper: null }; });
+  const seiten = await A.p.evaluate(async () => { const n = async (r) => (new TextDecoder('latin1').decode(await r.blob.arrayBuffer()).match(/\/Type\s*\/Page[^s]/g) || []).length; return [await n(await RKApp.makePdf(['Dezember'], [0, 1], false)), await n(await RKApp.makePdf(['Dezember'], [0, 1], true))]; });
+  ok('PDF: Beleg als eigene Seite angehängt', seiten[1] === seiten[0] + 1, seiten.join(' → '));
+  await A.p.evaluate(() => { RKApp.render(); document.getElementById('btnPrint').click(); });
+  ok('Druckdialog: Belege anhängen ist an, Drucken-Knopf da', await A.p.evaluate(() => document.getElementById('pgB').checked && !!document.querySelector('#modal [data-go]')));
+  await A.p.evaluate(() => { document.querySelector('#modal [data-x]').click(); window.__gedruckt = null; window.print = () => { window.__gedruckt = document.getElementById('print-root').innerHTML; }; });
+  await A.p.keyboard.press('Control+p');
+  const sp = await bis(() => A.p.evaluate(() => window.__gedruckt), 8000, 200);
+  ok('Strg+P druckt Monat + Beleg', !!sp && /rpage/.test(sp) && /<img/.test(sp));
+  await A.p.evaluate(() => { window.dispatchEvent(new Event('afterprint')); delete RKApp.state.years['2026'].receipts.bel0001; RKApp.render(); });
   // offline aufgenommenes Bild wird nachgeladen
   await A.ctx.setOffline(true);
   await A.p.evaluate(async (u) => { const db = await window.claude.use('db'); await db.collection('data/users/owner/lists/belege').doc('bel0002').set({ v: 1, img: u }); }, bild);
