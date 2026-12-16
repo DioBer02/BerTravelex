@@ -72,7 +72,7 @@ h1 .yr{color:var(--ink3);font-weight:500}
 .btn.primary:disabled:hover{background:var(--acc)}
 .btn.sm{padding:6px 11px;font-size:13px}
 .link{border:0;background:none;color:var(--acc);cursor:pointer;padding:0}
-.kpis{display:grid;grid-template-columns:repeat(5,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(140px,1fr));gap:12px;margin-bottom:18px}
 .kpi{background:var(--card);border-radius:var(--r);padding:14px 16px;box-shadow:var(--sh)}
 .kl{font-size:12px;color:var(--ink2);font-weight:500}
 .kv{font-size:24px;font-weight:700;letter-spacing:-.4px;margin:4px 0 2px;font-variant-numeric:tabular-nums}
@@ -350,7 +350,7 @@ body.noscroll{overflow:hidden}
   .period{font-size:12.5px}
   .kpis{grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
   .kpi{padding:10px 12px}.kv{font-size:19px}
-  .kpis .kpi:first-child{grid-column:1/-1}
+  .kpis .kpi:first-child{grid-column:auto}
   .tabs{display:flex;width:100%}.tabs button{flex:1;padding:9px 4px;font-size:13.5px}
   .in,.in2,.cein,select,textarea,input{font-size:16px}
   .in{padding:8px 9px}
@@ -394,6 +394,7 @@ body{background:radial-gradient(1200px 500px at 100% -10%,rgba(124,58,237,.10),t
 .kpi.k3{background:linear-gradient(135deg,var(--k3a),var(--k3b))}
 .kpi.k4{background:linear-gradient(135deg,var(--k4a),var(--k4b))}
 .kpi.k5{background:linear-gradient(135deg,var(--k5a),var(--k5b))}
+.kpi.k6{background:linear-gradient(135deg,var(--k6a,#a21caf),var(--k6b,#7e22ce))}
 .kl{display:flex;align-items:center;gap:7px}
 .kic{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;background:rgba(255,255,255,.22);font-size:12px;font-weight:700}
 /* Reiter: jede Ansicht eine Farbe */
@@ -494,7 +495,7 @@ tfoot td,.days tfoot td.dcol{background:linear-gradient(90deg,#eef2ff,#fdf2f8)}
 .d2 .kpi::after{width:70px;height:70px}
 @media (prefers-color-scheme:dark){ :root:not([data-theme=light]) .d2 .kpis{background:rgba(13,16,32,.85)} :root:not([data-theme=light]) .d2 .mhead{background:linear-gradient(120deg,#132033,#1c1f3a)} }
 
-@media (max-width:1100px){ .d2 .side{grid-template-columns:auto 1fr auto;grid-template-areas:"brand year foot" "nav nav nav"} .d2 .side .navbtn span:not(.ico){display:none} .d2 .kpis{grid-template-columns:repeat(5,1fr)} }
+@media (max-width:1100px){ .d2 .side{grid-template-columns:auto 1fr auto;grid-template-areas:"brand year foot" "nav nav nav"} .d2 .side .navbtn span:not(.ico){display:none} .d2 .kpis{grid-template-columns:repeat(3,1fr)} }
 @media (max-width:760px){
   /* Design 1 Handy: farbige Kopfzeile */
   .mtop{background:linear-gradient(100deg,#4f46e5,#7c3aed 60%,#db2777);color:#fff;border-bottom:0}
@@ -4382,6 +4383,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const ue = val(m, 'M70');
     k.innerHTML = `
 <div class="kpi k1" title="Übernachtungspauschale ${n('M72', '#,##0.00 "€"')}"><div class="kl"><span class="kic">€</span>Spesen gesamt</div><div class="kv accent">${n('M73', '#,##0.00 "€"')}</div><div class="ks">Übernachtungspauschale ${n('M72', '#,##0.00 "€"')}</div></div>
+<div class="kpi k6" title="Summe Verpflegung · Übernachtung ${n('R67', '#,##0.00 "€"')}"><div class="kl"><span class="kic">🍴</span>Verpflegung</div><div class="kv">${n('P67', '#,##0.00 "€"')}</div><div class="ks">Übernachtung ${n('R67', '#,##0.00 "€"')}</div></div>
 <div class="kpi k2" title="Soll ${n('M68', '#,##0.00')} h"><div class="kl"><span class="kic">⏱</span>Arbeitsstunden</div><div class="kv">${n('M69', '#,##0.00')}</div><div class="ks">Soll ${n('M68', '#,##0.00')} h</div></div>
 <div class="kpi k3" title="Reinraum ${n('M71', '#,##0.00')} h"><div class="kl"><span class="kic">＋</span>Überstunden</div><div class="kv ${typeof ue === 'number' && ue > 0 ? 'pos' : ''}">${typeof ue === 'number' ? E.formatValue(ue, '#,##0.00').text : '0,00'}</div><div class="ks">Reinraum ${n('M71', '#,##0.00')} h</div></div>
 <div class="kpi k4" title="Feiertag ${disp(m, 'D69', { zero: true }) || 0} · Urlaub ${disp(m, 'D70', { zero: true }) || 0} · Krank ${disp(m, 'D71', { zero: true }) || 0} · Ü-frei ${disp(m, 'D72', { zero: true }) || 0}"><div class="kl"><span class="kic">📅</span>Arbeitstage</div><div class="kv">${disp(m, 'D68', { zero: true }) || '0'} <small>/ ${disp(m, 'D67', { zero: true })}</small></div><div class="ks">Feiertag ${disp(m, 'D69', { zero: true }) || 0} · Urlaub ${disp(m, 'D70', { zero: true }) || 0} · Krank ${disp(m, 'D71', { zero: true }) || 0} · Ü-frei ${disp(m, 'D72', { zero: true }) || 0}</div></div>
