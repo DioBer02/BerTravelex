@@ -103,6 +103,12 @@ select.in{cursor:pointer;appearance:none;-webkit-appearance:none;text-align:righ
 td.wide{min-width:240px}
 .stbtn{position:absolute;right:3px;border:0;background:transparent;color:var(--ink3);cursor:pointer;border-radius:6px;padding:2px 6px;opacity:0;transition:opacity .15s}
 tr:hover .stbtn,.inwrap:focus-within .stbtn{opacity:1}
+/* ab v2.14: kein Flackern des Mauszeigers beim Überfahren – die ganze Eingabezelle zeigt den Textcursor,
+   und Chromes Listenpfeil (Vorschläge) erscheint erst im gewählten Feld statt bei jedem Überfahren */
+.days td:has(.in){cursor:text}
+.days td:has(select.in){cursor:pointer}
+.in:not(:focus)::-webkit-calendar-picker-indicator{display:none!important}
+.inwrap .in[list]{padding-right:26px} /* Listenpfeil links neben dem Status-Knopf ▾ */
 .stbtn:hover{background:var(--acc2);color:var(--acc)}
 tfoot td{position:sticky;bottom:0;background:var(--foot);border-top:1px solid var(--line);font-weight:700;padding:10px 6px}
 .days tfoot td.dcol{background:var(--foot);z-index:3}

@@ -1047,6 +1047,14 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     h += notesHtml(tab);
     body.innerHTML = h;
     wireInputs(body);
+    // Klick in den Rand einer Eingabezelle setzt den Cursor ins Feld (ganze Zelle zeigt den Textcursor – kein Flackern beim Überfahren)
+    const tbl = $('table.days', body);
+    if (tbl) tbl.addEventListener('mousedown', e => {
+      if (e.button !== 0 || e.target.closest('input,select,textarea,button,a,label')) return;
+      const td = e.target.closest('td'); const inp = td && $('.in', td);
+      if (!inp || inp.tagName === 'SELECT' || inp.disabled) return;
+      e.preventDefault(); inp.focus();
+    });
     $('#tblMax').onclick = () => setTblMax(true);
     const tb = $('#tblTipps'), tp = $('#tippPop');
     const tipp = (auf) => { tp.classList.toggle('hidden', !auf); tb.setAttribute('aria-expanded', String(auf)); tb.classList.toggle('act', auf); };

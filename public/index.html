@@ -115,6 +115,12 @@ select.in{cursor:pointer;appearance:none;-webkit-appearance:none;text-align:righ
 td.wide{min-width:240px}
 .stbtn{position:absolute;right:3px;border:0;background:transparent;color:var(--ink3);cursor:pointer;border-radius:6px;padding:2px 6px;opacity:0;transition:opacity .15s}
 tr:hover .stbtn,.inwrap:focus-within .stbtn{opacity:1}
+/* ab v2.14: kein Flackern des Mauszeigers beim Überfahren – die ganze Eingabezelle zeigt den Textcursor,
+   und Chromes Listenpfeil (Vorschläge) erscheint erst im gewählten Feld statt bei jedem Überfahren */
+.days td:has(.in){cursor:text}
+.days td:has(select.in){cursor:pointer}
+.in:not(:focus)::-webkit-calendar-picker-indicator{display:none!important}
+.inwrap .in[list]{padding-right:26px} /* Listenpfeil links neben dem Status-Knopf ▾ */
 .stbtn:hover{background:var(--acc2);color:var(--acc)}
 tfoot td{position:sticky;bottom:0;background:var(--foot);border-top:1px solid var(--line);font-weight:700;padding:10px 6px}
 .days tfoot td.dcol{background:var(--foot);z-index:3}
@@ -4276,7 +4282,7 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.13';
+  const APP_VERSION = 'v2.14';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -4618,6 +4624,14 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     h += notesHtml(tab);
     body.innerHTML = h;
     wireInputs(body);
+    // Klick in den Rand einer Eingabezelle setzt den Cursor ins Feld (ganze Zelle zeigt den Textcursor – kein Flackern beim Überfahren)
+    const tbl = $('table.days', body);
+    if (tbl) tbl.addEventListener('mousedown', e => {
+      if (e.button !== 0 || e.target.closest('input,select,textarea,button,a,label')) return;
+      const td = e.target.closest('td'); const inp = td && $('.in', td);
+      if (!inp || inp.tagName === 'SELECT' || inp.disabled) return;
+      e.preventDefault(); inp.focus();
+    });
     $('#tblMax').onclick = () => setTblMax(true);
     const tb = $('#tblTipps'), tp = $('#tippPop');
     const tipp = (auf) => { tp.classList.toggle('hidden', !auf); tb.setAttribute('aria-expanded', String(auf)); tb.classList.toggle('act', auf); };
