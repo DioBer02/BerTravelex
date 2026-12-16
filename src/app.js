@@ -397,7 +397,8 @@
     el.classList.toggle('warn', st === 'offline' || st === 'error' || st === 'local');
   }
   const Y = () => state.years[state.current];
-  function rebuild() { if (Y() && syncCarry(state.current)) save(); wb = Y() ? M.buildWorkbook(TPL, Y()) : null; }
+  let wbJahr = null; // Jahr, zu dem `wb` gehört (odoIndex darf wb nur dafür verwenden)
+  function rebuild() { if (Y() && syncCarry(state.current)) save(); wb = Y() ? M.buildWorkbook(TPL, Y()) : null; wbJahr = wb ? state.current : null; }
   // Tacho-Startwert Januar = Tacho-Ende Dezember des Vorjahres; bleibt aktuell, solange er nicht von Hand überschrieben ist
   function syncCarry(y) {
     const ys = state.years[y], prev = state.years[String(+y - 1)]; if (!ys || !prev) return false;
@@ -701,8 +702,13 @@
   function stepMonth(d) {
     if (!Y()) return;
     if (state.ui.view === 'info') { state.ui.view = 'month'; save(); render(); return; }
-    const i = MONTHS.indexOf(state.ui.month) + d; if (i < 0 || i > 11) return;
-    state.ui.month = MONTHS[i]; save(); render(); window.scrollTo(0, 0);
+    const i = MONTHS.indexOf(state.ui.month) + d;
+    if (i >= 0 && i <= 11) { state.ui.month = MONTHS[i]; save(); render(); window.scrollTo(0, 0); return; }
+    // über den Jahreswechsel (ab v2.7): Dezember › → Januar des Folgejahres, Januar ‹ → Dezember des Vorjahres
+    const ny = String(+state.current + (i < 0 ? -1 : 1));
+    if (state.years[ny]) { state.current = ny; state.ui.month = i < 0 ? MONTHS[11] : MONTHS[0]; rebuild(); applyOdo(); save(); render(); window.scrollTo(0, 0); return; }
+    if (d > 0) newYear(+ny); // Folgejahr noch nicht angelegt → nachfragen (wie „+ Neues Jahr“)
+    else toast(`Das Jahr ${ny} ist nicht angelegt.`);
   }
 
   function renderSide() {
@@ -837,8 +843,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 <section class="kpis" id="kpis"></section>
 <button class="fab" id="fabScan" aria-label="Beleg scannen">📷</button>`;
     $$('.tabs button[data-tab]', main).forEach(b => b.onclick = () => { state.ui.tab = b.dataset.tab; save(); renderMonth(); });
-    $('#prevM').onclick = () => { const i = MONTHS.indexOf(m); if (i > 0) { state.ui.month = MONTHS[i - 1]; save(); render(); } };
-    $('#nextM').onclick = () => { const i = MONTHS.indexOf(m); if (i < 11) { state.ui.month = MONTHS[i + 1]; save(); render(); } };
+    $('#prevM').onclick = () => stepMonth(-1);
+    $('#nextM').onclick = () => stepMonth(1);
     $('#btnPrint').onclick = () => openPrintDialog();
     $('#btnHeute').onclick = goToday;
     if ($('#btnKm')) $('#btnKm').onclick = e => kmHolen(e.currentTarget);
@@ -937,9 +943,9 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     tp.onclick = (e) => e.stopPropagation();
     tb.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !tp.classList.contains('hidden')) { e.stopPropagation(); tipp(false); } });
     $('#tblMin').onclick = () => setTblMax(false);
-    const go = d => { const i = MONTHS.indexOf(m) + d; if (i >= 0 && i < 12) { state.ui.month = MONTHS[i]; save(); render(); } };
-    $('#mxPrev').onclick = () => go(-1); $('#mxNext').onclick = () => go(1);
-    $('#mxPrev').disabled = MONTHS.indexOf(m) === 0; $('#mxNext').disabled = MONTHS.indexOf(m) === 11;
+    const mi = MONTHS.indexOf(m), vj = !!state.years[String(+state.current - 1)], fj = !!state.years[String(+state.current + 1)];
+    $('#mxPrev').onclick = () => stepMonth(-1); $('#mxNext').onclick = () => stepMonth(1);
+    $('#mxPrev').disabled = mi === 0 && !vj; $('#mxNext').disabled = mi === 11 && !fj; // über den Jahreswechsel nur in angelegte Jahre
     document.documentElement.classList.toggle('tblmax', tblMax);
   }
   function pauschOpts() { return [6, 7, 8].map(r => val('Info', 'G' + r)).filter(v => typeof v === 'number' && v > 0); }
@@ -1194,6 +1200,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       tr.classList.toggle('uefrei', fill === '#F8CBAD');
       const holName = disp(m, 'E' + (r + 1));
       const c1 = String(val(m, 'C' + r) || '');
+      tr.classList.toggle('urlaub', /^urlaub/i.test(c1.trim())); // Urlaubstage gelb (ab v2.7, nur Bildschirm)
       let tag = holName || '';
       if (!tag) { const st = STATUS.find(s => c1.toLowerCase().startsWith(s.toLowerCase())); if (st) tag = st; }
       // Wochenende ohne eigene Bezeichnung (Wunsch des Nutzers): Sa/So sind an Farbe und roter Schrift erkennbar
@@ -1517,7 +1524,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   function switchYear(y) {
     if (y === '__new') { newYear(); return; }
     if (!state.years[y]) { renderSide(); return; }
-    state.current = y; applyOdo(); rebuild(); save(); render();
+    state.current = y; rebuild(); applyOdo(); save(); render();
   }
   function stepYear(d) {
     if (!Y()) { newYear(); return; }
@@ -1829,14 +1836,43 @@ ${bsGruppe()}
     if (c === 'tool_error') return 'Google Kalender meldet einen Fehler – bitte später erneut versuchen.';
     return 'Kalender nicht abrufbar' + (c ? ` (${c})` : '') + '.';
   }
+  // Desktop-Datei (Kopie der Seite auf dem PC, ohne claude.ai): Abgleich über den eigenen Server mit Zugangscode (ab v2.7).
+  // Verbindung nur auf diesem Gerät im localStorage – nie in den Abrechnungsdaten oder in einer Datensicherung.
+  const BS_EXT = 'bt-kal-server';
+  const bsExtGueltig = v => !!(v && typeof v.u === 'string' && typeof v.k === 'string' && /^btk_[A-Za-z0-9_-]{43}$/.test(v.k)
+    && (/^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(v.u) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(v.u)));
+  const bsExtLesen = () => { try { const v = JSON.parse(localStorage.getItem(BS_EXT) || 'null'); return bsExtGueltig(v) ? v : null; } catch (e) { return null; } };
+  function bsExtCode(txt) {
+    const m = /^BTK1\.([A-Za-z0-9_-]+)$/.exec(String(txt || '').replace(/\s+/g, ''));
+    if (!m) return null;
+    try {
+      const b = m[1].replace(/-/g, '+').replace(/_/g, '/'); const j = JSON.parse(atob(b + '='.repeat((4 - b.length % 4) % 4)));
+      const v = j && { u: String(j.u || '').replace(/\/+$/, ''), k: String(j.k || '') };
+      return bsExtGueltig(v) ? v : null;
+    } catch (e) { return null; }
+  }
+  async function bsExtHolen(v, ber, warten) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 90000); const w = setTimeout(warten, 6000);
+    let r;
+    try { r = await fetch(`${v.u}/api/extern/bereitschaft?von=${encodeURIComponent(ber.von)}&bis=${encodeURIComponent(ber.bis)}`, { headers: { 'X-BT-Schluessel': v.k }, cache: 'no-store', credentials: 'omit', mode: 'cors', signal: ctl.signal }); }
+    catch (e) { throw new Error(ctl.signal.aborted ? 'Server antwortet nicht (Zeitüberschreitung) – bitte gleich noch einmal versuchen.' : 'Server nicht erreichbar – Internetverbindung prüfen (oder ist die App noch nicht auf Version 2.7?).'); }
+    finally { clearTimeout(t); clearTimeout(w); }
+    const j = await r.json().catch(() => null);
+    if (!j || typeof j !== 'object') throw new Error(`Unerwartete Antwort vom Server (HTTP ${r.status}).`);
+    if (!j.ok) throw Object.assign(new Error(String(j.msg || j.error || 'Kalender nicht abrufbar.')), { code: j.code });
+    const R = window.RKIcal;
+    return (Array.isArray(j.termine) ? j.termine : []).filter(x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.iso) && x.iso >= ber.von && x.iso <= ber.bis)
+      .map(x => ({ iso: x.iso, wd: R.wday(R.dnum(x.iso)), titel: String(x.titel || '').slice(0, 200), ganztags: !!x.ganztags }));
+  }
   function bsGruppe() {
-    const srv = !!(window.BT_SHIM && window.BT_SHIM.kalender);
-    if (!srv) bsMcpHolen();
-    const mcpJa = !srv && !!bsMcpNs, mcpOffen = !srv && bsMcpNs === undefined;
+    const srv = !!(window.BT_SHIM && window.BT_SHIM.kalender), lok = !srv && !ARTIFACT;
+    if (!srv && !lok) bsMcpHolen();
+    const mcpJa = !srv && !lok && !!bsMcpNs, mcpOffen = !srv && !lok && bsMcpNs === undefined;
+    const ext = lok ? bsExtLesen() : null;
     const last = state.ui && state.ui.bsZuletzt ? `<p class="muted small">Zuletzt abgeglichen: ${esc(new Date(state.ui.bsZuletzt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</p>` : '';
     return `<div class="grp"><div class="gl">Samstag-Bereitschaft aus dem Google-Kalender „Familie“</div>
-<p class="muted">Nur auf Knopfdruck: Samstage mit einem Termin „Bereitschaft“ kommen in die passende Abrechnung – Reiseanlass „Bereitschaft“, Beginn 7:15, Ende 12:15. Eigene Einträge werden nicht überschrieben; vor dem Eintragen sehen Sie alles in einer Vorschau.${srv ? '' : `<span id="bsHinweis">${mcpJa || mcpOffen ? ' In dieser Ansicht über den Google-Kalender-Konnektor Ihres Claude-Kontos (beim ersten Mal fragt claude.ai nach der Erlaubnis); alternativ die .ics-Datei wählen.' : ' In dieser Ansicht: Kalender in Google exportieren und die .ics-Datei wählen.'}</span>`}</p>
-<div class="row">${srv ? '<button class="btn" id="bsSync" type="button">📅 Mit Kalender abgleichen</button>' : `<button class="btn" id="bsMcp" type="button"${mcpJa ? '' : ' style="display:none"'}>📅 Mit Kalender abgleichen</button>`}<label class="btn ${srv || mcpJa || mcpOffen ? 'ghost ' : ''}filebtn">⤒ Kalenderdatei (.ics) wählen<input type="file" accept=".ics,text/calendar" id="bsFile" hidden></label></div>${last}</div>`;
+<p class="muted">Nur auf Knopfdruck: Samstage mit einem Termin „Bereitschaft“ kommen in die passende Abrechnung – Reiseanlass „Bereitschaft“, Beginn 7:15, Ende 12:15. Eigene Einträge werden nicht überschrieben; vor dem Eintragen sehen Sie alles in einer Vorschau.${srv ? '' : `<span id="bsHinweis">${lok ? (ext ? ' In dieser Datei über Ihren leoBerTravelex-Server (Zugangscode ist eingerichtet); alternativ die .ics-Datei wählen.' : ' In dieser Datei: einmal „Server-Verbindung einrichten“ mit dem Zugangscode aus der leoBerTravelex-App (dort Import/Export), oder Kalender in Google exportieren und die .ics-Datei wählen.') : mcpJa || mcpOffen ? ' In dieser Ansicht über den Google-Kalender-Konnektor Ihres Claude-Kontos (beim ersten Mal fragt claude.ai nach der Erlaubnis); alternativ die .ics-Datei wählen.' : ' In dieser Ansicht: Kalender in Google exportieren und die .ics-Datei wählen.'}</span>`}</p>
+<div class="row">${srv ? '<button class="btn" id="bsSync" type="button">📅 Mit Kalender abgleichen</button>' : lok ? `${ext ? '<button class="btn" id="bsExt" type="button">📅 Mit Kalender abgleichen</button>' : ''}<button class="btn ghost" id="bsExtSetup" type="button">🔗 ${ext ? 'Server-Verbindung ändern' : 'Server-Verbindung einrichten'}</button>` : `<button class="btn" id="bsMcp" type="button"${mcpJa ? '' : ' style="display:none"'}>📅 Mit Kalender abgleichen</button>`}<label class="btn ${srv || mcpJa || mcpOffen || ext ? 'ghost ' : ''}filebtn">⤒ Kalenderdatei (.ics) wählen<input type="file" accept=".ics,text/calendar" id="bsFile" hidden></label></div>${lok ? `<div class="bsext" id="bsExtPanel" style="display:none"><label class="bsextl">Zugangscode aus der leoBerTravelex-App (Import/Export → „Zugangscode für die Desktop-Datei“):<input class="in2" id="bsExtCode" type="text" autocomplete="off" spellcheck="false" placeholder="BTK1.…"></label><div class="row"><button class="btn primary" id="bsExtSave" type="button">Verbindung speichern</button>${ext ? '<button class="btn ghost" id="bsExtDel" type="button">Verbindung entfernen</button>' : ''}</div><p class="muted small">Der Code wird nur auf diesem PC in diesem Browser gespeichert, nicht in den Abrechnungsdaten.</p></div>` : ''}${srv && window.BT_SHIM.kalSchluessel ? `<div class="bsext"><p class="muted small" id="bsKeyInfo">🔑 Zugangscode für die Desktop-Datei (Kopie der Seite auf dem PC): Stand wird geladen …</p><div class="row"><button class="btn ghost" id="bsKey" type="button">🔑 Zugangscode erzeugen</button><button class="btn ghost" id="bsKeyDel" type="button" style="display:none">Zugangscode löschen</button></div><div id="bsKeyOut"></div></div>` : ''}${last}</div>`;
   }
   const bsDialogOffen = (el, modal) => el.isConnected && !modal.classList.contains('hidden');
   function bsVerdrahten(modal) {
@@ -1875,6 +1911,7 @@ ${bsGruppe()}
         finally { if (bm.isConnected) { bm.disabled = false; bm.innerHTML = t; } }
       };
     }
+    bsExtVerdrahten(modal);
     const f = $('#bsFile', modal);
     if (f) f.onchange = async e => {
       const file = e.target.files[0]; e.target.value = ''; if (!file) return;
@@ -1885,6 +1922,67 @@ ${bsGruppe()}
         const termine = window.RKIcal.days(await file.text(), ber.von, ber.bis, BS_TXT);
         bsVorschau(termine, ber, 'Datei „' + file.name + '“');
       } catch (err) { toast('Kalenderdatei nicht lesbar: ' + (err.message || err), true); }
+    };
+  }
+  function bsExtVerdrahten(modal) {
+    // Desktop-Datei: Verbindung einrichten/ändern/entfernen und abgleichen
+    const setup = $('#bsExtSetup', modal), panel = $('#bsExtPanel', modal);
+    if (setup && panel) setup.onclick = () => { panel.style.display = panel.style.display === 'none' ? '' : 'none'; if (panel.style.display === '') $('#bsExtCode', modal).focus(); };
+    const sv = $('#bsExtSave', modal);
+    if (sv) sv.onclick = () => {
+      const v = bsExtCode($('#bsExtCode', modal).value);
+      if (!v) { toast('Das ist kein gültiger Zugangscode – bitte den ganzen Code (beginnt mit „BTK1.“) aus der leoBerTravelex-App einfügen.', true); return; }
+      try { localStorage.setItem(BS_EXT, JSON.stringify(v)); } catch (e) { toast('Konnte nicht gespeichert werden (Browser-Speicher gesperrt?).', true); return; }
+      toast('Server-Verbindung gespeichert.'); openDataDialog();
+    };
+    const dl = $('#bsExtDel', modal);
+    if (dl) dl.onclick = () => { try { localStorage.removeItem(BS_EXT); } catch (e) { /* egal */ } toast('Server-Verbindung entfernt.'); openDataDialog(); };
+    const ex = $('#bsExt', modal);
+    if (ex) ex.onclick = async () => {
+      if (!canWrite()) return;
+      const ber = bsBereich(); if (!ber) { toast('Noch kein Abrechnungsjahr angelegt.', true); return; }
+      const v = bsExtLesen(); if (!v) { openDataDialog(); return; }
+      const bisJ = +ber.bis.slice(0, 4); if (+ber.von.slice(0, 4) < bisJ - 6) ber.von = `${bisJ - 6}-12-21`; // höchstens 6 Abrechnungsjahre (Grenze des Servers)
+      const t = ex.innerHTML; ex.disabled = true; ex.textContent = '📅 Kalender wird gelesen …';
+      try {
+        const termine = await bsExtHolen(v, ber, () => { if (ex.isConnected) ex.textContent = '📅 Server wird geweckt (bis 1 Minute) …'; });
+        if (!bsDialogOffen(ex, modal)) return;
+        bsVorschau(termine, ber, 'Google-Kalender „Familie“ (über Ihren Server)');
+      } catch (e) { if (bsDialogOffen(ex, modal)) toast(e.message || 'Kalender nicht abrufbar.', true); }
+      finally { if (ex.isConnected) { ex.disabled = false; ex.innerHTML = t; } }
+    };
+    // eigene App: Zugangscode für die Desktop-Datei verwalten
+    const kb = $('#bsKey', modal), kd = $('#bsKeyDel', modal), ki = $('#bsKeyInfo', modal), ko = $('#bsKeyOut', modal);
+    if (!kb || !ki) return;
+    const zeigeStand = st => {
+      if (!ki.isConnected) return;
+      ki.textContent = st ? `🔑 Zugangscode für die Desktop-Datei erstellt am ${new Date(st.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}. Ein neuer Code ersetzt ihn.` : '🔑 Zugangscode für die Desktop-Datei (Kopie der Seite auf dem PC): noch keiner erzeugt.';
+      kd.style.display = st ? '' : 'none'; kb.dataset.da = st ? '1' : '';
+    };
+    window.BT_SHIM.info().then(me => zeigeStand(me && me.kalSchluessel), () => { if (ki.isConnected) ki.textContent = '🔑 Zugangscode für die Desktop-Datei: Stand gerade nicht abrufbar (offline?).'; });
+    kb.onclick = async () => {
+      if (kb.dataset.da && !(await askConfirm('Neuen Zugangscode erzeugen? Der alte gilt dann nicht mehr – die Desktop-Datei braucht den neuen Code.', 'Erzeugen'))) return;
+      kb.disabled = true;
+      try {
+        const r = await window.BT_SHIM.kalSchluessel(true);
+        if (!r || !r.ok) throw new Error((r && r.msg) || 'Zugangscode konnte nicht erzeugt werden.');
+        zeigeStand({ at: r.at });
+        if (!ko.isConnected) return;
+        ko.innerHTML = `<div class="bscode"><p><b>Ihr Zugangscode</b> – nur jetzt sichtbar. In der Desktop-Datei unter Import/Export → „Server-Verbindung einrichten“ einfügen. Nicht weitergeben.</p><input class="in2" id="bsKeyCode" readonly><div class="row"><button class="btn primary" id="bsKeyCopy" type="button">📋 Kopieren</button></div></div>`;
+        const inp = $('#bsKeyCode', ko); inp.value = r.code; inp.focus(); inp.select();
+        $('#bsKeyCopy', ko).onclick = async () => {
+          try { await navigator.clipboard.writeText(r.code); toast('Zugangscode kopiert.'); }
+          catch (e) { inp.focus(); inp.select(); try { document.execCommand('copy'); toast('Zugangscode kopiert.'); } catch (e2) { toast('Bitte den markierten Code mit Strg+C kopieren.', true); } }
+        };
+      } catch (e) { toast(e.message || 'Zugangscode konnte nicht erzeugt werden.', true); }
+      finally { kb.disabled = false; }
+    };
+    kd.onclick = async () => {
+      if (!(await askConfirm('Zugangscode löschen? Die Desktop-Datei kann dann nicht mehr abgleichen, bis Sie einen neuen Code erzeugen.', 'Löschen'))) return;
+      kd.disabled = true;
+      try { const r = await window.BT_SHIM.kalSchluessel(false); if (!r || !r.ok) throw new Error((r && r.msg) || 'Löschen fehlgeschlagen.'); zeigeStand(null); if (ko.isConnected) ko.innerHTML = ''; toast('Zugangscode gelöscht.'); }
+      catch (e) { toast(e.message || 'Löschen fehlgeschlagen.', true); }
+      finally { kd.disabled = false; }
     };
   }
   function bsVorschau(termine, ber, quelle) {
@@ -2206,7 +2304,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   function odoIndex() {
     const idx = {};
     for (const y of Object.keys(state.years)) {
-      let w; try { w = y === state.current && wb ? wb : M.buildWorkbook(TPL, state.years[y]); } catch (e) { continue; }
+      let w; try { w = y === state.current && wb && wbJahr === y ? wb : M.buildWorkbook(TPL, state.years[y]); } catch (e) { continue; }
       for (const m of MONTHS) for (const r of DAY_ROWS) { const v = w.value(m, 'A' + r); if (typeof v === 'number') { const iso = serialIso(v); if (!idx[iso]) idx[iso] = { y, sheet: m, row: r }; } }
     }
     return idx;

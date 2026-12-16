@@ -483,7 +483,9 @@ ${me && !me.local ? `<a href="/logout" style="${BTN};text-decoration:none">Abmel
   async function kmJetzt() { const r = await api('POST', '/api/renault/jetzt', {}, { timeout: 90000 }); kick(200); return r; }
   async function kalender(von, bis) { return api('GET', '/api/kalender/bereitschaft?von=' + encodeURIComponent(von) + '&bis=' + encodeURIComponent(bis), undefined, { timeout: 45000 }); }
   async function info() { return api('GET', '/api/me', undefined, { timeout: 8000 }); }
-  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt, kalender, info };
+  // Zugangscode für die Desktop-Datei: neu = erzeugen (ersetzt den alten), sonst löschen
+  async function kalSchluessel(neu) { return api(neu ? 'POST' : 'DELETE', '/api/kalender/schluessel', neu ? {} : undefined, { timeout: 20000 }); }
+  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt, kalender, info, kalSchluessel };
 
   // Zugang zum Verbindungs-Fenster auch über die Fußzeile der App („Automatisch … gespeichert“)
   document.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('#saved'); if (t) openPanel(); });

@@ -76,11 +76,11 @@ const DOC_RE = /^(?:y\d{4}-(?:i|m(?:0[1-9]|1[0-2])|b-[a-z0-9]{4,40})|y\d{4}|odo-
 const IMG_RE = /^[a-z0-9]{4,40}$/;
 const collOf = (id) => (id.startsWith('odo') ? 'odo' : 'y' + id.slice(1, 5));
 const docPath = (id) => collOf(id) + '/' + id;
-let secrets = { renault: null };
+let secrets = { renault: null, kal: null };
 async function loadSecrets() {
   const r = await backend.get('private/secrets.enc').catch(() => null);
   if (!r) return;
-  try { secrets = Object.assign({ renault: null }, decrypt(r.buf)); }
+  try { secrets = Object.assign({ renault: null, kal: null }, decrypt(r.buf)); }
   catch (_) { console.warn('private/secrets.enc lässt sich nicht entschlüsseln (APP_PASSWORD geändert?) – Renault meldet sich neu an.'); }
 }
 async function saveSecrets() { await backend.put('private/secrets.enc', encrypt(secrets), { type: 'application/octet-stream' }); }
@@ -219,6 +219,7 @@ const fails = new Map();
 async function handle(req, res) {
   const u = new URL(req.url, 'http://x'); const p = u.pathname; const m = req.method;
   if (p === '/healthz') return json(res, 200, { ok: true, version: VERSION, storage: backend.kind, pending: store.pending(), error: store.lastError });
+  if (p === '/api/extern/bereitschaft') return extern(req, res, u);
   if (p === '/login' && m === 'GET') return staticFile(res, 'login.html', { cache: 'no-cache' });
   if (p === '/login' && m === 'POST') {
     const ip = ipOf(req); const f = fails.get(ip) || { n: 0, until: 0 };
@@ -244,7 +245,7 @@ async function handle(req, res) {
   // ---- API (nur angemeldet) ----
   if (!loggedIn(req)) return json(res, 401, { error: 'Nicht angemeldet.', code: 'unauthenticated' });
   if (p === '/api/me') {
-    return json(res, 200, { version: VERSION, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), sicherung: woche.status(), renault: { configured: rnConfigured(), status: store.get('odo/odo-status') || null } });
+    return json(res, 200, { version: VERSION, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), renault: { configured: rnConfigured(), status: store.get('odo/odo-status') || null } });
   }
   if (p === '/api/sync' && m === 'GET') {
     const since = u.searchParams.get('epoch') === store.epoch ? Number(u.searchParams.get('since')) || 0 : 0;
@@ -332,19 +333,24 @@ async function handle(req, res) {
   }
   // Abgleich Samstag-Bereitschaft: Google-Kalender „Familie“ über die geheime iCal-Adresse (KALENDER_ICS_URL bei Render)
   if (p === '/api/kalender/bereitschaft' && m === 'GET') {
-    const von = u.searchParams.get('von') || '', bis = u.searchParams.get('bis') || '';
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(von) || !/^\d{4}-\d{2}-\d{2}$/.test(bis) || von > bis) return json(res, 400, { error: 'Zeitraum fehlt', code: 'bad_request' });
-    if (!kalRoh()) return json(res, 200, { ok: false, code: 'nicht_eingerichtet', msg: 'Die geheime iCal-Adresse des Kalenders „Familie“ ist bei Render noch nicht als KALENDER_ICS_URL eingetragen.' });
-    if (!kalUrl()) return json(res, 200, { ok: false, code: 'adresse', msg: 'KALENDER_ICS_URL ist bei Render eingetragen, aber keine gültige Adresse – bitte nur die „geheime Adresse im iCal-Format“ (beginnt mit https://) ohne Anführungszeichen eintragen.' });
-    try {
-      const text = await kalHolen();
-      const termine = ical.days(text, von, bis, 'Bereitschaft');
-      return json(res, 200, { ok: true, termine, abgerufen: new Date(KAL.at).toISOString() });
-    } catch (e) {
-      const eigen = typeof e.code === 'string' && ['offline', 'adresse', 'fehler'].includes(e.code);
-      if (!eigen) console.error('Kalender-Abgleich:', e && e.name); // nur der Fehlertyp, nie die Adresse
-      return json(res, 200, { ok: false, code: eigen ? e.code : 'fehler', msg: eigen ? e.message : 'Kalender konnte nicht gelesen werden.' });
-    }
+    const r = await kalAntwort(u.searchParams.get('von'), u.searchParams.get('bis'));
+    return json(res, r.status, r.body);
+  }
+  // Zugangscode für die Desktop-Datei (nur der Hash wird gespeichert; der Code ist nur bei der Erzeugung sichtbar)
+  if (p === '/api/kalender/schluessel' && m === 'POST') {
+    const k = 'btk_' + crypto.randomBytes(32).toString('base64url');
+    const vorher = secrets.kal || null; KS.gen++;
+    secrets.kal = { hash: kalHash(k).toString('hex'), at: new Date().toISOString() };
+    try { await saveSecrets(); } catch (e) { secrets.kal = vorher; return json(res, 200, { ok: false, msg: 'Zugangscode konnte nicht gespeichert werden – bitte erneut versuchen.' }); }
+    KS.geladen = Date.now();
+    const code = 'BTK1.' + Buffer.from(JSON.stringify({ u: eigeneAdresse(req), k })).toString('base64url');
+    return json(res, 200, { ok: true, code, at: secrets.kal.at });
+  }
+  if (p === '/api/kalender/schluessel' && m === 'DELETE') {
+    const vorher = secrets.kal || null; secrets.kal = null; KS.gen++;
+    try { await saveSecrets(); } catch (e) { secrets.kal = vorher; return json(res, 200, { ok: false, msg: 'Zugangscode konnte nicht gelöscht werden – bitte erneut versuchen.' }); }
+    KS.geladen = Date.now();
+    return json(res, 200, { ok: true });
   }
   if (p === '/api/renault/test' && m === 'POST') {
     if (!rnConfigured()) return json(res, 200, { ok: false, msg: 'RENAULT_EMAIL und RENAULT_PASSWORD sind bei Render noch nicht eingetragen.' });
@@ -355,6 +361,63 @@ async function handle(req, res) {
     finally { RN.busy = false; }
   }
   return json(res, 404, { error: 'Unbekannt', code: 'not_found' });
+}
+
+// Antwort des Bereitschafts-Abgleichs (App und Desktop-Datei)
+const echtesDatum = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x) && !isNaN(Date.parse(x + 'T00:00:00Z')) && new Date(x + 'T00:00:00Z').toISOString().slice(0, 10) === x;
+async function kalAntwort(von, bis, maxJahre) {
+  von = String(von || ''); bis = String(bis || '');
+  if (!echtesDatum(von) || !echtesDatum(bis) || von > bis) return { status: 400, body: { ok: false, error: 'Zeitraum fehlt', code: 'bad_request', msg: 'Ungültiger Zeitraum.' } };
+  if (maxJahre && !(Date.parse(bis) - Date.parse(von) <= maxJahre * 366 * 864e5)) return { status: 400, body: { ok: false, error: 'Zeitraum zu groß', code: 'bad_request', msg: `Zeitraum zu groß (höchstens ${maxJahre} Jahre).` } };
+  if (!kalRoh()) return { status: 200, body: { ok: false, code: 'nicht_eingerichtet', msg: 'Die geheime iCal-Adresse des Kalenders „Familie“ ist bei Render noch nicht als KALENDER_ICS_URL eingetragen.' } };
+  if (!kalUrl()) return { status: 200, body: { ok: false, code: 'adresse', msg: 'KALENDER_ICS_URL ist bei Render eingetragen, aber keine gültige Adresse – bitte nur die „geheime Adresse im iCal-Format“ (beginnt mit https://) ohne Anführungszeichen eintragen.' } };
+  try {
+    const text = await kalHolen();
+    const termine = ical.days(text, von, bis, 'Bereitschaft');
+    return { status: 200, body: { ok: true, termine, abgerufen: new Date(KAL.at).toISOString() } };
+  } catch (e) {
+    const eigen = typeof e.code === 'string' && ['offline', 'adresse', 'fehler'].includes(e.code);
+    if (!eigen) console.error('Kalender-Abgleich:', e && e.name); // nur der Fehlertyp, nie die Adresse
+    return { status: 200, body: { ok: false, code: eigen ? e.code : 'fehler', msg: eigen ? e.message : 'Kalender konnte nicht gelesen werden.' } };
+  }
+}
+// ---- Zugang für die Desktop-Datei (Kopie der Seite auf dem PC) ----
+// Nur dieser eine Abruf ist von fremden Seiten erreichbar: Schlüssel im Kopf X-BT-Schluessel (nie in der Adresse → nicht im Protokoll),
+// keine Cookies (Access-Control-Allow-Origin: *), Fehlversuche je IP begrenzt.
+const kalHash = (k) => crypto.createHash('sha256').update('bt-kal:' + k).digest();
+const KS = { geladen: 0, gen: 0, fails: new Map() };
+const EXTERN_CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': 'X-BT-Schluessel', 'Access-Control-Max-Age': '600' };
+function eigeneAdresse(req) {
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  return (secureReq(req) ? 'https://' : 'http://') + (/^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(host) ? host : 'localhost');
+}
+const schluesselPasst = (k) => { const h = secrets.kal && typeof secrets.kal.hash === 'string' ? Buffer.from(secrets.kal.hash, 'hex') : null; return !!(/^btk_[A-Za-z0-9_-]{43}$/.test(k) && h && h.length === 32 && crypto.timingSafeEqual(kalHash(k), h)); };
+// evtl. auf der anderen Instanz (Umschalten bei Render) gerade neu erzeugt → gespeicherten Code höchstens alle 30 s neu lesen.
+// Nur secrets.kal übernehmen (nie das ganze Objekt: Renault-Anmeldung bleibt), und nur, wenn hier inzwischen nichts erzeugt/gelöscht wurde.
+async function schluesselNeuLesen() {
+  if (Date.now() - KS.geladen <= 30000) return;
+  KS.geladen = Date.now(); const g = KS.gen;
+  const r = await backend.get('private/secrets.enc').catch(() => null);
+  if (!r || KS.gen !== g) return;
+  try { const d = decrypt(r.buf); if (KS.gen === g) secrets.kal = d && d.kal ? d.kal : null; } catch (_) { /* nicht lesbar → Stand im Speicher bleibt */ }
+}
+async function extern(req, res, u) {
+  if (req.method === 'OPTIONS') return send(res, 204, '', EXTERN_CORS);
+  if (req.method !== 'GET') return json(res, 405, { ok: false, code: 'methode', msg: 'Nur GET.' }, EXTERN_CORS);
+  const k = String(req.headers['x-bt-schluessel'] || '');
+  // ein richtiger Code gilt immer (die Sperre betrifft nur falsche Codes – sonst könnte jemand mit gefälschter IP den Nutzer aussperren)
+  if (!schluesselPasst(k)) {
+    const ip = ipOf(req); const f = KS.fails.get(ip) || { n: 0, until: 0 };
+    if (f.until > Date.now()) return json(res, 429, { ok: false, code: 'gesperrt', msg: 'Zu viele falsche Zugangscodes – bitte in 15 Minuten erneut versuchen.' }, EXTERN_CORS);
+    if (/^btk_[A-Za-z0-9_-]{43}$/.test(k)) await schluesselNeuLesen();
+    if (!schluesselPasst(k)) {
+      f.n++; if (f.n >= 10) { f.until = Date.now() + 15 * 60000; f.n = 0; } KS.fails.set(ip, f);
+      if (KS.fails.size > 5000) KS.fails.clear();
+      return json(res, 401, { ok: false, code: 'schluessel', msg: 'Zugangscode ungültig oder gelöscht – in der leoBerTravelex-App unter Import/Export einen neuen erzeugen.' }, EXTERN_CORS);
+    }
+  }
+  const r = await kalAntwort(u.searchParams.get('von'), u.searchParams.get('bis'), 7);
+  return json(res, r.status, r.body, EXTERN_CORS);
 }
 
 // ---- Google-Kalender (iCal) ----
