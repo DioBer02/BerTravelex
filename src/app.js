@@ -429,35 +429,74 @@
   // wenn das Tacho Ende wieder fehlt (was0). Renault-Zellen (src 'odo') bleiben, wie sie sind.
   // 0 km aus der Excel-Datei (nicht selbst eingetippt – eigene 0 trägt own) – darf aus dem Tacho ersetzt werden
   const isImport0 = c => !!(c && typeof c === 'object' && !c.src && !c.f && !c.own && c.v === 0);
+  // Arbeitsfreier Tag (ab v2.13, Wunsch des Nutzers) – wie Excel (Arbeitstage = Mo–Fr ohne Feiertag/Urlaub/Krank/Ü-frei):
+  // Reiseanlass Urlaub / Feiertag / Krank / Ü-frei (ohne Arbeitszeit), oder kein Reiseanlass am Wochenende oder an einem
+  // Feiertag (Feiertag steht über die Info-Tabelle in C r+1). Ein Werktag ohne Eintrag zählt wie in Excel als Arbeitstag,
+  // ebenso Bereitschaft oder ein Ort am Wochenende. An arbeitsfreien Tagen keine gefahrenen km (Feld leer, auch im Druck).
+  function arbeitsfrei(w, m, r) {
+    const g = ref => { try { return w.value(m, ref); } catch (e) { return null; } };
+    const txt = v => v === null || v === undefined || typeof v === 'object' ? '' : String(v).trim();
+    const t = txt(g('C' + r));
+    if (t) {
+      if (/^(urlaub|feiertag)/i.test(t) || /krank/i.test(t)) return true;
+      if (/ü-frei/i.test(t)) { const h = g('H' + r); return !(typeof h === 'number' && h > 0); }
+      return false;
+    }
+    const k = g('K' + r);
+    if (typeof k === 'number' && k >= 6) return true;
+    return /feiertag|urlaub/i.test(txt(g('C' + (r + 1))));
+  }
   function syncTachoKm() {
     const ys = Y(); if (!ys || !wb) return false;
     ys.months = ys.months || {}; let changed = false;
     const num = c => c && typeof c === 'object' && !c.f && typeof c.v === 'number' && isFinite(c.v) ? c.v : null;
+    const rnd = v => Math.round(v * 10) / 10;
     for (const m of MONTHS) {
       const mo = ys.months[m] || {};
+      const setz = (ref, c) => { if (JSON.stringify(mo[ref]) !== JSON.stringify(c)) { if (c === undefined) delete mo[ref]; else (ys.months[m] = mo)[ref] = c; changed = true; } };
       let w5; try { w5 = num(mo.W5) !== null ? num(mo.W5) : wb.value(m, 'W5'); } catch (e) { w5 = null; }
-      let cum = typeof w5 === 'number' && isFinite(w5) ? w5 : null;
+      // cum = wie Excel W5 + Summe der km davor (so druckt die Formel den Tacho Anfang);
+      // pos = tatsächlicher Tachostand (letztes Tacho Ende, auch von arbeitsfreien Tagen)
+      let cum = typeof w5 === 'number' && isFinite(w5) ? w5 : null, pos = cum;
       for (const r of DAY_ROWS) {
-        const xr = 'X' + r, cur = mo[xr];
-        const anf = r === 5 ? cum : (num(mo['W' + r]) !== null ? num(mo['W' + r]) : cum);
-        const end = num(mo['W' + (r + 1)]);
+        const xr = 'X' + r, wr = 'W' + r, we = 'W' + (r + 1), cur = mo[xr], frei = arbeitsfrei(wb, m, r);
+        const wc = mo[wr], ec = mo[we];
+        // eigene Tachozelle: alles außer berechnet ('tacho') – Zahl, Renault, Formel oder bewusst leer; wird nie überschrieben
+        const eigen = c => c !== undefined && c !== null && c.src !== 'tacho';
+        // eigene Formel zählt nicht als Tachostand (wie v2.12) – sonst Rückkopplung mit den berechneten Zellen
+        const anfEigen = r === 5 || !eigen(wc) ? null : num(wc);
+        const endEigen = !eigen(ec) ? null : num(ec);
+        const anf = anfEigen !== null ? anfEigen : pos;
         const was0 = !!(cur && ((cur.src === 'tacho' && cur.was0) || isImport0(cur)));
-        const frei = cur === undefined || (cur && cur.src === 'tacho') || (was0 && !cur.src);
-        if (frei) {
+        const autoX = cur === undefined || (cur && cur.src === 'tacho') || (was0 && !cur.src);
+        // Renault-km an einem (inzwischen) arbeitsfreien Tag: wie eine importierte 0 behandeln (applyOdo schreibt dort keine km)
+        if (frei && cur && cur.src === 'odo') setz(xr, cur.was0 ? { v: 0 } : undefined);
+        if (autoX) {
           let want = null;
-          if (end !== null && anf !== null) { const km = Math.round((end - anf) * 10) / 10; if (km >= 0 && km <= 2500) want = km; }
-          if (want !== null) {
-            const nc = was0 ? { v: want, src: 'tacho', was0: 1 } : { v: want, src: 'tacho' };
-            if (JSON.stringify(cur) !== JSON.stringify(nc)) { (ys.months[m] = mo)[xr] = nc; changed = true; }
-          } else if (cur && cur.src === 'tacho') {
-            if (cur.was0) mo[xr] = { v: 0 }; else delete mo[xr];
-            changed = true;
-          }
+          if (!frei && endEigen !== null && anf !== null) { const km = rnd(endEigen - anf); if (km >= 0 && km <= 2500) want = km; }
+          if (want !== null) setz(xr, was0 ? { v: want, src: 'tacho', was0: 1 } : { v: want, src: 'tacho' });
+          else if (cur && cur.src === 'tacho') setz(xr, cur.was0 ? { v: 0 } : undefined);
         }
+        const c = mo[xr];
         let x = 0;
-        if (mo[xr] && mo[xr].src === 'tacho') x = mo[xr].v;
-        else { let wv = null; try { wv = wb.value(m, xr); } catch (e) { wv = null; } x = typeof wv === 'number' && isFinite(wv) ? wv : 0; }
-        if (cum !== null) cum = Math.round((cum + x) * 10) / 10;
+        if (c !== undefined) {
+          if (num(c) !== null) x = num(c);
+          else { let wv = null; try { wv = wb.value(m, xr); } catch (e) { wv = null; } x = typeof wv === 'number' && isFinite(wv) ? wv : 0; }
+        }
+        // Die Excel-Formeln drucken Tacho Anfang = W5 + Summe der km davor und Ende = Anfang + km (nur wenn km nicht leer).
+        // Weicht der echte Tachostand davon ab (km an arbeitsfreien Tagen zählen nicht), steht er als berechneter Wert da –
+        // so passen Anfang, Ende und km im Ausdruck zusammen.
+        const zeigt = c !== undefined && anf !== null && cum !== null;
+        if (r !== 5 && !eigen(wc)) {
+          const soll = zeigt && rnd(anf) !== rnd(cum) ? { v: rnd(anf), src: 'tacho' } : undefined;
+          if (soll || (wc && wc.src === 'tacho')) setz(wr, soll);
+        }
+        if (!eigen(ec)) {
+          const soll = zeigt && rnd(anf + x) !== rnd(cum + x) ? { v: rnd(anf + x), src: 'tacho' } : undefined;
+          if (soll || (ec && ec.src === 'tacho')) setz(we, soll);
+        }
+        if (cum !== null) cum = rnd(cum + x);
+        pos = cum === null ? null : endEigen !== null ? endEigen : (anf !== null ? rnd(anf + x) : null); // ohne Startwert (W5 leer) keine Kette
       }
     }
     return changed;
@@ -493,6 +532,7 @@
     if (entry === undefined) delete o[ref]; else o[ref] = entry;
     wb.sheets[sheet].ov = o;
     recalc(); save();
+    if (/^[B-H]\d+$/.test(ref) && syncTachoKm()) { save(); rebuild(); } // Arbeitstag ja/nein → gefahrene km neu
   }
   function baseEntry(sheet, ref) { return wb.sheets[sheet].base(ref); }
   function hasOverride(sheet, ref) { return Object.prototype.hasOwnProperty.call(ovs(sheet), ref); }
@@ -1299,7 +1339,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       inp.classList.toggle('odo', auto);
       if (auto) { inp.value = inputDisplay(m, ref, inp.dataset.kind); inp.placeholder = ''; inp.classList.remove('ovr'); inp.title = 'Automatisch aus dem Kilometerstand (Renault, Stand um 05:00) – überschreiben oder leeren möglich'; return; }
       if (vj) { inp.value = ''; inp.placeholder = disp(m, ref) + '  ƒ'; inp.classList.remove('ovr'); inp.title = 'Automatisch: Tacho-Ende Dezember des Vorjahres – Eingabe überschreibt'; return; }
-      if (oc && oc.src === 'tacho') { inp.value = ''; inp.placeholder = disp(m, ref, { zero: true }) + '  ƒ'; inp.classList.remove('ovr'); inp.title = 'Berechnet: Tacho Ende − Tacho Anfang – Eingabe überschreibt'; return; }
+      if (oc && oc.src === 'tacho') { inp.value = ''; inp.placeholder = disp(m, ref, { zero: true }) + '  ƒ'; inp.classList.remove('ovr'); inp.title = ref[0] === 'W' ? 'Berechnet aus dem letzten Tachostand (auch von arbeitsfreien Tagen) – Eingabe überschreibt' : 'Berechnet: Tacho Ende − Tacho Anfang – Eingabe überschreibt'; return; }
+      if (ref[0] === 'X' && isImport0(oc)) { inp.value = ''; inp.placeholder = ''; inp.classList.remove('ovr'); inp.title = ''; return; } // 0 km aus der Excel-Datei: leer wie im Ausdruck
       if (inp.dataset.formula) {
         const auto = disp(m, ref);
         inp.value = ov ? disp(m, ref) : '';
@@ -2514,6 +2555,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       for (const k of [-1, 0, 1]) { const x = isoAddDays(iso, k); if (x <= today) dates.add(x); }
     }
     const idx = dates.size ? odoIndex() : {};
+    const wbs = {}; const wOf = y => wbs[y] || (wbs[y] = M.buildWorkbook(TPL, state.years[y])); // immer frisch: wb kann nach einem Cloud-Abgleich veraltet sein
     for (const iso of [...dates].sort()) {
       const t = idx[iso]; if (!t) continue;
       const ys = state.years[t.y]; ys.months = ys.months || {};
@@ -2533,6 +2575,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         want = { s: sp.s }; if (sp.e !== null && sp.e > sp.s) want.e = sp.e;
       }
       if (sp.off) { if (want && want.km) info.off.push({ iso, t, want }); want = null; }
+      // arbeitsfreier Tag: Tachostände ja, gefahrene km nein (Feld bleibt leer, auch im Ausdruck)
+      let kmFrei = null;
+      if (want && want.km !== undefined) { let fr = false; try { fr = arbeitsfrei(wOf(t.y), t.sheet, r); } catch (e) { fr = false; } if (fr) { kmFrei = want.km; delete want.km; } }
       const manual = {};
       // eigene Tachowerte der Zeile → die daraus berechneten km gelten als eigene Eingabe (Abweichung statt überschreiben)
       const eigenW = c => c !== undefined && !isAutoCell(c);
@@ -2546,10 +2591,11 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         if (w !== undefined) { if (!isOdoCell(cur) || cur.v !== w) { mo[ref] = Object.assign({ v: w, src: 'odo' }, w0); changed = true; } }
         else if (isOdoCell(cur)) { if (cur.was0) mo[ref] = { v: 0 }; else delete mo[ref]; changed = true; }
       }
-      if (want && want.km && Object.keys(manual).length) {
+      if (want && (want.km || kmFrei) && Object.keys(manual).length) {
         const mv = c => c && typeof c.v === 'number' ? c.v : null;
-        const diff = refs.filter(([, k]) => manual[k] && want[k] !== undefined && (manual[k].f || mv(manual[k]) !== want[k])).map(([, k]) => k);
-        if (diff.length) info.conflicts.push({ iso, t, want, mine: { km: mv(manual.km), s: mv(manual.s), e: mv(manual.e) }, diff });
+        const cmp = kmFrei !== null ? Object.assign({}, want, { km: 0 }) : want; // arbeitsfrei: der km-Stand verlangt keine km
+        const diff = refs.filter(([, k]) => manual[k] && cmp[k] !== undefined && (manual[k].f || mv(manual[k]) !== cmp[k])).map(([, k]) => k);
+        if (diff.length) info.conflicts.push({ iso, t, frei: kmFrei !== null, want: kmFrei !== null ? Object.assign({}, want, { km: kmFrei }) : want, mine: { km: mv(manual.km), s: mv(manual.s), e: mv(manual.e) }, diff });
       }
     }
     odoInfo = info;
@@ -2579,7 +2625,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   function odoTake(iso) {
     const t = odoIndex()[iso]; if (!t) return;
     const mo = (state.years[t.y].months || {})[t.sheet] || {};
-    for (const ref of ['X' + t.row, 'W' + t.row, 'W' + (t.row + 1)]) if (mo[ref] !== undefined && !isAutoCell(mo[ref])) delete mo[ref];
+    for (const ref of ['X' + t.row, 'W' + t.row, 'W' + (t.row + 1)]) if (mo[ref] !== undefined && !isAutoCell(mo[ref]) && !isImport0(mo[ref])) delete mo[ref];
     applyOdo(); rebuild(); save(); render();
   }
   function odoCan() { if (cloud && (!cloud.ready || cloud.readonly)) { toast('Speicher nicht verbunden – bitte später erneut versuchen.', true); return false; } return true; }
@@ -2629,7 +2675,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (typeof e === 'number') lastE = e;
     }
     if (tw.length) es.push(...tw);
-    if (cs.length) h += `<div class="ogrp"><div class="ogl">Abweichungen zu Ihren Eingaben</div>${cs.map(c => `<div class="orow">${day(c.iso)} <span>Ihre Eingabe ${c.mine.km !== null ? kmFmt(c.mine.km) + ' km' : '–'}${c.diff.includes('s') || c.diff.includes('e') ? ` (Tacho ${c.mine.s !== null ? kmFmt(c.mine.s) : 'ƒ'} → ${c.mine.e !== null ? kmFmt(c.mine.e) : 'ƒ'})` : ''} · km-Stand ${kmFmt(c.want.km)} km (${kmFmt(c.want.s)} → ${kmFmt(c.want.e)})</span><button class="btn sm" data-otake="${c.iso}">km-Stand übernehmen</button></div>`).join('')}</div>`;
+    if (cs.length) h += `<div class="ogrp"><div class="ogl">Abweichungen zu Ihren Eingaben</div>${cs.map(c => `<div class="orow">${day(c.iso)} <span>Ihre Eingabe ${c.mine.km !== null ? kmFmt(c.mine.km) + ' km' : '–'}${c.diff.includes('s') || c.diff.includes('e') ? ` (Tacho ${c.mine.s !== null ? kmFmt(c.mine.s) : 'ƒ'} → ${c.mine.e !== null ? kmFmt(c.mine.e) : 'ƒ'})` : ''} · km-Stand ${c.frei ? `${kmFmt(c.want.s)} → ${kmFmt(c.want.e)} (arbeitsfrei – keine km)` : `${kmFmt(c.want.km)} km (${kmFmt(c.want.s)} → ${kmFmt(c.want.e)})`}</span><button class="btn sm" data-otake="${c.iso}">km-Stand übernehmen</button></div>`).join('')}</div>`;
     if (es.length) h += `<div class="ogrp bad"><div class="ogl">Bitte prüfen</div>${es.map(c => `<div class="orow">${day(c.iso)} <span>${esc(c.msg)}</span></div>`).join('')}</div>`;
     if (os.length) h += `<div class="ogrp"><div class="ogl">Ausgenommene Tage</div>${os.map(c => `<div class="orow">${day(c.iso)} <span>km-Stand ${kmFmt(c.want.km)} km</span><button class="btn sm" data-oinc="${c.iso}">wieder übernehmen</button></div>`).join('')}</div>`;
     // Ablesungen dieses Abrechnungsmonats
