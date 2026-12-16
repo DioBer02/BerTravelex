@@ -976,3 +976,22 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 .bscode{margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--acc2)}
 .bscode p{margin:0 0 8px}
 .bscode .in2,.bsext .in2{width:100%;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+/* Eigene Belegkategorien (Scanner) */
+.cat.eig .cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.cat.eig{padding-right:30px}
+.cat .kx{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:22px;height:22px;display:grid;place-items:center;border-radius:7px;font-size:11px;color:var(--ink2);opacity:.55}
+.cat .kx:hover,.cat .kx:focus-visible{opacity:1;background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.cat.neu{border-style:dashed;color:var(--ink2)}
+.cat.neu .ci{background:var(--acc2);color:var(--acc)}
+.cat.neu.act{border-color:var(--acc);color:var(--acc)}
+.katneu{margin-top:10px;border:1.5px dashed var(--acc3,var(--line));border-radius:12px;padding:10px 12px;background:var(--surf);display:flex;flex-direction:column;gap:8px}
+.katneu .kn1{display:flex;gap:8px;align-items:center}
+.katneu .kn1 .in2{flex:1;min-width:0}
+.katneu .kico{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--acc2);font-size:20px;flex:none}
+.kicos{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:4px}
+.kicb{height:38px;border:1.5px solid var(--line);background:var(--card);border-radius:9px;font-size:19px;cursor:pointer;padding:0}
+.kicb:hover{border-color:var(--acc3,var(--acc))}
+.kicb.act{border-color:var(--acc);background:var(--acc2)}
+.fcol .katneu .kbase{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px 8px;align-items:center;justify-content:flex-start;text-align:left;font-size:13px;font-weight:600;color:var(--ink2)}
+.fcol .katneu .kbase .in2{flex:1;min-width:160px}
+.cat{min-width:0}

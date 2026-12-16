@@ -988,6 +988,25 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 .bscode{margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--acc2)}
 .bscode p{margin:0 0 8px}
 .bscode .in2,.bsext .in2{width:100%;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+/* Eigene Belegkategorien (Scanner) */
+.cat.eig .cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.cat.eig{padding-right:30px}
+.cat .kx{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:22px;height:22px;display:grid;place-items:center;border-radius:7px;font-size:11px;color:var(--ink2);opacity:.55}
+.cat .kx:hover,.cat .kx:focus-visible{opacity:1;background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.cat.neu{border-style:dashed;color:var(--ink2)}
+.cat.neu .ci{background:var(--acc2);color:var(--acc)}
+.cat.neu.act{border-color:var(--acc);color:var(--acc)}
+.katneu{margin-top:10px;border:1.5px dashed var(--acc3,var(--line));border-radius:12px;padding:10px 12px;background:var(--surf);display:flex;flex-direction:column;gap:8px}
+.katneu .kn1{display:flex;gap:8px;align-items:center}
+.katneu .kn1 .in2{flex:1;min-width:0}
+.katneu .kico{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--acc2);font-size:20px;flex:none}
+.kicos{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:4px}
+.kicb{height:38px;border:1.5px solid var(--line);background:var(--card);border-radius:9px;font-size:19px;cursor:pointer;padding:0}
+.kicb:hover{border-color:var(--acc3,var(--acc))}
+.kicb.act{border-color:var(--acc);background:var(--acc2)}
+.fcol .katneu .kbase{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px 8px;align-items:center;justify-content:flex-start;text-align:left;font-size:13px;font-weight:600;color:var(--ink2)}
+.fcol .katneu .kbase .in2{flex:1;min-width:160px}
+.cat{min-width:0}
 </style>
 <script>try{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}catch(e){}</script>
 <script>window.RK_SERVER=true</script>
@@ -4079,10 +4098,11 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
     $('#mbPrev').onclick = () => stepMonth(-1); $('#mbNext').onclick = () => stepMonth(1); $('#topHeute').onclick = () => goToday(); $('#topPrev').onclick = () => stepMonth(-1); $('#topNext').onclick = () => stepMonth(1);
     $('#yPrev').onclick = () => stepYear(-1);
     $('#yNext').onclick = () => stepYear(1);
-    $('#btnInfo').onclick = () => { drawer(false); if (!Y()) return; state.ui.view = 'info'; save(); render(); };
-    $('#btnData').onclick = () => { drawer(false); openDataDialog(); };
+    // Erneuter Klick auf ⚙ / ⇅ / 🎨 schließt das gerade offene Fenster wieder
+    $('#btnInfo').onclick = () => { drawer(false); if (!Y()) return; state.ui.view = state.ui.view === 'info' ? 'month' : 'info'; save(); render(); };
+    $('#btnData').onclick = () => { drawer(false); if (modalArt() === 'data') { if (!modalBusy($('#modal'))) $('#modal').classList.add('hidden'); return; } openDataDialog(); };
     $('#mMenu').onclick = () => drawer(!$('#app').classList.contains('drawer'));
-    $('#btnDesign').onclick = () => { drawer(false); openLookDialog(); };
+    $('#btnDesign').onclick = () => { drawer(false); if (modalArt() === 'look') { if (!modalBusy($('#modal'))) $('#modal').classList.add('hidden'); return; } openLookDialog(); };
     $('#btnModus').onclick = () => setModus(isDark() ? 'light' : 'dark');
     $('#mModus').onclick = () => setModus(isDark() ? 'light' : 'dark');
     applyModus();
@@ -4092,8 +4112,13 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
     $('#mNext').onclick = () => stepMonth(1);
   }
   function drawer(open) { $('#app').classList.toggle('drawer', !!open); }
+  // Welches Fenster gerade in #modal offen ist ('data' = Import/Export, 'look' = Aussehen), sonst ''
+  function modalArt() { const m = $('#modal'), b = m && !m.classList.contains('hidden') && m.firstElementChild; return (b && b.dataset.art) || ''; }
+  const NAV_ART = { btnData: 'data', btnDesign: 'look' };
+  // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
+  const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.7';
+  const APP_VERSION = 'v2.8';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -4158,7 +4183,7 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
     const row = (k, map, pre, cur) => Object.entries(map).map(([key, [n, c]]) => sw(k, pre + key, n, c, cur)).join('');
     const draw = () => {
       const d = designOf();
-      modal.innerHTML = `<div class="mbox look">
+      modal.innerHTML = `<div class="mbox look" data-art="look">
 <h2>Aussehen <span class="muted" style="font-size:13px;font-weight:500">– gilt für dieses Gerät</span></h2>
 <div class="grp"><div class="gl">Modus</div><div class="seg"><button class="${modus === 'light' ? 'act' : ''}" data-modus="light">☀ Hell</button><button class="${modus === 'dark' ? 'act' : ''}" data-modus="dark">☾ Dunkel</button><button class="${modus === '' ? 'act' : ''}" data-modus="">◐ Automatisch</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Automatisch = wie das Gerät eingestellt ist</div></div>
 <div class="grp"><div class="gl">Aufbau</div><div class="seg"><button class="${d === 'a' ? 'act' : ''}" data-des="a">▥ Seitenleiste</button><button class="${d === 'b' ? 'act' : ''}" data-des="b">▤ Leiste oben</button></div></div>
@@ -4861,7 +4886,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
     const go = $('[data-go]', modal);
     if (go) go.onclick = () => { const x = sel(); if (!x) return; modal.classList.add('hidden'); doPrint(x.months, x.pages, x.rec); };
-    const busy = async (btn, fn) => { const t = btn.innerHTML; btn.disabled = true; btn.textContent = 'Erstelle PDF …'; try { await fn(); } finally { btn.disabled = false; btn.innerHTML = t; } };
+    const busy = async (btn, fn) => { const t = btn.innerHTML; btn.disabled = true; btn.dataset.busy = '1'; btn.textContent = 'Erstelle PDF …'; try { await fn(); } finally { btn.disabled = false; delete btn.dataset.busy; btn.innerHTML = t; } };
     $('[data-pdf]', modal).onclick = e => { const x = sel(); if (!x) return; busy(e.currentTarget, async () => { const r = await makePdf(x.months, x.pages, x.rec); if (!r) return; if (await saveFile(r.name, r.blob)) { modal.classList.add('hidden'); toast('PDF gespeichert.'); } }); };
     const sh = $('[data-share]', modal);
     if (sh) sh.onclick = e => { const x = sel(); if (!x) return; busy(e.currentTarget, async () => { const r = await makePdf(x.months, x.pages, x.rec); if (!r) return; try { await navigator.share({ files: [new File([r.blob], r.name, { type: 'application/pdf' })], title: r.name }); modal.classList.add('hidden'); } catch (err) { if (err && err.name !== 'AbortError') toast('Teilen nicht möglich – bitte „PDF speichern“ verwenden.', true); } }); };
@@ -5078,7 +5103,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   function openDataDialog() {
     const modal = $('#modal');
     const where = cloud ? 'Die Daten werden zusätzlich automatisch und privat in Ihrem Claude-Konto gespeichert (PC und Handy synchron).' : ARTIFACT ? 'Achtung: Der Online-Speicher ist in dieser Ansicht nicht verfügbar – Daten nur bis zum Schließen.' : 'Die Daten werden zusätzlich automatisch in diesem Browser gespeichert.';
-    modal.innerHTML = `<div class="mbox">
+    modal.innerHTML = `<div class="mbox" data-art="data">
 <h2>Import / Export</h2>
 <div class="grp"><div class="gl">Datensicherung</div>
 <p class="muted">Alle Jahre, Stammdaten und Einträge als Datei sichern oder wiederherstellen. ${where}</p>
@@ -5377,14 +5402,14 @@ ${bsGruppe()}
     if (b) b.onclick = async () => {
       if (!canWrite()) return;
       const ber = bsBereich(); if (!ber) { toast('Noch kein Abrechnungsjahr angelegt.', true); return; }
-      const t = b.innerHTML; b.disabled = true; b.textContent = '📅 Kalender wird gelesen …';
+      const t = b.innerHTML; b.disabled = true; b.dataset.busy = '1'; b.textContent = '📅 Kalender wird gelesen …';
       try {
         const r = await window.BT_SHIM.kalender(ber.von, ber.bis);
         if (!bsDialogOffen(b, modal)) return; // Fenster inzwischen geschlossen – keinen anderen Dialog ersetzen
         if (!r || !r.ok) { toast((r && r.msg) || 'Kalender nicht abrufbar.', true); return; }
         bsVorschau(r.termine || [], ber, 'Google-Kalender „Familie“');
       } catch (e) { if (bsDialogOffen(b, modal)) toast('Kalender nicht abrufbar: ' + (e.message || e), true); }
-      finally { if (b.isConnected) { b.disabled = false; b.innerHTML = t; } }
+      finally { delete b.dataset.busy; if (b.isConnected) { b.disabled = false; b.innerHTML = t; } }
     };
     const bm = $('#bsMcp', modal);
     if (bm) {
@@ -5398,14 +5423,14 @@ ${bsGruppe()}
         if (!canWrite()) return;
         const ber = bsBereich(); if (!ber) { toast('Noch kein Abrechnungsjahr angelegt.', true); return; }
         const mcp = bsMcpNs; if (!mcp) return;
-        const t = bm.innerHTML; bm.disabled = true; bm.textContent = '📅 Kalender wird gelesen …';
+        const t = bm.innerHTML; bm.disabled = true; bm.dataset.busy = '1'; bm.textContent = '📅 Kalender wird gelesen …';
         try {
           const r = await bsMcpTermine(mcp, ber);
           if (!bsDialogOffen(bm, modal)) return; // Fenster inzwischen geschlossen – keinen anderen Dialog ersetzen
           bsVorschau(r.termine, ber, 'Google-Kalender „Familie“');
           if (r.unvollstaendig) toast('Sehr viele Termine – es wurden nicht alle gelesen. Bitte ggf. die .ics-Datei wählen.', true);
         } catch (e) { if (bsDialogOffen(bm, modal)) toast(bsMcpFehler(e), true); }
-        finally { if (bm.isConnected) { bm.disabled = false; bm.innerHTML = t; } }
+        finally { delete bm.dataset.busy; if (bm.isConnected) { bm.disabled = false; bm.innerHTML = t; } }
       };
     }
     bsExtVerdrahten(modal);
@@ -5440,13 +5465,13 @@ ${bsGruppe()}
       const ber = bsBereich(); if (!ber) { toast('Noch kein Abrechnungsjahr angelegt.', true); return; }
       const v = bsExtLesen(); if (!v) { openDataDialog(); return; }
       const bisJ = +ber.bis.slice(0, 4); if (+ber.von.slice(0, 4) < bisJ - 6) ber.von = `${bisJ - 6}-12-21`; // höchstens 6 Abrechnungsjahre (Grenze des Servers)
-      const t = ex.innerHTML; ex.disabled = true; ex.textContent = '📅 Kalender wird gelesen …';
+      const t = ex.innerHTML; ex.disabled = true; ex.dataset.busy = '1'; ex.textContent = '📅 Kalender wird gelesen …';
       try {
         const termine = await bsExtHolen(v, ber, () => { if (ex.isConnected) ex.textContent = '📅 Server wird geweckt (bis 1 Minute) …'; });
         if (!bsDialogOffen(ex, modal)) return;
         bsVorschau(termine, ber, 'Google-Kalender „Familie“ (über Ihren Server)');
       } catch (e) { if (bsDialogOffen(ex, modal)) toast(e.message || 'Kalender nicht abrufbar.', true); }
-      finally { if (ex.isConnected) { ex.disabled = false; ex.innerHTML = t; } }
+      finally { delete ex.dataset.busy; if (ex.isConnected) { ex.disabled = false; ex.innerHTML = t; } }
     };
     // eigene App: Zugangscode für die Desktop-Datei verwalten
     const kb = $('#bsKey', modal), kd = $('#bsKeyDel', modal), ki = $('#bsKeyInfo', modal), ko = $('#bsKeyOut', modal);
@@ -5459,7 +5484,7 @@ ${bsGruppe()}
     window.BT_SHIM.info().then(me => zeigeStand(me && me.kalSchluessel), () => { if (ki.isConnected) ki.textContent = '🔑 Zugangscode für die Desktop-Datei: Stand gerade nicht abrufbar (offline?).'; });
     kb.onclick = async () => {
       if (kb.dataset.da && !(await askConfirm('Neuen Zugangscode erzeugen? Der alte gilt dann nicht mehr – die Desktop-Datei braucht den neuen Code.', 'Erzeugen'))) return;
-      kb.disabled = true;
+      kb.disabled = true; kb.dataset.busy = '1';
       try {
         const r = await window.BT_SHIM.kalSchluessel(true);
         if (!r || !r.ok) throw new Error((r && r.msg) || 'Zugangscode konnte nicht erzeugt werden.');
@@ -5472,14 +5497,14 @@ ${bsGruppe()}
           catch (e) { inp.focus(); inp.select(); try { document.execCommand('copy'); toast('Zugangscode kopiert.'); } catch (e2) { toast('Bitte den markierten Code mit Strg+C kopieren.', true); } }
         };
       } catch (e) { toast(e.message || 'Zugangscode konnte nicht erzeugt werden.', true); }
-      finally { kb.disabled = false; }
+      finally { kb.disabled = false; delete kb.dataset.busy; }
     };
     kd.onclick = async () => {
       if (!(await askConfirm('Zugangscode löschen? Die Desktop-Datei kann dann nicht mehr abgleichen, bis Sie einen neuen Code erzeugen.', 'Löschen'))) return;
-      kd.disabled = true;
+      kd.disabled = true; kd.dataset.busy = '1';
       try { const r = await window.BT_SHIM.kalSchluessel(false); if (!r || !r.ok) throw new Error((r && r.msg) || 'Löschen fehlgeschlagen.'); zeigeStand(null); if (ko.isConnected) ko.innerHTML = ''; toast('Zugangscode gelöscht.'); }
       catch (e) { toast(e.message || 'Löschen fehlgeschlagen.', true); }
-      finally { kd.disabled = false; }
+      finally { kd.disabled = false; delete kd.dataset.busy; }
     };
   }
   function bsVorschau(termine, ber, quelle) {
@@ -5710,6 +5735,42 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     { k: 'sonst', label: 'Sonstiges', col: 'AF', nr: 'AG', ico: '📎', clr: '#10b981' },
   ];
   const CAT = Object.fromEntries(CATS.map(c => [c.k, c]));
+  // Eigene Kategorien: nur Name und Symbol am Beleg (r.kat = { n, i }); der Betrag kommt in die Spalte der
+  // gewählten Excel-Kategorie (r.cat, Standard „Sonstiges“) – der Ausdruck bleibt damit exakt wie in Excel.
+  // Liste = auf diesem Gerät angelegte + alle, die an Belegen vorkommen (damit kommen sie auch auf andere Geräte).
+  const KAT_KEY = 'bt-kats', KAT_AUS_KEY = 'bt-kats-aus';
+  const KAT_ICOS = ['🏷', '🛣', '🚆', '🚕', '🚌', '✈', '🎫', '⛴', '🔌', '☕', '🥐', '🛒', '📦', '🧰', '🛠', '💻', '📱', '🖨', '✉', '📚', '🎁', '💊', '👕', '🧴', '💡', '🧯', '🪪', '🏨', '🍺', '⭐'];
+  const KAT_LEN = 30;
+  const katName = v => String(v === null || v === undefined ? '' : v).replace(/[\u0000-\u001f\u007f<>\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, KAT_LEN);
+  const katIco = (v, dflt) => typeof v === 'string' && v && v.length <= 8 && !/[\s<>&"'`]/.test(v) ? v : dflt;
+  const katKey = n => katName(n).toLocaleLowerCase('de');
+  function katGelesen(r) { const k = r && r.kat; if (!k || typeof k !== 'object') return null; const n = katName(k.n); return n ? { n, i: katIco(k.i, '🏷') } : null; }
+  // Anzeige-Kategorie eines Belegs (eigene Kategorie: Name/Symbol, Spalte/Farbe der Excel-Kategorie)
+  function rCat(r) {
+    const b = CAT[r && r.cat] || CAT.sonst; const k = katGelesen(r);
+    return k ? Object.assign({}, b, { label: k.n, short: k.n, ico: k.i, eigen: true }) : b;
+  }
+  function katLokal() { try { const a = JSON.parse(lsGet(KAT_KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function katAus() { try { const a = JSON.parse(lsGet(KAT_AUS_KEY)); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch (e) { return []; } }
+  function eigeneKats() {
+    const out = [], seen = new Set(), aus = new Set(katAus());
+    const add = (n, i, b) => { n = katName(n); const key = n.toLocaleLowerCase('de'); if (!n || seen.has(key) || aus.has(key)) return; seen.add(key); out.push({ n, i: katIco(i, '🏷'), b: CAT[b] ? b : 'sonst' }); };
+    for (const k of katLokal()) if (k && typeof k === 'object') add(k.n, k.i, k.b);
+    const rs = []; for (const ys of Object.values(state.years || {})) for (const r of Object.values((ys && ys.receipts) || {})) if (r && r.kat) rs.push(r);
+    rs.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+    for (const r of rs) { const k = katGelesen(r); if (k) add(k.n, k.i, r.cat); }
+    return out;
+  }
+  function katMerken(n, i, b) {
+    const key = katKey(n); const l = katLokal().filter(k => k && katKey(k.n) !== key);
+    l.push({ n: katName(n), i: katIco(i, '🏷'), b: CAT[b] ? b : 'sonst' }); lsSet(KAT_KEY, JSON.stringify(l.slice(-60)));
+    lsSet(KAT_AUS_KEY, JSON.stringify(katAus().filter(x => x !== key)));
+  }
+  function katEntfernen(n) {
+    const key = katKey(n);
+    lsSet(KAT_KEY, JSON.stringify(katLokal().filter(k => k && katKey(k.n) !== key)));
+    const a = katAus(); if (!a.includes(key)) { a.push(key); lsSet(KAT_AUS_KEY, JSON.stringify(a.slice(-200))); }
+  }
   const PAPERS = [['57mm', '57 mm'], ['80mm', '80 mm'], ['A6', 'A6'], ['A5', 'A5'], ['A4', 'A4'], ['custom', 'Eigene']];
   const round2 = v => Math.round(v * 100) / 100;
   const euro = v => E.formatValue(v, '#,##0.00 "€"').text;
@@ -6009,7 +6070,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (!canStore()) return;
     pickPhoto(f => openScan(f));
   }
-  const emptyFields = () => ({ date: '', amt: '', vendor: '', cat: null, city: '', nr: '' });
+  const emptyFields = () => ({ date: '', amt: '', vendor: '', cat: null, kat: null, city: '', nr: '' });
   // Beleg ohne Foto erfassen (Foto lässt sich jederzeit ergänzen)
   function addReceipt(preset) {
     if (!canStore()) return;
@@ -6023,7 +6084,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (!canStore()) return;
     const el = scanEl(); el.classList.add('open'); document.body.classList.add('noscroll');
     // Nr.-Feld leer = automatisch: im selben Monat bleibt die Nr., in einem anderen Monat gibt es die nächste freie
-    const f = { date: r.date || '', amt: r.amt ? E.formatValue(r.amt, '0.00').text : '', vendor: r.vendor || '', cat: CAT[r.cat] ? r.cat : 'sonst', city: '', nr: '' };
+    const f = { date: r.date || '', amt: r.amt ? E.formatValue(r.amt, '0.00').text : '', vendor: r.vendor || '', cat: CAT[r.cat] ? r.cat : 'sonst', kat: katGelesen(r), city: '', nr: '' };
     scan = { kind: 'edit', edit: { y, id: rid }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add' };
     assignStep();
   }
@@ -6044,6 +6105,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const d = $('#dlg'); if (d && !d.classList.contains('hidden')) return;
     if (scan.saving) return; // speichert gerade
     e.preventDefault();
+    const kp = $('#scKatNeu'); if (kp && !kp.classList.contains('hidden')) { katNeuZeigen(false); const nb = $('#scCats [data-neu]'); if (nb) nb.focus(); return; } // erst nur „Neue Kategorie“ zuklappen
     if ($('#scCv') && scan.prev) cancelCrop(); else closeScan(); // im Zuschnitt beim Bearbeiten: zurück zum Editor
   });
   function closeScan() {
@@ -6172,7 +6234,13 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   <div class="fcol">
     <div class="readst" id="scRead"></div>
     <div class="gl">Welche Kategorie?</div>
-    <div class="cats" id="scCats">${CATS.map(c => `<button class="cat" style="--cc:${c.clr}" data-c="${c.k}"><span class="ci">${c.ico}</span><span>${esc(c.short || c.label)}</span><span class="sug">Vorschlag</span></button>`).join('')}</div>
+    <div class="cats" id="scCats"></div>
+    <div class="katneu hidden" id="scKatNeu">
+      <div class="kn1"><span class="kico" id="scKIco" aria-hidden="true">🏷</span><input class="in2" id="scKName" maxlength="${KAT_LEN}" placeholder="Neue Kategorie, z. B. Maut" aria-label="Name der neuen Kategorie" autocomplete="off"><button type="button" class="btn sm primary" id="scKOk">Übernehmen</button></div>
+      <div class="gl">Symbol</div>
+      <div class="kicos" id="scKIcos" role="group" aria-label="Symbol wählen">${KAT_ICOS.map(i => `<button type="button" class="kicb" data-ico="${i}" aria-label="Symbol ${i}" aria-pressed="false">${i}</button>`).join('')}</div>
+      <label class="kbase">Betrag in der Abrechnung unter <select class="in2" id="scKBase">${CATS.map(c => `<option value="${c.k}"${c.k === 'sonst' ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
+    </div>
     <div class="frow"><label>Belegdatum<input type="date" class="in2" id="scDate"></label><label>Betrag (€)<input class="in2" id="scAmt" inputmode="decimal" placeholder="0,00"></label></div>
     <div class="frow nrrow"><label>Beleg-Nr.<input class="in2" id="scNr" inputmode="numeric" maxlength="6" placeholder="automatisch"></label><label>Händler / Ort<input class="in2" id="scVen" placeholder="z. B. Aral Heilbronn"></label></div>
     <div class="target" id="scTarget"></div>
@@ -6188,13 +6256,85 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       $$('#scPaper .chip').forEach(b => b.onclick = () => { scan.paper = b.dataset.p; scan.touched.paper = true; processOut(); showOut(); });
       $('#scCw').onchange = e => { const v = parseNum(e.target.value); if (v && v > 20 && v < 500) { scan.customW = v; processOut(); showOut(); } };
     }
-    $$('#scCats .cat').forEach(b => b.onclick = () => { scan.f.cat = b.dataset.c; scan.touched.cat = true; updAssign(); });
+    katZeichnen(); katNeuVerdrahten();
     const bind = (id, key) => { const i = $(id); i.value = scan.f[key] || ''; i.addEventListener('input', () => { scan.f[key] = i.value; scan.touched[key] = true; updAssign(); }); };
     bind('#scDate', 'date'); bind('#scAmt', 'amt'); bind('#scVen', 'vendor'); bind('#scNr', 'nr');
     $('[data-save]', el).onclick = saveScan;
     showOut(); updAssign();
     if (!photo && scan.kind === 'manual' && !scan.readMsg) readStatus('Ohne Foto erfasst – ein Foto kann jederzeit ergänzt werden.', 'info');
     else readStatus();
+  }
+  // Kategorien im Scanner: Excel-Kategorien, eigene Kategorien und „＋ Neue Kategorie“
+  function katZeichnen() {
+    const box = $('#scCats'); if (!box || !scan) return;
+    const eig = eigeneKats();
+    if (scan.f.kat && !eig.some(k => katKey(k.n) === katKey(scan.f.kat.n) && k.b === scan.f.cat)) eig.unshift({ n: katName(scan.f.kat.n), i: katIco(scan.f.kat.i, '🏷'), b: CAT[scan.f.cat] ? scan.f.cat : 'sonst' });
+    scan.eigene = eig;
+    box.innerHTML = CATS.map(c => `<button type="button" class="cat" style="--cc:${c.clr}" data-c="${c.k}"><span class="ci">${c.ico}</span><span>${esc(c.short || c.label)}</span><span class="sug">Vorschlag</span></button>`).join('')
+      + eig.map((k, i) => `<button type="button" class="cat eig" style="--cc:${CAT[k.b].clr}" data-u="${i}" title="${esc(k.n)} – Betrag unter „${esc(CAT[k.b].label)}“"><span class="ci">${esc(k.i)}</span><span class="cn">${esc(k.n)}</span><span class="kx" data-ux="${i}" role="button" tabindex="0" aria-label="Kategorie ${esc(k.n)} aus der Liste entfernen" title="Aus der Liste entfernen">✕</span></button>`).join('')
+      + `<button type="button" class="cat neu" data-neu aria-expanded="${!$('#scKatNeu').classList.contains('hidden')}"><span class="ci">＋</span><span>Neue Kategorie</span></button>`;
+    $$('[data-c]', box).forEach(b => b.onclick = () => { katNeuZeigen(false); katSetzen(b.dataset.c, null); });
+    $$('[data-u]', box).forEach(b => b.onclick = e => {
+      const k = scan.eigene[+b.dataset.u]; if (!k) return;
+      if (e.target.closest('[data-ux]')) { katWeg(k); return; }
+      katNeuZeigen(false); katSetzen(k.b, { n: k.n, i: k.i });
+    });
+    $$('[data-ux]', box).forEach(x => x.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); const k = scan.eigene[+x.dataset.ux]; if (k) katWeg(k); } });
+    $('[data-neu]', box).onclick = () => katNeuZeigen($('#scKatNeu').classList.contains('hidden'));
+    updAssign();
+  }
+  // Kategorie für den Beleg setzen; andere Spalte → Wahl „addieren/ersetzen“ gilt nicht mehr
+  function katSetzen(cat, kat) {
+    if (scan.f.cat !== cat) scan.mode = null;
+    scan.f.cat = cat; scan.f.kat = kat; scan.touched.cat = true; updAssign();
+  }
+  async function katWeg(k) {
+    if (!(await askConfirm(`Kategorie „${k.n}“ aus der Auswahl entfernen? Vorhandene Belege behalten ihre Kategorie und ihren Betrag.`, 'Entfernen'))) return;
+    if (!scan || !$('#scCats')) return;
+    katEntfernen(k.n);
+    if (scan.f.kat && katKey(scan.f.kat.n) === katKey(k.n) && !scan.edit) { scan.f.kat = null; scan.f.cat = null; scan.mode = null; }
+    katZeichnen();
+    const nb = $('#scCats [data-neu]'); if (nb) nb.focus();
+  }
+  function katNeuZeigen(auf) {
+    const p = $('#scKatNeu'); if (!p) return;
+    p.classList.toggle('hidden', !auf);
+    const nb = $('#scCats [data-neu]'); if (nb) { nb.setAttribute('aria-expanded', String(auf)); nb.classList.toggle('act', auf); }
+    const i = $('#scKName');
+    if (auf) { if (i) { i.focus(); try { i.scrollIntoView({ block: 'nearest' }); } catch (e) { /* ignore */ } } }
+    else { scan.neuName = ''; scan.neuBaseTouched = false; scan.neuIcoTouched = false; if (i && i.value) { i.value = ''; updAssign(); } } // zugeklappt = verworfen
+  }
+  function katNeuVerdrahten() {
+    if (!scan.neuIco) scan.neuIco = '🏷';
+    const zeigIco = () => { $('#scKIco').textContent = scan.neuIco; $$('#scKIcos .kicb').forEach(b => { const on = b.dataset.ico === scan.neuIco; b.classList.toggle('act', on); b.setAttribute('aria-pressed', String(on)); }); };
+    $$('#scKIcos .kicb').forEach(b => b.onclick = () => { scan.neuIco = b.dataset.ico; scan.neuIcoTouched = true; zeigIco(); });
+    $('#scKBase').onchange = () => { scan.neuBase = $('#scKBase').value; scan.neuBaseTouched = true; };
+    if (scan.neuBase && CAT[scan.neuBase]) $('#scKBase').value = scan.neuBase;
+    $('#scKOk').onclick = () => katUebernehmen();
+    $('#scKName').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); katUebernehmen(); } };
+    $('#scKName').oninput = () => { scan.neuName = $('#scKName').value; updAssign(); };
+    zeigIco();
+    if (scan.neuName) { $('#scKName').value = scan.neuName; katNeuZeigen(true); updAssign(); } // nach Foto/Zuschnitt: Eingabe bleibt
+  }
+  // Eingegebene neue Kategorie übernehmen: für diesen Beleg wählen und zur Liste hinzufügen
+  function katUebernehmen() {
+    const inp = $('#scKName'); if (!inp || !scan) return true;
+    const n = katName(inp.value);
+    if (!n) { toast('Bitte einen Namen für die neue Kategorie eingeben.', true); inp.focus(); return false; }
+    const std = CATS.find(c => [c.label, c.short, c.k].filter(Boolean).some(x => x.toLocaleLowerCase('de') === n.toLocaleLowerCase('de')));
+    if (std) katSetzen(std.k, null);
+    else {
+      // gleicher Name schon vorhanden: diese Kategorie nehmen (Spalte/Symbol nur ändern, wenn hier bewusst gewählt)
+      const ex = eigeneKats().find(k => katKey(k.n) === katKey(n));
+      const b = scan.neuBaseTouched || !ex ? (CAT[$('#scKBase').value] ? $('#scKBase').value : 'sonst') : ex.b;
+      const ico = scan.neuIcoTouched || !ex ? katIco(scan.neuIco, '🏷') : ex.i;
+      const name = ex ? ex.n : n;
+      katMerken(name, ico, b);
+      katSetzen(b, { n: name, i: ico });
+    }
+    inp.value = ''; katNeuZeigen(false); katZeichnen();
+    const a = $('#scCats .cat.act') || $('#scCats [data-neu]'); if (a) a.focus();
+    return true;
   }
   async function showOut() {
     const box = $('#scImg'); if (!box) return;
@@ -6234,11 +6374,14 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   }
   const serialIso = s => { if (typeof s !== 'number') return ''; const d = new Date(Math.round((s - 25569) * 864e5)); return d.toISOString().slice(0, 10); };
   function updAssign() {
-    $$('#scCats .cat').forEach(b => { b.classList.toggle('act', b.dataset.c === scan.f.cat); b.classList.toggle('isug', !!(scan.read && scan.read.cat === b.dataset.c)); });
+    const fk = scan.f.kat ? katKey(scan.f.kat.n) : '';
+    $$('#scCats [data-c]').forEach(b => { b.classList.toggle('act', !fk && b.dataset.c === scan.f.cat); b.classList.toggle('isug', !!(scan.read && scan.read.cat === b.dataset.c)); });
+    $$('#scCats [data-u]').forEach(b => { const k = (scan.eigene || [])[+b.dataset.u]; b.classList.toggle('act', !!(k && fk && katKey(k.n) === fk && k.b === scan.f.cat)); });
     const tg = $('#scTarget'); if (!tg) return;
     const iso = scan.f.date; const amt = amtValue();
     let h = '', ok = true;
-    if (!scan.f.cat) { h += '<div class="tw">Bitte eine Kategorie wählen.</div>'; ok = false; }
+    const kNeu = $('#scKName'); const neuName = kNeu ? katName(kNeu.value) : '';
+    if (!scan.f.cat && !neuName) { h += '<div class="tw">Bitte eine Kategorie wählen.</div>'; ok = false; }
     if (!iso) { h += '<div class="tw">Bitte das Belegdatum eingeben.</div>'; ok = false; }
     if (amt === undefined) { h += `<div class="tw">${/^-/.test(String(scan.f.amt || '').trim()) || parseNum(String(scan.f.amt || '').trim()) === 0 ? 'Der Betrag muss größer als 0 sein.' : 'Betrag nicht erkannt (z. B. 12,50).'}</div>`; ok = false; }
     else if (amt >= 10000) h += '<div class="tw soft">Ungewöhnlich hoher Betrag – bitte prüfen (Komma statt Punkt?).</div>';
@@ -6266,7 +6409,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
           const ni = $('#scNr'); if (ni) ni.placeholder = `automatisch (${auto})`;
           scan.nr = nr;
           if (nrIn === undefined) { h += '<div class="tw">Beleg-Nr. bitte als Zahl eingeben (z. B. 12).</div>'; ok = false; }
-          h += `<div class="tcell">→ <b>${esc(c.label)}</b> · Beleg Nr. <b>${esc(nr)}</b>${scan.read && scan.read.nr && String(scan.read.nr) === String(nr) ? ' <span class="muted">(handschriftlich auf dem Beleg)</span>' : ''}</div>`;
+          h += `<div class="tcell">→ <b>${esc(c.label)}</b>${scan.f.kat ? ` <span class="muted">(${esc(katName(scan.f.kat.n))})</span>` : ''} · Beleg Nr. <b>${esc(nr)}</b>${scan.read && scan.read.nr && String(scan.read.nr) === String(nr) ? ' <span class="muted">(handschriftlich auf dem Beleg)</span>' : ''}</div>`;
           if (nrIn !== undefined) { const tk = nrTaken(t.y, t.sheet, t.w, nr, ed ? ed.id : null); if (tk) h += `<div class="tw soft">Nr. ${esc(nr)} ist in ${esc(t.sheet)} schon vergeben (${esc(tk)}).</div>`; }
           const edCell = ed && ed.y === t.y && ed.sheet === t.sheet && ed.row === t.row && ed.cat === c.k && ed.ap && ed.ap.ref === ref && round2(ed.amt || 0) > 0;
           if (edCell) {
@@ -6422,6 +6565,12 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     return pl;
   }
   async function saveScan() {
+    const kn = $('#scKName');
+    if (scan && kn && katName(kn.value)) {
+      if (!katUebernehmen()) return;
+      // dort steht schon ein Betrag: erst Ziel und „addieren oder ersetzen“ zeigen, nicht ungefragt buchen
+      if ($('#scTarget .tconf')) { toast('Kategorie übernommen – dort steht schon ein Betrag. Bitte „addieren“ oder „ersetzen“ wählen und erneut speichern.'); return; }
+    }
     if (!scan || !scan.target || !scan.f.cat) { updAssign(); return; }
     const amt = amtValue(); if (amt === undefined) { updAssign(); return; }
     const nrIn = nrValue(); if (nrIn === undefined) { updAssign(); return; }
@@ -6495,6 +6644,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       }
       if (img) { thumbSaved.delete(rid); thumbOk.delete(rid); Object.assign(rec, { color: !!scan.color, paper: scan.paper, mm: [Math.round(scan.size.w), Math.round(scan.size.h)], px: [img.w, img.h], thumb: S.thumb(scan.out, 180, 260) }); delete rec.noimg; }
       else if (!ed) Object.assign(rec, { noimg: true, paper: null, mm: null, px: null, thumb: null });
+      if (scan.f.kat && katName(scan.f.kat.n)) rec.kat = { n: katName(scan.f.kat.n), i: katIco(scan.f.kat.i, '🏷') }; else delete rec.kat;
       receiptsOf(t.y)[rid] = rec;
       state.ui.month = t.sheet; state.ui.view = 'month';
       save();
@@ -6509,7 +6659,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     }
   }
   function doneStep(r) {
-    const el = scanEl(); const c = CAT[r.cat];
+    const el = scanEl(); const c = rCat(r);
     el.innerHTML = `<div class="scanbox done"><div class="dn"><div class="ok">✓</div><h2>Beleg Nr. ${r.nr} gespeichert</h2>
 <p>${esc(c.label)}${r.amt ? ' · <b>' + euro(r.amt) + '</b>' : ''}<br>${esc(isoDe(r.date, true))} · ${esc(r.sheet)} ${esc(r.y)}<br><span class="muted">${r.mm ? `${r.mm[0]} × ${r.mm[1]} mm` : 'ohne Foto'}</span></p>
 <div class="mact"><button class="btn" data-list>Belege ansehen</button>${r.noimg ? '<button class="btn primary" data-more2>＋ Nächster Beleg</button>' : '<button class="btn primary" data-more>📷 Nächster Beleg</button>'}</div><button class="link" data-x>Fertig</button></div></div>`;
@@ -6528,9 +6678,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     else {
       h += '<div class="rgrid">';
       for (const r of list) {
-        const c = CAT[r.cat] || CAT.sonst;
+        const c = rCat(r);
         h += `<div class="rcard" style="--cc:${c.clr}" data-rid="${esc(r.id)}"><button class="rth" data-view aria-label="Beleg ansehen">${r.thumb && /^data:image\/jpeg;base64,/.test(r.thumb) ? `<img src="${r.thumb}" alt="">` : '<span>🧾</span>'}</button>
-<div class="rinf"><div class="rt"><span class="rnr">Nr. ${esc(r.nr)}</span><b>${r.amt ? euro(r.amt) : '–'}</b></div><div class="rcat">${c.ico} ${esc(c.short || c.label)}</div><div class="muted">${esc(isoDe(r.date, true))}</div>${r.vendor ? `<div class="muted ell">${esc(r.vendor)}</div>` : ''}<div class="muted">${r.mm ? esc(r.mm.join(' × ')) + ' mm' : 'ohne Foto'}</div>
+<div class="rinf"><div class="rt"><span class="rnr">Nr. ${esc(r.nr)}</span><b>${r.amt ? euro(r.amt) : '–'}</b></div><div class="rcat">${esc(c.ico)} ${esc(c.short || c.label)}</div><div class="muted">${esc(isoDe(r.date, true))}</div>${r.vendor ? `<div class="muted ell">${esc(r.vendor)}</div>` : ''}<div class="muted">${r.mm ? esc(r.mm.join(' × ')) + ' mm' : 'ohne Foto'}</div>
 <div class="ract"><button class="link" data-view>Ansehen</button><button class="link" data-edit>Bearbeiten</button><button class="link danger" data-del>Löschen</button></div></div></div>`;
       }
       h += '</div>';
@@ -6547,7 +6697,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   }
   async function viewReceipt(y, rid) {
     const r = receiptsOf(y)[rid]; if (!r) return;
-    const c = CAT[r.cat] || CAT.sonst;
+    const c = rCat(r);
     const modal = $('#modal');
     modal.innerHTML = `<div class="mbox rview"><h2>Beleg Nr. ${esc(r.nr)} <span class="muted">· ${esc(c.label)}</span></h2>
 <p class="muted">${esc(isoDe(r.date, true))}${r.amt ? ' · ' + euro(r.amt) : ''}${r.vendor ? ' · ' + esc(r.vendor) : ''} · ${r.mm ? esc(r.mm.join(' × ')) + ' mm' : 'ohne Foto'}</p>
@@ -6622,7 +6772,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   }
   const RLBL = 8.5, RLFONT = { name: 'Arial', sz: 7.5, b: false };
   function receiptLabel(r, part, parts) {
-    const c = CAT[r.cat] || CAT.sonst;
+    const c = rCat(r);
     return [`Beleg Nr. ${r.nr} · ${isoDe(r.date)}`, `${c.short || c.label}${r.amt ? ' · ' + euro(r.amt) : ''}${parts > 1 ? ` (Teil ${part + 1}/${parts})` : ''}`].map(t => R.normText(t));
   }
   const labelWidthMm = (r, part, parts) => Math.max(...receiptLabel(r, part, parts).map(t => R.measure(t, RLFONT))) / MM + 1;
@@ -6681,24 +6831,52 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   // ---------------- Dialoge: Tastatur ----------------
   const visible = el => el && !el.classList.contains('hidden');
   const focusables = root => $$('button:not([disabled]),input:not([disabled]):not([type=hidden]),select,textarea,a[href],[tabindex="0"]', root).filter(x => x.getClientRects().length);
-  let modalOpener = null;
+  // Fokus: wer hat das Fenster geöffnet? (je Fenster getrennt; öffnet ein Dialog sich selbst den Fokus, zählt der davor)
+  const modalOpener = {};
+  let focusNow = null, focusPrev = null;
+  document.addEventListener('focusin', e => { if (e.target !== focusNow) { focusPrev = focusNow; focusNow = e.target; } }, true);
+  const sichtbar = x => !!(x && x.isConnected && x.getClientRects().length);
   function watchModal(id) {
     const el = document.getElementById(id); if (!el) return;
     let was = visible(el);
     new MutationObserver(() => {
       const now = visible(el); if (now === was) return; was = now;
-      if (now) { modalOpener = document.activeElement; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); if (!el.contains(document.activeElement)) { const f = focusables(el); if (f[0]) setTimeout(() => { if (!el.contains(document.activeElement)) f[0].focus(); }, 0); } }
-      else if (modalOpener && modalOpener.isConnected && !visible($('#dlg')) && !visible($('#modal'))) { try { modalOpener.focus(); } catch (e) { /* ignore */ } }
+      if (now) {
+        const a = document.activeElement;
+        modalOpener[id] = a && el.contains(a) ? (focusPrev && !el.contains(focusPrev) ? focusPrev : null) : a;
+        el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+        if (!el.contains(document.activeElement)) { const f = focusables(el); if (f[0]) setTimeout(() => { if (visible(el) && !el.contains(document.activeElement)) f[0].focus(); }, 0); }
+        return;
+      }
+      const op = modalOpener[id]; modalOpener[id] = null;
+      if (!op || !sichtbar(op) || el.contains(op)) return;
+      if ($('#scan.open') && !$('#scan').contains(op)) return; // Scanner liegt darüber: Fokus nicht dahinter setzen
+      const other = id === 'dlg' ? $('#modal') : $('#dlg');
+      if (visible(other) && !other.contains(op)) return; // anderes Fenster noch offen: Fokus bleibt dort
+      const a = document.activeElement; if (a && a !== document.body && !el.contains(a) && sichtbar(a)) return; // schon bewusst woanders hin
+      try { op.focus(); } catch (e) { /* ignore */ }
     }).observe(el, { attributes: true, attributeFilter: ['class'] });
-    if (id === 'modal') el.addEventListener('click', e => { if (e.target === el && !$('[disabled]', el)) el.classList.add('hidden'); });
+    if (id === 'modal') {
+      // nur schließen, wenn der Klick auch auf dem abgedunkelten Rand begann (Text markieren und außerhalb loslassen schließt nicht)
+      let downRand = false;
+      el.addEventListener('pointerdown', e => { downRand = e.target === el; });
+      el.addEventListener('click', e => {
+        const rand = e.target === el && downRand; downRand = false;
+        if (!rand || modalBusy(el)) return;
+        // Klick auf den Rand genau über ⚙ / ⇅ / 🎨: gleiches Fenster → schließen, anderes → wechseln
+        const nav = (document.elementsFromPoint ? document.elementsFromPoint(e.clientX, e.clientY) : []).map(x => x.closest && x.closest('#btnInfo,#btnData,#btnDesign')).find(Boolean);
+        const art = modalArt();
+        el.classList.add('hidden');
+        if (nav && sichtbar(nav) && NAV_ART[nav.id] !== art) nav.click();
+      });
+    }
   }
-  watchModal('modal'); watchModal('dlg');
   document.addEventListener('keydown', e => {
     const dlg = $('#dlg'), mod = $('#modal');
     const top = visible(dlg) ? dlg : visible(mod) ? mod : null; if (!top) return;
     if (e.key === 'Escape') {
       if (top === dlg) { const n = $('[data-n]', dlg); if (n) { e.preventDefault(); e.stopImmediatePropagation(); n.click(); } return; }
-      if ($('[disabled]', mod)) return; // erstellt gerade
+      if (modalBusy(mod)) return; // arbeitet gerade
       e.preventDefault(); e.stopImmediatePropagation(); mod.classList.add('hidden'); return;
     }
     if (e.key === 'Tab') {
@@ -6723,6 +6901,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
 
   // ---------------- Start ----------------
   shell();
+  watchModal('modal'); watchModal('dlg'); // erst nach shell(): vorher gibt es #modal/#dlg noch nicht
   if (!state.ui) state.ui = {};
   if (!startMonat() && !state.years[state.current]) state.current = Object.keys(state.years).sort().pop() || null;
   if (state.current && !MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+state.current);

@@ -362,6 +362,28 @@ async function tippe(p, ref, text) { await p.click(`input[data-ref="${ref}"]`); 
   await A.p.click('#btnDesign'); await A.p.click('[data-modus=""]');
   ok('„Automatisch“ folgt wieder dem Gerät', (await thema()) === null);
   await A.p.click('.mbox.look [data-x]');
+  // v2.7.1: erneuter Klick auf ⚙ / ⇅ / 🎨 schließt das offene Fenster wieder (Klick landet auf dem abgedunkelten Rand)
+  const mOffen = () => A.p.evaluate(() => !document.querySelector('#modal').classList.contains('hidden'));
+  const mitte = async (s) => A.p.$eval(s, (e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  for (const [knopf, name] of [['#btnData', 'Import/Export'], ['#btnDesign', 'Aussehen']]) {
+    await A.p.click(knopf); ok(`${name} öffnet`, await mOffen());
+    const [kx, ky] = await mitte(knopf); await A.p.mouse.click(kx, ky); await A.p.waitForTimeout(150);
+    ok(`${name}: erneuter Klick schließt`, !(await mOffen()));
+  }
+  await A.p.click('#btnInfo'); ok('⚙ öffnet Stammdaten', await A.p.evaluate(() => RKApp.state.ui.view) === 'info');
+  await A.p.click('#btnInfo'); ok('⚙ erneut → zurück zum Monat', await A.p.evaluate(() => RKApp.state.ui.view) === 'month');
+  // v2.7.1: eigene Belegkategorie – Name und Symbol am Beleg, Betrag in der gewählten Excel-Spalte (Ausdruck bleibt wie Excel)
+  const kj = await A.p.evaluate(() => Object.keys(RKApp.state.years).sort().pop());
+  await A.p.evaluate((y) => { RKApp.state.current = y; RKApp.rebuild(); RKApp.state.ui.month = 'März'; RKApp.state.ui.tab = 'belege'; RKApp.state.ui.view = 'month'; RKApp.render(); }, kj);
+  await A.p.click('[data-add]'); await A.p.click('#scCats [data-neu]');
+  await A.p.fill('#scKName', 'Maut'); await A.p.click('#scKIcos [data-ico="🛣"]'); await A.p.click('#scKOk');
+  ok('eigene Kategorie gewählt', /Maut/.test(await A.p.$eval('#scCats .cat.act', (e) => e.textContent)));
+  await A.p.fill('#scDate', `${kj}-03-10`); await A.p.fill('#scAmt', '4,20'); await A.p.waitForTimeout(100);
+  await A.p.click('[data-save]'); await A.p.waitForSelector('.scanbox.done');
+  const kbel = await A.p.evaluate((y) => Object.values(RKApp.state.years[y].receipts).find((r) => r.kat), kj);
+  ok("Beleg mit eigener Kategorie in Spalte Sonstiges", kbel && kbel.kat.n === "Maut" && kbel.kat.i === "🛣" && kbel.cat === "sonst" && /^AF\d+$/.test(kbel.ap.ref), kbel);
+  await A.p.click('.scanbox.done [data-list]');
+  ok('Belegliste zeigt 🛣 Maut', (await A.p.$$eval('.rcard .rcat', (x) => x.map((e) => e.textContent))).includes('🛣 Maut'));
   await A.p.goto(URL0 + '/logout'); ok('Abmelden → Anmeldeseite', /\/login/.test(A.p.url()));
 
   const errs = [...A.p.errs, ...B.p.errs];
