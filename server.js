@@ -472,8 +472,8 @@ const server = http.createServer((req, res) => {
 });
 
 // ---------- Wach halten ----------
-// Render (kostenlos) schläft nach 15 Minuten ohne Aufruf. Um 05:00 muss der Server wach sein: Die GitHub-Aufgabe
-// „Server wecken“ ruft ihn vorher auf, danach hält er sich in diesen Zeiten selbst wach.
+// Render (kostenlos) schläft nach 15 Minuten ohne Aufruf. Die GitHub-Aufgabe „Server wecken“ ruft ihn zu Beginn der
+// Wach-Zeiten (04:45–07:30, 18:00–22:00, sonntags 11–13 Uhr, lib/zeitplan.js) auf, danach hält er sich selbst wach.
 const SELF_URL = (env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
 let timers = [];
 // Vor jeder neuen Version eine Sicherung aller Daten anlegen (backup/version-<alt>-zu-<neu>-<Zeit>/), damit ein Update nie Daten kosten kann
