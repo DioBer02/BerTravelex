@@ -37,6 +37,20 @@
     const y = String(SEED.year);
     return { version: 1, current: y, years: { [y]: { info: {}, months: JSON.parse(JSON.stringify(SEED.months)), signature: null } }, odo: {}, ui: { month: guessMonth(+y), tab: 'reise' } };
   }
+  // Abrechnungsmonat von heute (ab dem 21. zählt der nächste Monat, ab 21.12. Januar des Folgejahres)
+  function heuteAbrechnung() {
+    const d = new Date(); let m = d.getMonth(), y = d.getFullYear();
+    if (d.getDate() > 20) { m += 1; if (m > 11) { m = 0; y += 1; } }
+    return { y: String(y), month: MONTHS[m] };
+  }
+  // Beim Start den heutigen Abrechnungsmonat öffnen, wenn es das Jahr gibt (sonst wirkt z. B. ein neu angelegtes,
+  // noch leeres Folgejahr, als wären die Daten weg) – danach bleibt die eigene Auswahl, bis die App neu geöffnet wird
+  function startMonat() {
+    const h = heuteAbrechnung();
+    if (!state.years[h.y]) return false;
+    state.current = h.y; state.ui.month = h.month;
+    return true;
+  }
   function guessMonth(year) {
     const d = new Date(); const day = d.getDate(); let m = d.getMonth(); let y = d.getFullYear();
     if (day > 20) { m += 1; if (m > 11) { m = 0; y += 1; } }
@@ -282,7 +296,7 @@
     syncStatus();
     if (first) {
       const ys = Object.keys(state.years).sort();
-      if (!state.years[state.current]) state.current = ys.length ? ys[ys.length - 1] : null;
+      if (!startMonat() && !state.years[state.current]) state.current = ys.length ? ys[ys.length - 1] : null;
       if (state.current && !MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+state.current);
       if (state.current) rebuild();
       render();
@@ -3018,7 +3032,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   // ---------------- Start ----------------
   shell();
   if (!state.ui) state.ui = {};
-  if (!state.years[state.current]) state.current = Object.keys(state.years).sort().pop() || null;
+  if (!startMonat() && !state.years[state.current]) state.current = Object.keys(state.years).sort().pop() || null;
   if (state.current && !MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+state.current);
   rebuild();
   render();
