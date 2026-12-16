@@ -3639,7 +3639,7 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
     clearTimeout(saveTimer);
     state = s; state.ui = ui; if (state.years[cur]) state.current = cur;
     lastStored = e.newValue;
-    rebuild(); render(); toast('In einem anderen Fenster geändert – Stand übernommen.');
+    rebuild(); render(); hydrateThumbs(); toast('In einem anderen Fenster geändert – Stand übernommen.');
   });
   function flushSave() { persist(); }
   function flushAll() {
@@ -3704,7 +3704,15 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
           if (JSON.stringify(bb[ck]) === JSON.stringify(nn[ck])) continue;
           if (nn[ck] === undefined) { sub[ck] = null; continue; }
           const cell = JSON.parse(JSON.stringify(nn[ck]));
-          if (cell && typeof cell === 'object' && !Array.isArray(cell) && bb[ck] && typeof bb[ck] === 'object') for (const f of Object.keys(bb[ck])) if (!(f in cell)) cell[f] = null;
+          if (cell && typeof cell === 'object' && !Array.isArray(cell) && bb[ck] && typeof bb[ck] === 'object') {
+            // entfernte Felder (auch eine Ebene tiefer, z. B. vorl am km-Stand) ausdrücklich löschen
+            for (const f of Object.keys(bb[ck])) {
+              if (!(f in cell)) cell[f] = null;
+              else if (cell[f] && typeof cell[f] === 'object' && !Array.isArray(cell[f]) && bb[ck][f] && typeof bb[ck][f] === 'object') for (const g of Object.keys(bb[ck][f])) if (!(g in cell[f])) cell[f][g] = null;
+            }
+            // km-Stand-Tage feldweise: unveränderte Felder nicht mitsenden (sonst überschreibt ein alter Stand fremde Eingaben)
+            if (key === 'd') for (const f of Object.keys(cell)) if (JSON.stringify(cell[f]) === JSON.stringify(bb[ck][f])) delete cell[f];
+          }
           sub[ck] = cell;
         }
         if (Object.keys(sub).length) out[key] = sub;
@@ -3767,7 +3775,11 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
     } else if (p.kind === 'b') {
       ys.receipts = ys.receipts || {};
       const cur = ys.receipts[p.rid];
-      if (!cur || !base || JSON.stringify(cur) === JSON.stringify(base.b)) ys.receipts[p.rid] = remote.b;
+      if (!cur || !base || JSON.stringify(cur) === JSON.stringify(base.b)) {
+        // neues Foto von einem anderen Gerät: altes Bild nicht mehr aus dem Zwischenspeicher zeigen
+        if (cur && remote.b && (JSON.stringify(cur.px) !== JSON.stringify(remote.b.px) || cur.thumb !== remote.b.thumb)) imgCache.delete(p.rid);
+        ys.receipts[p.rid] = remote.b;
+      }
     }
   }
   function applyRemote(snap) {
@@ -3985,7 +3997,7 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
     const o = ovs(sheet)[ref];
     const e = o !== undefined ? o : null;
     if (!e) return '';
-    if (e.f) return '=' + e.f;
+    if (e.f) return '=' + toGermanFormula(e.f);
     const v = e.v; if (v === null || v === undefined) return '';
     const fmt = layout.styleOf(ref).fmt;
     if (typeof v === 'number') {
@@ -4855,12 +4867,13 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         else if (t === '') entry = undefined;
         else entry = entryFromInput(sheet, ref, t, st.fmt === '@' ? 'text' : null);
         if (b && entry && JSON.stringify(entry) === JSON.stringify(b)) entry = undefined;
-        setCell(sheet, ref, entry); ed.remove(); refreshMonth(); renderSide();
+        setCell(sheet, ref, entry); if (sheet === 'Januar' && ref === 'W5' && entry === undefined) rebuild(); // Vorjahres-Tachostand wieder einsetzen
+        ed.remove(); refreshMonth(); renderSide();
       } catch (err) { toast(err.message, true); }
     };
     $('.primary', ed).onclick = apply;
     $('[data-x]', ed).onclick = () => ed.remove();
-    const rs = $('[data-reset]', ed); if (rs) rs.onclick = () => { setCell(sheet, ref, undefined); ed.remove(); refreshMonth(); renderSide(); };
+    const rs = $('[data-reset]', ed); if (rs) rs.onclick = () => { setCell(sheet, ref, undefined); if (sheet === 'Januar' && ref === 'W5') rebuild(); ed.remove(); refreshMonth(); renderSide(); };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') apply(); if (e.key === 'Escape') ed.remove(); });
   }
 
@@ -4970,6 +4983,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if (!CAN_PRINT || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 'p') return;
     if (!wb || !Y() || state.ui.view === 'info') return; // sonst der normale Browser-Druck
     e.preventDefault();
+    { const ae = document.activeElement; if (ae && ae.classList && ae.classList.contains('in')) ae.blur(); } // Eingabe im Feld erst übernehmen
     doPrint([state.ui.month || MONTHS[0]], [0, 1], true);
   });
   // Browser-Menü „Drucken“: aktueller Monat, Belege aus den schon geladenen Bildern
@@ -5080,7 +5094,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if (state.years[y]) { switchYear(String(y)); return; }
     createYear(y);
     state.current = String(y); state.ui.month = MONTHS[0]; state.ui.view = 'month';
-    rebuild(); save(); render(); toast(ys.length ? `Jahr ${y} angelegt – Stammdaten übernommen.` : `Jahr ${y} angelegt – bitte Stammdaten eintragen.`);
+    rebuild(); applyOdo(); save(); render(); toast(ys.length ? `Jahr ${y} angelegt – Stammdaten übernommen.` : `Jahr ${y} angelegt – bitte Stammdaten eintragen.`);
     if (!ys.length) { state.ui.view = 'info'; render(); }
   }
   // Jahr anlegen (Stammdaten und Unterschrift vom aktuellen Jahr, Tachostand vom Dezember des Vorjahres)
@@ -5654,6 +5668,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         }
         wbCache.clear();
         if (Y()) rebuild();
+        if (made.length) applyOdo();
         save(); modal.classList.add('hidden'); render();
         toast(`${n} Urlaubstag(e) eingetragen – ${Object.entries(done).map(([l, c]) => `${l}: ${c}`).join(', ')}${made.length ? ` · Jahr ${made.join(', ')} angelegt` : ''}`);
       };
@@ -5678,13 +5693,13 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         let sig = s.years[y].signature; if (typeof sig === 'string' && sig) sig = await shrinkDataUrl(sig);
         const rc = {};
         for (const [rid, r] of Object.entries(s.years[y].receipts && typeof s.years[y].receipts === 'object' ? s.years[y].receipts : {})) {
-          if (/^[a-z0-9]{4,40}$/.test(rid) && r && typeof r === 'object' && MONTHS.includes(r.sheet)) { rc[rid] = Object.assign({}, r, { id: rid, y }); if (cloud) delete cloud.deleted[`y${y}-b-${rid}`]; }
+          if (/^[a-z0-9]{4,40}$/.test(rid) && r && typeof r === 'object' && MONTHS.includes(r.sheet)) { rc[rid] = Object.assign({}, r, { id: rid, y }); thumbSaved.delete(rid); thumbOk.delete(rid); if (cloud) delete cloud.deleted[`y${y}-b-${rid}`]; }
         }
         // Belege, die nicht in der Sicherung sind, gehören nicht zu den wiederhergestellten Beträgen → entfernen
         for (const rid of Object.keys((state.years[y] || {}).receipts || {})) if (!rc[rid]) { deleteDoc(`y${y}-b-${rid}`); delImage(rid); }
         state.years[y] = { info: s.years[y].info, months: s.years[y].months, signature: sig, receipts: rc };
       }
-      if (s.images && typeof s.images === 'object') for (const [rid, url] of Object.entries(s.images)) { if (typeof url === 'string' && url.startsWith('data:image/')) { try { await putImage(rid, url); } catch (e) { /* Bild fehlt dann */ } } }
+      if (s.images && typeof s.images === 'object') for (const [rid, url] of Object.entries(s.images)) { if (typeof url === 'string' && IMG_RE.test(url)) { try { await putImage(rid, url); } catch (e) { /* Bild fehlt dann */ } } }
       if (s.odo && typeof s.odo === 'object') { state.odo = state.odo || {}; for (const [ym, d] of Object.entries(s.odo)) if (/^\d{4}-\d{2}$/.test(ym) && d && typeof d === 'object') state.odo[ym] = Object.assign({}, state.odo[ym] || {}, d); }
       applyOdo();
       state.current = s.years[s.current] ? String(s.current) : ys[ys.length - 1];
@@ -5818,6 +5833,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (ARTIFACT) return; // ohne Speicher nur in dieser Sitzung
     await idbOp('readwrite', st => st.put(url, rid));
   }
+  const IMG_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/; // ganz geprüft, kommt ungeschützt in <img src>
   async function getImage(rid) {
     if (imgCache.has(rid)) return imgCache.get(rid);
     let url = null;
@@ -5825,7 +5841,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (cloud) { const s = await imgCol().doc(rid).get(); const d = s && s.exists ? s.data() : null; url = d && typeof d.img === 'string' ? d.img : null; }
       else if (!ARTIFACT) url = (await idbOp('readonly', st => st.get(rid))) || null;
     } catch (e) { url = null; }
-    if (url && /^data:image\/(jpeg|png|webp);base64,/.test(url)) imgCache.set(rid, url); else url = null;
+    if (url && IMG_RE.test(url)) imgCache.set(rid, url); else url = null;
     return url;
   }
   // lokale Datei: Vorschaubilder getrennt in IndexedDB
@@ -6108,7 +6124,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   }
   // Foto für den Beleg im Editor aufnehmen/ersetzen
   function photoForEditor() {
-    if (!scan) return;
+    if (!scan || scan.saving) return;
     const keep = scan;
     pickPhoto(f => { if (scan === keep) openScan(f, keep); }, scan.out || scan.hasImg ? 'Foto ersetzen' : 'Foto hinzufügen');
   }
@@ -6127,6 +6143,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if ($('#scCv') && scan.prev) cancelCrop(); else closeScan(); // im Zuschnitt beim Bearbeiten: zurück zum Editor
   });
   function closeScan() {
+    if (scan && scan.saving) return; // speichert gerade – Bild und Beleg müssen zusammenpassen
     if (scan && scan.ctl) try { scan.ctl.abort(); } catch (e) { /* ignore */ }
     scan = null; const el = $('#scan'); if (el) { el.classList.remove('open'); el.innerHTML = ''; }
     document.body.classList.remove('noscroll');
@@ -6697,7 +6714,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       h += '<div class="rgrid">';
       for (const r of list) {
         const c = rCat(r);
-        h += `<div class="rcard" style="--cc:${c.clr}" data-rid="${esc(r.id)}"><button class="rth" data-view aria-label="Beleg ansehen">${r.thumb && /^data:image\/jpeg;base64,/.test(r.thumb) ? `<img src="${r.thumb}" alt="">` : '<span>🧾</span>'}</button>
+        h += `<div class="rcard" style="--cc:${c.clr}" data-rid="${esc(r.id)}"><button class="rth" data-view aria-label="Beleg ansehen">${r.thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.thumb) ? `<img src="${r.thumb}" alt="">` : '<span>🧾</span>'}</button>
 <div class="rinf"><div class="rt"><span class="rnr">Nr. ${esc(r.nr)}</span><b>${r.amt ? euro(r.amt) : '–'}</b></div><div class="rcat">${esc(c.ico)} ${esc(c.short || c.label)}</div><div class="muted">${esc(isoDe(r.date, true))}</div>${r.vendor ? `<div class="muted ell">${esc(r.vendor)}</div>` : ''}<div class="muted">${r.mm ? esc(r.mm.join(' × ')) + ' mm' : 'ohne Foto'}</div>
 <div class="ract"><button class="link" data-view>Ansehen</button><button class="link" data-edit>Bearbeiten</button><button class="link danger" data-del>Löschen</button></div></div></div>`;
       }
@@ -6719,7 +6736,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const modal = $('#modal');
     modal.innerHTML = `<div class="mbox rview"><h2>Beleg Nr. ${esc(r.nr)} <span class="muted">· ${esc(c.label)}</span></h2>
 <p class="muted">${esc(isoDe(r.date, true))}${r.amt ? ' · ' + euro(r.amt) : ''}${r.vendor ? ' · ' + esc(r.vendor) : ''} · ${r.mm ? esc(r.mm.join(' × ')) + ' mm' : 'ohne Foto'}</p>
-<div class="rbig" id="rvImg">${r.noimg ? '<span class="muted">Kein Foto – über „Bearbeiten“ ergänzen.</span>' : '<div class="spin"></div>'}</div>
+<div class="rbig" id="rvImg" data-rid="${esc(rid)}">${r.noimg ? '<span class="muted">Kein Foto – über „Bearbeiten“ ergänzen.</span>' : '<div class="spin"></div>'}</div>
 <div class="mact"><button class="btn ghost danger" data-del>Löschen</button><button class="btn" data-edit>Bearbeiten</button><button class="btn primary" data-x>Schließen</button></div></div>`;
     modal.classList.remove('hidden');
     $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
@@ -6727,7 +6744,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     $('[data-del]', modal).onclick = async () => { if (await deleteReceipt(y, rid)) modal.classList.add('hidden'); };
     if (r.noimg) return;
     const url = await getImage(rid);
-    const box = $('#rvImg'); if (!box) return;
+    const box = $('#rvImg'); if (!box || box.dataset.rid !== rid) return; // inzwischen anderer Beleg geöffnet
     box.innerHTML = url ? `<img src="${url}" alt="Beleg">` : '<span class="muted">Bild nicht verfügbar.</span>';
   }
   // Was beim Löschen mit dem Betrag passiert (vor der Rückfrage und danach mit frischen Daten berechnet)

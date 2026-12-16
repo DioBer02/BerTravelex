@@ -78,7 +78,7 @@ const collOf = (id) => (id.startsWith('odo') ? 'odo' : 'y' + id.slice(1, 5));
 const docPath = (id) => collOf(id) + '/' + id;
 let secrets = { renault: null, kal: null };
 async function loadSecrets() {
-  const r = await backend.get('private/secrets.enc').catch(() => null);
+  const r = await backend.get('private/secrets.enc'); // Lesefehler nicht schlucken: start() versucht es erneut (sonst überschreibt saveSecrets die Datei)
   if (!r) return;
   try { secrets = Object.assign({ renault: null, kal: null }, decrypt(r.buf)); }
   catch (_) { console.warn('private/secrets.enc lässt sich nicht entschlüsseln (APP_PASSWORD geändert?) – Renault meldet sich neu an.'); }
@@ -216,6 +216,7 @@ async function rnTick(now = jetzt()) {
 
 // ---------- Routen ----------
 const fails = new Map();
+const LG = { n: 0, ab: 0 }; // Fehlversuche insgesamt (X-Forwarded-For ist fälschbar)
 async function handle(req, res) {
   const u = new URL(req.url, 'http://x'); const p = u.pathname; const m = req.method;
   if (p === '/healthz') return json(res, 200, { ok: true, version: VERSION, storage: backend.kind, pending: store.pending(), error: store.lastError });
@@ -223,12 +224,13 @@ async function handle(req, res) {
   if (p === '/login' && m === 'GET') return staticFile(res, 'login.html', { cache: 'no-cache' });
   if (p === '/login' && m === 'POST') {
     const ip = ipOf(req); const f = fails.get(ip) || { n: 0, until: 0 };
-    if (f.until > Date.now()) return send(res, 429, 'Zu viele Versuche. Bitte in 15 Minuten nochmal.', { 'Content-Type': 'text/plain; charset=utf-8' });
+    if (Date.now() - LG.ab > 15 * 60000) { LG.ab = Date.now(); LG.n = 0; }
+    if (f.until > Date.now() || LG.n >= 30) return send(res, 429, 'Zu viele Versuche. Bitte in 15 Minuten nochmal.', { 'Content-Type': 'text/plain; charset=utf-8' });
     const body = await readBody(req, 4096);
     const pw = String(new URLSearchParams(body.toString('utf8')).get('password') || '');
     const pb = Buffer.from(pw), ab = Buffer.from(APP_PASSWORD || '');
     const ok = !!APP_PASSWORD && pb.length === ab.length && crypto.timingSafeEqual(pb, ab);
-    if (!ok) { f.n++; if (f.n >= 10) { f.until = Date.now() + 15 * 60000; f.n = 0; } fails.set(ip, f); return redirect(res, '/login?err=1'); }
+    if (!ok) { LG.n++; f.n++; if (f.n >= 10) { f.until = Date.now() + 15 * 60000; f.n = 0; } if (fails.size > 5000) fails.clear(); fails.set(ip, f); return redirect(res, '/login?err=1'); }
     fails.delete(ip);
     return redirect(res, '/', { 'Set-Cookie': sessionCookie(req, sign({ r: 'o', i: Date.now() }), 400 * 86400) });
   }

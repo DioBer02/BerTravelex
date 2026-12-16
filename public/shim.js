@@ -198,7 +198,7 @@
   let firstSyncDone = false;
   async function pull() {
     const j = await api('GET', '/api/sync?epoch=' + encodeURIComponent(S.epoch) + '&since=' + S.rev);
-    const changed = [], removed = [];
+    const changed = [], removed = []; const altMeta = Object.assign({}, S.imgMeta);
     if (j.full) {
       // neuer Server-Stand (Neustart): alles ersetzen
       const next = {}; for (const d of j.docs) if (d.data) next[d.id] = d.data;
@@ -210,6 +210,9 @@
       for (const d of j.docs) { if (d.data) { S.mirror[d.id] = d.data; changed.push(d.id); } else if (d.id in S.mirror) { delete S.mirror[d.id]; removed.push(d.id); } }
       for (const d of j.imgs) { if (d.data) S.imgMeta[d.id] = d.data; else delete S.imgMeta[d.id]; }
     }
+    // Foto auf einem anderen Gerät ersetzt: alte Kopie im Gerätespeicher verwerfen (eigene, noch nicht hochgeladene bleibt)
+    const veraltet = Object.keys(S.imgMeta).filter((id) => altMeta[id] && altMeta[id].h && S.imgMeta[id] && S.imgMeta[id].h && altMeta[id].h !== S.imgMeta[id].h);
+    if (veraltet.length) { const q = await getAll('imgq').catch(() => ({})); await tx('img', 'readwrite', (s) => { for (const id of veraltet) if (!q[id]) s.delete(id); }).catch(() => {}); }
     S.epoch = j.epoch; S.rev = j.rev;
     if (changed.length || removed.length || j.full || !firstSyncDone) await saveMirror(changed, removed);
     firstSyncDone = true;
@@ -319,11 +322,13 @@
       },
     };
   }
+  // nur zusammenfassen, wenn das Ergebnis dasselbe ist wie zwei Schritte nacheinander (gelöschtes Feld + neues Objekt nicht)
+  const mergeOk = (t, p) => Object.entries(p).every(([k, v]) => !isObj(v) || !(k in t) || (isObj(t[k]) && mergeOk(t[k], v)));
   function queueOp(op, id, data) {
     if (S.passiv) throw err('unavailable', 'leoBerTravelex ist in einem anderen Fenster geöffnet – dort weiterarbeiten.');
     // aufeinanderfolgende Änderungen am selben Dokument zusammenfassen (spart Platz offline)
     const last = S.queue[S.queue.length - 1];
-    if (last && last.id === id && op === 'update' && (last.op === 'update' || last.op === 'set' || last.op === 'create') && !last.sending) deepMerge(last.data, clone(data));
+    if (last && last.id === id && op === 'update' && (last.op === 'update' || last.op === 'set' || last.op === 'create') && !last.sending && mergeOk(last.data, data)) deepMerge(last.data, clone(data));
     else if (last && last.id === id && (op === 'set' || op === 'delete') && !last.sending) { last.op = op; last.data = clone(data); }
     else S.queue.push({ n: ++qSeq, op, id, data: clone(data) });
     recompute(); S.viewJs = JSON.stringify(S.view); // eigene Änderung: kein Echo an die App
@@ -380,7 +385,7 @@
             if (!d || typeof d.img !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(d.img)) throw err('invalid_argument', 'Bild ungültig');
             try { await tx(['img', 'imgq'], 'readwrite', (s, q) => { s.put(d.img, id); q.put(qMarke('put'), id); }); }
             catch (e) { const b = dataUrlToBlob(d.img); await api('PUT', '/api/beleg/' + id, b, { type: b.type, timeout: 120000 }); return; } // ohne Gerätespeicher direkt hochladen
-            S.imgMeta[id] = S.imgMeta[id] || { t: 'lokal' };
+            S.imgMeta[id] = { t: 'lokal' };
             flushImages();
           },
           async get() {
