@@ -685,6 +685,7 @@
 <div class="grp"><div class="gl">Aufbau</div><div class="seg"><button class="${d === 'a' ? 'act' : ''}" data-des="a">▥ Seitenleiste</button><button class="${d === 'b' ? 'act' : ''}" data-des="b">▤ Leiste oben</button></div></div>
 <div class="grp"><div class="gl">Monate <span class="muted">(Aufbau „Leiste oben“)</span></div><div class="seg"><button class="${state.ui.mreiter !== 'aus' ? 'act' : ''}" data-mreiter="">▤ Reiterzeile + Auswahlfeld</button><button class="${state.ui.mreiter === 'aus' ? 'act' : ''}" data-mreiter="aus">▾ Nur Auswahlfeld (schmaler)</button></div></div>
 <div class="grp"><div class="gl">Reiter <span class="muted">(Reise · Kfz · Belege · Druck)</span></div><div class="seg"><button class="${state.ui.reiter !== 'rechts' ? 'act' : ''}" data-reiter="">▭ Eigene Zeile</button><button class="${state.ui.reiter === 'rechts' ? 'act' : ''}" data-reiter="rechts">⇥ Rechts neben der Tabelle, schmal</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Spart eine Zeile über der Tabelle (am Handy bleiben die Reiter wie gewohnt).</div></div>
+<div class="grp"><div class="gl">Kennzahlen <span class="muted">(Karten unten mit der Maus ziehen, am Handy lange drücken und ziehen)</span></div><div class="seg"><button data-kpistd${state.ui.kpi ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
 <div class="grp"><div class="gl">Hintergrund – zart</div><div class="sws">${sw('bg', '', 'Standard', '#f3f5fa', farben.bg)}${row('bg', BG_ZART, 'z:', farben.bg)}</div></div>
 <div class="grp"><div class="gl">Hintergrund – kräftig <span class="muted">(Seite rund um die Inhalte, Eingabefelder bleiben hell)</span></div><div class="sws">${row('bg', BG_KRAFT, 'k:', farben.bg)}</div></div>
 <div class="grp"><div class="gl">Samstag</div><div class="sws">${sw('sa', '', 'Standard', '#f4f5f8', farben.sa)}${row('sa', WE_FARBEN, '', farben.sa)}</div></div>
@@ -694,6 +695,7 @@
       $$('[data-des]', modal).forEach(b => b.onclick = () => { setDesign(b.dataset.des); draw(); $('[data-des].act', modal).focus(); });
       $$('[data-mreiter]', modal).forEach(b => b.onclick = () => { state.ui.mreiter = b.dataset.mreiter; save(); applyDesign(); draw(); $('[data-mreiter].act', modal).focus(); });
       $$('[data-reiter]', modal).forEach(b => b.onclick = () => { state.ui.reiter = b.dataset.reiter; save(); if (Y()) render(); draw(); $('[data-reiter].act', modal).focus(); });
+      const ks = $('[data-kpistd]', modal); if (ks) ks.onclick = () => { delete state.ui.kpi; save(); if (Y() && state.ui.month && state.ui.view !== 'info') { renderKpis(state.ui.month); fitTable(); } draw(); toast('Kennzahlen wieder in der Standard-Reihenfolge.'); $('[data-x]', modal).focus(); };
       $$('[data-fk]', modal).forEach(b => b.onclick = () => { setFarbe(b.dataset.fk, b.dataset.fv); draw(); const f = $(`[data-fk="${b.dataset.fk}"][data-fv="${b.dataset.fv}"]`, modal); if (f) f.focus(); });
       $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
     };
@@ -1268,22 +1270,98 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     return disp(m, ref, { zero: true });
   }
 
+  // Kennzahlenleiste (ab v2.10, Wunsch des Nutzers): zwei Reihen – oben die großen Karten, darunter eine schmale Leiste
+  // (Feiertag, Urlaub, Krank, Frei mit Zeitkonto). Jede Karte frei verschiebbar (Maus ziehen, Handy lange drücken),
+  // Reihenfolge je Gerät in state.ui.kpi = [[Reihe 1], [Reihe 2]].
+  const KPI_STD = [['spesen', 'verpf', 'std', 'ueber', 'zk', 'tage', 'km'], ['fei', 'url', 'krank', 'uefrei']];
+  function kpiReihen() {
+    const alle = KPI_STD.flat(), gesehen = new Set();
+    const roh = state.ui && Array.isArray(state.ui.kpi) ? state.ui.kpi : KPI_STD;
+    const rows = [0, 1].map(i => (Array.isArray(roh[i]) ? roh[i] : []).filter(id => alle.includes(id) && !gesehen.has(id) && gesehen.add(id)));
+    for (let i = 0; i < 2; i++) for (const id of KPI_STD[i]) if (!gesehen.has(id)) { rows[i].push(id); gesehen.add(id); } // neue/fehlende Karten an ihren Standardplatz
+    return rows;
+  }
+  let kpiZieht = null, kpiDruck = null, kpiKlickWeg = false;
   function renderKpis(m) {
     const k = $('#kpis'); if (!k) return;
-    // Zeitkonto wird gerade eingegeben: Leiste nicht neu aufbauen (sonst wäre die Eingabe weg) – kommt nach dem Übernehmen
+    // Zeitkonto wird gerade eingegeben oder eine Karte wird gezogen: Leiste nicht neu aufbauen
     const zk = $('#kpis .in'); if (zk && document.activeElement === zk) return;
+    if (kpiZieht) { kpiZieht.offen = m; return; }
     const n = (ref, f) => { const v = val(m, ref); return typeof v === 'number' ? E.formatValue(v, f).text : '–'; };
+    const tg = ref => disp(m, ref, { zero: true }) || '0';
     const ue = val(m, 'M70');
-    k.innerHTML = `
-<div class="kpi k1" title="Übernachtungspauschale ${n('M72', '#,##0.00 "€"')}"><div class="kl"><span class="kic">€</span>Spesen gesamt</div><div class="kv accent">${n('M73', '#,##0.00 "€"')}</div><div class="ks">Ü-Pauschale ${n('M72', '#,##0.00 "€"')}</div></div>
-<div class="kpi k6" title="Summe Verpflegung · Übernachtung ${n('R67', '#,##0.00 "€"')}"><div class="kl"><span class="kic">🍴</span>Verpflegung</div><div class="kv">${n('P67', '#,##0.00 "€"')}</div><div class="ks">Übernachtung ${n('R67', '#,##0.00 "€"')}</div></div>
-<div class="kpi k2" title="Soll ${n('M68', '#,##0.00')} h"><div class="kl"><span class="kic">⏱</span>Arbeitsstunden</div><div class="kv">${n('M69', '#,##0.00')}</div><div class="ks">Soll ${n('M68', '#,##0.00')} h</div></div>
-<div class="kpi k3" title="Reinraum ${n('M71', '#,##0.00')} h"><div class="kl"><span class="kic">＋</span>Überstunden</div><div class="kv ${typeof ue === 'number' && ue > 0 ? 'pos' : ''}">${typeof ue === 'number' ? E.formatValue(ue, '#,##0.00').text : '0,00'}</div><div class="ks">Reinraum ${n('M71', '#,##0.00')} h</div></div>
-<div class="kpi k7" title="Überstunden auf Zeitkonto – hier eingeben"><label class="kl" for="kpiZk"><span class="kic">⏳</span>Zeitkonto</label><div class="kv"><input class="in kin" id="kpiZk" data-ref="D73" data-kind="num" inputmode="decimal" autocomplete="off" placeholder="–" aria-label="Überstunden auf Zeitkonto" value="${esc(inputDisplay(m, 'D73', 'num'))}"></div><div class="ks">Überstunden auf Zeitkonto</div></div>
-<div class="kpi k4" title="Feiertag ${disp(m, 'D69', { zero: true }) || 0} · Urlaub ${disp(m, 'D70', { zero: true }) || 0} · Krank ${disp(m, 'D71', { zero: true }) || 0} · Ü-frei ${disp(m, 'D72', { zero: true }) || 0}"><div class="kl"><span class="kic">📅</span>Arbeitstage</div><div class="kv">${disp(m, 'D68', { zero: true }) || '0'} <small>/ ${disp(m, 'D67', { zero: true })}</small></div><div class="ks">Feiertag ${disp(m, 'D69', { zero: true }) || 0} · Urlaub ${disp(m, 'D70', { zero: true }) || 0} · Krank ${disp(m, 'D71', { zero: true }) || 0} · Ü-frei ${disp(m, 'D72', { zero: true }) || 0}</div></div>
-<div class="kpi k5" title="Tacho Monatsende ${n('X73', '#,##0')}"><div class="kl"><span class="kic">🚗</span>Gefahrene km</div><div class="kv">${n('X68', '#,##0')}</div><div class="ks">Tacho Monatsende ${n('X73', '#,##0')}</div></div>`;
+    const K = {
+      spesen: () => `<div class="kpi k1" data-kid="spesen" title="Übernachtungspauschale ${n('M72', '#,##0.00 "€"')}"><div class="kl"><span class="kic">€</span>Spesen gesamt</div><div class="kv accent">${n('M73', '#,##0.00 "€"')}</div><div class="ks">Ü-Pauschale ${n('M72', '#,##0.00 "€"')}</div></div>`,
+      verpf: () => `<div class="kpi k6" data-kid="verpf" title="Summe Verpflegung · Übernachtung ${n('R67', '#,##0.00 "€"')}"><div class="kl"><span class="kic">🍴</span>Verpflegung</div><div class="kv">${n('P67', '#,##0.00 "€"')}</div><div class="ks">Übernachtung ${n('R67', '#,##0.00 "€"')}</div></div>`,
+      std: () => `<div class="kpi k2" data-kid="std" title="Soll ${n('M68', '#,##0.00')} h"><div class="kl"><span class="kic">⏱</span>Arbeitsstunden</div><div class="kv">${n('M69', '#,##0.00')}</div><div class="ks">Soll ${n('M68', '#,##0.00')} h</div></div>`,
+      ueber: () => `<div class="kpi k3" data-kid="ueber" title="Reinraum ${n('M71', '#,##0.00')} h"><div class="kl"><span class="kic">＋</span>Überstunden</div><div class="kv ${typeof ue === 'number' && ue > 0 ? 'pos' : ''}">${typeof ue === 'number' ? E.formatValue(ue, '#,##0.00').text : '0,00'}</div><div class="ks">Reinraum ${n('M71', '#,##0.00')} h</div></div>`,
+      zk: () => `<div class="kpi k7" data-kid="zk" title="Überstunden auf Zeitkonto – hier eingeben"><label class="kl" for="kpiZk"><span class="kic">⏳</span>Zeitkonto</label><div class="kv"><input class="in kin" id="kpiZk" data-ref="D73" data-kind="num" inputmode="decimal" autocomplete="off" placeholder="–" aria-label="Überstunden auf Zeitkonto" value="${esc(inputDisplay(m, 'D73', 'num'))}"></div><div class="ks">Überstunden auf Zeitkonto</div></div>`,
+      tage: () => `<div class="kpi k4" data-kid="tage" title="Tage (Mo–Fr) im Abrechnungszeitraum ${tg('D67')} · anwesend ${tg('D68')}"><div class="kl"><span class="kic">📅</span>Arbeitstage</div><div class="kv">${tg('D68')} <small>/ ${disp(m, 'D67', { zero: true })}</small></div><div class="ks">anwesend / Tage Mo–Fr</div></div>`,
+      km: () => `<div class="kpi k5" data-kid="km" title="Tacho Monatsende ${n('X73', '#,##0')}"><div class="kl"><span class="kic">🚗</span>Gefahrene km</div><div class="kv">${n('X68', '#,##0')}</div><div class="ks">Tacho Monatsende ${n('X73', '#,##0')}</div></div>`,
+      fei: () => `<div class="kpi k8" data-kid="fei" title="Feiertage (Mo–Fr) in diesem Abrechnungszeitraum"><div class="kl"><span class="kic">🎉</span>Feiertag</div><div class="kv">${tg('D69')}</div><div class="ks">Tage Mo–Fr</div></div>`,
+      url: () => `<div class="kpi k9" data-kid="url" title="Urlaubstage (Mo–Fr) in diesem Abrechnungszeitraum"><div class="kl"><span class="kic">🏖</span>Urlaub</div><div class="kv">${tg('D70')}</div><div class="ks">Tage Mo–Fr</div></div>`,
+      krank: () => `<div class="kpi k10" data-kid="krank" title="Krankheitstage (Mo–Fr) in diesem Abrechnungszeitraum"><div class="kl"><span class="kic">🤒</span>Krank</div><div class="kv">${tg('D71')}</div><div class="ks">Tage Mo–Fr</div></div>`,
+      uefrei: () => `<div class="kpi k11" data-kid="uefrei" title="Frei mit Zeitkonto (Ü-frei), Tage Mo–Fr"><div class="kl"><span class="kic">⏸</span>Frei mit Zeitkonto</div><div class="kv">${tg('D72')}</div><div class="ks">Ü-frei · Tage Mo–Fr</div></div>`,
+    };
+    k.innerHTML = kpiReihen().map((r, i) => `<div class="kpirow r${i + 1}${r.length ? '' : ' leer'}" data-row="${i}" style="--n:${Math.max(r.length, 1)};--n4:${Math.min(Math.max(r.length, 1), 4)}">${r.map(id => K[id]()).join('')}</div>`).join('');
     wireInputs(k, true);
   }
+  // Karten verschieben: Maus ab 6 px Bewegung, Finger/Stift nach 450 ms langem Drücken; Esc bricht ab
+  function kpiStart(x, y) {
+    const card = kpiDruck.card; const r = card.getBoundingClientRect(); const k = $('#kpis');
+    kpiDruck = null; if (!k || !k.contains(card)) return;
+    k.classList.add('zieht');
+    // Geist = Kopie in einer Reihen-Hülle, damit er wie in seiner Reihe aussieht (schmale Leiste)
+    const g = document.createElement('div'); g.className = card.parentNode.className.replace(/\bleer\b/, '') + ' kpigeist';
+    const c = card.cloneNode(true); $$('[id]', c).forEach(e => e.removeAttribute('id')); g.appendChild(c);
+    g.setAttribute('aria-hidden', 'true'); g.style.width = r.width + 'px'; g.style.height = r.height + 'px';
+    document.body.appendChild(g);
+    kpiZieht = { card, geist: g, dx: x - r.left, dy: y - r.top, offen: null };
+    card.classList.add('kplatz');
+    const ae = document.activeElement; if (ae && ae.id === 'kpiZk') ae.blur();
+    try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) { /* ignore */ }
+    kpiBewege(x, y);
+  }
+  function kpiBewege(x, y) {
+    const z = kpiZieht; z.geist.style.left = (x - z.dx) + 'px'; z.geist.style.top = (y - z.dy) + 'px';
+    const k = $('#kpis'); const el = document.elementFromPoint(x, y); if (!k || !el || !k.contains(el) || !k.contains(z.card)) return;
+    const ziel = el.closest('.kpi'), row = el.closest('.kpirow');
+    if (ziel && ziel !== z.card) { const r = ziel.getBoundingClientRect(); const vor = x < r.left + r.width / 2; ziel.parentNode.insertBefore(z.card, vor ? ziel : ziel.nextSibling); }
+    else if (row && !ziel && !row.contains(z.card)) row.appendChild(z.card);
+    $$('.kpirow', k).forEach(rw => { const c = $$('.kpi', rw).length; rw.style.setProperty('--n', Math.max(c, 1)); rw.style.setProperty('--n4', Math.min(Math.max(c, 1), 4)); rw.classList.toggle('leer', !c); });
+  }
+  function kpiEnde(abbruch) {
+    if (kpiDruck) { clearTimeout(kpiDruck.t); kpiDruck = null; }
+    const z = kpiZieht; if (!z) return;
+    z.geist.remove(); kpiZieht = null;
+    const k = $('#kpis'); if (k) k.classList.remove('zieht');
+    if (!abbruch && k && k.contains(z.card)) { // Leiste inzwischen neu aufgebaut → Reihenfolge nicht übernehmen
+      state.ui.kpi = $$('.kpirow', k).map(rw => $$('.kpi', rw).map(c => c.dataset.kid));
+      save(); kpiKlickWeg = true; setTimeout(() => { kpiKlickWeg = false; }, 0);
+    }
+    if (Y() && state.ui.month) renderKpis(state.ui.month); else if (k) k.innerHTML = '';
+    fitTable();
+  }
+  document.addEventListener('pointerdown', e => {
+    const card = e.target.closest && e.target.closest('#kpis .kpi[data-kid]');
+    if (!card || e.button !== 0 || kpiZieht || e.target.closest('input,button,select,textarea,a')) return;
+    kpiDruck = { card, x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse' };
+    if (kpiDruck.touch) { const d = kpiDruck; d.t = setTimeout(() => { if (kpiDruck === d) kpiStart(d.x, d.y); }, 450); }
+  });
+  window.addEventListener('pointermove', e => {
+    if (kpiZieht) { e.preventDefault(); kpiBewege(e.clientX, e.clientY); return; }
+    if (!kpiDruck) return;
+    const d = Math.hypot(e.clientX - kpiDruck.x, e.clientY - kpiDruck.y);
+    if (kpiDruck.touch) { if (d > 10) { clearTimeout(kpiDruck.t); kpiDruck = null; } return; }
+    if (d > 6) { kpiStart(kpiDruck.x, kpiDruck.y); if (kpiZieht) kpiBewege(e.clientX, e.clientY); }
+  }, { passive: false });
+  window.addEventListener('touchmove', e => { if (kpiZieht) e.preventDefault(); }, { passive: false }); // beim Ziehen nicht scrollen
+  window.addEventListener('pointerup', () => kpiEnde(false));
+  window.addEventListener('pointercancel', () => kpiEnde(true));
+  window.addEventListener('blur', () => kpiEnde(true));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && kpiZieht) { e.preventDefault(); e.stopPropagation(); kpiEnde(true); } }, true);
+  document.addEventListener('click', e => { if (kpiKlickWeg && e.target.closest && e.target.closest('#kpis')) { e.preventDefault(); e.stopPropagation(); kpiKlickWeg = false; } }, true);
+  document.addEventListener('contextmenu', e => { if ((kpiZieht || kpiDruck) && e.target.closest && e.target.closest('#kpis')) e.preventDefault(); });
 
   // ---------------- Druckansicht (WYSIWYG, jede Zelle editierbar) ----------------
   function renderPreview() {
