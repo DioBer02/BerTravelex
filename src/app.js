@@ -3123,7 +3123,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (lief) { scan.lesen = false; scan.nachgelesen = false; readReceipt('quick'); }
   }
   // Felder einer Seite (Seite 1 liegt direkt im scan-Objekt)
-  const SEITEN_FELDER = ['src', 'datei', 'live', 'wh', 'quad', 'auto', 'rot', 'warped', 'out', 'size', 'mini', 'unscharf', 'prev'];
+  const SEITEN_FELDER = ['src', 'datei', 'live', 'wh', 'quad', 'auto', 'rot', 'warped', 'klar', 'klarAus', 'out', 'size', 'mini', 'unscharf', 'prev'];
   function ersteSeiteWeg() { const n = scan.extra.shift(); SEITEN_FELDER.forEach(k => { scan[k] = n[k]; }); }
   // laufendes Lesen still abbrechen; nach dem nächsten Zuschnitt wird neu gelesen
   function leseAbbruch() {
@@ -3172,7 +3172,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     return { src, datei: file, wh: [src.width, src.height], quad: det.quad, auto: det.auto };
   }
   // Seiten halten nur die Datei (JPEG/Foto); das große Arbeitsbild gibt es nur während des Zuschnitts (iPhone: wenig Grafikspeicher)
-  const neueSeite = p => ({ src: p.src || null, datei: p.datei || null, live: !!p.live, wh: p.wh || null, quad: p.quad, auto: !!p.auto, unscharf: !!p.unscharf, rot: 0, warped: null, out: null, size: null, mini: null, prev: null });
+  const neueSeite = p => ({ src: p.src || null, datei: p.datei || null, live: !!p.live, wh: p.wh || null, quad: p.quad, auto: !!p.auto, unscharf: !!p.unscharf, rot: 0, warped: null, klar: 0, klarAus: false, out: null, size: null, mini: null, prev: null });
   async function openFiles(files, keep, zuSeiten) {
     const el = scanEl(); el.classList.add('open'); document.body.classList.add('noscroll');
     el.innerHTML = `<div class="scanbox"><div class="sbusy"><div class="spin"></div><div id="scLad">Bild wird geladen …</div></div></div>`;
@@ -3220,7 +3220,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (keep) {
       // beim Ergänzen/Ersetzen im Editor: bisheriges Bild merken, damit „Abbrechen“ zurück zum Editor führt
       leseAbbruch();
-      const prev = { src: keep.src, datei: keep.datei, live: keep.live, wh: keep.wh, quad: keep.quad, auto: keep.auto, rot: keep.rot, warped: keep.warped, out: keep.out, paper: keep.paper, size: keep.size, mini: keep.mini, unscharf: keep.unscharf, extra: keep.extra, pi: keep.pi };
+      const prev = { src: keep.src, datei: keep.datei, live: keep.live, wh: keep.wh, quad: keep.quad, auto: keep.auto, rot: keep.rot, warped: keep.warped, klar: keep.klar, klarAus: keep.klarAus, out: keep.out, paper: keep.paper, size: keep.size, mini: keep.mini, unscharf: keep.unscharf, extra: keep.extra, pi: keep.pi };
       Object.assign(keep, p1, { paper: keep.touched.paper ? keep.paper : null, prev, extra: rest, pi: 0 });
     } else scan = Object.assign({ kind: 'new' }, p1, { color: false, filter: filterStd(), extra: rest, pi: 0, paper: null, customW: 80, f: emptyFields(), touched: {}, read: null });
     zuschnitt(scan);
@@ -3367,9 +3367,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       setTimeout(() => {
         if (!scan || scan.cropPg !== pg) return;
         try {
-          const w = window.RKScan.warp(pg.src, pg.quad, IMG_Q.dpi >= 300 ? 3600 : 2600);
-          const alt = { warped: pg.warped, rot: pg.rot, out: pg.out, size: pg.size, mini: pg.mini };
-          pg.warped = w; pg.rot = 0;
+          const k = klaeren(window.RKScan.warp(pg.src, pg.quad, warpLang()), Math.max(pg.src.width, pg.src.height));
+          const alt = { warped: pg.warped, klar: pg.klar, klarAus: pg.klarAus, rot: pg.rot, out: pg.out, size: pg.size, mini: pg.mini };
+          pg.warped = k.cv; pg.klar = k.klar; pg.klarAus = k.aus; pg.rot = 0;
           try { processOut(pg); } catch (e) { Object.assign(pg, alt); throw e; }
           pg.prev = null; if (pg.datei) pg.src = null; scan.lesen = true; naechsterZuschnitt();
         } catch (e) { console.error(e); toast('Entzerren fehlgeschlagen.', true); if (pg.src) cropStep(pg); else zuschnitt(pg); }
@@ -3379,6 +3379,35 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     scan.onResize = layoutCv;
   }
   window.addEventListener('resize', () => { if (scan && scan.onResize && $('#scCv')) scan.onResize(); });
+  const warpLang = () => IMG_Q.dpi >= 300 ? 3600 : 2600;
+  // Unschärfe korrigieren (ab v2.23, Wunsch des Nutzers: „Sollte ein Scan leicht verschwommen sein. Korrigiere ihn.“):
+  // gleich nach dem Entzerren, je Gerät abschaltbar (state.ui.scanKlar = 'aus'); scharfe Fotos bleiben unverändert (RKScan.schaerfen → null)
+  const klarAn = () => state.ui.scanKlar !== 'aus';
+  function klaeren(w, fotoLang) {
+    if (!klarAn()) return { cv: w, klar: 0, aus: true };
+    let r = null; try { r = window.RKScan.schaerfen(w, { fotoLang: fotoLang }); } catch (e) { console.error(e); r = null; }
+    if (!r || !r.cv) return { cv: w, klar: 0, aus: false };
+    w.width = 0; w.height = 0; // unkorrigiertes Bild freigeben (iPhone-Grafikspeicher) – „aus“ entzerrt neu aus dem Foto
+    return { cv: r.cv, klar: r.sigma || 1, aus: false };
+  }
+  // Seite neu entzerren (Schalter „Unschärfe korrigieren“ umgelegt): aus dem Foto, mit denselben Ecken und derselben Drehung
+  async function neuEntzerren(p) {
+    const S = window.RKScan; let src = p.src, geladen = false;
+    if (!src && p.datei) { try { src = await S.loadImageFile(p.datei); geladen = true; } catch (e) { src = null; } }
+    if (!src || !p.quad) return false;
+    let q = p.quad; if (p.wh && (p.wh[0] !== src.width || p.wh[1] !== src.height)) { const kx = src.width / p.wh[0], ky = src.height / p.wh[1]; q = q.map(t => ({ x: t.x * kx, y: t.y * ky })); }
+    const w = S.warp(src, q, warpLang()), lang = Math.max(src.width, src.height); if (geladen) { src.width = 0; src.height = 0; }
+    const k = klaeren(w, lang), alt = { warped: p.warped, klar: p.klar, klarAus: p.klarAus, out: p.out, size: p.size, mini: p.mini };
+    p.warped = k.cv; p.klar = k.klar; p.klarAus = k.aus;
+    try { processOut(p); } catch (e) { Object.assign(p, alt); throw e; }
+    if (alt.warped && alt.warped !== p.warped && !(p.prev && p.prev.warped === alt.warped)) { alt.warped.width = 0; alt.warped.height = 0; }
+    return true;
+  }
+  function klarInfo() {
+    const el = $('#scKlarInfo'); if (!el || !scan) return;
+    const alle = [scan, ...scan.extra].filter(p => p.warped), n = alle.filter(p => p.klar > 0).length;
+    el.textContent = !klarAn() || !alle.length ? '' : n ? '✨ korrigiert' + (alle.length > 1 ? ` (${n} von ${alle.length} Seiten)` : '') : '· nicht nötig, Foto ist scharf';
+  }
   // Bild einer Seite fertig machen: drehen, Filter, Größe (Papierformat gilt für alle Seiten)
   function processOut(pg) {
     pg = pg || scan; if (!pg || !pg.warped) return;
@@ -3664,7 +3693,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     <div class="rimg" id="scImg"></div>
     ${photo ? `<div class="rtools"><button class="btn sm ghost" data-rot2>⟳ Drehen</button><button class="btn sm ghost" data-back>‹ Zuschnitt</button><button class="btn sm ghost" data-addpg title="Weitere Seite dieses Belegs fotografieren (z. B. mehrseitige Rechnung)">＋ Seite</button>${scan.kind !== 'new' ? photoBtn : ''}</div>
     <div class="pstrip" id="scPages" hidden></div>
-    <div class="psize"><div class="gl">Filter</div><div class="fstrip" id="scFilt" role="group" aria-label="Filter">${FILTER_NAMEN.map(([k, l]) => `<button type="button" class="fbtn${scan.filter === k ? ' act' : ''}" data-f="${k}" aria-pressed="${scan.filter === k}"><span class="fprev"><img alt=""></span>${l}</button>`).join('')}</div></div>
+    <div class="psize"><div class="gl">Filter</div><div class="fstrip" id="scFilt" role="group" aria-label="Filter">${FILTER_NAMEN.map(([k, l]) => `<button type="button" class="fbtn${scan.filter === k ? ' act' : ''}" data-f="${k}" aria-pressed="${scan.filter === k}"><span class="fprev"><img alt=""></span>${l}</button>`).join('')}</div>
+    <label class="klarsw"><input type="checkbox" id="scKlar"${klarAn() ? ' checked' : ''}> Unschärfe automatisch korrigieren <span id="scKlarInfo"></span></label></div>
     <div class="psize"><div class="gl">Belegformat <b id="scDim"></b></div><div class="chips" id="scPaper">${PAPERS.map(([k, l]) => `<button class="chip" data-p="${k}">${l}</button>`).join('')}</div>
     <label class="cw hidden" id="scCustom">Breite (mm)<input class="in2" id="scCw" inputmode="numeric" value="${esc(scan.customW)}"></label></div>
     <div class="psize aufl"><div class="gl">Auflösung <b id="scRes"></b></div><div class="seg sm" id="scAufl" role="group" aria-label="Auflösung des Belegbilds">${AUFL.map(([k, l, t]) => `<button type="button" data-q="${k}" title="${esc(t)}" class="${auflStufe() === k ? 'act' : ''}" aria-pressed="${auflStufe() === k}">${l}</button>`).join('')}</div></div>` : `<div class="rtools">${photoBtn}</div><div class="pstrip" id="scPages" hidden></div>`}
@@ -3693,7 +3723,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       $('[data-back]', el).onclick = () => {
         leseAbbruch();
         const p = pgAkt();
-        p.prev = { src: p.src, datei: p.datei, wh: p.wh, quad: p.quad.map(q => Object.assign({}, q)), auto: p.auto, rot: p.rot, warped: p.warped, out: p.out, size: p.size, mini: p.mini };
+        p.prev = { src: p.src, datei: p.datei, wh: p.wh, quad: p.quad.map(q => Object.assign({}, q)), auto: p.auto, rot: p.rot, warped: p.warped, klar: p.klar, klarAus: p.klarAus, out: p.out, size: p.size, mini: p.mini };
         if (p === scan) Object.assign(p.prev, { paper: scan.paper, extra: scan.extra, pi: scan.pi });
         zuschnitt(p);
       };
@@ -3706,6 +3736,23 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         const box = $('#scImg'); if (box) box.classList.add('busy');
         const my = scan; setTimeout(() => { if (my !== scan) return; alleOut(); showOut(); }, 30);
       });
+      const kl = $('#scKlar', el);
+      if (kl) kl.onchange = async () => {
+        state.ui.scanKlar = kl.checked ? '' : 'aus'; save();
+        const an = kl.checked, my = scan, seiten = [scan, ...scan.extra].filter(p => p.warped && (an ? p.klarAus : p.klar > 0));
+        if (!seiten.length) { klarInfo(); return; }
+        // wie beim Speichern: solange gerechnet wird, nichts bedienbar (Zuschnitt, Seiten, Speichern)
+        const sbx = el.querySelector('.scanbox'); scan.klaert = true;
+        if (sbx) { sbx.inert = true; sbx.insertAdjacentHTML('beforeend', '<div class="sbusy over" data-klaert><div class="spin"></div><div>Wird neu berechnet …</div></div>'); }
+        await new Promise(r => setTimeout(r, 30));
+        let fehler = false;
+        for (const p of seiten) { if (my !== scan || scan.fertig) break; try { await neuEntzerren(p); } catch (e) { console.error(e); fehler = true; } }
+        if (my !== scan) return;
+        scan.klaert = false; if (sbx) { sbx.inert = false; const o = sbx.querySelector('[data-klaert]'); if (o) o.remove(); }
+        if (fehler) toast('Neu berechnen fehlgeschlagen.', true);
+        showOut(); filterVorschau(); klarInfo();
+      };
+      klarInfo();
       $$('#scPaper .chip').forEach(b => b.onclick = () => { scan.paper = b.dataset.p; scan.touched.paper = true; alleGroesse(); showOut(); });
       $('#scCw').onchange = e => { const v = parseNum(e.target.value); if (v && v > 20 && v < 500) { scan.customW = v; alleGroesse(); showOut(); } };
       $$('#scAufl [data-q]', el).forEach(b => b.onclick = () => {
@@ -4182,7 +4229,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     return pl;
   }
   async function saveScan() {
-    if (!scan || scan.saving || scan.fertig) return; // speichert schon bzw. schon gespeichert
+    if (!scan || scan.saving || scan.fertig || scan.klaert) return; // speichert schon bzw. schon gespeichert (oder rechnet die Schärfe neu)
     const kn = $('#scKName');
     if (scan && kn && katName(kn.value)) {
       if (!katUebernehmen()) return;

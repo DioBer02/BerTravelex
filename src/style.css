@@ -1250,6 +1250,9 @@ textarea.in2.mz{width:100%}
 .fbtn img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
 .fbtn img:not([src]){visibility:hidden}
 .fbtn.act{border-color:var(--acc);color:var(--acc);font-weight:700;background:var(--acc2)}
+.klarsw{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:7px;font-size:12.5px;color:var(--ink2);cursor:pointer}
+.klarsw input{width:16px;height:16px;margin:0;accent-color:var(--acc)}
+#scKlarInfo{color:var(--acc);font-weight:600}
 .pstrip{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:4px}
 .pstrip[hidden]{display:none}
 .pstrip .gl{margin:0}

@@ -525,7 +525,7 @@
     let oh = Math.max(a.naiveH, a.naiveW / a.ratio), ow = oh * a.ratio;
     const s = Math.min(1, maxLong / Math.max(ow, oh)); ow = Math.max(8, Math.round(ow * s)); oh = Math.max(8, Math.round(oh * s));
     const Hm = homography([{ x: 0, y: 0 }, { x: ow, y: 0 }, { x: ow, y: oh }, { x: 0, y: oh }], quad);
-    const out = mkCanvas(ow, oh);
+    const out = mkCanvas(ow, oh); out._skala = s; // Verkleinerung gegenüber dem Foto (für die Schärfe-Korrektur)
     if (!Hm) { out.getContext('2d').drawImage(cv, 0, 0, ow, oh); return out; }
     const sw = cv.width, sh = cv.height;
     const sd = ctx2d(cv).getImageData(0, 0, sw, sh).data;
@@ -549,6 +549,34 @@
     }
     out.getContext('2d').putImageData(od, 0, 0);
     return out;
+  }
+
+  // ---------------- Unschärfe korrigieren (ab v2.23) ----------------
+  // Schätzt die Unschärfe auf einem mittleren Band (≤ 3 Mio. Pixel), korrigiert die Helligkeit in Streifen (wenig Speicher,
+  // gleiches Ergebnis wie am Stück) und überträgt die Änderung auf R, G, B. null = Foto ist scharf (nichts zu tun).
+  // opt: fotoLang = lange Seite des Fotos, massstab = Verkleinerung beim Entzerren (warp → _skala)
+  function schaerfen(cv, opt) {
+    const D = G.RKSchaerfe; if (!D || !cv || cv.width < 64 || cv.height < 64) return null;
+    const w = cv.width, h = cv.height, c = ctx2d(cv);
+    opt = Object.assign({ massstab: cv._skala || 1 }, opt || {});
+    const lum = (d, n) => { const g = new Float32Array(n); for (let i = 0, j = 0; i < n; i++, j += 4) g[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2]; return g; };
+    const S = D.massstab(w, h, opt);
+    const hs = Math.min(h, Math.max(64, Math.floor(3e6 / w))), y0 = (h - hs) >> 1;
+    const E = D.schaetzen(lum(c.getImageData(0, y0, w, hs).data, w * hs), w, hs, Object.assign({}, opt, { S }));
+    if (!E || !E.sigma) return null;
+    const L = D.raster(E), ov = D.rand(E, 1), kern = Math.max(L, Math.ceil(600 / L) * L);
+    const out = mkCanvas(w, h), oc = ctx2d(out);
+    for (let ys = 0; ys < h; ys += kern) {
+      const a = Math.max(0, ys - ov), e = Math.min(h, ys + kern + ov), y1 = Math.min(h, ys + kern);
+      const id = c.getImageData(0, a, w, e - a), d = id.data, g = lum(d, w * (e - a));
+      const r = D.anwenden(g, w, e - a, E);
+      for (let i = (ys - a) * w, j = i * 4, ie = (y1 - a) * w; i < ie; i++, j += 4) {
+        const dl = r[i] - g[i]; if (dl === 0) continue;
+        d[j] += dl; d[j + 1] += dl; d[j + 2] += dl; // Uint8ClampedArray rundet und begrenzt
+      }
+      oc.putImageData(id, 0, a, 0, ys - a, w, y1 - ys);
+    }
+    return { cv: out, sigma: Math.max(0.01, E.sigma), info: E.info };
   }
 
   // ---------------- Bildverbesserung (Schatten ausgleichen, Kontrast, Schärfe) ----------------
@@ -793,5 +821,5 @@
     return { text: (data && data.text) || '', cols, handNr };
   }
 
-  G.RKScan = { FILTER, sharpness, fingerprint, fpSim, refineQuad, loadImageFile, rotateCanvas, detectQuad, warp, enhance, toJpeg, thumb, canvasBlob, trueAspect, homography, orderQuad, paperSize, guessPaper, PAPER, validYMD, parseReceiptText, guessCat, ocr, dataUrlBytes, mkCanvas };
+  G.RKScan = { FILTER, sharpness, fingerprint, fpSim, refineQuad, loadImageFile, rotateCanvas, detectQuad, warp, schaerfen, enhance, toJpeg, thumb, canvasBlob, trueAspect, homography, orderQuad, paperSize, guessPaper, PAPER, validYMD, parseReceiptText, guessCat, ocr, dataUrlBytes, mkCanvas };
 })(typeof window !== 'undefined' ? window : globalThis);
