@@ -3068,7 +3068,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     // Nr.-Feld leer = automatisch: im selben Monat bleibt die Nr., in einem anderen Monat gibt es die nächste freie
     const f = { date: r.date || '', amt: r.amt ? E.formatValue(r.amt, '0.00').text : '', vendor: r.vendor || '', cat: CAT[r.cat] ? r.cat : 'sonst', kat: katGelesen(r), city: '', nr: '', bem: r.bem || (r.ap && r.ap.bem) || '' };
     const filter = FILTER_NAMEN.some(x => x[0] === r.filter) ? r.filter : filterStd();
-    scan = { kind: 'edit', edit: { y, id: rid }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, filter, extra: [], pi: 0, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add', bemAuto: !!(f.bem && bemGleich(f.bem, bemName(r))) };
+    scan = { kind: 'edit', edit: { y, id: rid }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, filter, extra: [], pi: 0, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add' };
     assignStep();
   }
   // Foto für den Beleg im Editor aufnehmen/ersetzen (mehrere Fotos = Seiten dieses Belegs)
@@ -3397,14 +3397,15 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     // Hintergrund (App, Fenster, Scanner) für Tastatur/Bildschirmleser sperren, solange die Kamera offen ist
     const gesperrt = ['#app', '#modal', '#scan'].map(sel => $(sel)).filter(e => e && !e.inert); gesperrt.forEach(e => { e.inert = true; });
     // entsch: Entscheidung für den gerade ruhig liegenden Beleg (schon aufgenommen?) – neu, sobald er sich bewegt
-    const L = live = { pages: [], stream: null, track: null, timer: null, auto: state.ui.scanAuto !== 'aus', q: null, ruhig: 0, lost: 0, lastG: null, entsch: null, scharf: [], busy: false, closed: false, starting: false, torch: false };
+    const L = live = { pages: [], stream: null, track: null, timer: null, auto: state.ui.scanAuto !== 'aus', q: null, hist: [], ruhig: 0, lost: 0, lastG: null, entsch: null, scharf: [], busy: false, closed: false, starting: false, torch: false };
+    const AUTO_N = 3; // so viele ruhige Schritte (je ~0,2 s), dann löst Auto aus
     const FP_GLEICH = 0.72; // Fingerabdruck-Ähnlichkeit, ab der es derselbe Beleg ist
     const video = $('video', ov), oc = $('.lvov', ov), stage = $('.lvstage', ov), hint = $('#lvHint', ov);
     const small = S.mkCanvas(2, 2);
     const setHint = t => { if (hint.textContent !== t) hint.textContent = t; };
     const flaeche = q => Math.abs(q.reduce((s, p, i) => { const n = q[(i + 1) % 4]; return s + p.x * n.y - n.x * p.y; }, 0)) / 2;
     const bbox = (q, W, H) => { const xs = q.map(p => p.x), ys = q.map(p => p.y); const x0 = Math.max(0, Math.min(...xs)), y0 = Math.max(0, Math.min(...ys)), x1 = Math.min(W, Math.max(...xs)), y1 = Math.min(H, Math.max(...ys)); return { x: x0, y: y0, w: Math.max(8, x1 - x0), h: Math.max(8, y1 - y0) }; };
-    const zeichne = (q, gut) => {
+    const zeichne = (q, gut, fort) => {
       const sw = stage.clientWidth, sh = stage.clientHeight, vw = video.videoWidth || 1, vh = video.videoHeight || 1, k = Math.min(sw / vw, sh / vh), ox = (sw - vw * k) / 2, oy = (sh - vh * k) / 2;
       const dpr = window.devicePixelRatio || 1;
       if (oc.width !== Math.round(sw * dpr) || oc.height !== Math.round(sh * dpr)) { oc.width = Math.round(sw * dpr); oc.height = Math.round(sh * dpr); }
@@ -3413,6 +3414,11 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       x.beginPath(); q.forEach((p, i) => { const a = (ox + p.x * k) * dpr, b = (oy + p.y * k) * dpr; if (i) x.lineTo(a, b); else x.moveTo(a, b); }); x.closePath();
       x.fillStyle = gut ? 'rgba(34,197,94,.22)' : 'rgba(124,147,255,.2)'; x.fill();
       x.lineWidth = 3 * dpr; x.strokeStyle = gut ? '#22c55e' : '#7c93ff'; x.stroke();
+      // Auto: weiße Linie läuft um den Rahmen – ist sie rundum, wird aufgenommen
+      if (fort > 0) {
+        let len = 0; for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4]; len += Math.hypot(b.x - a.x, b.y - a.y) * k * dpr; }
+        x.save(); x.setLineDash([len * Math.min(1, fort), len + 2]); x.lineWidth = 7 * dpr; x.lineCap = 'round'; x.strokeStyle = '#fff'; x.stroke(); x.restore();
+      }
     };
     const miniBild = (cv, q) => {
       try { const k = Math.min(1, 700 / Math.max(cv.width, cv.height)); return S.warp(scaleFor(cv, 700), q.map(p => ({ x: p.x * k, y: p.y * k })), 160).toDataURL('image/jpeg', 0.6); }
@@ -3457,30 +3463,47 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       const k = 320 / Math.max(vw, vh), w = Math.max(16, Math.round(vw * k)), h = Math.max(16, Math.round(vh * k));
       if (small.width !== w || small.height !== h) { small.width = w; small.height = h; }
       const sx = small.getContext('2d', { willReadFrequently: true }); sx.drawImage(video, 0, 0, w, h);
-      // Bewegung: mittlerer Helligkeitsunterschied zum letzten Bild (jedes 4. Pixel)
-      const dd = sx.getImageData(0, 0, w, h).data, g = new Uint8Array(Math.ceil(w / 4) * Math.ceil(h / 4)); let gi = 0;
-      for (let y = 0; y < h; y += 4) for (let xx = 0; xx < w; xx += 4) { const j = (y * w + xx) * 4; g[gi++] = (dd[j] + 2 * dd[j + 1] + dd[j + 2]) >> 2; }
-      const diff = (a, b) => { if (!a || a.length !== b.length) return 99; let s = 0; for (let i = 0; i < b.length; i++) s += Math.abs(a[i] - b[i]); return s / b.length; };
-      const bew = diff(L.lastG, g); L.lastG = g;
+      // Bewegung im Bild (Hand über dem Beleg, Schwenk): Helligkeit in Blöcken von 16 px, Belichtungsänderung der Kamera (Median)
+      // herausgerechnet – feines Handzittern über gemustertem Untergrund (Holz, Stoff) zählt so nicht als Bewegung (v2.23)
+      const dd = sx.getImageData(0, 0, w, h).data, B = 16, bw = Math.max(1, Math.floor(w / B)), bh = Math.max(1, Math.floor(h / B)), g = new Float32Array(bw * bh);
+      for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+        let sum = 0;
+        for (let y = by * B; y < by * B + B; y++) for (let j = (y * w + bx * B) * 4, e = j + B * 4; j < e; j += 4) sum += dd[j] + 2 * dd[j + 1] + dd[j + 2];
+        g[by * bw + bx] = sum / (4 * B * B);
+      }
+      const bewegt = (a, b) => {
+        if (!a || a.length !== b.length) return 99;
+        const dl = new Float32Array(b.length); for (let i = 0; i < b.length; i++) dl[i] = b[i] - a[i];
+        const md = Float32Array.from(dl).sort()[dl.length >> 1]; let sum = 0; for (let i = 0; i < dl.length; i++) sum += Math.abs(dl[i] - md);
+        return sum / dl.length;
+      };
+      const bew = bewegt(L.lastG, g); L.lastG = g;
       const det = S.detectQuad(small, { fast: true, det: Math.max(w, h) });
-      const q = det.auto && det.score >= 0.7 ? det.quad.map(p => ({ x: p.x / k, y: p.y / k })) : null;
-      const diag = Math.hypot(vw, vh);
-      if (q) {
-        const stabil = L.q && q.every((p, i) => Math.hypot(p.x - L.q[i].x, p.y - L.q[i].y) < diag * 0.018);
-        L.ruhig = stabil && bew < 7 ? L.ruhig + 1 : 0; L.lost = 0; L.q = q;
-      } else { L.lost++; L.ruhig = 0; if (L.lost >= 3) L.q = null; }
+      const q = det.auto ? det.quad.map(p => ({ x: p.x / k, y: p.y / k })) : null;
+      const diag = Math.hypot(vw, vh), weit = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p.x - b[i].x, p.y - b[i].y))) / diag;
+      // Ruhe mit Toleranz: ein ruhiger Schritt zählt hoch, leichtes Wackeln oder ein kurz verlorener Rahmen nur einen zurück,
+      // erst deutliche Bewegung setzt neu an (bis v2.22 stand der Zähler nach jedem Zittern wieder auf 0 – Auto löste kaum aus)
+      const mv = q && L.q ? weit(q, L.q) : 99;
+      if (q) { L.lost = 0; L.q = q; L.hist.push(q); if (L.hist.length > AUTO_N + 1) L.hist.shift(); }
+      else { L.lost++; if (L.lost >= 2) { L.q = null; L.hist = []; L.scharf = []; } }
+      const still = !!q && mv < 0.025 && bew < 9;
+      if (still) L.ruhig++;
+      else if ((q && mv < 0.05 && bew < 16) || (!q && L.q)) L.ruhig = Math.max(0, L.ruhig - 1);
+      else L.ruhig = 0;
+      // langsamer Schwenk: jeder Schritt klein, aber der Rahmen wandert (Abstand zum Rahmen von vor AUTO_N Schritten)
+      const wandert = !!q && L.hist.length > AUTO_N && weit(q, L.hist[0]) >= 0.035;
       if (L.ruhig === 0) L.entsch = null; // bewegt oder weg: neu entscheiden, sobald er wieder ruhig liegt
-      // Schärfe: im Vergleich zu den letzten 2,5 s (Autofokus) – ausgelöst wird im schärfsten Moment
+      // Schärfe: im Vergleich zu den letzten 2 s (Autofokus) – ausgelöst wird in einem scharfen Moment
       let scharfOk = false;
-      if (q && L.ruhig >= 1) {
+      if (q) {
         const now = performance.now(), sv = S.sharpness(video, bbox(q, vw, vh));
-        L.scharf = L.scharf.filter(s => now - s.t < 2500); L.scharf.push({ t: now, v: sv });
-        scharfOk = sv > 8 && sv >= 0.8 * Math.max(...L.scharf.map(s => s.v));
+        L.scharf = L.scharf.filter(x => now - x.t < 2000); L.scharf.push({ t: now, v: sv });
+        scharfOk = sv > 8 && sv >= 0.7 * Math.max(...L.scharf.map(x => x.v));
       }
       // Auto: im ruhigen, scharfen Moment einmal prüfen, ob genau dieser Beleg schon im Streifen liegt (Fingerabdruck) –
       // so löst weder eine Hand über dem Beleg noch ein Schwenk ein zweites Foto aus, ein anderer Beleg an derselben Stelle aber schon
-      const gross = !!q && flaeche(q) >= 0.1 * vw * vh; // kleiner Ausschnitt (zu weit weg, Hand darüber): nicht selbst auslösen
-      const bereit = L.auto && gross && L.ruhig >= 3 && (scharfOk || L.ruhig >= 10) && !voll();
+      const gross = !!q && flaeche(q) >= 0.08 * vw * vh; // kleiner Ausschnitt (zu weit weg, Hand darüber): nicht selbst auslösen
+      const bereit = L.auto && gross && still && !wandert && L.ruhig >= AUTO_N && (scharfOk || L.ruhig >= 2 * AUTO_N) && !voll();
       if (bereit && !L.entsch) {
         let bekannt = false;
         try {
@@ -3492,13 +3515,13 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         L.entsch = { bekannt };
       }
       const bekannt = !!(L.entsch && L.entsch.bekannt);
-      zeichne(q, !!q && L.ruhig >= 2 && !bekannt && gross);
+      zeichne(q, !!q && L.ruhig >= 1 && !bekannt && gross, L.auto && gross && !bekannt && !voll() ? L.ruhig / AUTO_N : 0);
       if (!q) setHint(voll() ? `${SEITEN_MAX * 2} Fotos – bitte „Fertig“` : L.pages.length ? 'Nächsten Beleg ins Bild legen – oder „Fertig“' : 'Beleg suchen … – flach auf eine ruhige, möglichst dunkle Unterlage legen');
       else if (voll()) setHint(`${SEITEN_MAX * 2} Fotos – bitte „Fertig“`);
       else if (bekannt) setHint('✓ Schon aufgenommen – nächsten Beleg hinlegen oder „Fertig“');
       else if (!L.auto) setHint('Beleg erkannt – Auslöser drücken');
       else if (!gross) setHint('Näher heran – der Beleg ist noch zu klein');
-      else if (L.ruhig < 3 || bew >= 7) setHint('Beleg erkannt – ruhig halten …');
+      else if (!still || wandert || L.ruhig < AUTO_N) setHint('Beleg erkannt – ruhig halten …');
       else if (!scharfOk) setHint('Wird scharf gestellt …');
       if (bereit && !bekannt) ausloesen('auto');
     };
@@ -3648,7 +3671,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     katZeichnen(); katNeuVerdrahten();
     const bind = (id, key) => { const i = $(id); i.value = scan.f[key] || ''; i.addEventListener('input', () => { scan.f[key] = i.value; scan.touched[key] = true; updAssign(); }); };
     bind('#scDate', 'date'); bind('#scAmt', 'amt'); bind('#scVen', 'vendor'); bind('#scNr', 'nr');
-    const bi = $('#scBem'); bi.value = scan.f.bem || ''; bi.addEventListener('input', () => { scan.f.bem = bi.value; scan.bemAuto = false; });
+    const bi = $('#scBem'); bi.value = scan.f.bem || ''; bi.addEventListener('input', () => { scan.f.bem = bi.value; });
     $('[data-save]', el).onclick = saveScan;
     showOut(); updAssign(); filterVorschau();
     if (!photo && scan.kind === 'manual' && !scan.readMsg) readStatus('Ohne Foto erfasst – ein Foto kann jederzeit ergänzt werden.', 'info');
@@ -3815,10 +3838,6 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   }
   const serialIso = s => { if (typeof s !== 'number') return ''; const d = new Date(Math.round((s - 25569) * 864e5)); return d.toISOString().slice(0, 10); };
   function updAssign() {
-    if (scan.bemAuto !== false) {
-      const a = scan.f.cat ? bemName({ cat: scan.f.cat, kat: scan.f.kat }) : '';
-      if ((scan.f.bem || '') !== a) { scan.f.bem = a; const bi = $('#scBem'); if (bi) { bi.value = a; mzHoehe([bi]); } }
-    }
     const fk = scan.f.kat ? katKey(scan.f.kat.n) : '';
     $$('#scCats [data-c]').forEach(b => { b.classList.toggle('act', !fk && b.dataset.c === scan.f.cat); b.classList.toggle('isug', !!(scan.read && scan.read.cat === b.dataset.c)); });
     $$('#scCats [data-u]').forEach(b => { const k = (scan.eigene || [])[+b.dataset.u]; b.classList.toggle('act', !!(k && fk && katKey(k.n) === fk && k.b === scan.f.cat)); });
