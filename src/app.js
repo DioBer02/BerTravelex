@@ -3449,17 +3449,36 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       st.scrollLeft = st.scrollWidth;
     };
     const voll = () => L.pages.length >= SEITEN_MAX * 2;
+    // Serie (ab v2.23, Wunsch des Nutzers: unscharfe Scans korrigieren): nach dem Auslösen noch einige Kamerabilder ansehen und
+    // das schärfste behalten – das Antippen des Auslösers und Handzittern verwischen sonst gerade das erste Bild
+    const greife = () => { const vw = video.videoWidth, vh = video.videoHeight, kk = Math.min(1, 3200 / Math.max(vw, vh)); const c = S.mkCanvas(vw * kk, vh * kk); c.getContext('2d').drawImage(video, 0, 0, c.width, c.height); return c; };
+    const naechstesBild = () => new Promise(r => {
+      if (!video.requestVideoFrameCallback) { setTimeout(r, 70); return; }
+      let fertig = false; const t = setTimeout(() => { fertig = true; r(); }, 150);
+      try { video.requestVideoFrameCallback(() => { if (!fertig) { fertig = true; clearTimeout(t); r(); } }); } catch (e) { /* Zeitgrenze greift */ }
+    });
+    const bereichIn = c => { const q = L.q, vw = video.videoWidth || c.width; if (!q) return { x: c.width * 0.1, y: c.height * 0.1, w: c.width * 0.8, h: c.height * 0.8 }; const f = c.width / vw; return bbox(q.map(p => ({ x: p.x * f, y: p.y * f })), c.width, c.height); };
+    const frei = c => { if (c) { c.width = 0; c.height = 0; } }; // Grafikspeicher sofort freigeben (iPhone)
     const ausloesen = async art => {
       if (L.busy || L.closed || L.pause || !video.videoWidth) return;
       if (voll()) { if (art !== 'auto') toast(`Höchstens ${SEITEN_MAX * 2} Fotos auf einmal – bitte „Fertig“.`, true); return; }
       L.busy = true;
       try {
-        const vw = video.videoWidth, vh = video.videoHeight, kk = Math.min(1, 3200 / Math.max(vw, vh));
-        const cv = S.mkCanvas(vw * kk, vh * kk); cv.getContext('2d').drawImage(video, 0, 0, cv.width, cv.height);
+        let cv = greife();
         ov.classList.remove('blitz'); void ov.offsetWidth; ov.classList.add('blitz');
         if (navigator.vibrate) try { navigator.vibrate(25); } catch (e) { /* ignore */ }
         L.ruhig = 0; L.entsch = null;
         setHint('✓ Aufgenommen');
+        let sv0 = -1; try { sv0 = S.sharpness(cv, bereichIn(cv)); } catch (e) { sv0 = -1; }
+        const serie = { erst: sv0, best: sv0, n: 1, gewaehlt: 0 };
+        for (let i = 0, extra = art === 'auto' ? 2 : 4; i < extra && sv0 >= 0; i++) {
+          await naechstesBild(); if (L.closed) { frei(cv); return; }
+          if (!video.videoWidth) break;
+          const c2 = greife(); let s2 = -1; try { s2 = S.sharpness(c2, bereichIn(c2)); } catch (e) { s2 = -1; }
+          serie.n++;
+          if (s2 > sv0 * 1.02) { frei(cv); cv = c2; sv0 = s2; serie.best = s2; serie.gewaehlt = i + 1; } else frei(c2);
+        }
+        L.serie = serie;
         await new Promise(r => setTimeout(r, 30));
         if (L.closed) return;
         const det = S.detectQuad(cv);
