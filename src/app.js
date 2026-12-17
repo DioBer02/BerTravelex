@@ -1022,8 +1022,10 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     $('#btnHeute').onclick = goToday;
     if ($('#btnKm')) $('#btnKm').onclick = e => kmHolen(e.currentTarget);
     $('#btnScan').onclick = startScan; $('#fabScan').onclick = startScan;
+    { const y0 = state.current; setTimeout(() => { if (state.current !== y0 || state.ui.month !== m || !Y()) return; // Belegbilder für den Druck vorladen (auch im Tab „Belege“)
+      if (isMobile() && (cloud || !ARTIFACT)) { const bleibt = new Set(monthReceipts(y0, m).flatMap(r => bildIds(r, r.id))); for (const id of [...imgCache.keys()]) if (!bleibt.has(id)) imgCache.delete(id); } // Handy: nur Bilder des offenen Monats im Speicher
+      receiptItems([m]).catch(() => {}); }, 1200); }
     if (tab === 'belege') { renderReceipts(); refreshMonth(); return; }
-    { const y0 = state.current; setTimeout(() => { if (state.current === y0 && state.ui.month === m && Y()) receiptItems([m]).catch(() => {}); }, 1200); }
     if (tab === 'druck') renderPreview(); else if (isMobile()) renderCards(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab); else renderTable(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab);
     refreshMonth();
     fitTable();
@@ -1809,7 +1811,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if (!wb || !Y() || state.ui.view === 'info') return; // sonst der normale Browser-Druck
     if ($('#live')) { e.preventDefault(); return; } // nicht hinter der Kamera
     e.preventDefault();
-    { const ae = document.activeElement; if (ae && ae.classList && (ae.classList.contains('in') || ae.classList.contains('in2'))) ae.blur(); } // Eingabe im Feld erst übernehmen
+    { const ae = document.activeElement; if (ae && ae.classList && (ae.classList.contains('in') || (ae.classList.contains('in2') && ae.dataset.iref))) ae.blur(); } // Eingabe im Feld erst übernehmen
     doPrint([state.ui.month || MONTHS[0]], [0, 1], true);
   });
   // Browser-Menü „Drucken“: aktueller Monat, Belege aus den schon geladenen Bildern
@@ -1817,7 +1819,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   window.addEventListener('beforeprint', () => {
     suchZu(); ddClose();
     // Eingabe im Feld erst übernehmen (Tagestabelle .in, Stammdaten .in2 – die übernehmen erst bei „change“)
-    const a = document.activeElement; if (a && a.classList && (a.classList.contains('in') || a.classList.contains('in2'))) a.blur();
+    const a = document.activeElement; if (a && a.classList && (a.classList.contains('in') || (a.classList.contains('in2') && a.dataset.iref))) a.blur();
     const root = $('#print-root');
     if (!root.innerHTML && wb) {
       const m = state.ui.month || MONTHS[0];
