@@ -3472,7 +3472,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         let sv0 = -1; try { sv0 = S.sharpness(cv, bereichIn(cv)); } catch (e) { sv0 = -1; }
         const serie = { erst: sv0, best: sv0, n: 1, gewaehlt: 0 };
         for (let i = 0, extra = art === 'auto' ? 2 : 4; i < extra && sv0 >= 0; i++) {
-          await naechstesBild(); if (L.closed) { frei(cv); return; }
+          await new Promise(r => setTimeout(r, 60)); await naechstesBild(); if (L.closed) { frei(cv); return; } // Abstand: bei 30 Bildern/s wackelten sonst alle Bilder der Serie gleich
           if (!video.videoWidth) break;
           const c2 = greife(); let s2 = -1; try { s2 = S.sharpness(c2, bereichIn(c2)); } catch (e) { s2 = -1; }
           serie.n++;
