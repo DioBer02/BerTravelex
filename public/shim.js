@@ -176,7 +176,7 @@
   // ---------- Verbindung zum Server ----------
   async function api(method, url, body, opts = {}) {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), opts.timeout || 20000);
-    if (opts.signal) opts.signal.addEventListener('abort', () => ctl.abort());
+    if (opts.signal) { if (opts.signal.aborted) { clearTimeout(t); throw err('aborted', 'Abgebrochen'); } opts.signal.addEventListener('abort', () => ctl.abort(), { once: true }); }
     let r;
     try {
       r = await fetch(url, { method, credentials: 'same-origin', cache: 'no-store', signal: ctl.signal, headers: body !== undefined && !(body instanceof Blob) ? { 'Content-Type': 'application/json' } : (opts.type ? { 'Content-Type': opts.type } : {}), body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body) });

@@ -177,7 +177,10 @@
     for (const k of new Set([...Object.keys(ob), ...Object.keys(nb)])) {
       if (BILD_FELDER.includes(k) ? !bild : gleich(ob[k], nb[k])) continue;
       const v = nb[k] === undefined ? null : JSON.parse(JSON.stringify(nb[k]));
-      if (v && typeof v === 'object' && !Array.isArray(v) && ob[k] && typeof ob[k] === 'object' && !Array.isArray(ob[k])) for (const f of Object.keys(ob[k])) if (!(f in v)) v[f] = null;
+      if (v && typeof v === 'object' && !Array.isArray(v) && ob[k] && typeof ob[k] === 'object' && !Array.isArray(ob[k])) {
+        for (const f of Object.keys(ob[k])) if (!(f in v)) v[f] = null;
+        if (k === 'ap') for (const f of Object.keys(v)) if (gleich(v[f], ob[k][f])) delete v[f]; // nur geänderte Unterfelder (z. B. ap.bem eines anderen Geräts bleibt)
+      }
       d[k] = v;
     }
     return d;
@@ -282,6 +285,15 @@
         // neues Foto von einem anderen Gerät: altes Bild nicht mehr aus dem Zwischenspeicher zeigen
         if (cur && remote.b && (JSON.stringify(cur.px) !== JSON.stringify(remote.b.px) || cur.thumb !== remote.b.thumb || JSON.stringify(cur.seiten) !== JSON.stringify(remote.b.seiten))) for (const id of new Set([...bildIds(cur, p.rid), ...bildIds(remote.b, p.rid)])) imgCache.delete(id);
         ys.receipts[p.rid] = remote.b;
+      } else if (remote.b && base.b) {
+        // eigene Änderung noch nicht gespeichert: Foto eines anderen Geräts trotzdem übernehmen (Bildfelder als Gruppe), wenn hier am Foto nichts geändert wurde
+        const g = (a, b) => JSON.stringify(a) === JSON.stringify(b), bb = ohneNull(base.b), lc = ohneNull(cur);
+        if (BILD_FELDER.some(k => !g(bb[k], remote.b[k])) && !BILD_FELDER.some(k => !g(bb[k], lc[k]))) {
+          const n = Object.assign({}, cur);
+          for (const k of BILD_FELDER) { if (remote.b[k] === undefined) delete n[k]; else n[k] = remote.b[k]; }
+          for (const id of new Set([...bildIds(cur, p.rid), ...bildIds(remote.b, p.rid)])) imgCache.delete(id);
+          ys.receipts[p.rid] = n;
+        }
       }
     }
   }
@@ -3157,7 +3169,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       scanEl().innerHTML = `<div class="scanbox"><div class="sbusy"><div class="spin"></div><div>Bild wird geladen …</div></div></div>`;
       let src = null;
       try { src = await window.RKScan.loadImageFile(pg.datei); } catch (e) { console.error(e); src = null; }
-      if (scan !== my) return;
+      if (scan !== my || scan.fertig) return;
       scan.laedt = false;
       if (pg !== scan && !scan.extra.includes(pg)) { naechsterZuschnitt(); return; }
       if (src) {
@@ -3801,8 +3813,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const r = scan.readMsg || { msg: '', kind: '' };
     el.className = 'readst ' + (r.kind || '');
     el.innerHTML = r.msg;
-    const st = $('[data-stop]', el); if (st) st.onclick = () => { if (scan.ctl) scan.ctl.abort(); };
-    const ag = $('[data-again]', el); if (ag) ag.onclick = () => readReceipt('default');
+    const st = $('[data-stop]', el); if (st) st.onclick = () => { if (scan && !scan.saving && scan.ctl) scan.ctl.abort(); };
+    const ag = $('[data-again]', el); if (ag) ag.onclick = () => { if (scan && !scan.saving && !scan.fertig) readReceipt('default'); };
   }
   // Belegdaten lesen: im Claude-Artifact/eigener App mit Claude, in der lokalen Datei per Texterkennung (falls online).
   // Ab v2.21: alle Seiten eines mehrseitigen Belegs, Gegenprobe (Summe der Positionen, bezahlter Betrag, Datum) und der ganze Belegtext (für die Suche).
@@ -3815,7 +3827,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (sampleOff) { readStatus('Bitte Datum und Betrag eingeben.', 'info'); return; }
       let sample = null; try { sample = await window.claude.use('sample'); } catch (e) { sample = null; }
       let lim = null, limFehler = null; try { lim = sample ? await sample.limits() : null; } catch (e) { lim = null; limFehler = e; }
-      if (my !== scan) return;
+      if (my !== scan || scan.saving || scan.fertig) return;
       const AUS = ['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'images_unavailable'];
       if (sample && limFehler && !AUS.includes(limFehler.code)) { readStatus('Lesen gerade nicht möglich (keine Verbindung?) – bitte Werte eingeben oder <button class="link" data-again>erneut versuchen</button>.', 'warn'); return; }
       if (!sample || !lim || !lim.images) { sampleOff = true; readStatus('Automatisches Lesen ist hier nicht verfügbar – bitte Datum und Betrag eingeben.', 'info'); return; }
@@ -3837,6 +3849,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
             art = 'haelften';
           }
         }
+        if (my !== scan || scan.ctl !== ctl || ctl.signal.aborted) return; // beim Vorbereiten der Bilder abgebrochen (z. B. Speichern)
         const res = await sample.json(samplePrompt(art, imgs.length, alle.length), { images: imgs, modelTier: tier || 'quick', signal: ctl.signal });
         if (my !== scan || scan.ctl !== ctl) return;
         scan.ctl = null;
@@ -3974,7 +3987,11 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const ref = 'AH' + r.row; const cur = val(r.sheet, ref);
     if (!bemHat(cur, name)) { const alt = cur === null || cur === undefined ? '' : String(cur).trim(); setCell(r.sheet, ref, { v: alt ? alt + ', ' + name : name }); return name; }
     // steht schon da: nur „mitbesitzen“, wenn ein anderer Beleg dieser Zeile ihn eingetragen hat (eigene Eingabe bleibt unangetastet)
-    return bemAnderer(y, r, name, true) ? name : null;
+    // mitbesitzen nur, wenn jedes Vorkommen in AH einem anderen Beleg gehört (sonst steckt dort auch eine eigene Eingabe)
+    const eintr = t => String(t === null || t === undefined ? '' : t).split(',').map(x => x.trim().toLocaleLowerCase('de')).filter(Boolean);
+    const zaehle = (t, nm) => { const a = eintr(t), q = eintr(nm); let k = 0; if (!q.length) return 0; for (let i = 0; i + q.length <= a.length; i++) if (q.every((x, j) => a[i + j] === x)) { k++; i += q.length - 1; } return k; };
+    const andere = Object.values(receiptsOf(y)).filter(o => o.id !== r.id && o.sheet === r.sheet && o.row === r.row && o.ap && o.ap.nrRef && o.ap.bem && bemHat(o.ap.bem, name));
+    return andere.length && zaehle(cur, name) <= andere.reduce((k, o) => k + zaehle(o.ap.bem, name), 0) ? name : null;
   }
   // Betrag und Beleg-Nr. in die Tageszeile eintragen (aktuelles Jahr = t.y)
   function applyReceipt(t, c, amt, nr, mode, cityIn) {
@@ -4008,7 +4025,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const pl = deletePlan(y, r);
     if (pl.kind === 'replaced') {
       const sp = +pl.laterSet.ap.prev || 0; const prev = ap.prev !== null && ap.prev !== undefined && isFinite(+ap.prev) ? +ap.prev : 0;
+      const lf = pl.laterSet.ap.prevF, li = lf && ap.mode !== 'set' ? formelOhne(lf, r.amt) : null;
       pl.laterSet.ap = Object.assign({}, pl.laterSet.ap, { prev: Math.max(0, round2(ap.mode === 'set' ? sp - r.amt + prev : sp - r.amt)) });
+      if (li) pl.laterSet.ap.prevF = li; else delete pl.laterSet.ap.prevF;
     } else if (pl.kind === 'sub') zelleWeg(sheet, ap, r.amt, pl.nv);
     if (ap.nrRef) {
       const nv = val(sheet, ap.nrRef); const toks = String(nv === null || nv === undefined ? '' : nv).split('+').map(s => s.trim()).filter(Boolean);
@@ -4023,7 +4042,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     return pl;
   }
   async function saveScan() {
-    if (!scan || scan.saving) return; // speichert schon (Knopf kann durch updAssign wieder frei sein)
+    if (!scan || scan.saving || scan.fertig) return; // speichert schon bzw. schon gespeichert
     const kn = $('#scKName');
     if (scan && kn && katName(kn.value)) {
       if (!katUebernehmen()) return;
@@ -4036,6 +4055,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const btn = $('[data-save]'); const btnTxt = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = 'Wird gespeichert …'; }
     scan.saving = true;
+    // während des Speicherns nichts mehr bedienbar (‹ Zuschnitt, Drehen, Filter, Seiten, Kategorien, Felder) – sonst zweiter Beleg bzw. anderes Bild
+    const sbx = scanEl().querySelector('.scanbox'); let entsperren = () => {};
+    if (sbx) { sbx.inert = true; sbx.insertAdjacentHTML('beforeend', '<div class="sbusy over" data-sperre><div class="spin"></div><div>Beleg wird gespeichert …</div></div>'); entsperren = () => { sbx.inert = false; const o = sbx.querySelector('[data-sperre]'); if (o) o.remove(); }; }
     const S = window.RKScan; const t = scan.target; const c = CAT[scan.f.cat];
     // alles, was gespeichert wird, jetzt festhalten: ein Leseergebnis/Tipp während des Hochladens ändert sonst Datum, Ort, Bild und Maße
     const lesAbgebr = !!scan.ctl; if (scan.ctl) { const lc = scan.ctl; scan.ctl = null; try { lc.abort(); } catch (e) { /* ignore */ } }
@@ -4085,8 +4107,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
           const ap = Object.assign({}, ed.ap); const ref = ap.ref; const sheet = t.sheet;
           if (oldAmt !== newAmt) {
             if (!oldAmt) {
-              const cur = val(sheet, ref); const md = mode || 'add';
-              setCell(sheet, ref, { v: md === 'set' || typeof cur !== 'number' ? newAmt : round2(cur + newAmt) });
+              const cur = val(sheet, ref); const md = mode || 'add'; const oc = ovs(sheet)[ref];
+              if (oc && oc.f && md === 'set') ap.prevF = oc.f; else delete ap.prevF;
+              setCell(sheet, ref, md !== 'set' && oc && oc.f && typeof cur === 'number' ? { f: '(' + oc.f + ')+' + fZahl(newAmt) } : { v: md === 'set' || typeof cur !== 'number' ? newAmt : round2(cur + newAmt) });
               Object.assign(ap, { mode: md, add: newAmt, prev: typeof cur === 'number' ? cur : null });
             } else {
               const pl = deletePlan(t.y, ed);
@@ -4098,7 +4121,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
                 else setCell(sheet, ref, Math.abs(nv) < 0.005 ? undefined : { v: nv });
                 if (newAmt) ap.add = newAmt;
               } else if (pl.kind === 'replaced') {
+                const lf = pl.laterSet.ap.prevF, li = lf && ap.mode !== 'set' ? formelOhne(lf, oldAmt) : null;
                 pl.laterSet.ap = Object.assign({}, pl.laterSet.ap, { prev: Math.max(0, round2((+pl.laterSet.ap.prev || 0) - oldAmt + newAmt)) });
+                if (li) pl.laterSet.ap.prevF = newAmt ? '(' + li + ')+' + fZahl(newAmt) : li; else delete pl.laterSet.ap.prevF;
                 warn = ` Hinweis: Der Betrag in „${c.label}“ bleibt – er wurde durch Beleg Nr. ${pl.laterSet.nr} ersetzt.`;
               } else warn = ` Hinweis: Der Betrag in „${c.label}“ (${typeof val(sheet, ref) === 'number' ? euro(val(sheet, ref)) : 'leer'}) enthält den Beleg nicht mehr und wurde nicht geändert – bitte von Hand anpassen.`;
             }
@@ -4153,8 +4178,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (scan) scan.saving = false;
       console.error(e);
       toast('Beleg konnte nicht gespeichert werden' + (e && e.message ? ': ' + e.message : '') + '.', true);
+      entsperren();
       if (btn) { btn.disabled = false; btn.textContent = btnTxt; }
-      if (scan && lesAbgebr) readStatus('Lesen wurde beim Speichern abgebrochen. <button class="link" data-again>Erneut lesen</button>', 'info');
+      if (scan && (lesAbgebr || (scan.readMsg && scan.readMsg.kind === 'busy'))) readStatus('Lesen wurde beim Speichern abgebrochen. <button class="link" data-again>Erneut lesen</button>', 'info');
     }
   }
   // alte Seiten einer vorigen Fassung erst löschen, wenn die neue Fassung des Belegs sicher gespeichert ist
