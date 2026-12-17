@@ -258,6 +258,7 @@ body.noscroll{overflow:hidden}
 .sbusy{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6px;color:var(--ink2);background:var(--card);z-index:5}
 .sbusy.over{background:rgba(255,255,255,.75)}
 :root[data-theme=dark] .sbusy.over{background:rgba(13,18,32,.75)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .sbusy.over{background:rgba(13,18,32,.75)}}
 .asg{flex:1;min-height:0;display:grid;grid-template-columns:minmax(220px,38%) 1fr;gap:0;overflow:hidden}
 .rcol{background:var(--pvbg);padding:14px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
 .rimg{flex:1;min-height:160px;display:flex;align-items:flex-start;justify-content:center;overflow:auto}
@@ -823,6 +824,43 @@ label.filebtn:focus-visible,label.opt:focus-visible{outline:2px solid var(--acc)
 .tabsplit>.tabs.tabs-r button.tact.prim{background:linear-gradient(135deg,var(--g1,var(--acc)),var(--g2,var(--acc)));color:#fff}
 .tabsplit>.tabs.tabs-r button.tact.prim:hover{filter:brightness(1.08)}
 .tabsplit>#tabbody>.tblbox:first-child,.tabsplit>#tabbody>.card:first-child{margin-top:0}
+/* km-Stand und Notiz als Fenster an der Leiste rechts (ab v2.23): Knopf unten an der Leiste, Fenster öffnet nach links */
+.tabsplit>.tabs.tabs-r button.xb{background:transparent;color:var(--ink2);padding-left:2px;padding-right:2px}
+.tabsplit>.tabs.tabs-r button.xb .ts{letter-spacing:-.2px} /* „km-Stand“ nicht breiter als „Scannen“ – Leiste springt beim Reiterwechsel nicht */
+.tabsplit>.tabs.tabs-r button.xb:hover{background:var(--card);color:var(--ink)}
+.tabsplit>.tabs.tabs-r button.xb.auf{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 2px var(--acc)}
+.tabsplit>.tabs.tabs-r button.xb .pt{display:none;position:absolute;top:5px;right:7px;width:8px;height:8px;border-radius:50%;box-shadow:0 0 0 2px var(--tabbg)}
+.tabsplit>.tabs.tabs-r button.xb[data-st=ok] .pt{display:block;background:#10b981}
+.tabsplit>.tabs.tabs-r button.xb[data-st=warn] .pt{display:block;background:#f59e0b}
+.tabsplit>.tabs.tabs-r button.xb[data-st=bad] .pt{display:block;background:#ef4444}
+.tabsplit>.tabs.tabs-r button.xb[data-st=hat] .pt{display:block;background:var(--acc)}
+.xpan{display:none;position:fixed;z-index:36;width:470px;background:var(--card);color:var(--ink);border-radius:14px;box-shadow:0 18px 50px rgba(15,23,42,.30),0 2px 6px rgba(15,23,42,.12)}
+.xpan.auf{display:block;animation:xpanein .16s ease-out}
+@keyframes xpanein{from{opacity:0;translate:12px 0}to{opacity:1;translate:0 0}}
+@media (prefers-reduced-motion:reduce){.xpan.auf{animation:none}}
+.xpan:focus{outline:none}
+.xpan::after{content:"";position:absolute;right:-7px;top:var(--pfeil,30px);width:14px;height:14px;background:var(--card);transform:rotate(45deg);border-radius:2px;pointer-events:none}
+.xpan.ohnepfeil::after{display:none}
+.xpan .xin{max-height:calc(100vh - 24px);overflow:auto;overscroll-behavior:contain;border-radius:14px}
+.xph{display:flex;align-items:center;gap:7px;padding:13px 14px 4px 18px;font-weight:700;font-size:15px}
+.xph .muted{font-weight:500}
+.xzu{margin-left:auto;flex:0 0 auto;border:0;background:var(--surf);color:var(--ink2);border-radius:8px;width:30px;height:30px;font-size:15px;line-height:1;cursor:pointer}
+.xzu:hover{color:var(--ink);background:var(--line)}
+.xpan>.xin>.card{margin:0;box-shadow:none;border:0;border-radius:0;background:transparent;padding:6px 18px 16px}
+html.tblmax .xpan{display:none}
+/* Leiste oben (Design b): die Kennzahlen kleben unten – bei niedrigem Fenster kompaktere Leiste, damit km-Stand/Notiz frei bleiben */
+@media (min-width:761px) and (max-height:860px){
+  .d2 .tabsplit>.tabs.tabs-r{gap:2px;padding:3px}
+  .d2 .tabsplit>.tabs.tabs-r button{padding-top:5px;padding-bottom:4px}
+  .d2 .tabsplit>.tabs.tabs-r .ti{font-size:15px}
+  .d2 .tabsplit>.tabs.tabs-r .tsep{margin:2px 6px}
+}
+@media (min-width:761px) and (max-height:660px){
+  .d2 .tabsplit>.tabs.tabs-r button{padding-top:3px;padding-bottom:2px;gap:0}
+  .d2 .tabsplit>.tabs.tabs-r .ti{font-size:14px}
+}
+:root[data-theme=dark] .xpan{box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 0 1px var(--line)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .xpan{box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 0 1px var(--line)}}
 /* Spaltenüberschriften immer mittig über den Eingabefeldern (v1.7) */
 .days thead tr.l th:not(.dcol){text-align:center}
 
@@ -1225,6 +1263,9 @@ textarea.in2.mz{width:100%}
 .fbtn img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
 .fbtn img:not([src]){visibility:hidden}
 .fbtn.act{border-color:var(--acc);color:var(--acc);font-weight:700;background:var(--acc2)}
+.klarsw{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:7px;font-size:12.5px;color:var(--ink2);cursor:pointer}
+.klarsw input{width:16px;height:16px;margin:0;accent-color:var(--acc)}
+#scKlarInfo{color:var(--acc);font-weight:600}
 .pstrip{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:4px}
 .pstrip[hidden]{display:none}
 .pstrip .gl{margin:0}
@@ -2719,6 +2760,394 @@ textarea.in2.mz{width:100%}
   G.RKXlsx = { importWorkbook, shiftFormula, unzip };
 })(typeof window !== 'undefined' ? window : globalThis);
 
+/* Schärfe-Korrektur für entzerrte Belegbilder (ab v2.23, Wunsch des Nutzers: „Sollte ein Scan leicht verschwommen sein. Korrigiere ihn.“)
+   Blinde Entfaltung: (1) Unschärfe schätzen – Kantenprofile (NMS-Sobel, Probit-Regression) → anisotroper Gauß (Kovarianz), davon die
+   Eigenunschärfe eines guten Kamerabilds abziehen (Maßstab aus Bildgröße bzw. Fotogröße × Entzerr-Maßstab, nie unter sMin0); unter
+   der Schwelle gilt das Bild als scharf und bleibt unverändert. (2) Korrektur: Richardson-Lucy (Exponent 1,5 + Nesterov) auf dem
+   invertierten Bild (Papier − Tinte), nur nahe der Schrift (Papierrauschen bleibt), höchstens 8 Schritte.
+   Ausgewählt in einem Vergleich dreier Verfahren auf einer Testbank (künstlich verwischte Belege) und an Fotos in voller Kamera-
+   auflösung, so wie die App sie entzerrt: Gewinn überall ≥ 0 dB, scharfe Fotos meist unverändert.
+   Speicher: schaetzen() auf einem Ausschnitt (≤ 3 Mio. Pixel), anwenden() in Streifen (RKScan.schaerfen) – rand()/raster() geben
+   Überlappung und Ausrichtung an, damit Streifen dasselbe Ergebnis liefern wie das ganze Bild. */
+(function (root) {
+'use strict';
+const PAR = { sMin0: 0.75, k: 1.5, kM: 1.55, gam: 0.85, gM: 0.7, m2: 0.5, q: 0.11, t0: 0.09, n0: 0, A: 0.5375, B: 1.31e-4, d0: 0.21, mu: 1.0, kIt: 3.5, nMax: 8, p: 1.5, off: 1, kq: 0.9, rhoMin: 0.7, anLo: 0.25, anHi: 0.6, dA: 0.4, dB: 0.65, cR: 0.02, T: 16, inkF: 0.25, mR: 2.5, mAdd: 2, robust: 1 };
+function noiseSigma(g, w, h) {
+  const step = Math.max(1, Math.floor(Math.sqrt(w * h / 200000)));
+  const hist = new Uint32Array(1024); let n = 0;
+  for (let y = 1; y < h - 1; y += step) for (let x = 1; x < w - 1; x += step) {
+    const i = y * w + x; const d = Math.abs(g[i] - 0.25 * (g[i - 1] + g[i + 1] + g[i - w] + g[i + w]));
+    hist[Math.min(1023, Math.round(d * 16))]++; n++;
+  }
+  let acc = 0, k = 0; for (; k < 1024; k++) { acc += hist[k]; if (acc >= n / 2) break; }
+  return 1.4826 * (k / 16) / Math.sqrt(1.25);
+}
+function percentile(g, p) {
+  const hist = new Uint32Array(256); const n = g.length; const step = Math.max(1, Math.floor(n / 300000)); let m = 0;
+  for (let i = 0; i < n; i += step) { const v = g[i]; hist[v < 0 ? 0 : v > 255 ? 255 : v | 0]++; m++; }
+  let acc = 0; for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= p * m) return k; } return 255;
+}
+function ndtri(p) {
+  const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
+  const b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01, -1.328068155288572e+01];
+  const c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00, -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00];
+  const d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00];
+  if (p < 0.02425) { const q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  if (p > 1 - 0.02425) { const q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  const q = p - 0.5, r = q * q; return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+const NT = 4096, ZT = new Float32Array(NT + 1), WT = new Float32Array(NT + 1);
+for (let i = 0; i <= NT; i++) { const p = Math.min(0.999, Math.max(0.001, i / NT)); ZT[i] = ndtri(p); WT[i] = Math.exp(-ZT[i] * ZT[i]); }
+// Papierhelligkeit: Blockperzentil, 3x3-Maximum, bilinear
+function background(g, w, h, B, pct) {
+  const bw = Math.ceil(w / B), bh = Math.ceil(h / B); const grid = new Float32Array(bw * bh); const hist = new Uint32Array(256);
+  for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+    hist.fill(0); let n = 0;
+    for (let y = by * B; y < Math.min(h, (by + 1) * B); y++) for (let x = bx * B; x < Math.min(w, (bx + 1) * B); x++) { const v = g[y * w + x]; hist[v < 0 ? 0 : v > 255 ? 255 : v | 0]++; n++; }
+    let acc = 0, k = 0; for (; k < 256; k++) { acc += hist[k]; if (acc >= pct * n) break; }
+    grid[by * bw + bx] = k + 0.5;
+  }
+  const g2 = new Float32Array(bw * bh);
+  for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) { let m = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = by + dy, xx = bx + dx; if (yy >= 0 && yy < bh && xx >= 0 && xx < bw && grid[yy * bw + xx] > m) m = grid[yy * bw + xx]; } g2[by * bw + bx] = m; }
+  const P = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    let fy = (y + 0.5) / B - 0.5; fy = fy < 0 ? 0 : fy > bh - 1 ? bh - 1 : fy; const y0 = Math.floor(fy), y1 = Math.min(bh - 1, y0 + 1), ty = fy - y0;
+    for (let x = 0; x < w; x++) {
+      let fx = (x + 0.5) / B - 0.5; fx = fx < 0 ? 0 : fx > bw - 1 ? bw - 1 : fx; const x0 = Math.floor(fx), x1 = Math.min(bw - 1, x0 + 1), tx = fx - x0;
+      P[y * w + x] = (g2[y0 * bw + x0] * (1 - tx) + g2[y0 * bw + x1] * tx) * (1 - ty) + (g2[y1 * bw + x0] * (1 - tx) + g2[y1 * bw + x1] * tx) * ty;
+    }
+  }
+  return P;
+}
+// Zeilenabstand der Textzeilen (Median der Bandmitten-Abstände)
+function linePitch(g, w, h, P, sn) {
+  const T = Math.max(3 * sn, 8); const r = new Float64Array(h);
+  for (let y = 0; y < h; y++) { let s = 0; const o = y * w; for (let x = 0; x < w; x++) { const v = P[o + x] - g[o + x] - T; if (v > 0) s += v; } r[y] = s; }
+  const rs = new Float64Array(h); for (let y = 0; y < h; y++) rs[y] = (r[y > 0 ? y - 1 : 0] + r[y] + r[y < h - 1 ? y + 1 : h - 1]) / 3;
+  const srt = Array.from(rs).sort((a, b) => a - b); const top = srt[Math.floor(h * 0.95)];
+  if (!(top > 0)) return 0;
+  const thr = 0.15 * top; const cen = []; let y = 0;
+  while (y < h) { if (rs[y] <= thr) { y++; continue; } let s = 0, sy = 0; const y0 = y; while (y < h && rs[y] > thr) { s += rs[y]; sy += rs[y] * y; y++; } if (y - y0 >= 2) cen.push([sy / s, s]); }
+  if (cen.length < 5) return 0;
+  const ms = cen.map(o => o[1]).sort((a, b) => a - b); const mm = ms[ms.length >> 1];
+  const cc = cen.filter(o => o[1] > 0.1 * mm).map(o => o[0]);
+  const d = []; for (let i = 1; i < cc.length; i++) d.push(cc[i] - cc[i - 1]);
+  if (d.length < 4) return 0;
+  d.sort((a, b) => a - b); const md = d[d.length >> 1];
+  const dd = d.filter(v => v >= 0.6 * md && v <= 1.4 * md);
+  if (dd.length < 0.4 * d.length) return 0;
+  return dd[dd.length >> 1];
+}
+function solve3(A, b) {
+  const M = A.map((row, i) => row.concat([b[i]]));
+  for (let c = 0; c < 3; c++) { let p = c; for (let r = c + 1; r < 3; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r; const t = M[c]; M[c] = M[p]; M[p] = t; if (Math.abs(M[c][c]) < 1e-12) return null; for (let r = 0; r < 3; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k < 4; k++) M[r][k] -= f * M[c][k]; } }
+  return [M[0][3] / M[0][0], M[1][3] / M[1][1], M[2][3] / M[2][2]];
+}
+// Unschärfe-Kovarianz aus Kantenprofilen (gewichtete Probit-Regression, Strichbreiten-Korrektur)
+function estimateCov(g, w, h, sn, kq, rhoMin, robust) {
+  const FV = new Float32Array(4 * 14 + 8);
+  const pInk = percentile(g, 0.01), pPap = percentile(g, 0.9);
+  const Cg = Math.max(10, pPap - pInk); const tM = Math.max(6 * sn, 0.04 * Cg);
+  const KM = 14; if (w < 2 * KM + 4 || h < 2 * KM + 4) return null;
+  const vals = new Float32Array(2 * KM + 3); const recA = [], recS = [], recC = [];
+  const DX = [1, 1, 0, -1], DY = [0, 1, 1, 1];
+  for (let y = KM + 1; y < h - KM - 1; y++) {
+    for (let x = KM + 1; x < w - KM - 1; x++) {
+      const i = y * w + x;
+      const gx = (g[i + 1 - w] + 2 * g[i + 1] + g[i + 1 + w] - g[i - 1 - w] - 2 * g[i - 1] - g[i - 1 + w]) * 0.125;
+      const gy = (g[i + w - 1] + 2 * g[i + w] + g[i + w + 1] - g[i - w - 1] - 2 * g[i - w] - g[i - w + 1]) * 0.125;
+      if (gx * gx + gy * gy < tM * tM) continue;
+      let a = Math.atan2(gy, gx); if (a < 0) a += Math.PI;
+      const q = Math.round(a / (Math.PI / 4)) & 3; const dx = DX[q], dy = DY[q];
+      const so = ((gx * dx + gy * dy) >= 0 ? 1 : -1) * (dy * w + dx);
+      const s0 = g[i + so] - g[i - so];
+      if (g[i + 2 * so] - g[i] > s0 || g[i] - g[i - 2 * so] > s0) continue;
+      const tol = 2.5 * sn;
+      let kp = 0, mx = g[i]; vals[KM] = g[i];
+      while (kp < KM) { const v = g[i + (kp + 1) * so]; if (v < mx - tol) break; kp++; vals[KM + kp] = v; if (v > mx) mx = v; }
+      let km = 0, mn = g[i];
+      while (km < KM) { const v = g[i - (km + 1) * so]; if (v > mn + tol) break; km++; vals[KM - km] = v; if (v < mn) mn = v; }
+      if (kp >= KM || km >= KM || kp < 1 || km < 1) continue;
+      const hi = kp >= 2 ? 0.5 * (vals[KM + kp] + vals[KM + kp - 1]) : vals[KM + kp];
+      const lo = km >= 2 ? Math.min(0.5 * (vals[KM - km] + vals[KM - km + 1]), mn + 0.5 * tol) : vals[KM - km];
+      let sw = 0, sz = 0, sk = 0, szz = 0, szk = 0, cnt = 0;
+      {
+        // Halbpixel-Profil (kubische Interpolation entlang der Laufrichtung): genug Stützstellen auch bei kleinem sigma
+        const nF = 2 * (km + kp) + 1; const vv = (j) => g[i + j * so];
+        for (let j = -km; j <= kp; j++) { FV[2 * (j + km)] = vv(j); if (j < kp) FV[2 * (j + km) + 1] = (-vv(j - 1) + 9 * vv(j) + 9 * vv(j + 1) - vv(j + 2)) * 0.0625; }
+        const C = hi - lo; if (C < 0.35 * Cg) continue;
+        for (let t = 0; t < nF; t++) {
+          const u = (FV[t] - lo) / C; if (u <= 0.04 || u >= 0.96) continue;
+          const k = (t - 2 * km) * 0.5; const ti = (u * NT + 0.5) | 0; const z = ZT[ti], wt = WT[ti];
+          sw += wt; sz += wt * z; sk += wt * k; szz += wt * z * z; szk += wt * z * k; cnt++;
+        }
+      }
+      const C = hi - lo;
+      let slope;
+      if (cnt < 2) slope = 0.3; else { const vz = szz - sz * sz / sw; if (vz <= 1e-6) continue; slope = (szk - sz * sk / sw) / vz; }
+      if (!(slope > 0) || slope > 20) continue;
+      const L = (dx && dy) ? Math.SQRT2 : 1; const cd = Math.abs(Math.cos(a - Math.atan2(dy, dx)));
+      recA.push(a); recS.push(slope * L * cd); recC.push(C);
+    }
+  }
+  const n = recA.length; if (n < 60) return null;
+  const Cs = recC.slice().sort((p, q) => p - q); const K = Cs[Math.min(n - 1, Math.floor(n * kq))];
+  const NB = 8;
+  const agg = (rmin) => { const bins = []; for (let b = 0; b < NB; b++) bins.push([]);
+  for (let k = 0; k < n; k++) { const b = Math.floor(recA[k] / Math.PI * NB + 0.5) % NB; const rho = Math.min(1, recC[k] / K); if (rho < rmin) continue; const se = recS[k] / (0.71 + 0.29 * rho * rho * rho * rho); bins[b].push(se * se); }
+  const bm = [], bt = [], bw = [];
+  for (let b = 0; b < NB; b++) { const arr = bins[b]; if (arr.length < 15) continue; arr.sort((p, q) => p - q); bm.push(arr[arr.length >> 1]); bt.push(b * Math.PI / NB); bw.push(Math.sqrt(arr.length)); }
+  const fit = (use) => { const S = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], r = [0, 0, 0]; let nb = 0;
+    for (let k = 0; k < bm.length; k++) { if (!use[k]) continue; nb++; const ct = Math.cos(bt[k]), st = Math.sin(bt[k]); const f = [ct * ct, st * st, 2 * st * ct];
+      for (let i = 0; i < 3; i++) { r[i] += bw[k] * f[i] * bm[k]; for (let j = 0; j < 3; j++) S[i][j] += bw[k] * f[i] * f[j]; } }
+    return nb >= 4 ? solve3(S, r) : null; };
+  const use = bm.map(() => 1); let sol = fit(use); if (!sol) return null;
+  for (let rep = 0; rep < (robust ? 2 : 0); rep++) {
+    let worst = -1, wr = 0; for (let k = 0; k < bm.length; k++) { if (!use[k]) continue; const ct = Math.cos(bt[k]), st = Math.sin(bt[k]); const pr = sol[0] * ct * ct + sol[1] * st * st + 2 * sol[2] * st * ct; const rr = Math.abs(bm[k] - pr) / Math.max(0.25, pr); if (rr > wr) { wr = rr; worst = k; } }
+    if (wr < 0.25 || worst < 0) break; use[worst] = 0; const s2 = fit(use); if (!s2) { use[worst] = 1; break; } sol = s2;
+  }
+  return sol; };
+  const c0 = agg(0), c1 = rhoMin > 0 ? agg(rhoMin) : c0;
+  return c0 && c1 ? { c0, c1 } : (c0 ? { c0, c1: c0 } : null);
+}
+// ---------- Faltung ----------
+function kern(s) {
+  if (s < 0.1) return new Float32Array([1]);
+  const r = Math.max(1, Math.ceil(3 * s)); const k = new Float32Array(r + 1); let S = 0;
+  for (let i = 0; i <= r; i++) { k[i] = Math.exp(-i * i / (2 * s * s)); S += i ? 2 * k[i] : k[i]; }
+  for (let i = 0; i <= r; i++) k[i] /= S; return k;
+}
+function blurH(src, dst, w, h, k, row) {
+  const r = k.length - 1; if (r === 0) { dst.set(src); return; }
+  for (let y = 0; y < h; y++) {
+    const o = y * w;
+    for (let x = 0; x < r; x++) { row[x] = src[o]; row[w + r + x] = src[o + w - 1]; }
+    for (let x = 0; x < w; x++) row[x + r] = src[o + x];
+    for (let x = 0; x < w; x++) { const c = x + r; let a = k[0] * row[c]; for (let j = 1; j <= r; j++) a += k[j] * (row[c - j] + row[c + j]); dst[o + x] = a; }
+  }
+}
+function blurV(src, dst, w, h, k) {
+  const r = k.length - 1; if (r === 0) { dst.set(src); return; }
+  const k0 = k[0];
+  for (let y = 0; y < h; y++) {
+    const o = y * w;
+    for (let x = 0; x < w; x++) dst[o + x] = k0 * src[o + x];
+    for (let j = 1; j <= r; j++) {
+      const a = (y - j < 0 ? 0 : y - j) * w, b = (y + j >= h ? h - 1 : y + j) * w, kj = k[j];
+      for (let x = 0; x < w; x++) dst[o + x] += kj * (src[a + x] + src[b + x]);
+    }
+  }
+}
+// schräg: Versatz (j*mu, j) mit linearer Interpolation in x
+function blurSlant(src, dst, w, h, k, mu) {
+  const r = k.length - 1; if (r === 0) { dst.set(src); return; }
+  const k0 = k[0];
+  for (let i = 0; i < w * h; i++) dst[i] = k0 * src[i];
+  for (let j = 1; j <= r; j++) {
+    const kj = k[j]; const sx = j * mu; const fl = Math.floor(sx), fr = sx - fl;
+    for (let y = 0; y < h; y++) {
+      const o = y * w, ya = (y + j >= h ? h - 1 : y + j) * w, yb = (y - j < 0 ? 0 : y - j) * w;
+      for (let x = 0; x < w; x++) {
+        const xa = x + fl, xb = x - fl - 1;
+        const a0 = xa < 0 ? 0 : xa >= w ? w - 1 : xa, a1 = xa + 1 < 0 ? 0 : xa + 1 >= w ? w - 1 : xa + 1;
+        const b0 = xb < 0 ? 0 : xb >= w ? w - 1 : xb, b1 = xb + 1 < 0 ? 0 : xb + 1 >= w ? w - 1 : xb + 1;
+        dst[o + x] += kj * (src[ya + a0] * (1 - fr) + src[ya + a1] * fr + src[yb + b0] * fr + src[yb + b1] * (1 - fr));
+      }
+    }
+  }
+}
+function blurSlantX(src, dst, w, h, k, nu) { // Versatz (j, j*nu)
+  const r = k.length - 1; if (r === 0) { dst.set(src); return; }
+  const k0 = k[0];
+  for (let i = 0; i < w * h; i++) dst[i] = k0 * src[i];
+  for (let j = 1; j <= r; j++) {
+    const kj = k[j]; const sy = j * nu; const fl = Math.floor(sy), fr = sy - fl;
+    for (let y = 0; y < h; y++) {
+      const o = y * w;
+      const cl = v => (v < 0 ? 0 : v >= h ? h - 1 : v) * w;
+      const ya0 = cl(y + fl), ya1 = cl(y + fl + 1), yb0 = cl(y - fl - 1), yb1 = cl(y - fl);
+      for (let x = 0; x < w; x++) {
+        const xa = x + j >= w ? w - 1 : x + j, xb = x - j < 0 ? 0 : x - j;
+        dst[o + x] += kj * (src[ya0 + xa] * (1 - fr) + src[ya1 + xa] * fr + src[yb0 + xb] * fr + src[yb1 + xb] * (1 - fr));
+      }
+    }
+  }
+}
+function makePSF(a, b, c) {
+  a = Math.max(0, a); b = Math.max(0, b); const lim = Math.sqrt(a * b) * 0.98; c = Math.max(-lim, Math.min(lim, c));
+  if (Math.abs(c) < 0.03 * (a + b) + 1e-6) return { t: 0, k1: kern(Math.sqrt(a)), k2: kern(Math.sqrt(b)) };
+  if (b >= a) return { t: 1, k1: kern(Math.sqrt(Math.max(0, a - c * c / b))), k2: kern(Math.sqrt(b)), m: c / b };
+  return { t: 2, k1: kern(Math.sqrt(Math.max(0, b - c * c / a))), k2: kern(Math.sqrt(a)), m: c / a };
+}
+function applyPSF(P, src, dst, tmp, w, h, row) {
+  if (P.t === 0) { blurH(src, tmp, w, h, P.k1, row); blurV(tmp, dst, w, h, P.k2); }
+  else if (P.t === 1) { blurH(src, tmp, w, h, P.k1, row); blurSlant(tmp, dst, w, h, P.k2, P.m); }
+  else { blurV(src, tmp, w, h, P.k1); blurSlantX(tmp, dst, w, h, P.k2, P.m); }
+}
+function forSpans(S, T, w, h, fn) { for (let by = 0; by < S.length; by++) { const l = S[by]; if (!l.length) continue; const y0 = by * T, y1 = Math.min(h, y0 + T); for (let yy = y0; yy < y1; yy++) { const o = yy * w; for (let k = 0; k < l.length; k += 2) fn(o + l[k], o + l[k + 1]); } } }
+// Passes nur auf Spannen: erster Durchgang auf SA, zweiter auf SB
+function passH(src, dst, w, h, k, row, S, T) {
+  const r = k.length - 1;
+  for (let by = 0; by < S.length; by++) { const l = S[by]; if (!l.length) continue; const y0 = by * T, y1 = Math.min(h, y0 + T);
+    for (let yy = y0; yy < y1; yy++) { const o = yy * w;
+      for (let q = 0; q < l.length; q += 2) { const xa = l[q], xb = l[q + 1];
+        if (r === 0) { for (let x = xa; x < xb; x++) dst[o + x] = src[o + x]; continue; }
+        const lo = xa - r, n2 = xb - xa + 2 * r; for (let j = 0; j < n2; j++) { const xx = lo + j; row[j] = src[o + (xx < 0 ? 0 : xx >= w ? w - 1 : xx)]; }
+        for (let x = xa; x < xb; x++) { const c = x - xa + r; let a = k[0] * row[c]; for (let j = 1; j <= r; j++) a += k[j] * (row[c - j] + row[c + j]); dst[o + x] = a; } } } }
+}
+function passV(src, dst, w, h, k, S, T) {
+  const r = k.length - 1, k0 = k[0];
+  for (let by = 0; by < S.length; by++) { const l = S[by]; if (!l.length) continue; const y0 = by * T, y1 = Math.min(h, y0 + T);
+    for (let yy = y0; yy < y1; yy++) { const o = yy * w;
+      for (let q = 0; q < l.length; q += 2) { const xa = l[q], xb = l[q + 1];
+        for (let x = xa; x < xb; x++) dst[o + x] = k0 * src[o + x];
+        let j = 1; // zwei Abgriffe je Durchlauf (halb so viele Schreibzugriffe)
+        for (; j + 1 <= r; j += 2) { const a = (yy - j < 0 ? 0 : yy - j) * w, b = (yy + j >= h ? h - 1 : yy + j) * w, kj = k[j];
+          const c = (yy - j - 1 < 0 ? 0 : yy - j - 1) * w, d = (yy + j + 1 >= h ? h - 1 : yy + j + 1) * w, kk = k[j + 1];
+          for (let x = xa; x < xb; x++) dst[o + x] += kj * (src[a + x] + src[b + x]) + kk * (src[c + x] + src[d + x]); }
+        if (j <= r) { const a = (yy - j < 0 ? 0 : yy - j) * w, b = (yy + j >= h ? h - 1 : yy + j) * w, kj = k[j];
+          for (let x = xa; x < xb; x++) dst[o + x] += kj * (src[a + x] + src[b + x]); } } } }
+}
+function passSlant(src, dst, w, h, k, mu, S, T) { // Versatz (j*mu, j)
+  const r = k.length - 1, k0 = k[0];
+  for (let by = 0; by < S.length; by++) { const l = S[by]; if (!l.length) continue; const y0 = by * T, y1 = Math.min(h, y0 + T);
+    for (let yy = y0; yy < y1; yy++) { const o = yy * w;
+      for (let q = 0; q < l.length; q += 2) { const xa = l[q], xb = l[q + 1];
+        for (let x = xa; x < xb; x++) dst[o + x] = k0 * src[o + x];
+        for (let j = 1; j <= r; j++) { const kj = k[j], sx = j * mu, fl = Math.floor(sx), fr = sx - fl;
+          const ya = (yy + j >= h ? h - 1 : yy + j) * w, yb = (yy - j < 0 ? 0 : yy - j) * w;
+          for (let x = xa; x < xb; x++) { const p0 = x + fl, q0 = x - fl - 1;
+            const a0 = p0 < 0 ? 0 : p0 >= w ? w - 1 : p0, a1 = p0 + 1 < 0 ? 0 : p0 + 1 >= w ? w - 1 : p0 + 1;
+            const b0 = q0 < 0 ? 0 : q0 >= w ? w - 1 : q0, b1 = q0 + 1 < 0 ? 0 : q0 + 1 >= w ? w - 1 : q0 + 1;
+            dst[o + x] += kj * (src[ya + a0] * (1 - fr) + src[ya + a1] * fr + src[yb + b0] * fr + src[yb + b1] * (1 - fr)); } } } } }
+}
+function passSlantX(src, dst, w, h, k, nu, S, T) { // Versatz (j, j*nu)
+  const r = k.length - 1, k0 = k[0];
+  for (let by = 0; by < S.length; by++) { const l = S[by]; if (!l.length) continue; const y0 = by * T, y1 = Math.min(h, y0 + T);
+    for (let yy = y0; yy < y1; yy++) { const o = yy * w;
+      for (let q = 0; q < l.length; q += 2) { const xa = l[q], xb = l[q + 1];
+        for (let x = xa; x < xb; x++) dst[o + x] = k0 * src[o + x];
+        for (let j = 1; j <= r; j++) { const kj = k[j], sy = j * nu, fl = Math.floor(sy), fr = sy - fl;
+          const cl = v => (v < 0 ? 0 : v >= h ? h - 1 : v) * w; const ya0 = cl(yy + fl), ya1 = cl(yy + fl + 1), yb0 = cl(yy - fl - 1), yb1 = cl(yy - fl);
+          for (let x = xa; x < xb; x++) { const xa2 = x + j >= w ? w - 1 : x + j, xb2 = x - j < 0 ? 0 : x - j;
+            dst[o + x] += kj * (src[ya0 + xa2] * (1 - fr) + src[ya1 + xa2] * fr + src[yb0 + xb2] * fr + src[yb1 + xb2] * (1 - fr)); } } } } }
+}
+function applyPSFr(P, src, dst, tmp, w, h, row, SA, SB, T) {
+  if (P.t === 0) { passH(src, tmp, w, h, P.k1, row, SA, T); passV(tmp, dst, w, h, P.k2, SB, T); }
+  else if (P.t === 1) { passH(src, tmp, w, h, P.k1, row, SA, T); passSlant(tmp, dst, w, h, P.k2, P.m, SB, T); }
+  else { passV(src, tmp, w, h, P.k1, SA, T); passSlantX(tmp, dst, w, h, P.k2, P.m, SB, T); }
+}
+// Maske: 1 innerhalb Radius r um Tinte (Box-Maximum über laufende Summen), weicher Rand (Box 2)
+function boxMax(m, out, w, h, r, tmp) {
+  for (let y = 0; y < h; y++) { const o = y * w; let s = 0; for (let x = 0; x <= r && x < w; x++) s += m[o + x];
+    for (let x = 0; x < w; x++) { tmp[o + x] = s > 0 ? 1 : 0; const xa = x + r + 1, xb = x - r; if (xa < w) s += m[o + xa]; if (xb >= 0) s -= m[o + xb]; } }
+  for (let x = 0; x < w; x++) { let s = 0; for (let y = 0; y <= r && y < h; y++) s += tmp[y * w + x];
+    for (let y = 0; y < h; y++) { out[y * w + x] = s > 0 ? 1 : 0; const ya = y + r + 1, yb = y - r; if (ya < h) s += tmp[ya * w + x]; if (yb >= 0) s -= tmp[yb * w + x]; } }
+  // weicher Rand: Box r=2 zweimal (horizontal, vertikal)
+  const rr = 2, nn = 2 * rr + 1;
+  for (let y = 0; y < h; y++) { const o = y * w; let s = 0; for (let x = -rr; x <= rr; x++) s += out[o + (x < 0 ? 0 : x >= w ? w - 1 : x)];
+    for (let x = 0; x < w; x++) { tmp[o + x] = s / nn; const xa = x + rr + 1, xb = x - rr; s += out[o + (xa >= w ? w - 1 : xa)] - out[o + (xb < 0 ? 0 : xb)]; } }
+  for (let x = 0; x < w; x++) { let s = 0; for (let y = -rr; y <= rr; y++) s += tmp[(y < 0 ? 0 : y >= h ? h - 1 : y) * w + x];
+    for (let y = 0; y < h; y++) { out[y * w + x] = s / nn; const ya = y + rr + 1, yb = y - rr; s += tmp[(ya >= h ? h - 1 : ya) * w + x] - tmp[(yb < 0 ? 0 : yb) * w + x]; } }
+}
+
+// Maßstab der Eigenunschärfe (1 = Testbank: 4000-px-Foto, Beleg auf ≈ 0,73 verkleinert)
+function massstab(w, h, opt) {
+  const o = Object.assign({}, PAR, opt || {});
+  return Math.max(o.sMin0, Math.max(w, h) / 2000, o.fotoLang > 0 && o.massstab > 0 ? (o.fotoLang / 4000) * o.massstab / 0.73 : 0);
+}
+// 1) Schätzung → E (E.sigma = 0: scharf bzw. nichts zu tun)
+function schaetzen(g, w, h, opt) {
+  const o = Object.assign({}, PAR, opt || {});
+  const S = o.S > 0 ? o.S : massstab(w, h, o);
+  const info = { S: +S.toFixed(2) };
+  if (w < 16 || h < 16) return { sigma: 0, info: Object.assign(info, { grund: 'klein' }) };
+  const sn = Math.max(0.5, noiseSigma(g, w, h)); info.sn = +sn.toFixed(2);
+  const est = estimateCov(g, w, h, sn, o.kq, o.rhoMin, o.robust);
+  const cov = est && est.c0;
+  if (!cov || !cov.every(Number.isFinite) || !est.c1.every(Number.isFinite)) return { sigma: 0, info: Object.assign(info, { grund: 'keine Kanten' }) };
+  const B = Math.max(16, Math.round(32 * S / 16) * 16); // Vielfaches des Tintenrasters (16) → kurze Streifen möglich
+  const P = background(g, w, h, B, 0.9);
+  const L = linePitch(g, w, h, P, sn); info.L = +L.toFixed(1);
+  // Eigenunschärfe: Kamera/Entzerrung (mit dem Maßstab) + Druck (mit Schriftgröße); ohne Zeilen konservativ
+  const Lx = L > 0 ? L : 90 * S;
+  const si2 = (o.mu * o.mu * (o.A * S * S + o.B * Lx * Lx) + o.d0) * (1 + o.cR * Math.max(0, sn * sn - 2)); const si = Math.sqrt(si2); info.si = +si.toFixed(2);
+  let [A, Bc, Cc] = cov;
+  const ramp = (v, lo, hi) => Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+  const anT = (an, dr) => ramp(an, o.anLo, o.anHi) * ramp(dr, o.dA, o.dB);
+  { // fast isotrop → Pegel aus kräftigen Kanten, Form aus allen
+    const tr0 = (A + Bc) / 2, df0 = Math.sqrt(((A - Bc) / 2) ** 2 + Cc * Cc); const e1 = Math.max(0, tr0 + df0 - si * si), e2 = Math.max(0, tr0 - df0 - si * si);
+    const an0 = e1 + e2 > 0 ? (e1 - e2) / (e1 + e2) : 0;
+    if (anT(an0, (e1 - e2) / si2) === 0) [A, Bc, Cc] = est.c1;
+  }
+  const tr = (A + Bc) / 2, df = Math.sqrt(((A - Bc) / 2) ** 2 + Cc * Cc); let l1 = tr + df, l2 = tr - df;
+  const th = 0.5 * Math.atan2(2 * Cc, A - Bc);
+  l1 = Math.max(0, l1 - si * si); l2 = Math.max(0, l2 - si * si);
+  { const m = (l1 + l2) / 2, an = m > 0 ? (l1 - l2) / (l1 + l2) : 0; const t = o.anLo > 1 ? 1 : anT(an, (l1 - l2) / si2);
+    l1 = m + t * (l1 - m); l2 = m - t * (m - l2);
+    const kk = o.k + t * (o.kM - o.k), gg = o.gam + t * (o.gM - o.gam);
+    const f = (l) => { const r = l / si2 - o.q; return r > 0 ? si2 * kk * Math.pow(r, gg) : 0; }; l1 = f(l1); l2 = f(l2) * (1 - t * o.m2); }
+  const ct = Math.cos(th), st = Math.sin(th);
+  const a = l1 * ct * ct + l2 * st * st, b = l1 * st * st + l2 * ct * ct, c = (l1 - l2) * st * ct;
+  info.sig = { x: +Math.sqrt(a).toFixed(2), y: +Math.sqrt(b).toFixed(2), xy: +c.toFixed(2) };
+  if (l1 < o.t0 * si2) return { sigma: 0, info: Object.assign(info, { grund: 'scharf' }) };
+  const kItE = o.kIt * (o.A + o.d0) / (o.A * S * S + o.d0); const N = Math.max(1, Math.min(o.nMax, Math.round(kItE * l1) + o.n0)); info.N = N;
+  const PSF = makePSF(a, b, c); const rmax = Math.max(PSF.k1.length, PSF.k2.length) - 1;
+  const T = Math.max(o.T, Math.ceil(rmax / 8) * 8);
+  const Kc = Math.max(10, percentile(P, 0.5) - percentile(g, 0.01));
+  const thrInk = Math.max(o.inkF * Kc, 5 * sn) + o.off;
+  const mr = Math.ceil(o.mR * Math.sqrt(l1) + o.mAdd);
+  return { sigma: Math.sqrt(l1), info, PSF, N, T, B, thrInk, mr, off: o.off, p: o.p };
+}
+// Streifen: Ausrichtung (Blockraster von Hintergrund und Tinte) und Überlappung, ab der das Ergebnis dem ganzen Bild gleicht
+const ggT = (a, b) => b ? ggT(b, a % b) : a;
+function raster(E) { return E.B * E.T / ggT(E.B, E.T); }
+function rand(E, f) {
+  const rv = E.PSF.k1.length + E.PSF.k2.length - 2, L = raster(E);
+  const ov = 2 * E.B + 3 * E.T + Math.ceil((f === undefined ? 2 : f) * E.N * rv) + E.mr + 8;
+  return Math.ceil(ov / L) * L;
+}
+// 2) Korrektur (ganzes Bild oder Streifen, dessen oberer Rand auf dem Raster liegt) → neue Helligkeit
+// pool (optional, für Streifen): Arbeitsspeicher wird wiederverwendet; das Ergebnis liegt dann im Pool (vor dem nächsten Aufruf auslesen)
+function anwenden(g, w, h, E, pool) {
+  const n = w * h, T = E.T, off = E.off, p = E.p, PSF = E.PSF, thrInk = E.thrInk, N = E.N;
+  const F = (i) => { if (!pool) return new Float32Array(n); if (!pool[i] || pool[i].length < n) pool[i] = new Float32Array(n); return pool[i].subarray(0, n); };
+  const P = background(g, w, h, E.B, 0.9);
+  const bb = F(0); for (let i = 0; i < n; i++) { const v = P[i] - g[i]; bb[i] = (v > 0 ? v : 0) + off; }
+  // Tinte grob: Kontrastschwelle, Blöcke mit Tinte → Regionen U (aktualisieren), R1, R2 (Ränder)
+  const bw = Math.ceil(w / T), bh = Math.ceil(h / T); const blk = new Uint8Array(bw * bh);
+  for (let y = 0; y < h; y++) { const by = (y / T) | 0, o2 = y * w; for (let x = 0; x < w; x++) if (bb[o2 + x] > thrInk) blk[by * bw + ((x / T) | 0)] = 1; }
+  const dil = (m) => { const r = new Uint8Array(bw * bh); for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) if (m[by * bw + bx]) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = by + dy, xx = bx + dx; if (yy >= 0 && yy < bh && xx >= 0 && xx < bw) r[yy * bw + xx] = 1; } return r; };
+  const U = dil(blk), R1 = dil(U), R2 = dil(R1);
+  const spans = (m) => { const sp = []; for (let by = 0; by < bh; by++) { const l = []; let bx = 0; while (bx < bw) { if (!m[by * bw + bx]) { bx++; continue; } const s0 = bx; while (bx < bw && m[by * bw + bx]) bx++; l.push(s0 * T, Math.min(w, bx * T)); } sp.push(l); } return sp; };
+  const SU = spans(U), S1 = spans(R1), S2 = spans(R2);
+  const x = F(1), xp = F(2), y = F(3); x.set(bb); xp.set(bb); y.set(bb);
+  const t1 = P, t2 = F(4).fill(0), t3 = F(5).fill(0); t1.fill(1);
+  const row = new Float32Array(w + 2 * T + 8);
+  for (let it = 0; it < N; it++) {
+    const beta = it > 1 ? (it - 1) / (it + 2) : 0;
+    forSpans(SU, T, w, h, (i0, i1) => { for (let i = i0; i < i1; i++) { const v = x[i] + beta * (x[i] - xp[i]); y[i] = v > 1e-3 ? v : 1e-3; } });
+    applyPSFr(PSF, y, t3, t2, w, h, row, S2, S1, T);
+    forSpans(S1, T, w, h, (i0, i1) => { for (let i = i0; i < i1; i++) t3[i] = bb[i] / t3[i]; });
+    if (it === 0) { const M1 = new Uint8Array(n); forSpans(S1, T, w, h, (i0, i1) => { for (let i = i0; i < i1; i++) M1[i] = 1; }); for (let i = 0; i < n; i++) if (!M1[i]) t3[i] = 1; }
+    applyPSFr(PSF, t3, t1, t2, w, h, row, S1, SU, T);
+    forSpans(SU, T, w, h, (i0, i1) => { for (let i = i0; i < i1; i++) { const u = t1[i]; xp[i] = x[i]; x[i] = y[i] * (p === 1.5 ? u * Math.sqrt(u) : Math.pow(u, p)); } });
+  }
+  // Ergebnis nur nahe Tinte übernehmen (Papierrauschen nicht verstärken)
+  const ink = xp; for (let i = 0; i < n; i++) ink[i] = bb[i] > thrInk ? 1 : 0;
+  boxMax(ink, t2, w, h, E.mr, t3);
+  const out = y; for (let i = 0; i < n; i++) out[i] = g[i] + t2[i] * (bb[i] - x[i]);
+  return out;
+}
+function deblur(g, w, h, opt) {
+  const E = schaetzen(g, w, h, opt);
+  if (!E.sigma) return { out: g, sigma: 0, info: E.info };
+  return { out: anwenden(g, w, h, E), sigma: E.info.sig, info: E.info };
+}
+const api = { deblur, schaetzen, anwenden, massstab, rand, raster, PAR };
+if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RKSchaerfe = api;
+})(typeof window !== 'undefined' ? window : this);
+
 /* Belegscanner: Kantenerkennung, perspektivische Entzerrung, Bildverbesserung, Größenschätzung, Textauswertung */
 (function (G) {
   'use strict';
@@ -3246,7 +3675,7 @@ textarea.in2.mz{width:100%}
     let oh = Math.max(a.naiveH, a.naiveW / a.ratio), ow = oh * a.ratio;
     const s = Math.min(1, maxLong / Math.max(ow, oh)); ow = Math.max(8, Math.round(ow * s)); oh = Math.max(8, Math.round(oh * s));
     const Hm = homography([{ x: 0, y: 0 }, { x: ow, y: 0 }, { x: ow, y: oh }, { x: 0, y: oh }], quad);
-    const out = mkCanvas(ow, oh);
+    const out = mkCanvas(ow, oh); out._skala = s; // Verkleinerung gegenüber dem Foto (für die Schärfe-Korrektur)
     if (!Hm) { out.getContext('2d').drawImage(cv, 0, 0, ow, oh); return out; }
     const sw = cv.width, sh = cv.height;
     const sd = ctx2d(cv).getImageData(0, 0, sw, sh).data;
@@ -3270,6 +3699,45 @@ textarea.in2.mz{width:100%}
     }
     out.getContext('2d').putImageData(od, 0, 0);
     return out;
+  }
+
+  // ---------------- Unschärfe korrigieren (ab v2.23) ----------------
+  // Schätzt die Unschärfe auf einem mittleren Band (≤ 3 Mio. Pixel), korrigiert die Helligkeit in Streifen (wenig Speicher,
+  // gleiches Ergebnis wie am Stück) und überträgt die Änderung auf R, G, B. null = Foto ist scharf (nichts zu tun).
+  // opt: fotoLang = lange Seite des Fotos, massstab = Verkleinerung beim Entzerren (warp → _skala)
+  // async: gibt zwischen den Streifen die Oberfläche frei; opt.fort(0…1) meldet den Fortschritt, opt.abbruch() → true bricht ab (Ergebnis null)
+  const STREIFEN_PX = 3.5e6, ARBEIT_MAX = 1200; // Pixel je Streifen (mit Rand): größere Streifen = weniger doppelt gerechneter Rand, mehr Speicher
+  async function schaerfen(cv, opt) {
+    const D = G.RKSchaerfe; if (!D || !cv || cv.width < 64 || cv.height < 64) return null;
+    const w = cv.width, h = cv.height, c = ctx2d(cv);
+    opt = Object.assign({ massstab: cv._skala || 1 }, opt || {});
+    const fort = typeof opt.fort === 'function' ? opt.fort : () => {}, ab = typeof opt.abbruch === 'function' ? opt.abbruch : () => false;
+    const pause = () => new Promise(r => setTimeout(r, 0));
+    let gb = null; const lum = (d, n) => { if (!gb || gb.length < n) gb = new Float32Array(n); const g = gb.subarray(0, n); for (let i = 0, j = 0; i < n; i++, j += 4) g[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2]; return g; };
+    const S = D.massstab(w, h, opt);
+    const hs = Math.min(h, Math.max(64, Math.floor(3e6 / w))), y0 = (h - hs) >> 1;
+    const E = D.schaetzen(lum(c.getImageData(0, y0, w, hs).data, w * hs), w, hs, Object.assign({}, opt, { S }));
+    if (!E || !E.sigma) return null;
+    // Rechenzeit begrenzen (nur sehr große, sehr stark unscharfe Seiten): Mio. Pixel × Schritte × Kernbreite ≤ ARBEIT_MAX
+    const rv = E.PSF.k1.length + E.PSF.k2.length - 2, nMax = Math.max(2, Math.floor(ARBEIT_MAX / (w * h / 1e6 * Math.max(1, rv))));
+    if (E.N > nMax) { E.N = nMax; if (E.info) E.info.Nbegrenzt = nMax; }
+    // Streifen mindestens ~600 Zeilen (sonst kostet der Rand ein Vielfaches), bei schmalen Bildern bis STREIFEN_PX
+    const L = D.raster(E), ov = D.rand(E, 1), kern = Math.max(Math.ceil(600 / L) * L, Math.floor((STREIFEN_PX / w - 2 * ov) / L) * L);
+    const out = mkCanvas(w, h), oc = ctx2d(out), pool = [];
+    fort(0.05); await pause(); if (ab()) { out.width = 0; out.height = 0; return null; }
+    for (let ys = 0; ys < h; ys += kern) {
+      const a = Math.max(0, ys - ov), e = Math.min(h, ys + kern + ov), y1 = Math.min(h, ys + kern);
+      const id = c.getImageData(0, a, w, e - a), d = id.data, g = lum(d, w * (e - a));
+      const r = D.anwenden(g, w, e - a, E, pool);
+      for (let i = (ys - a) * w, j = i * 4, ie = (y1 - a) * w; i < ie; i++, j += 4) {
+        const dl = r[i] - g[i]; if (dl === 0) continue;
+        d[j] += dl; d[j + 1] += dl; d[j + 2] += dl; // Uint8ClampedArray rundet und begrenzt
+      }
+      oc.putImageData(id, 0, a, 0, ys - a, w, y1 - ys);
+      fort(0.05 + 0.95 * y1 / h); await pause();
+      if (ab()) { out.width = 0; out.height = 0; return null; }
+    }
+    return { cv: out, sigma: Math.max(0.01, E.sigma), info: E.info };
   }
 
   // ---------------- Bildverbesserung (Schatten ausgleichen, Kontrast, Schärfe) ----------------
@@ -3514,7 +3982,7 @@ textarea.in2.mz{width:100%}
     return { text: (data && data.text) || '', cols, handNr };
   }
 
-  G.RKScan = { FILTER, sharpness, fingerprint, fpSim, refineQuad, loadImageFile, rotateCanvas, detectQuad, warp, enhance, toJpeg, thumb, canvasBlob, trueAspect, homography, orderQuad, paperSize, guessPaper, PAPER, validYMD, parseReceiptText, guessCat, ocr, dataUrlBytes, mkCanvas };
+  G.RKScan = { FILTER, sharpness, fingerprint, fpSim, refineQuad, loadImageFile, rotateCanvas, detectQuad, warp, schaerfen, enhance, toJpeg, thumb, canvasBlob, trueAspect, homography, orderQuad, paperSize, guessPaper, PAPER, validYMD, parseReceiptText, guessCat, ocr, dataUrlBytes, mkCanvas };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /* Urlaubskalender-Screenshot auswerten: Jahresraster (12 Monate × 31 Tage), blaue Felder „UL“ = genehmigter Urlaub.
@@ -4670,7 +5138,7 @@ textarea.in2.mz{width:100%}
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.22';
+  const APP_VERSION = 'v2.23';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -4900,9 +5368,10 @@ textarea.in2.mz{width:100%}
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten"><span class="ti">🚗</span><span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
   <button data-tab="belege" class="t-belege ${tab === 'belege' ? 'act' : ''}" title="Belege"><span class="ti">🧾</span><span class="tl">Belege</span><span class="ts">Belege</span>${nRec ? ` <span class="cnt">${nRec}</span>` : ''}</button>
   <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht"><span class="ti">🖨</span><span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
-${tabsR ? actHtml : ''}</div>`;
+${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
     // Handy: Zeitraum, Heute/Drucken und Reiter bleiben beim Scrollen oben stehen (ab v2.19)
     const kopf = isMobile() && !tabsR;
+    const xFokus = !!(xOffen && document.activeElement && document.activeElement.closest && document.activeElement.closest('.xpan'));
     main.innerHTML = `${kopf ? '<div class="mkopf" id="mKopf">' : ''}
 <header class="mhead">
   <div>
@@ -4932,11 +5401,12 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     { const y0 = state.current; setTimeout(() => { if (state.current !== y0 || state.ui.month !== m || !Y()) return; // Belegbilder für den Druck vorladen (auch im Tab „Belege“)
       if (isMobile() && (cloud || !ARTIFACT)) { const bleibt = new Set(monthReceipts(y0, m).flatMap(r => bildIds(r, r.id))); for (const id of [...imgCache.keys()]) if (!bleibt.has(id)) imgCache.delete(id); } // Handy: nur Bilder des offenen Monats im Speicher
       receiptItems([m]).catch(() => {}); }, 1200); }
-    if (tab === 'belege') { renderReceipts(); refreshMonth(); return; }
+    if (tab === 'belege') { xOffen = null; renderReceipts(); refreshMonth(); return; }
     if (tab === 'druck') renderPreview(); else if (isMobile()) renderCards(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab); else renderTable(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab);
     refreshMonth();
     fitTable();
     if (tab !== 'druck') scrollToday(false);
+    if (xOffen) { if (leisteFenster() && $('#xpan-' + xOffen)) xAuf(xOffen, xFokus); else xOffen = null; }
   }
   // Tabelle füllt den Platz bis zu den Kennzahlen unten (statt fester Höhe); bei Größenänderung neu
   function fitTable() {
@@ -5088,10 +5558,85 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   }
   document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-zu]'); if (t) zuToggle(t); });
   document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-zu]')) { e.preventDefault(); zuToggle(e.target); } });
+  // „Kilometerstand automatisch“ und „Bemerkung · Tacho-Startwert“ an der rechten Leiste (ab v2.23, Wunsch des Nutzers):
+  // bei „Reiter rechts“ am Desktop im Reiter Kfz je ein Knopf unten an der Leiste; ein Klick öffnet das Fenster nach links über
+  // der Tabelle (Pfeil zum Knopf). Schließen: ✕, Esc, Klick daneben oder derselbe Knopf. Sonst (eigene Zeile, Handy) bleiben die
+  // Karten unter der Tabelle. Punkt am Knopf: km-Stand grün = letzter Abruf ok, gelb = Abweichung/Abruf fehlgeschlagen, rot = bitte
+  // prüfen; Notiz = Bemerkung vorhanden. Das offene Fenster bleibt beim Monatswechsel offen.
+  const leisteFenster = () => state.ui.reiter === 'rechts' && !isMobile() && (state.ui.tab || 'reise') === 'kfz';
+  let xOffen = null; // 'km' | 'not' | null
+  const X_TITEL = { km: 'Kilometerstand automatisch (Renault)', not: 'Bemerkung · Tacho-Startwert' };
+  const xKnoepfe = () => `<span class="tsep" aria-hidden="true"></span>
+  <button class="xb" type="button" data-xpan="km" aria-controls="xpan-km" aria-expanded="false" title="${X_TITEL.km}"><span class="ti">⛽</span><span class="ts">km-Stand</span><i class="pt" aria-hidden="true"></i></button>
+  <button class="xb" type="button" data-xpan="not" aria-controls="xpan-not" aria-expanded="false" title="${X_TITEL.not}"><span class="ti">📝</span><span class="ts">Notiz</span><i class="pt" aria-hidden="true"></i></button>`;
+  const xFenster = (k, ico, titel, extra, inhalt) => `<div class="xpan" id="xpan-${k}" role="dialog" aria-label="${esc(X_TITEL[k])}" tabindex="-1"><div class="xin"><div class="xph"><span class="oi">${ico}</span> ${esc(titel)}${extra ? ' ' + extra : ''}<button class="xzu" type="button" data-xzu title="Schließen (Esc)" aria-label="Schließen">✕</button></div>${inhalt}</div></div>`;
+  const xRO = window.ResizeObserver ? new ResizeObserver(() => xNeu()) : null;
+  function xLage() {
+    if (!xOffen) return;
+    const p = $('#xpan-' + xOffen), b = $(`[data-xpan="${xOffen}"]`), rail = b && b.closest('.tabs-r');
+    if (!p || !b || !rail || !p.classList.contains('auf')) return;
+    const rr = rail.getBoundingClientRect(), br = b.getBoundingClientRect(), vh = window.innerHeight;
+    p.style.width = Math.min(480, Math.max(260, rr.left - 24)) + 'px';
+    p.style.right = Math.round(document.documentElement.clientWidth - rr.left + 12) + 'px';
+    const h = p.offsetHeight, t = Math.max(12, Math.min(br.top - 10, vh - 12 - h));
+    p.style.top = Math.round(t) + 'px';
+    const pf = br.top + br.height / 2 - t - 7;
+    p.style.setProperty('--pfeil', Math.round(pf) + 'px'); p.classList.toggle('ohnepfeil', pf < 10 || pf > h - 24);
+  }
+  let xRaf = 0;
+  function xNeu() { if (!xOffen || xRaf) return; xRaf = requestAnimationFrame(() => { xRaf = 0; xLage(); }); }
+  function xAuf(k, fokus = true) {
+    const p = $('#xpan-' + k); if (!p) return;
+    if (xOffen && xOffen !== k) xZu(false);
+    xOffen = k; p.classList.add('auf');
+    const b = $(`[data-xpan="${k}"]`); if (b) { b.classList.add('auf'); b.setAttribute('aria-expanded', 'true'); }
+    if (k === 'km') renderOdoCard(); // baut nur neu, wenn sich etwas geändert hat – ein getippter km-Stand bleibt
+    xLage();
+    if (xRO) { xRO.disconnect(); xRO.observe(p); }
+    if (fokus) p.focus({ preventScroll: true });
+  }
+  function xZu(fokus) {
+    const k = xOffen; if (!k) return; xOffen = null;
+    if (xRO) xRO.disconnect();
+    const p = $('#xpan-' + k), b = $(`[data-xpan="${k}"]`);
+    if (p) { const a = document.activeElement; if (a && a !== p && p.contains(a)) a.blur(); p.classList.remove('auf'); } // Eingabe vorher übernehmen
+    if (b) { b.classList.remove('auf'); b.setAttribute('aria-expanded', 'false'); if (fokus) b.focus(); }
+  }
+  document.addEventListener('click', e => {
+    const t = e.target; if (!t || !t.closest) return;
+    const b = t.closest('[data-xpan]');
+    if (b) { const k = b.dataset.xpan; if (xOffen === k) xZu(false); else xAuf(k); return; }
+    if (t.closest('[data-xzu]')) { xZu(true); return; }
+    const dIn = xDownIn && e.detail > 0; xDownIn = false; if (dIn) return; // im Fenster gedrückt, daneben losgelassen (Text markieren)
+    if (!xOffen || !t.isConnected) return; // Knopf im Fenster, der sich beim Klick neu gezeichnet hat
+    if (t.closest(X_DRIN)) return;
+    xZu(false); // Klick daneben
+  });
+  // Leiste oben (Design b): ‹ › Heute und Monatsauswahl wechseln den Monat – das Fenster bleibt offen (renderMonth öffnet es wieder)
+  const X_DRIN = '.xpan, #dlg, #modal, .menu, .dd-pan, .suchpop, .toast, #scan, .live, #topNav, #monthBox';
+  let xDownEl = null, xDownIn = false;
+  document.addEventListener('pointerdown', e => { const t = e.target; xDownEl = t; xDownIn = !!(xOffen && t && t.closest && t.closest(X_DRIN)); }, true);
+  // Übernehmen beim Verlassen eines Feldes zeichnet Kennzahlen/Zeitraum/Tage neu – dann kommt kein click: trotzdem schließen
+  document.addEventListener('pointerup', () => { const d = xDownEl; xDownEl = null; if (!xOffen || xDownIn || !d || d.isConnected) return; setTimeout(() => { if (xOffen) xZu(false); }, 0); }, true);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !xOffen || e.defaultPrevented || tblMax) return;
+    if ($('.menu') || $('.dd-pan') || $('#scan.open') || visible($('#dlg')) || visible($('#modal'))) return;
+    const a = document.activeElement; if (a && a.classList && a.classList.contains('editing')) return; // Esc bricht zuerst die Eingabe ab
+    e.preventDefault(); xZu(true);
+  });
+  window.addEventListener('resize', xNeu);
+  document.addEventListener('scroll', xNeu, true);
+  document.addEventListener('toggle', xNeu, true); // „Ablesungen in diesem Monat“ auf-/zuklappen
   function notesHtml(tab) {
     let h = '';
+    const kNotiz = `<label>Bemerkung (Kfz-Blatt)<textarea class="in" data-ref="Y69" data-kind="text" rows="3"></textarea></label><label>Tacho-Startwert des Monats<input class="in" data-ref="W5" data-kind="num" data-formula="1"></label>`;
+    if (tab === 'kfz' && leisteFenster()) { // Reiter rechts: beide Bereiche als Fenster an der Leiste (nach links aufklappend)
+      h += xFenster('km', '⛽', 'Kilometerstand automatisch', '<span class="muted">(Renault)</span>', `<div class="card odo" id="odoCard"></div>`);
+      h += xFenster('not', '📝', 'Bemerkung · Tacho-Startwert', '', `<div class="card notes">${kNotiz}</div>`);
+      return h;
+    }
     if (tab === 'kfz') h += `<div class="card odo${zuKlasse('odo')}" id="odoCard"></div>`;
-    if (tab === 'kfz') h += `<div class="card notes${zuKlasse('knotes')}">${zuKopf('knotes', '📝', 'Bemerkung · Tacho-Startwert')}<label>Bemerkung (Kfz-Blatt)<textarea class="in" data-ref="Y69" data-kind="text" rows="3"></textarea></label><label>Tacho-Startwert des Monats<input class="in" data-ref="W5" data-kind="num" data-formula="1"></label></div>`;
+    if (tab === 'kfz') h += `<div class="card notes${zuKlasse('knotes')}">${zuKopf('knotes', '📝', 'Bemerkung · Tacho-Startwert')}${kNotiz}</div>`;
     else if (!isMobile()) { /* Desktop: Tipps am 💡-Knopf oben rechts an der Tabelle */ }
     else h += `<details class="card tipps"${state.ui.tippsZu ? '' : ' open'}><summary title="Tipps ein- oder ausklappen">💡 Tipps</summary><div class="hint">Uhrzeiten als <code>7</code>, <code>715</code>, <code>7,30</code> oder <code>7,5</code> (= 7:30) eingeben · Über <b>▾</b> Urlaub, Krank, Ü-frei oder Bereitschaft eintragen · Felder mit <span class="fx">ƒ</span> werden automatisch berechnet (leeren = wieder automatisch).</div></details>`;
     return h;
@@ -5231,6 +5776,13 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const i = all.indexOf(inp); if (i >= 0 && all[i + 1]) all[i + 1].focus(); else inp.blur();
   }
 
+  // Seitenleiste nach einer Eingabe neu zeichnen – aber nicht, solange die Maus/der Finger gedrückt ist: sonst verschwindet der
+  // Monatsknopf zwischen Drücken und Loslassen und der Klick geht verloren
+  let zeigerUnten = false, sideWartet = false;
+  const sideBald = () => { if (zeigerUnten) sideWartet = true; else setTimeout(renderSide, 0); };
+  const zeigerLos = () => { zeigerUnten = false; if (sideWartet) { sideWartet = false; setTimeout(renderSide, 0); } };
+  document.addEventListener('pointerdown', () => { zeigerUnten = true; }, true);
+  document.addEventListener('pointerup', zeigerLos, true); document.addEventListener('pointercancel', zeigerLos, true);
   function commitInput(inp) {
     const m = state.ui.month; const ref = inp.dataset.ref; const kind = inp.dataset.kind;
     if (inp.tagName !== 'SELECT' && inp.dataset.orig !== undefined && inp.value === inp.dataset.orig) { delete inp.dataset.orig; refreshMonth(); return; }
@@ -5247,11 +5799,11 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const tk = ovs(m)[ref]; if (tk && tk.src === 'tacho' && inp.value.trim() === '') { refreshMonth(); return; } // berechnete km bleiben
     if (entry && /^X\d+$/.test(ref) && entry.v === 0) entry = Object.assign({}, entry, { own: 1 }); // eigene 0 km (nicht aus dem Tacho ersetzen)
     if (JSON.stringify(entry) === before) { refreshMonth(); return; }
-    if (wasOdo && (entry === undefined || entry.v === null || entry.v === '')) { odoExclude(m, ref); refreshMonth(); setTimeout(renderSide, 0); return; }
+    if (wasOdo && (entry === undefined || entry.v === null || entry.v === '')) { odoExclude(m, ref); refreshMonth(); sideBald(); return; }
     setCell(m, ref, entry);
     if ((m === 'Januar' && ref === 'W5' && entry === undefined) || /^[WX]\d+$/.test(ref)) rebuild(); // Vorjahres-Tachostand / km aus dem Tacho neu
     if (/^[WX]\d+$/.test(ref) && Object.keys(state.odo || {}).length && applyOdo()) save(); // Abweichungen zum km-Stand neu prüfen
-    refreshMonth(); setTimeout(renderSide, 0);
+    refreshMonth(); sideBald();
   }
 
   function statusMenu(btn, r) {
@@ -5379,6 +5931,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if ($('#nr')) $('#nr').textContent = nr;
     if ($('#period') && typeof n2 === 'number') { const fett = t => esc(t).replace(/\d{2}\.\d{2}\.\d{4}/, '<b>$&</b>'); $('#period').innerHTML = `Zeitraum ${fett(E.formatValue(n2, 'dddd, dd.mm.yyyy').text)} – ${fett(E.formatValue(r2, 'dddd, dd.mm.yyyy').text)}`; } // Daten fett (Wunsch des Nutzers, nur Bildschirm)
     renderKpis(m);
+    { const nb = $('[data-xpan="not"]'); if (nb) { const t = val(m, 'Y69'); nb.dataset.st = t !== null && t !== undefined && String(t).trim() !== '' ? 'hat' : ''; } }
     const body = $('#tabbody'); if (!body) return;
     if (state.ui.tab === 'druck') { renderPreview(); return; }
     if (state.ui.tab === 'belege') return;
@@ -5789,12 +6342,12 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       else entry = { v: v === '' ? null : v };
       const base = TPL.info[ref];
       if (base && JSON.stringify(base) === JSON.stringify(entry)) entry = undefined;
-      setCell('Info', ref, entry); setTimeout(renderSide, 0);
+      setCell('Info', ref, entry); sideBald();
     }));
     $$('[data-xref]', main).forEach(cb => cb.addEventListener('change', () => {
       const ref = cb.dataset.xref; let entry = { v: cb.checked ? 'x' : null };
       const base = TPL.info[ref]; if ((base && base.v === entry.v) || (!base && entry.v === null)) entry = undefined;
-      setCell('Info', ref, entry); setTimeout(renderSide, 0);
+      setCell('Info', ref, entry); sideBald();
     }));
     $('#sigFile').addEventListener('change', e => {
       const f = e.target.files[0]; if (!f) return;
@@ -6773,7 +7326,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const st = state.odoStatus && typeof state.odoStatus === 'object' ? state.odoStatus : null;
     const when = at => { const d = new Date(at); return isNaN(d) ? '' : d.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
     const day = iso => `<b>${esc(isoDe(iso, true).replace(/\.\d{4}$/, '.'))}</b>`;
-    let h = zuKopf('odo', '⛽', 'Kilometerstand automatisch', ' <span class="muted">(Renault)</span>');
+    let h = el.closest('.xpan') ? '' : zuKopf('odo', '⛽', 'Kilometerstand automatisch', ' <span class="muted">(Renault)</span>');
     if (st && st.msg) h += `<div class="ost ${st.ok ? 'ok' : 'bad'}">${esc(st.msg)}${st.at ? ` <span class="muted">· ${esc(when(st.at))}</span>` : ''}</div>`;
     else if (!st) h += `<div class="ost">${ARTIFACT && !window.BT_SERVER ? 'In dieser Ansicht gibt es keinen automatischen Abruf – km-Stand unten von Hand eintragen. Automatisch geht es mit der leoBerTravelex-App (eigener Server).' : 'Noch kein Abruf vom Renault-Server.'}</div>`;
     h += `<p class="muted small">Automatisch: der Stand um 05:00 ist Tacho Ende des Vortags und Tacho Anfang des Tages. Tagsüber holt der Knopf „⟳ km-Stand“ den aktuellen Stand als vorläufiges Tacho Ende (<span class="muted">≈</span>). Tage ohne Fahrt bleiben leer. Eigene Eingaben haben immer Vorrang. Felder mit <span class="odot">R</span> stammen aus dem km-Stand.</p>`;
@@ -6788,6 +7341,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (typeof e === 'number') lastE = e;
     }
     if (tw.length) es.push(...tw);
+    { const xb = $('[data-xpan="km"]'); if (xb) { const z = es.length ? 'bad' : cs.length || (st && !st.ok) ? 'warn' : st && st.ok ? 'ok' : ''; xb.dataset.st = z; xb.title = X_TITEL.km + (z === 'bad' ? ' – bitte prüfen' : z === 'warn' ? (cs.length ? ' – Abweichung zu Ihren Eingaben' : ' – letzter Abruf fehlgeschlagen') : ''); } }
     if (cs.length) h += `<div class="ogrp"><div class="ogl">Abweichungen zu Ihren Eingaben</div>${cs.map(c => `<div class="orow">${day(c.iso)} <span>Ihre Eingabe ${c.mine.km !== null ? kmFmt(c.mine.km) + ' km' : '–'}${c.diff.includes('s') || c.diff.includes('e') ? ` (Tacho ${c.mine.s !== null ? kmFmt(c.mine.s) : 'ƒ'} → ${c.mine.e !== null ? kmFmt(c.mine.e) : 'ƒ'})` : ''} · km-Stand ${kmFmt(c.want.km)} km (${kmFmt(c.want.s)} → ${kmFmt(c.want.e)})</span><button class="btn sm" data-otake="${c.iso}">km-Stand übernehmen</button></div>`).join('')}</div>`;
     if (es.length) h += `<div class="ogrp bad"><div class="ogl">Bitte prüfen</div>${es.map(c => `<div class="orow">${day(c.iso)} <span>${esc(c.msg)}</span></div>`).join('')}</div>`;
     if (os.length) h += `<div class="ogrp"><div class="ogl">Ausgenommene Tage</div>${os.map(c => `<div class="orow">${day(c.iso)} <span>km-Stand ${kmFmt(c.want.km)} km</span><button class="btn sm" data-oinc="${c.iso}">wieder übernehmen</button></div>`).join('')}</div>`;
@@ -6799,7 +7353,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const today = isoLocal(new Date());
     h += `<div class="oform"><label>Tag<input type="date" class="in2" id="oDate" value="${today}" max="${today}"></label><label>Zeitpunkt<select class="in2" id="oWhich"><option value="s">Anfang (morgens)</option><option value="e">Ende (abends)</option></select></label><label>km-Stand<input class="in2" id="oKm" inputmode="numeric" placeholder="z. B. 48213" autocomplete="off"></label><button class="btn" id="oSave">Eintragen</button></div>`;
     if (el._h === h) return; // unverändert: nicht neu aufbauen (sonst gehen Klicks verloren, wenn ein Feld gerade den Fokus abgibt)
+    const vor = el._h && $('#oKm', el) ? { d: $('#oDate', el).value, w: $('#oWhich', el).value, km: $('#oKm', el).value } : null; // noch nicht eingetragene Eingabe
     el._h = h; el.innerHTML = h;
+    if (vor && vor.km) { $('#oDate', el).value = vor.d; $('#oWhich', el).value = vor.w; $('#oKm', el).value = vor.km; }
     $$('[data-otake]', el).forEach(b => b.onclick = () => { if (odoCan()) odoTake(b.dataset.otake); });
     $$('[data-oinc]', el).forEach(b => b.onclick = () => { if (odoCan()) odoInclude(b.dataset.oinc); });
     const fill = () => { const t = odoDay($('#oDate', el).value || '') || {}; const x = t[$('#oWhich', el).value]; $('#oKm', el).value = x && odoKm(x) !== null ? String(x.km) : ''; };
@@ -6904,7 +7460,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     // Nr.-Feld leer = automatisch: im selben Monat bleibt die Nr., in einem anderen Monat gibt es die nächste freie
     const f = { date: r.date || '', amt: r.amt ? E.formatValue(r.amt, '0.00').text : '', vendor: r.vendor || '', cat: CAT[r.cat] ? r.cat : 'sonst', kat: katGelesen(r), city: '', nr: '', bem: r.bem || (r.ap && r.ap.bem) || '' };
     const filter = FILTER_NAMEN.some(x => x[0] === r.filter) ? r.filter : filterStd();
-    scan = { kind: 'edit', edit: { y, id: rid }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, filter, extra: [], pi: 0, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add', bemAuto: !!(f.bem && bemGleich(f.bem, bemName(r))) };
+    scan = { kind: 'edit', edit: { y, id: rid }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, filter, extra: [], pi: 0, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add', bemFrueher: f.bem && !r.bemHand && bemGleich(f.bem, bemName(r)) ? f.bem : null };
     assignStep();
   }
   // Foto für den Beleg im Editor aufnehmen/ersetzen (mehrere Fotos = Seiten dieses Belegs)
@@ -6942,7 +7498,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (lief) { scan.lesen = false; scan.nachgelesen = false; readReceipt('quick'); }
   }
   // Felder einer Seite (Seite 1 liegt direkt im scan-Objekt)
-  const SEITEN_FELDER = ['src', 'datei', 'live', 'wh', 'quad', 'auto', 'rot', 'warped', 'out', 'size', 'mini', 'unscharf', 'prev'];
+  const SEITEN_FELDER = ['src', 'datei', 'live', 'wh', 'quad', 'auto', 'rot', 'warped', 'klar', 'klarAus', 'out', 'size', 'mini', 'unscharf', 'prev'];
   function ersteSeiteWeg() { const n = scan.extra.shift(); SEITEN_FELDER.forEach(k => { scan[k] = n[k]; }); }
   // laufendes Lesen still abbrechen; nach dem nächsten Zuschnitt wird neu gelesen
   function leseAbbruch() {
@@ -6959,7 +7515,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (e.key !== 'Escape' || !scan || live) return;
     const el = $('#scan'); if (!el || !el.classList.contains('open')) return;
     const d = $('#dlg'); if (d && !d.classList.contains('hidden')) return;
-    if (scan.saving || scan.laedt) return; // speichert gerade bzw. Bild wird geladen
+    if (scan.saving || scan.laedt || scan.klaert) return; // speichert gerade, Bild wird geladen bzw. Unschärfe wird korrigiert
     e.preventDefault();
     const kp = $('#scKatNeu'); if (kp && !kp.classList.contains('hidden')) { katNeuZeigen(false); const nb = $('#scCats [data-neu]'); if (nb) nb.focus(); return; } // erst nur „Neue Kategorie“ zuklappen
     if ($('#scCv')) cancelCrop(true); else scanX(); // im Zuschnitt: zurück (Editor bzw. Seite verwerfen)
@@ -6973,7 +7529,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   }
   // Scanner per ✕/Esc/„Fertig“ schließen: noch offene Fotos aus dem Stapel erst nach Rückfrage verwerfen
   async function scanX() {
-    if (scan && (scan.saving || scan.laedt)) return false;
+    if (scan && (scan.saving || scan.laedt || scan.klaert)) return false;
     const seiten = scan && !scan.fertig ? [scan, ...scan.extra].filter(p => p.src || p.datei || p.out) : []; // Editor: nur neu aufgenommene Fotos haben src/datei/out
     const wert = seiten.length > 1 || seiten.some(p => p.live); // Kamera-Fotos bzw. mehrere Seiten: nicht stumm verwerfen
     if (wert) {
@@ -6991,7 +7547,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     return { src, datei: file, wh: [src.width, src.height], quad: det.quad, auto: det.auto };
   }
   // Seiten halten nur die Datei (JPEG/Foto); das große Arbeitsbild gibt es nur während des Zuschnitts (iPhone: wenig Grafikspeicher)
-  const neueSeite = p => ({ src: p.src || null, datei: p.datei || null, live: !!p.live, wh: p.wh || null, quad: p.quad, auto: !!p.auto, unscharf: !!p.unscharf, rot: 0, warped: null, out: null, size: null, mini: null, prev: null });
+  const neueSeite = p => ({ src: p.src || null, datei: p.datei || null, live: !!p.live, wh: p.wh || null, quad: p.quad, auto: !!p.auto, unscharf: !!p.unscharf, rot: 0, warped: null, klar: 0, klarAus: false, out: null, size: null, mini: null, prev: null });
   async function openFiles(files, keep, zuSeiten) {
     const el = scanEl(); el.classList.add('open'); document.body.classList.add('noscroll');
     el.innerHTML = `<div class="scanbox"><div class="sbusy"><div class="spin"></div><div id="scLad">Bild wird geladen …</div></div></div>`;
@@ -7039,7 +7595,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (keep) {
       // beim Ergänzen/Ersetzen im Editor: bisheriges Bild merken, damit „Abbrechen“ zurück zum Editor führt
       leseAbbruch();
-      const prev = { src: keep.src, datei: keep.datei, live: keep.live, wh: keep.wh, quad: keep.quad, auto: keep.auto, rot: keep.rot, warped: keep.warped, out: keep.out, paper: keep.paper, size: keep.size, mini: keep.mini, unscharf: keep.unscharf, extra: keep.extra, pi: keep.pi };
+      const prev = { src: keep.src, datei: keep.datei, live: keep.live, wh: keep.wh, quad: keep.quad, auto: keep.auto, rot: keep.rot, warped: keep.warped, klar: keep.klar, klarAus: keep.klarAus, out: keep.out, paper: keep.paper, size: keep.size, mini: keep.mini, unscharf: keep.unscharf, extra: keep.extra, pi: keep.pi };
       Object.assign(keep, p1, { paper: keep.touched.paper ? keep.paper : null, prev, extra: rest, pi: 0 });
     } else scan = Object.assign({ kind: 'new' }, p1, { color: false, filter: filterStd(), extra: rest, pi: 0, paper: null, customW: 80, f: emptyFields(), touched: {}, read: null });
     zuschnitt(scan);
@@ -7183,21 +7739,65 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     $('[data-full]', el).onclick = () => { const W = pg.src.width, H = pg.src.height; pg.quad = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }]; draw(); };
     $('[data-next]', el).onclick = () => {
       el.querySelector('.scanbox').insertAdjacentHTML('beforeend', '<div class="sbusy over"><div class="spin"></div><div>Beleg wird entzerrt …</div></div>');
-      setTimeout(() => {
-        if (!scan || scan.cropPg !== pg) return;
+      const sbx = el.querySelector('.scanbox'), txt = sbx.querySelector('.sbusy.over:last-child div:last-child'), my = scan;
+      // während der Korrektur (einige Sekunden bei großen, stark unscharfen Seiten) nichts bedienbar, Esc/✕ warten (scan.klaert)
+      scan.klaert = true; sbx.inert = true;
+      const weg = () => my !== scan || !scan || scan.cropPg !== pg;
+      const frei = () => { if (scan === my) { scan.klaert = false; sbx.inert = false; } };
+      setTimeout(async () => {
+        if (weg()) { frei(); return; }
         try {
-          const w = window.RKScan.warp(pg.src, pg.quad, IMG_Q.dpi >= 300 ? 3600 : 2600);
-          const alt = { warped: pg.warped, rot: pg.rot, out: pg.out, size: pg.size, mini: pg.mini };
-          pg.warped = w; pg.rot = 0;
+          const w0 = window.RKScan.warp(pg.src, pg.quad, warpLang());
+          const k = await klaeren(w0, Math.max(pg.src.width, pg.src.height), f => { if (txt) txt.textContent = `Unschärfe wird korrigiert … ${Math.round(f * 100)} %`; }, weg);
+          if (weg()) { if (k.cv) { k.cv.width = 0; k.cv.height = 0; } frei(); return; }
+          frei();
+          const alt = { warped: pg.warped, klar: pg.klar, klarAus: pg.klarAus, rot: pg.rot, out: pg.out, size: pg.size, mini: pg.mini };
+          pg.warped = k.cv; pg.klar = k.klar; pg.klarAus = k.aus; pg.rot = 0;
           try { processOut(pg); } catch (e) { Object.assign(pg, alt); throw e; }
           pg.prev = null; if (pg.datei) pg.src = null; scan.lesen = true; naechsterZuschnitt();
-        } catch (e) { console.error(e); toast('Entzerren fehlgeschlagen.', true); if (pg.src) cropStep(pg); else zuschnitt(pg); }
+        } catch (e) { console.error(e); frei(); if (weg()) return; toast('Entzerren fehlgeschlagen.', true); if (pg.src) cropStep(pg); else zuschnitt(pg); }
       }, 30);
     };
     requestAnimationFrame(layoutCv);
     scan.onResize = layoutCv;
   }
   window.addEventListener('resize', () => { if (scan && scan.onResize && $('#scCv')) scan.onResize(); });
+  const warpLang = () => IMG_Q.dpi >= 300 ? 3600 : 2600;
+  // Unschärfe korrigieren (ab v2.23, Wunsch des Nutzers: „Sollte ein Scan leicht verschwommen sein. Korrigiere ihn.“):
+  // gleich nach dem Entzerren, je Gerät abschaltbar (state.ui.scanKlar = 'aus'); scharfe Fotos bleiben unverändert (RKScan.schaerfen → null)
+  const klarAn = () => state.ui.scanKlar !== 'aus';
+  // async (ab v2.23 nach der Prüfung): rechnet in Streifen und gibt dazwischen die Oberfläche frei; fort(0…1) für die Anzeige,
+  // abbruch() → true: Ergebnis verwerfen (Scanner geschlossen/anderer Schritt) – dann gilt die Seite als nicht geprüft
+  async function klaeren(w, fotoLang, fort, abbruch) {
+    if (!klarAn()) return { cv: w, klar: 0, aus: true };
+    let r = null; try { r = await window.RKScan.schaerfen(w, { fotoLang: fotoLang, fort, abbruch }); } catch (e) { console.error(e); r = null; }
+    if (!r || !r.cv) return { cv: w, klar: 0, aus: !!(abbruch && abbruch()) };
+    w.width = 0; w.height = 0; // unkorrigiertes Bild freigeben (iPhone-Grafikspeicher) – „aus“ entzerrt neu aus dem Foto
+    return { cv: r.cv, klar: r.sigma || 1, aus: false };
+  }
+  // Seite neu entzerren (Schalter „Unschärfe korrigieren“ umgelegt): aus dem Foto, mit denselben Ecken und derselben Drehung
+  async function neuEntzerren(p, fort, abbruch) {
+    const S = window.RKScan; let src = p.src, geladen = false;
+    if (!src && p.datei) { try { src = await S.loadImageFile(p.datei); geladen = true; } catch (e) { src = null; } }
+    if (!src || !p.quad) return false;
+    let q = p.quad; if (p.wh && (p.wh[0] !== src.width || p.wh[1] !== src.height)) { const kx = src.width / p.wh[0], ky = src.height / p.wh[1]; q = q.map(t => ({ x: t.x * kx, y: t.y * ky })); }
+    const w = S.warp(src, q, warpLang()), lang = Math.max(src.width, src.height); if (geladen) { src.width = 0; src.height = 0; }
+    const k = await klaeren(w, lang, fort, abbruch), alt = { warped: p.warped, klar: p.klar, klarAus: p.klarAus, out: p.out, size: p.size, mini: p.mini };
+    if (abbruch && abbruch()) { if (k.cv !== alt.warped) { k.cv.width = 0; k.cv.height = 0; } return false; }
+    p.warped = k.cv; p.klar = k.klar; p.klarAus = k.aus;
+    try { processOut(p); } catch (e) { Object.assign(p, alt); if (k.cv !== alt.warped) { k.cv.width = 0; k.cv.height = 0; } throw e; }
+    if (alt.warped && alt.warped !== p.warped && !(p.prev && p.prev.warped === alt.warped)) { alt.warped.width = 0; alt.warped.height = 0; }
+    return true;
+  }
+  function klarInfo() {
+    const el = $('#scKlarInfo'); if (!el || !scan) return;
+    const alle = [scan, ...scan.extra].filter(p => p.warped), n = alle.filter(p => p.klar > 0).length, offen = alle.filter(p => p.klarAus).length;
+    const s = k => k === 1 ? (alle.length > 1 ? '1 Seite' : 'Foto') : k + ' Seiten';
+    // Seiten, die nicht zum Schalter passen (Neuberechnung fehlgeschlagen): ehrlich anzeigen statt „nicht nötig“
+    el.textContent = !alle.length ? '' : !klarAn() ? (n ? `· ${s(n)} noch korrigiert` : '')
+      : offen ? `· ${s(offen)} nicht geprüft` + (n ? `, ✨ ${n} korrigiert` : '')
+      : n ? '✨ korrigiert' + (alle.length > 1 ? ` (${n} von ${alle.length} Seiten)` : '') : '· nicht nötig, Foto ist scharf';
+  }
   // Bild einer Seite fertig machen: drehen, Filter, Größe (Papierformat gilt für alle Seiten)
   function processOut(pg) {
     pg = pg || scan; if (!pg || !pg.warped) return;
@@ -7233,14 +7833,15 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     // Hintergrund (App, Fenster, Scanner) für Tastatur/Bildschirmleser sperren, solange die Kamera offen ist
     const gesperrt = ['#app', '#modal', '#scan'].map(sel => $(sel)).filter(e => e && !e.inert); gesperrt.forEach(e => { e.inert = true; });
     // entsch: Entscheidung für den gerade ruhig liegenden Beleg (schon aufgenommen?) – neu, sobald er sich bewegt
-    const L = live = { pages: [], stream: null, track: null, timer: null, auto: state.ui.scanAuto !== 'aus', q: null, ruhig: 0, lost: 0, lastG: null, entsch: null, scharf: [], busy: false, closed: false, starting: false, torch: false };
+    const L = live = { pages: [], stream: null, track: null, timer: null, auto: state.ui.scanAuto !== 'aus', q: null, hist: [], ruhig: 0, folge: 0, lost: 0, lastG: null, entsch: null, scharf: [], busy: false, closed: false, starting: false, torch: false };
+    const AUTO_N = 3; // so viele ruhige Schritte (je ~0,2 s), dann löst Auto aus
     const FP_GLEICH = 0.72; // Fingerabdruck-Ähnlichkeit, ab der es derselbe Beleg ist
     const video = $('video', ov), oc = $('.lvov', ov), stage = $('.lvstage', ov), hint = $('#lvHint', ov);
     const small = S.mkCanvas(2, 2);
     const setHint = t => { if (hint.textContent !== t) hint.textContent = t; };
     const flaeche = q => Math.abs(q.reduce((s, p, i) => { const n = q[(i + 1) % 4]; return s + p.x * n.y - n.x * p.y; }, 0)) / 2;
     const bbox = (q, W, H) => { const xs = q.map(p => p.x), ys = q.map(p => p.y); const x0 = Math.max(0, Math.min(...xs)), y0 = Math.max(0, Math.min(...ys)), x1 = Math.min(W, Math.max(...xs)), y1 = Math.min(H, Math.max(...ys)); return { x: x0, y: y0, w: Math.max(8, x1 - x0), h: Math.max(8, y1 - y0) }; };
-    const zeichne = (q, gut) => {
+    const zeichne = (q, gut, fort) => {
       const sw = stage.clientWidth, sh = stage.clientHeight, vw = video.videoWidth || 1, vh = video.videoHeight || 1, k = Math.min(sw / vw, sh / vh), ox = (sw - vw * k) / 2, oy = (sh - vh * k) / 2;
       const dpr = window.devicePixelRatio || 1;
       if (oc.width !== Math.round(sw * dpr) || oc.height !== Math.round(sh * dpr)) { oc.width = Math.round(sw * dpr); oc.height = Math.round(sh * dpr); }
@@ -7249,6 +7850,11 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       x.beginPath(); q.forEach((p, i) => { const a = (ox + p.x * k) * dpr, b = (oy + p.y * k) * dpr; if (i) x.lineTo(a, b); else x.moveTo(a, b); }); x.closePath();
       x.fillStyle = gut ? 'rgba(34,197,94,.22)' : 'rgba(124,147,255,.2)'; x.fill();
       x.lineWidth = 3 * dpr; x.strokeStyle = gut ? '#22c55e' : '#7c93ff'; x.stroke();
+      // Auto: weiße Linie läuft um den Rahmen – ist sie rundum, wird aufgenommen
+      if (fort > 0) {
+        let len = 0; for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4]; len += Math.hypot(b.x - a.x, b.y - a.y) * k * dpr; }
+        x.save(); x.setLineDash([len * Math.min(1, fort), len + 2]); x.lineWidth = 7 * dpr; x.lineCap = 'round'; x.strokeStyle = '#fff'; x.stroke(); x.restore();
+      }
     };
     const miniBild = (cv, q) => {
       try { const k = Math.min(1, 700 / Math.max(cv.width, cv.height)); return S.warp(scaleFor(cv, 700), q.map(p => ({ x: p.x * k, y: p.y * k })), 160).toDataURL('image/jpeg', 0.6); }
@@ -7262,19 +7868,38 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       st.scrollLeft = st.scrollWidth;
     };
     const voll = () => L.pages.length >= SEITEN_MAX * 2;
+    // Serie (ab v2.23, Wunsch des Nutzers: unscharfe Scans korrigieren): nach dem Auslösen noch einige Kamerabilder ansehen und
+    // das schärfste behalten – das Antippen des Auslösers und Handzittern verwischen sonst gerade das erste Bild
+    const greife = () => { const vw = video.videoWidth, vh = video.videoHeight, kk = Math.min(1, 3200 / Math.max(vw, vh)); const c = S.mkCanvas(vw * kk, vh * kk); c.getContext('2d').drawImage(video, 0, 0, c.width, c.height); return c; };
+    const naechstesBild = () => new Promise(r => {
+      if (!video.requestVideoFrameCallback) { setTimeout(r, 70); return; }
+      let fertig = false; const t = setTimeout(() => { fertig = true; r(); }, 150);
+      try { video.requestVideoFrameCallback(() => { if (!fertig) { fertig = true; clearTimeout(t); r(); } }); } catch (e) { /* Zeitgrenze greift */ }
+    });
+    const bereichIn = c => { const q = L.q, vw = video.videoWidth || c.width; if (!q) return { x: c.width * 0.1, y: c.height * 0.1, w: c.width * 0.8, h: c.height * 0.8 }; const f = c.width / vw; return bbox(q.map(p => ({ x: p.x * f, y: p.y * f })), c.width, c.height); };
+    const frei = c => { if (c) { c.width = 0; c.height = 0; } }; // Grafikspeicher sofort freigeben (iPhone)
     const ausloesen = async art => {
       if (L.busy || L.closed || L.pause || !video.videoWidth) return;
       if (voll()) { if (art !== 'auto') toast(`Höchstens ${SEITEN_MAX * 2} Fotos auf einmal – bitte „Fertig“.`, true); return; }
-      L.busy = true;
+      L.busy = true; let cv = null, drin = false;
       try {
-        const vw = video.videoWidth, vh = video.videoHeight, kk = Math.min(1, 3200 / Math.max(vw, vh));
-        const cv = S.mkCanvas(vw * kk, vh * kk); cv.getContext('2d').drawImage(video, 0, 0, cv.width, cv.height);
+        cv = greife();
         ov.classList.remove('blitz'); void ov.offsetWidth; ov.classList.add('blitz');
         if (navigator.vibrate) try { navigator.vibrate(25); } catch (e) { /* ignore */ }
-        L.ruhig = 0; L.entsch = null;
+        L.ruhig = 0; L.folge = 0; L.entsch = null;
         setHint('✓ Aufgenommen');
+        let sv0 = -1; try { sv0 = S.sharpness(cv, bereichIn(cv)); } catch (e) { sv0 = -1; }
+        const serie = { erst: sv0, best: sv0, n: 1, gewaehlt: 0 };
+        for (let i = 0, extra = art === 'auto' ? 2 : 4; i < extra && sv0 >= 0; i++) {
+          await new Promise(r => setTimeout(r, 60)); await naechstesBild(); if (L.closed) { frei(cv); return; } // Abstand: bei 30 Bildern/s wackelten sonst alle Bilder der Serie gleich
+          if (!video.videoWidth) break;
+          const c2 = greife(); let s2 = -1; try { s2 = S.sharpness(c2, bereichIn(c2)); } catch (e) { s2 = -1; }
+          serie.n++;
+          if (s2 > sv0 * 1.02) { frei(cv); cv = c2; sv0 = s2; serie.best = s2; serie.gewaehlt = i + 1; } else frei(c2);
+        }
+        L.serie = serie;
         await new Promise(r => setTimeout(r, 30));
-        if (L.closed) return;
+        if (L.closed) { frei(cv); return; }
         const det = S.detectQuad(cv);
         let unscharf = false;
         try { const mx = Math.max(0, ...L.scharf.map(s => s.v)); const sv = S.sharpness(cv, bbox(det.quad, cv.width, cv.height)); unscharf = art !== 'auto' && mx > 0 && sv < mx * 0.45; } catch (e) { unscharf = false; }
@@ -7282,41 +7907,71 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         const mini = miniBild(cv, det.quad);
         // als JPEG ablegen statt als Rohbild (iPhone: Grafikspeicher reicht sonst nur für wenige Fotos)
         let datei = null; try { datei = await S.canvasBlob(cv, 0.92); } catch (e) { datei = null; }
-        if (L.closed) return;
-        L.pages.push({ src: datei ? null : cv, datei, wh: [cv.width, cv.height], quad: det.quad, auto: det.auto, unscharf, mini, fp });
-        L.entsch = null; streifen();
-      } catch (e) { console.error(e); toast('Aufnahme fehlgeschlagen.', true); }
-      finally { L.busy = false; }
+        if (L.closed) { frei(cv); return; }
+        L.pages.push({ src: datei ? null : cv, datei, wh: [cv.width, cv.height], quad: det.quad, auto: det.auto, unscharf, mini, fp }); drin = !datei;
+        if (datei) frei(cv); // Seite hält nur die JPEG-Datei
+        L.entsch = { bekannt: true, foto: true }; L.folge = 0; streifen(); // der Beleg im Bild ist gerade aufgenommen – bekannt bis zu deutlicher Bewegung
+      } catch (e) { console.error(e); if (!drin) frei(cv); toast('Aufnahme fehlgeschlagen.', true); }
+      finally {
+        L.busy = false;
+        if (L.fertigWunsch && !L.closed && !L.pause) { L.fertigWunsch = false; const b = $('[data-done]', ov); if (b) b.click(); } // „Fertig“ während der Serie gedrückt
+      }
     };
     const schritt = () => {
       const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh) return;
       const k = 320 / Math.max(vw, vh), w = Math.max(16, Math.round(vw * k)), h = Math.max(16, Math.round(vh * k));
       if (small.width !== w || small.height !== h) { small.width = w; small.height = h; }
       const sx = small.getContext('2d', { willReadFrequently: true }); sx.drawImage(video, 0, 0, w, h);
-      // Bewegung: mittlerer Helligkeitsunterschied zum letzten Bild (jedes 4. Pixel)
-      const dd = sx.getImageData(0, 0, w, h).data, g = new Uint8Array(Math.ceil(w / 4) * Math.ceil(h / 4)); let gi = 0;
-      for (let y = 0; y < h; y += 4) for (let xx = 0; xx < w; xx += 4) { const j = (y * w + xx) * 4; g[gi++] = (dd[j] + 2 * dd[j + 1] + dd[j + 2]) >> 2; }
-      const diff = (a, b) => { if (!a || a.length !== b.length) return 99; let s = 0; for (let i = 0; i < b.length; i++) s += Math.abs(a[i] - b[i]); return s / b.length; };
-      const bew = diff(L.lastG, g); L.lastG = g;
+      // Bewegung im Bild (Hand über dem Beleg, Schwenk): Helligkeit in Blöcken von 16 px, Belichtungsänderung der Kamera (Median)
+      // herausgerechnet – feines Handzittern über gemustertem Untergrund (Holz, Stoff) zählt so nicht als Bewegung (v2.23)
+      const dd = sx.getImageData(0, 0, w, h).data, B = 16, bw = Math.max(1, Math.floor(w / B)), bh = Math.max(1, Math.floor(h / B)), g = new Float32Array(bw * bh);
+      for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+        let sum = 0;
+        for (let y = by * B; y < by * B + B; y++) for (let j = (y * w + bx * B) * 4, e = j + B * 4; j < e; j += 4) sum += dd[j] + 2 * dd[j + 1] + dd[j + 2];
+        g[by * bw + bx] = sum / (4 * B * B);
+      }
+      const bewegt = (a, b) => {
+        if (!a || a.length !== b.length) return 99;
+        const dl = new Float32Array(b.length); for (let i = 0; i < b.length; i++) dl[i] = b[i] - a[i];
+        const md = Float32Array.from(dl).sort()[dl.length >> 1]; let sum = 0; for (let i = 0; i < dl.length; i++) sum += Math.abs(dl[i] - md);
+        return sum / dl.length;
+      };
+      const bew = bewegt(L.lastG, g); L.lastG = g;
       const det = S.detectQuad(small, { fast: true, det: Math.max(w, h) });
-      const q = det.auto && det.score >= 0.7 ? det.quad.map(p => ({ x: p.x / k, y: p.y / k })) : null;
-      const diag = Math.hypot(vw, vh);
-      if (q) {
-        const stabil = L.q && q.every((p, i) => Math.hypot(p.x - L.q[i].x, p.y - L.q[i].y) < diag * 0.018);
-        L.ruhig = stabil && bew < 7 ? L.ruhig + 1 : 0; L.lost = 0; L.q = q;
-      } else { L.lost++; L.ruhig = 0; if (L.lost >= 3) L.q = null; }
-      if (L.ruhig === 0) L.entsch = null; // bewegt oder weg: neu entscheiden, sobald er wieder ruhig liegt
-      // Schärfe: im Vergleich zu den letzten 2,5 s (Autofokus) – ausgelöst wird im schärfsten Moment
+      const q = det.auto ? det.quad.map(p => ({ x: p.x / k, y: p.y / k })) : null;
+      const diag = Math.hypot(vw, vh), weit = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p.x - b[i].x, p.y - b[i].y))) / diag;
+      // Ruhe mit Toleranz: ein ruhiger Schritt zählt hoch, leichtes Wackeln oder ein kurz verlorener Rahmen nur einen zurück,
+      // erst deutliche Bewegung setzt neu an (bis v2.22 stand der Zähler nach jedem Zittern wieder auf 0 – Auto löste kaum aus)
+      const mv = q && L.q ? weit(q, L.q) : 99;
+      if (q) { L.lost = 0; L.q = q; L.hist.push(q); if (L.hist.length > AUTO_N + 1) L.hist.shift(); }
+      else { L.lost++; if (L.lost >= 2) { L.q = null; L.hist = []; L.scharf = []; } }
+      const still = !!q && mv < 0.025 && bew < 9;
+      const leicht = !still && ((q && mv < 0.05 && bew < 16) || (!q && L.q));
+      const gross = !!q && flaeche(q) >= 0.08 * vw * vh; // kleiner Ausschnitt (zu weit weg, Hand darüber): nicht selbst auslösen
+      // eine Rahmenseite am Bildrand: Beleg ragt hinaus (Teilfoto) – nur nach längerem ununterbrochenem Stillhalten (langer Bon in Teilen)
+      const R = 0.01, amRand = !!q && q.some((p, i) => { const n = q[(i + 1) % 4]; return (p.x < vw * R && n.x < vw * R) || (p.x > vw * (1 - R) && n.x > vw * (1 - R)) || (p.y < vh * R && n.y < vh * R) || (p.y > vh * (1 - R) && n.y > vh * (1 - R)); });
+      // L.folge = ununterbrochen ruhige Schritte (für die Ausnahmen von der Schärfe- und Randprüfung)
+      if (still) { L.ruhig++; L.folge++; }
+      else if (leicht) { L.ruhig = Math.max(0, L.ruhig - 1); L.folge = 0; }
+      else { L.ruhig = 0; L.folge = 0; }
+      // langsamer Schwenk: jeder Schritt klein, aber der Rahmen wandert (Abstand zum Rahmen von vor AUTO_N Schritten)
+      const wandert = !!q && L.hist.length > AUTO_N && weit(q, L.hist[0]) >= 0.035;
+      // Ruhe nur ansparen, solange Auslösen möglich wäre, und höchstens bis 2·AUTO_N – sonst löste es nach dem Heranrücken sofort und unscharf aus
+      if (!gross || wandert) L.folge = 0;
+      L.ruhig = Math.min(L.ruhig, gross ? 2 * AUTO_N : AUTO_N - 1);
+      // bewegt oder weg: neu entscheiden, sobald er wieder ruhig liegt – ein gerade fotografierter Beleg bleibt bekannt, bis es sich deutlich bewegt
+      if (L.ruhig === 0 && !(L.entsch && L.entsch.foto && (still || leicht))) L.entsch = null;
+      // Schärfe: im Vergleich zu den letzten 2 s (Autofokus) – ausgelöst wird in einem scharfen Moment
       let scharfOk = false;
-      if (q && L.ruhig >= 1) {
+      if (q) {
         const now = performance.now(), sv = S.sharpness(video, bbox(q, vw, vh));
-        L.scharf = L.scharf.filter(s => now - s.t < 2500); L.scharf.push({ t: now, v: sv });
-        scharfOk = sv > 8 && sv >= 0.8 * Math.max(...L.scharf.map(s => s.v));
+        L.scharf = L.scharf.filter(x => now - x.t < 2000); L.scharf.push({ t: now, v: sv });
+        scharfOk = sv > 8 && sv >= 0.7 * Math.max(...L.scharf.map(x => x.v));
       }
       // Auto: im ruhigen, scharfen Moment einmal prüfen, ob genau dieser Beleg schon im Streifen liegt (Fingerabdruck) –
       // so löst weder eine Hand über dem Beleg noch ein Schwenk ein zweites Foto aus, ein anderer Beleg an derselben Stelle aber schon
-      const gross = !!q && flaeche(q) >= 0.1 * vw * vh; // kleiner Ausschnitt (zu weit weg, Hand darüber): nicht selbst auslösen
-      const bereit = L.auto && gross && L.ruhig >= 3 && (scharfOk || L.ruhig >= 10) && !voll();
+      const RAND_N = 3 * AUTO_N;
+      const bereit = L.auto && gross && still && !wandert && L.ruhig >= AUTO_N && (amRand ? L.folge >= RAND_N : (scharfOk || L.folge >= 2 * AUTO_N)) && !voll();
       if (bereit && !L.entsch) {
         let bekannt = false;
         try {
@@ -7328,13 +7983,14 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         L.entsch = { bekannt };
       }
       const bekannt = !!(L.entsch && L.entsch.bekannt);
-      zeichne(q, !!q && L.ruhig >= 2 && !bekannt && gross);
+      zeichne(q, !!q && L.ruhig >= 1 && !bekannt && gross, L.auto && gross && !bekannt && !voll() ? (amRand ? L.folge / RAND_N : L.ruhig / AUTO_N) : 0);
       if (!q) setHint(voll() ? `${SEITEN_MAX * 2} Fotos – bitte „Fertig“` : L.pages.length ? 'Nächsten Beleg ins Bild legen – oder „Fertig“' : 'Beleg suchen … – flach auf eine ruhige, möglichst dunkle Unterlage legen');
       else if (voll()) setHint(`${SEITEN_MAX * 2} Fotos – bitte „Fertig“`);
       else if (bekannt) setHint('✓ Schon aufgenommen – nächsten Beleg hinlegen oder „Fertig“');
       else if (!L.auto) setHint('Beleg erkannt – Auslöser drücken');
       else if (!gross) setHint('Näher heran – der Beleg ist noch zu klein');
-      else if (L.ruhig < 3 || bew >= 7) setHint('Beleg erkannt – ruhig halten …');
+      else if (amRand) setHint('Beleg ragt über den Rand – ganz ins Bild nehmen (oder ruhig halten für ein Teilfoto)');
+      else if (!still || wandert || L.ruhig < AUTO_N) setHint('Beleg erkannt – ruhig halten …');
       else if (!scharfOk) setHint('Wird scharf gestellt …');
       if (bereit && !bekannt) ausloesen('auto');
     };
@@ -7382,6 +8038,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     }
     L.zu = zu;
     const schliessen = async () => {
+      L.fertigWunsch = false; // ✕ nach „Fertig“ während der Serie: das spätere Schließen gilt
       if (L.pages.length) {
         L.pause = true; let ok = false;
         try { ok = await askConfirm(`${L.pages.length === 1 ? '1 Foto' : L.pages.length + ' Fotos'} verwerfen?`, 'Verwerfen'); } finally { L.pause = false; }
@@ -7392,7 +8049,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     document.addEventListener('visibilitychange', vis); document.addEventListener('keydown', taste, true);
     $('[data-x]', ov).onclick = schliessen;
     $('[data-shot]', ov).onclick = () => ausloesen('hand');
-    $('[data-done]', ov).onclick = () => { if (!L.pages.length || L.busy) return; const p = L.pages.map(x => ({ src: x.src, datei: x.datei, wh: x.wh, quad: x.quad, auto: x.auto, unscharf: x.unscharf, live: true })); zu(); onPages(p); };
+    $('[data-done]', ov).onclick = () => { if (L.busy) { L.fertigWunsch = true; setHint('Foto wird noch gespeichert …'); return; } if (!L.pages.length) return; const p = L.pages.map(x => ({ src: x.src, datei: x.datei, wh: x.wh, quad: x.quad, auto: x.auto, unscharf: x.unscharf, live: true })); zu(); onPages(p); };
     $('[data-auto]', ov).onclick = () => { L.auto = !L.auto; state.ui.scanAuto = L.auto ? '' : 'aus'; save(); autoBtn(); };
     $('[data-torch]', ov).onclick = async () => { if (!L.track) return; try { await L.track.applyConstraints({ advanced: [{ torch: !L.torch }] }); L.torch = !L.torch; } catch (e) { toast('Licht lässt sich nicht einschalten.', true); } torchBtn(); };
     const gal = $('[data-gal]', ov);
@@ -7431,7 +8088,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     <div class="rimg" id="scImg"></div>
     ${photo ? `<div class="rtools"><button class="btn sm ghost" data-rot2>⟳ Drehen</button><button class="btn sm ghost" data-back>‹ Zuschnitt</button><button class="btn sm ghost" data-addpg title="Weitere Seite dieses Belegs fotografieren (z. B. mehrseitige Rechnung)">＋ Seite</button>${scan.kind !== 'new' ? photoBtn : ''}</div>
     <div class="pstrip" id="scPages" hidden></div>
-    <div class="psize"><div class="gl">Filter</div><div class="fstrip" id="scFilt" role="group" aria-label="Filter">${FILTER_NAMEN.map(([k, l]) => `<button type="button" class="fbtn${scan.filter === k ? ' act' : ''}" data-f="${k}" aria-pressed="${scan.filter === k}"><span class="fprev"><img alt=""></span>${l}</button>`).join('')}</div></div>
+    <div class="psize"><div class="gl">Filter</div><div class="fstrip" id="scFilt" role="group" aria-label="Filter">${FILTER_NAMEN.map(([k, l]) => `<button type="button" class="fbtn${scan.filter === k ? ' act' : ''}" data-f="${k}" aria-pressed="${scan.filter === k}"><span class="fprev"><img alt=""></span>${l}</button>`).join('')}</div>
+    <label class="klarsw"><input type="checkbox" id="scKlar"${klarAn() ? ' checked' : ''}> Unschärfe automatisch korrigieren <span id="scKlarInfo"></span></label></div>
     <div class="psize"><div class="gl">Belegformat <b id="scDim"></b></div><div class="chips" id="scPaper">${PAPERS.map(([k, l]) => `<button class="chip" data-p="${k}">${l}</button>`).join('')}</div>
     <label class="cw hidden" id="scCustom">Breite (mm)<input class="in2" id="scCw" inputmode="numeric" value="${esc(scan.customW)}"></label></div>
     <div class="psize aufl"><div class="gl">Auflösung <b id="scRes"></b></div><div class="seg sm" id="scAufl" role="group" aria-label="Auflösung des Belegbilds">${AUFL.map(([k, l, t]) => `<button type="button" data-q="${k}" title="${esc(t)}" class="${auflStufe() === k ? 'act' : ''}" aria-pressed="${auflStufe() === k}">${l}</button>`).join('')}</div></div>` : `<div class="rtools">${photoBtn}</div><div class="pstrip" id="scPages" hidden></div>`}
@@ -7460,7 +8118,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       $('[data-back]', el).onclick = () => {
         leseAbbruch();
         const p = pgAkt();
-        p.prev = { src: p.src, datei: p.datei, wh: p.wh, quad: p.quad.map(q => Object.assign({}, q)), auto: p.auto, rot: p.rot, warped: p.warped, out: p.out, size: p.size, mini: p.mini };
+        p.prev = { src: p.src, datei: p.datei, wh: p.wh, quad: p.quad.map(q => Object.assign({}, q)), auto: p.auto, rot: p.rot, warped: p.warped, klar: p.klar, klarAus: p.klarAus, out: p.out, size: p.size, mini: p.mini };
         if (p === scan) Object.assign(p.prev, { paper: scan.paper, extra: scan.extra, pi: scan.pi });
         zuschnitt(p);
       };
@@ -7473,6 +8131,28 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         const box = $('#scImg'); if (box) box.classList.add('busy');
         const my = scan; setTimeout(() => { if (my !== scan) return; alleOut(); showOut(); }, 30);
       });
+      const kl = $('#scKlar', el);
+      if (kl) kl.onchange = async () => {
+        state.ui.scanKlar = kl.checked ? '' : 'aus'; save();
+        const an = kl.checked, my = scan, seiten = [scan, ...scan.extra].filter(p => p.warped && (an ? p.klarAus : p.klar > 0));
+        if (!seiten.length) { klarInfo(); return; }
+        // wie beim Speichern: solange gerechnet wird, nichts bedienbar (Zuschnitt, Seiten, Speichern)
+        const sbx = el.querySelector('.scanbox'); scan.klaert = true;
+        if (sbx) { sbx.inert = true; sbx.insertAdjacentHTML('beforeend', '<div class="sbusy over" data-klaert><div class="spin"></div><div data-txt>Wird neu berechnet …</div></div>'); }
+        const txt = sbx && sbx.querySelector('[data-klaert] [data-txt]'), weg = () => my !== scan || !scan || scan.fertig;
+        await new Promise(r => setTimeout(r, 30));
+        let fehler = false;
+        for (let i = 0; i < seiten.length; i++) {
+          if (weg()) break; const p = seiten[i];
+          const fort = f => { if (txt) txt.textContent = (an ? 'Unschärfe wird korrigiert' : 'Wird neu berechnet') + (seiten.length > 1 ? ` (Seite ${i + 1}/${seiten.length})` : '') + ` … ${Math.round(f * 100)} %`; };
+          try { if (!(await neuEntzerren(p, fort, weg)) && !weg()) fehler = true; } catch (e) { console.error(e); fehler = true; }
+        }
+        if (my !== scan) return;
+        scan.klaert = false; if (sbx) { sbx.inert = false; const o = sbx.querySelector('[data-klaert]'); if (o) o.remove(); }
+        if (fehler) toast('Neu berechnen fehlgeschlagen.', true);
+        showOut(); filterVorschau(); klarInfo();
+      };
+      klarInfo();
       $$('#scPaper .chip').forEach(b => b.onclick = () => { scan.paper = b.dataset.p; scan.touched.paper = true; alleGroesse(); showOut(); });
       $('#scCw').onchange = e => { const v = parseNum(e.target.value); if (v && v > 20 && v < 500) { scan.customW = v; alleGroesse(); showOut(); } };
       $$('#scAufl [data-q]', el).forEach(b => b.onclick = () => {
@@ -7484,7 +8164,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     katZeichnen(); katNeuVerdrahten();
     const bind = (id, key) => { const i = $(id); i.value = scan.f[key] || ''; i.addEventListener('input', () => { scan.f[key] = i.value; scan.touched[key] = true; updAssign(); }); };
     bind('#scDate', 'date'); bind('#scAmt', 'amt'); bind('#scVen', 'vendor'); bind('#scNr', 'nr');
-    const bi = $('#scBem'); bi.value = scan.f.bem || ''; bi.addEventListener('input', () => { scan.f.bem = bi.value; scan.bemAuto = false; });
+    const bi = $('#scBem'); bi.value = scan.f.bem || ''; bi.addEventListener('input', () => { scan.f.bem = bi.value; scan.bemFrueher = null; scan.bemGetippt = true; });
     $('[data-save]', el).onclick = saveScan;
     showOut(); updAssign(); filterVorschau();
     if (!photo && scan.kind === 'manual' && !scan.readMsg) readStatus('Ohne Foto erfasst – ein Foto kann jederzeit ergänzt werden.', 'info');
@@ -7651,10 +8331,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   }
   const serialIso = s => { if (typeof s !== 'number') return ''; const d = new Date(Math.round((s - 25569) * 864e5)); return d.toISOString().slice(0, 10); };
   function updAssign() {
-    if (scan.bemAuto !== false) {
-      const a = scan.f.cat ? bemName({ cat: scan.f.cat, kat: scan.f.kat }) : '';
-      if ((scan.f.bem || '') !== a) { scan.f.bem = a; const bi = $('#scBem'); if (bi) { bi.value = a; mzHoehe([bi]); } }
-    }
+    // früher (bis v2.22) automatisch eingetragener Kategoriename eines alten Belegs gehört zur alten Kategorie: andere Kategorie → leer, zurück → wieder da (eingetippter Text bleibt immer)
+    if (scan.bemFrueher) { const v = bemGleich(scan.f.cat ? bemName({ cat: scan.f.cat, kat: scan.f.kat }) : '', scan.bemFrueher) ? scan.bemFrueher : ''; if ((scan.f.bem || '') !== v) { scan.f.bem = v; const bi = $('#scBem'); if (bi) { bi.value = v; mzHoehe([bi]); } } }
     const fk = scan.f.kat ? katKey(scan.f.kat.n) : '';
     $$('#scCats [data-c]').forEach(b => { b.classList.toggle('act', !fk && b.dataset.c === scan.f.cat); b.classList.toggle('isug', !!(scan.read && scan.read.cat === b.dataset.c)); });
     $$('#scCats [data-u]').forEach(b => { const k = (scan.eigene || [])[+b.dataset.u]; b.classList.toggle('act', !!(k && fk && katKey(k.n) === fk && k.b === scan.f.cat)); });
@@ -7951,7 +8629,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     return pl;
   }
   async function saveScan() {
-    if (!scan || scan.saving || scan.fertig) return; // speichert schon bzw. schon gespeichert
+    if (!scan || scan.saving || scan.fertig || scan.klaert) return; // speichert schon bzw. schon gespeichert (oder rechnet die Schärfe neu)
     const kn = $('#scKName');
     if (scan && kn && katName(kn.value)) {
       if (!katUebernehmen()) return;
@@ -7970,7 +8648,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const S = window.RKScan; const t = scan.target; const c = CAT[scan.f.cat];
     // alles, was gespeichert wird, jetzt festhalten: ein Leseergebnis/Tipp während des Hochladens ändert sonst Datum, Ort, Bild und Maße
     const lesAbgebr = !!scan.ctl; if (scan.ctl) { const lc = scan.ctl; scan.ctl = null; try { lc.abort(); } catch (e) { /* ignore */ } }
-    const f = Object.assign({}, scan.f), mode = scan.mode, filter = scan.filter, paper = scan.paper, size = scan.size, out = scan.out;
+    const f = Object.assign({}, scan.f), bemGetippt = !!scan.bemGetippt, mode = scan.mode, filter = scan.filter, paper = scan.paper, size = scan.size, out = scan.out;
     const txt = scan.read && typeof scan.read.text === 'string' ? scan.read.text : '';
     const ex = out ? scan.extra.filter(p => p.out && p.size).map(p => ({ out: p.out, size: p.size })) : [];
     let neuBilder = null;
@@ -8064,7 +8742,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (img) { thumbSaved.delete(rid); thumbOk.delete(rid); Object.assign(rec, { color: filter === 'farbe' || filter === 'orig', paper, mm: [Math.round(size.w), Math.round(size.h)], px: [img.w, img.h], thumb: S.thumb(out, 180, 260) }); delete rec.noimg; }
       else if (!ed) Object.assign(rec, { noimg: true, paper: null, mm: null, px: null, thumb: null });
       if (f.kat && katName(f.kat.n)) rec.kat = { n: katName(f.kat.n), i: katIco(f.kat.i, '🏷') }; else delete rec.kat;
-      { const nb = bemText(f.bem); if (nb) rec.bem = nb; else delete rec.bem; } // eingegebene Bemerkung gehört zum Beleg
+      { const nb = bemText(f.bem); if (nb) { rec.bem = nb; if (!ed || bemGetippt) rec.bemHand = 1; } else { delete rec.bem; delete rec.bemHand; } } // eingegebene Bemerkung gehört zum Beleg; bemHand = ab v2.23 eingetippt
       if (rec.ap && rec.ap.nrRef && state.current === rec.y) {
         const neu = bemText(f.bem), alt = rec.ap.bem || null;
         if (!alt || !neu || !bemGleich(alt, neu)) {
