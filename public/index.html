@@ -7358,7 +7358,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     // Hintergrund (App, Fenster, Scanner) für Tastatur/Bildschirmleser sperren, solange die Kamera offen ist
     const gesperrt = ['#app', '#modal', '#scan'].map(sel => $(sel)).filter(e => e && !e.inert); gesperrt.forEach(e => { e.inert = true; });
     // entsch: Entscheidung für den gerade ruhig liegenden Beleg (schon aufgenommen?) – neu, sobald er sich bewegt
-    const L = live = { pages: [], stream: null, track: null, timer: null, auto: state.ui.scanAuto !== 'aus', q: null, hist: [], ruhig: 0, lost: 0, lastG: null, entsch: null, scharf: [], busy: false, closed: false, starting: false, torch: false };
+    const L = live = { pages: [], stream: null, track: null, timer: null, auto: state.ui.scanAuto !== 'aus', q: null, hist: [], ruhig: 0, folge: 0, lost: 0, lastG: null, entsch: null, scharf: [], busy: false, closed: false, starting: false, torch: false };
     const AUTO_N = 3; // so viele ruhige Schritte (je ~0,2 s), dann löst Auto aus
     const FP_GLEICH = 0.72; // Fingerabdruck-Ähnlichkeit, ab der es derselbe Beleg ist
     const video = $('video', ov), oc = $('.lvov', ov), stage = $('.lvstage', ov), hint = $('#lvHint', ov);
@@ -7411,7 +7411,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         let cv = greife();
         ov.classList.remove('blitz'); void ov.offsetWidth; ov.classList.add('blitz');
         if (navigator.vibrate) try { navigator.vibrate(25); } catch (e) { /* ignore */ }
-        L.ruhig = 0; L.entsch = null;
+        L.ruhig = 0; L.folge = 0; L.entsch = null;
         setHint('✓ Aufgenommen');
         let sv0 = -1; try { sv0 = S.sharpness(cv, bereichIn(cv)); } catch (e) { sv0 = -1; }
         const serie = { erst: sv0, best: sv0, n: 1, gewaehlt: 0 };
@@ -7434,7 +7434,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         let datei = null; try { datei = await S.canvasBlob(cv, 0.92); } catch (e) { datei = null; }
         if (L.closed) return;
         L.pages.push({ src: datei ? null : cv, datei, wh: [cv.width, cv.height], quad: det.quad, auto: det.auto, unscharf, mini, fp });
-        L.entsch = null; streifen();
+        L.entsch = { bekannt: true, foto: true }; L.folge = 0; streifen(); // der Beleg im Bild ist gerade aufgenommen – bekannt bis zu deutlicher Bewegung
       } catch (e) { console.error(e); toast('Aufnahme fehlgeschlagen.', true); }
       finally { L.busy = false; }
     };
@@ -7467,12 +7467,21 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (q) { L.lost = 0; L.q = q; L.hist.push(q); if (L.hist.length > AUTO_N + 1) L.hist.shift(); }
       else { L.lost++; if (L.lost >= 2) { L.q = null; L.hist = []; L.scharf = []; } }
       const still = !!q && mv < 0.025 && bew < 9;
-      if (still) L.ruhig++;
-      else if ((q && mv < 0.05 && bew < 16) || (!q && L.q)) L.ruhig = Math.max(0, L.ruhig - 1);
-      else L.ruhig = 0;
+      const leicht = !still && ((q && mv < 0.05 && bew < 16) || (!q && L.q));
+      const gross = !!q && flaeche(q) >= 0.08 * vw * vh; // kleiner Ausschnitt (zu weit weg, Hand darüber): nicht selbst auslösen
+      // eine Rahmenseite am Bildrand: Beleg ragt hinaus (Teilfoto) – nur nach längerem ununterbrochenem Stillhalten (langer Bon in Teilen)
+      const R = 0.01, amRand = !!q && q.some((p, i) => { const n = q[(i + 1) % 4]; return (p.x < vw * R && n.x < vw * R) || (p.x > vw * (1 - R) && n.x > vw * (1 - R)) || (p.y < vh * R && n.y < vh * R) || (p.y > vh * (1 - R) && n.y > vh * (1 - R)); });
+      // L.folge = ununterbrochen ruhige Schritte (für die Ausnahmen von der Schärfe- und Randprüfung)
+      if (still) { L.ruhig++; L.folge++; }
+      else if (leicht) { L.ruhig = Math.max(0, L.ruhig - 1); L.folge = 0; }
+      else { L.ruhig = 0; L.folge = 0; }
       // langsamer Schwenk: jeder Schritt klein, aber der Rahmen wandert (Abstand zum Rahmen von vor AUTO_N Schritten)
       const wandert = !!q && L.hist.length > AUTO_N && weit(q, L.hist[0]) >= 0.035;
-      if (L.ruhig === 0) L.entsch = null; // bewegt oder weg: neu entscheiden, sobald er wieder ruhig liegt
+      // Ruhe nur ansparen, solange Auslösen möglich wäre, und höchstens bis 2·AUTO_N – sonst löste es nach dem Heranrücken sofort und unscharf aus
+      if (!gross || wandert) L.folge = 0;
+      L.ruhig = Math.min(L.ruhig, gross ? 2 * AUTO_N : AUTO_N - 1);
+      // bewegt oder weg: neu entscheiden, sobald er wieder ruhig liegt – ein gerade fotografierter Beleg bleibt bekannt, bis es sich deutlich bewegt
+      if (L.ruhig === 0 && !(L.entsch && L.entsch.foto && (still || leicht))) L.entsch = null;
       // Schärfe: im Vergleich zu den letzten 2 s (Autofokus) – ausgelöst wird in einem scharfen Moment
       let scharfOk = false;
       if (q) {
@@ -7482,8 +7491,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       }
       // Auto: im ruhigen, scharfen Moment einmal prüfen, ob genau dieser Beleg schon im Streifen liegt (Fingerabdruck) –
       // so löst weder eine Hand über dem Beleg noch ein Schwenk ein zweites Foto aus, ein anderer Beleg an derselben Stelle aber schon
-      const gross = !!q && flaeche(q) >= 0.08 * vw * vh; // kleiner Ausschnitt (zu weit weg, Hand darüber): nicht selbst auslösen
-      const bereit = L.auto && gross && still && !wandert && L.ruhig >= AUTO_N && (scharfOk || L.ruhig >= 2 * AUTO_N) && !voll();
+      const RAND_N = 3 * AUTO_N;
+      const bereit = L.auto && gross && still && !wandert && L.ruhig >= AUTO_N && (amRand ? L.folge >= RAND_N : (scharfOk || L.folge >= 2 * AUTO_N)) && !voll();
       if (bereit && !L.entsch) {
         let bekannt = false;
         try {
@@ -7495,12 +7504,13 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         L.entsch = { bekannt };
       }
       const bekannt = !!(L.entsch && L.entsch.bekannt);
-      zeichne(q, !!q && L.ruhig >= 1 && !bekannt && gross, L.auto && gross && !bekannt && !voll() ? L.ruhig / AUTO_N : 0);
+      zeichne(q, !!q && L.ruhig >= 1 && !bekannt && gross, L.auto && gross && !bekannt && !voll() ? (amRand ? L.folge / RAND_N : L.ruhig / AUTO_N) : 0);
       if (!q) setHint(voll() ? `${SEITEN_MAX * 2} Fotos – bitte „Fertig“` : L.pages.length ? 'Nächsten Beleg ins Bild legen – oder „Fertig“' : 'Beleg suchen … – flach auf eine ruhige, möglichst dunkle Unterlage legen');
       else if (voll()) setHint(`${SEITEN_MAX * 2} Fotos – bitte „Fertig“`);
       else if (bekannt) setHint('✓ Schon aufgenommen – nächsten Beleg hinlegen oder „Fertig“');
       else if (!L.auto) setHint('Beleg erkannt – Auslöser drücken');
       else if (!gross) setHint('Näher heran – der Beleg ist noch zu klein');
+      else if (amRand) setHint('Beleg ragt über den Rand – ganz ins Bild nehmen (oder ruhig halten für ein Teilfoto)');
       else if (!still || wandert || L.ruhig < AUTO_N) setHint('Beleg erkannt – ruhig halten …');
       else if (!scharfOk) setHint('Wird scharf gestellt …');
       if (bereit && !bekannt) ausloesen('auto');
