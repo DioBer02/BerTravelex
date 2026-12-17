@@ -1293,8 +1293,14 @@ textarea.in2.mz{width:100%}
 .tabsplit>.tabs.tabs-r button.tact#btnMail.hat .pt{display:block}
 @media (max-width:760px){
   .mhead #btnMail .mlbl{display:none}
+  .mhead .actions #btnMail{flex:0 0 auto;padding-left:12px;padding-right:12px}
   .mladd{flex-direction:column}
   .mlwege .btn{flex:1 1 100%;justify-content:center}
+}
+@media (max-width:380px){
+  .mhead .actions .btn{padding-left:8px;padding-right:8px}
+  .mhead .actions #btnMail{padding-left:10px;padding-right:10px}
+  .mhead .actions #btnPrint>span:first-child{display:none}
 }
 :root[data-theme=dark] .mlwarn{color:#fbbf24}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .mlwarn{color:#fbbf24}}

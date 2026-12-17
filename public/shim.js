@@ -233,20 +233,24 @@
     if (j.imgs.length || j.full) prefetchImages();
   }
   async function push() {
-    while (S.queue.length) {
+    const versucht = new Set(); // jede Änderung höchstens einmal je Abgleich senden (gehaltene bleiben für den nächsten)
+    while (S.queue.some((o) => !versucht.has(o.n))) {
       // höchstens ~6 MB je Anfrage
       const batch = []; let size = 0;
-      for (const op of S.queue) { const n = JSON.stringify(op).length; if (batch.length && (size + n > 6e6 || batch.length >= 200)) break; batch.push(op); size += n; }
-      batch.forEach((o) => { o.sending = true; });
+      for (const op of S.queue) { if (versucht.has(op.n)) continue; const n = JSON.stringify(op).length; if (batch.length && (size + n > 6e6 || batch.length >= 200)) break; batch.push(op); size += n; }
+      batch.forEach((o) => { o.sending = true; versucht.add(o.n); });
       let j;
       try { j = await api('POST', '/api/ops', { ops: batch.map((o) => ({ op: o.op, id: o.id, data: o.data })) }, { timeout: 60000 }); }
       catch (e) { batch.forEach((o) => { delete o.sending; }); throw e; }
-      const fix = [], spaeter = new Set();
+      const fix = [], spaeter = new Set(), halten = new Set();
       j.results.forEach((r, i) => {
         if (r.ok) return;
         const op = batch[i];
         // vorübergehend nicht möglich (Server startet neu, Speicher nicht erreichbar): behalten und später erneut senden
         if (r.code === 'unavailable') { spaeter.add(op.n); return; }
+        // ältere Server-Fassung kennt das Dokument noch nicht (Umschalten beim Update, ab v2.24 „einst“): behalten statt verwerfen,
+        // aber den übrigen Abgleich nicht aufhalten
+        if (r.code === 'invalid_argument' && /^Unbekanntes Dokument/.test(r.error || '')) { halten.add(op.n); return; }
         // Dokument fehlt auf dem Server (z. B. dort gelöscht): ganzes Dokument neu anlegen statt Änderung verlieren
         if (op.op === 'update' && r.code === 'invalid_argument' && /gibt es nicht/.test(r.error || '')) fix.push(op);
         else console.warn('Änderung abgelehnt:', op.id, r.error);
@@ -258,8 +262,8 @@
       if (fix.length) recompute();
       const viewVorher = S.view;
       applyOps(S.mirror, okOps);
-      const sent = new Set(batch.map((o) => o.n).filter((n) => !spaeter.has(n)));
-      batch.forEach((o) => { if (spaeter.has(o.n)) delete o.sending; });
+      const sent = new Set(batch.map((o) => o.n).filter((n) => !spaeter.has(n) && !halten.has(n)));
+      batch.forEach((o) => { if (spaeter.has(o.n) || halten.has(o.n)) delete o.sending; if (halten.has(o.n)) o.gehalten = true; else delete o.gehalten; });
       S.queue = S.queue.filter((o) => !sent.has(o.n));
       // ganzes Dokument neu anlegen; ist es auf dem Gerät nicht (mehr) bekannt, wenigstens die Änderung selbst (nie verwerfen)
       for (const id of new Set(fix.map((o) => o.id))) {
@@ -290,7 +294,7 @@
       running = false;
       const vis = document.visibilityState !== 'hidden';
       if (again) { again = false; kick(200); }
-      else kick(S.queue.length ? (S.online ? 2000 : 15000) : vis ? 20000 : 120000);
+      else kick(S.queue.some((o) => !o.gehalten) ? (S.online ? 2000 : 15000) : vis ? 20000 : 120000);
       badge();
     }
   }

@@ -132,7 +132,8 @@
   const docIds = y => { const ys = state.years[y]; return [`y${y}-i`, ...MONTHS.map((m, i) => `y${y}-m${pad2(i + 1)}`), ...Object.keys((ys && ys.receipts) || {}).map(r => `y${y}-b-${r}`)]; };
   // Kilometerstände (Renault oder von Hand): ein Dokument je Kalendermonat odo-2026-12 = { v, d: { '15': { s:{km,at,src}, e:{km,at,src}, off } } }
   const odoIds = () => Object.keys(state.odo || {}).filter(ym => /^\d{4}-\d{2}$/.test(ym)).map(ym => 'odo-' + ym);
-  // Einstellungen für alle Geräte (ab v2.24): ein Dokument „einst“ = { v, d: { an: [E-Mail-Adressen], text } }
+  // Einstellungen für alle Geräte (ab v2.24): ein Dokument „einst“ = { v, d: { 'an_<hash>': { a: Adresse, i: Reihenfolge }, …, text } }
+  // (jede Adresse eine eigene Zelle, damit zwei Geräte gleichzeitig Empfänger hinzufügen/entfernen können, ohne dass eine Änderung verloren geht)
   const allDocIds = () => [...Object.keys(state.years).flatMap(docIds), ...odoIds(), 'einst'];
   function parseId(id) {
     let m = /^y(\d{4})-i$/.exec(id); if (m) return { y: m[1], kind: 'i' };
@@ -434,7 +435,7 @@
       cloud.failed[id] = code || 'error';
       if ((code === 'unavailable' || code === 'resource_exhausted') && !retry) again = true;
       else if (code === 'quota_exceeded') toast('Speicherplatz im Konto voll – bitte Datensicherung exportieren.', true);
-      else if (code === 'invalid_argument' && id === 'einst') { /* älterer Server kennt das Einstellungs-Dokument noch nicht (Umschalten beim Update): nicht alles sperren */ }
+      else if (code === 'invalid_argument' && id === 'einst') { /* Dokument wird abgelehnt (fremde/ältere Datenbank): nur dieses Dokument betrifft es, nicht alles sperren */ }
       else if (code === 'invalid_argument') { cloud.readonly = true; toast('Speichern nicht erlaubt – Änderungen bitte als Datensicherung exportieren.', true); }
       else if (!again) toast('Speichern fehlgeschlagen – wird beim nächsten Ändern erneut versucht.', true);
     } finally {
@@ -1851,9 +1852,27 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   const MAIL_RE = /^[^\s@,;<>"'()\[\]\\]+@[^\s@,;<>"'()\[\]\\]+\.[^\s@,;<>"'()\[\]\\]{2,}$/;
   const MAIL_MAX = 20;
   const MAIL_TEXT0 = 'Hallo,\n\nanbei die Reisekostenabrechnung.\n\nViele Grüße';
-  const mailAn = () => (Array.isArray(state.einst && state.einst.an) ? state.einst.an : []).filter(a => typeof a === 'string' && MAIL_RE.test(a)).slice(0, MAIL_MAX);
+  const mailSchl = a => { let h = 0x811c9dc5; for (const ch of a.toLowerCase()) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return 'an_' + h.toString(16).padStart(8, '0'); };
+  const mailEintraege = () => {
+    const e = state.einst || {}, l = [];
+    for (const [k, v] of Object.entries(e)) if (/^an_[0-9a-f]{8}$/.test(k) && v && typeof v.a === 'string' && MAIL_RE.test(v.a)) l.push({ k, a: v.a, i: +v.i || 0 });
+    if (Array.isArray(e.an)) e.an.forEach((a, i) => { if (typeof a === 'string' && MAIL_RE.test(a)) l.push({ k: null, a, i: -1e15 + i }); }); // nur zur Sicherheit (Testfassung)
+    const seen = new Set();
+    return l.sort((x, y) => x.i - y.i || (x.a < y.a ? -1 : 1)).filter(x => { const lc = x.a.toLowerCase(); if (seen.has(lc)) return false; seen.add(lc); return true; });
+  };
+  const mailAn = () => mailEintraege().map(x => x.a);
   const mailText = () => (state.einst && typeof state.einst.text === 'string') ? state.einst.text : MAIL_TEXT0;
-  function mailAnSetzen(liste) { state.einst = Object.assign({}, state.einst || {}); if (liste.length) state.einst.an = liste; else delete state.einst.an; save(); mailNeu(); }
+  function mailDazu(liste) {
+    const e = Object.assign({}, state.einst || {}); let i = Date.now();
+    for (const a of liste) e[mailSchl(a)] = { a, i: i++ };
+    state.einst = e; save(); mailNeu();
+  }
+  function mailWeg(a) {
+    const e = Object.assign({}, state.einst || {}), lc = a.toLowerCase();
+    for (const [k, v] of Object.entries(e)) if (/^an_/.test(k) && v && typeof v.a === 'string' && v.a.toLowerCase() === lc) delete e[k];
+    if (Array.isArray(e.an)) { const r = e.an.filter(x => typeof x !== 'string' || x.toLowerCase() !== lc); if (r.length) e.an = r; else delete e.an; }
+    state.einst = e; save(); mailNeu();
+  }
   // Adressen aus eingetipptem/eingefügtem Text (auch „Name <a@b.de>“, mehrere mit , ; Leerzeichen oder Zeilen)
   function mailAdressen(txt) {
     const out = [], bad = [];
@@ -1898,7 +1917,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   async function kopieren(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } }
   function openMailDialog() {
     const m = state.ui.month, modal = $('#modal');
-    const teilen = kannTeilen(), desk = !isMobile();
+    const desk = !isMobile(), teilen = !desk && kannTeilen();
     modal.innerHTML = `<div class="mbox mailbox" data-art="mail">
 <h2>✉ Ausdruck per E-Mail senden</h2>
 <div class="grp"><div class="gl">Empfänger <span class="muted small">– bleiben gespeichert (alle Geräte)</span></div>
@@ -1920,17 +1939,18 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     modal.mailChips = () => {
       const an = mailAn(), box = $('#mlAn', modal); if (!box) return;
       box.innerHTML = an.length ? an.map((a, i) => `<span class="mchip" role="listitem"><span class="ma">${esc(a)}</span><button type="button" class="mx" data-weg="${i}" title="${esc(a)} entfernen" aria-label="${esc(a)} entfernen">✕</button></span>`).join('') : '<span class="muted small">Noch keine Empfänger – Adresse unten eintragen.</span>';
-      $$('[data-weg]', box).forEach(b => b.onclick = () => { const l = mailAn(); const a = l[+b.dataset.weg]; l.splice(+b.dataset.weg, 1); mailAnSetzen(l); toast(`${a} entfernt.`); neu.focus(); });
+      $$('[data-weg]', box).forEach(b => b.onclick = () => { const a = an[+b.dataset.weg]; if (!a) return; mailWeg(a); toast(`${a} entfernt.`); neu.focus(); });
     };
     modal.mailChips();
     const hinzu = () => {
       const { out, bad } = mailAdressen(neu.value);
       if (!out.length) { if (neu.value.trim()) toast('Keine gültige E-Mail-Adresse.', true); neu.focus(); return false; }
-      const l = mailAn(), klein = new Set(l.map(a => a.toLowerCase())); let n = 0;
-      for (const a of out) if (!klein.has(a.toLowerCase()) && l.length < MAIL_MAX) { l.push(a); klein.add(a.toLowerCase()); n++; }
-      mailAnSetzen(l); neu.value = bad.join(' ');
-      toast(bad.length ? `Nicht übernommen (ungültig): ${bad.join(', ')}` : n ? (n === 1 ? 'Empfänger gespeichert.' : `${n} Empfänger gespeichert.`) : 'Schon in der Liste.', !!bad.length);
-      return true;
+      const l = mailAn(), klein = new Set(l.map(a => a.toLowerCase())), dazu = [], voll = [];
+      for (const a of out) { if (klein.has(a.toLowerCase())) continue; if (l.length + dazu.length >= MAIL_MAX) { voll.push(a); continue; } dazu.push(a); klein.add(a.toLowerCase()); }
+      if (dazu.length) mailDazu(dazu);
+      neu.value = [...voll, ...bad].join(' '); // nicht Übernommenes bleibt im Feld
+      toast(voll.length ? `Höchstens ${MAIL_MAX} Empfänger – nicht übernommen: ${voll.join(', ')}` : bad.length ? `Nicht übernommen (ungültig): ${bad.join(', ')}` : dazu.length ? (dazu.length === 1 ? 'Empfänger gespeichert.' : `${dazu.length} Empfänger gespeichert.`) : 'Schon in der Liste.', !!(voll.length || bad.length));
+      return !voll.length;
     };
     $('#mlPlus').onclick = () => { hinzu(); neu.focus(); };
     neu.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); hinzu(); } };
@@ -1994,11 +2014,14 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
             return;
           }
           if (w === 'mailto') {
-            if (!(await saveFile(pdf.name, pdf.blob))) return;
             const link = mailtoLink(an, betr, text);
-            if (link.length > 1900) await kopieren(text); // sehr lange Links schneiden manche Programme ab
-            try { if (ARTIFACT) window.open(link, '_blank'); else location.href = link; } catch (e) { /* kein Mail-Programm */ }
-            toast('PDF gespeichert – in der neuen E-Mail anhängen.');
+            if (link.length > 1900) kopieren(text); // sehr lange Links schneiden manche Programme ab
+            // im Artefakt die neue E-Mail noch im selben Klick öffnen (nach dem Speichern blockiert der Browser das Fenster)
+            let offen = true;
+            if (ARTIFACT) { try { offen = !!window.open(link, '_blank'); } catch (e) { offen = false; } }
+            if (!(await saveFile(pdf.name, pdf.blob))) { if (ARTIFACT && !offen) toast('Mail-Programm ließ sich nicht öffnen – „Empfänger kopieren“ und E-Mail selbst anlegen.', true); return; }
+            if (!ARTIFACT) { try { location.href = link; } catch (e) { offen = false; } }
+            toast(offen ? 'PDF gespeichert – in der neuen E-Mail anhängen.' : 'PDF gespeichert. Mail-Programm ließ sich nicht öffnen – „Empfänger kopieren“ und E-Mail selbst anlegen.', !offen);
           }
         };
       });
