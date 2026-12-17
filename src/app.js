@@ -996,6 +996,7 @@
 ${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
     // Handy: Zeitraum, Heute/Drucken und Reiter bleiben beim Scrollen oben stehen (ab v2.19)
     const kopf = isMobile() && !tabsR;
+    const xFokus = !!(xOffen && document.activeElement && document.activeElement.closest && document.activeElement.closest('.xpan'));
     main.innerHTML = `${kopf ? '<div class="mkopf" id="mKopf">' : ''}
 <header class="mhead">
   <div>
@@ -1025,12 +1026,12 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     { const y0 = state.current; setTimeout(() => { if (state.current !== y0 || state.ui.month !== m || !Y()) return; // Belegbilder für den Druck vorladen (auch im Tab „Belege“)
       if (isMobile() && (cloud || !ARTIFACT)) { const bleibt = new Set(monthReceipts(y0, m).flatMap(r => bildIds(r, r.id))); for (const id of [...imgCache.keys()]) if (!bleibt.has(id)) imgCache.delete(id); } // Handy: nur Bilder des offenen Monats im Speicher
       receiptItems([m]).catch(() => {}); }, 1200); }
-    if (tab === 'belege') { renderReceipts(); refreshMonth(); return; }
+    if (tab === 'belege') { xOffen = null; renderReceipts(); refreshMonth(); return; }
     if (tab === 'druck') renderPreview(); else if (isMobile()) renderCards(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab); else renderTable(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab);
     refreshMonth();
     fitTable();
     if (tab !== 'druck') scrollToday(false);
-    if (xOffen) { if (leisteFenster() && $('#xpan-' + xOffen)) xAuf(xOffen, false); else xOffen = null; }
+    if (xOffen) { if (leisteFenster() && $('#xpan-' + xOffen)) xAuf(xOffen, xFokus); else xOffen = null; }
   }
   // Tabelle füllt den Platz bis zu den Kennzahlen unten (statt fester Höhe); bei Größenänderung neu
   function fitTable() {
@@ -1214,7 +1215,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if (xOffen && xOffen !== k) xZu(false);
     xOffen = k; p.classList.add('auf');
     const b = $(`[data-xpan="${k}"]`); if (b) { b.classList.add('auf'); b.setAttribute('aria-expanded', 'true'); }
-    if (k === 'km') { const el = $('#odoCard'); if (el) { el._h = null; renderOdoCard(); } }
+    if (k === 'km') renderOdoCard(); // baut nur neu, wenn sich etwas geändert hat – ein getippter km-Stand bleibt
     xLage();
     if (xRO) { xRO.disconnect(); xRO.observe(p); }
     if (fokus) p.focus({ preventScroll: true });
@@ -1231,10 +1232,17 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const b = t.closest('[data-xpan]');
     if (b) { const k = b.dataset.xpan; if (xOffen === k) xZu(false); else xAuf(k); return; }
     if (t.closest('[data-xzu]')) { xZu(true); return; }
+    const dIn = xDownIn && e.detail > 0; xDownIn = false; if (dIn) return; // im Fenster gedrückt, daneben losgelassen (Text markieren)
     if (!xOffen || !t.isConnected) return; // Knopf im Fenster, der sich beim Klick neu gezeichnet hat
-    if (t.closest('.xpan, #dlg, #modal, .menu, .dd-pan, .suchpop, .toast, #scan, .live')) return;
+    if (t.closest(X_DRIN)) return;
     xZu(false); // Klick daneben
   });
+  // Leiste oben (Design b): ‹ › Heute und Monatsauswahl wechseln den Monat – das Fenster bleibt offen (renderMonth öffnet es wieder)
+  const X_DRIN = '.xpan, #dlg, #modal, .menu, .dd-pan, .suchpop, .toast, #scan, .live, #topNav, #monthBox';
+  let xDownEl = null, xDownIn = false;
+  document.addEventListener('pointerdown', e => { const t = e.target; xDownEl = t; xDownIn = !!(xOffen && t && t.closest && t.closest(X_DRIN)); }, true);
+  // Übernehmen beim Verlassen eines Feldes zeichnet Kennzahlen/Zeitraum/Tage neu – dann kommt kein click: trotzdem schließen
+  document.addEventListener('pointerup', () => { const d = xDownEl; xDownEl = null; if (!xOffen || xDownIn || !d || d.isConnected) return; setTimeout(() => { if (xOffen) xZu(false); }, 0); }, true);
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !xOffen || e.defaultPrevented || tblMax) return;
     if ($('.menu') || $('.dd-pan') || $('#scan.open') || visible($('#dlg')) || visible($('#modal'))) return;
@@ -1393,6 +1401,13 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const i = all.indexOf(inp); if (i >= 0 && all[i + 1]) all[i + 1].focus(); else inp.blur();
   }
 
+  // Seitenleiste nach einer Eingabe neu zeichnen – aber nicht, solange die Maus/der Finger gedrückt ist: sonst verschwindet der
+  // Monatsknopf zwischen Drücken und Loslassen und der Klick geht verloren
+  let zeigerUnten = false, sideWartet = false;
+  const sideBald = () => { if (zeigerUnten) sideWartet = true; else setTimeout(renderSide, 0); };
+  const zeigerLos = () => { zeigerUnten = false; if (sideWartet) { sideWartet = false; setTimeout(renderSide, 0); } };
+  document.addEventListener('pointerdown', () => { zeigerUnten = true; }, true);
+  document.addEventListener('pointerup', zeigerLos, true); document.addEventListener('pointercancel', zeigerLos, true);
   function commitInput(inp) {
     const m = state.ui.month; const ref = inp.dataset.ref; const kind = inp.dataset.kind;
     if (inp.tagName !== 'SELECT' && inp.dataset.orig !== undefined && inp.value === inp.dataset.orig) { delete inp.dataset.orig; refreshMonth(); return; }
@@ -1409,11 +1424,11 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const tk = ovs(m)[ref]; if (tk && tk.src === 'tacho' && inp.value.trim() === '') { refreshMonth(); return; } // berechnete km bleiben
     if (entry && /^X\d+$/.test(ref) && entry.v === 0) entry = Object.assign({}, entry, { own: 1 }); // eigene 0 km (nicht aus dem Tacho ersetzen)
     if (JSON.stringify(entry) === before) { refreshMonth(); return; }
-    if (wasOdo && (entry === undefined || entry.v === null || entry.v === '')) { odoExclude(m, ref); refreshMonth(); setTimeout(renderSide, 0); return; }
+    if (wasOdo && (entry === undefined || entry.v === null || entry.v === '')) { odoExclude(m, ref); refreshMonth(); sideBald(); return; }
     setCell(m, ref, entry);
     if ((m === 'Januar' && ref === 'W5' && entry === undefined) || /^[WX]\d+$/.test(ref)) rebuild(); // Vorjahres-Tachostand / km aus dem Tacho neu
     if (/^[WX]\d+$/.test(ref) && Object.keys(state.odo || {}).length && applyOdo()) save(); // Abweichungen zum km-Stand neu prüfen
-    refreshMonth(); setTimeout(renderSide, 0);
+    refreshMonth(); sideBald();
   }
 
   function statusMenu(btn, r) {
@@ -1952,12 +1967,12 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       else entry = { v: v === '' ? null : v };
       const base = TPL.info[ref];
       if (base && JSON.stringify(base) === JSON.stringify(entry)) entry = undefined;
-      setCell('Info', ref, entry); setTimeout(renderSide, 0);
+      setCell('Info', ref, entry); sideBald();
     }));
     $$('[data-xref]', main).forEach(cb => cb.addEventListener('change', () => {
       const ref = cb.dataset.xref; let entry = { v: cb.checked ? 'x' : null };
       const base = TPL.info[ref]; if ((base && base.v === entry.v) || (!base && entry.v === null)) entry = undefined;
-      setCell('Info', ref, entry); setTimeout(renderSide, 0);
+      setCell('Info', ref, entry); sideBald();
     }));
     $('#sigFile').addEventListener('change', e => {
       const f = e.target.files[0]; if (!f) return;
@@ -2963,7 +2978,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const today = isoLocal(new Date());
     h += `<div class="oform"><label>Tag<input type="date" class="in2" id="oDate" value="${today}" max="${today}"></label><label>Zeitpunkt<select class="in2" id="oWhich"><option value="s">Anfang (morgens)</option><option value="e">Ende (abends)</option></select></label><label>km-Stand<input class="in2" id="oKm" inputmode="numeric" placeholder="z. B. 48213" autocomplete="off"></label><button class="btn" id="oSave">Eintragen</button></div>`;
     if (el._h === h) return; // unverändert: nicht neu aufbauen (sonst gehen Klicks verloren, wenn ein Feld gerade den Fokus abgibt)
+    const vor = el._h && $('#oKm', el) ? { d: $('#oDate', el).value, w: $('#oWhich', el).value, km: $('#oKm', el).value } : null; // noch nicht eingetragene Eingabe
     el._h = h; el.innerHTML = h;
+    if (vor && vor.km) { $('#oDate', el).value = vor.d; $('#oWhich', el).value = vor.w; $('#oKm', el).value = vor.km; }
     $$('[data-otake]', el).forEach(b => b.onclick = () => { if (odoCan()) odoTake(b.dataset.otake); });
     $$('[data-oinc]', el).forEach(b => b.onclick = () => { if (odoCan()) odoInclude(b.dataset.oinc); });
     const fill = () => { const t = odoDay($('#oDate', el).value || '') || {}; const x = t[$('#oWhich', el).value]; $('#oKm', el).value = x && odoKm(x) !== null ? String(x.km) : ''; };
