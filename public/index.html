@@ -373,7 +373,7 @@ body.noscroll{overflow:hidden}
   .cards2{gap:12px}
   .mbox{width:100vw;max-width:none;border-radius:18px 18px 0 0;align-self:end;max-height:92dvh;padding:20px 18px calc(18px + env(safe-area-inset-bottom))}
   .modal{place-items:end center}
-  .mgrid{grid-template-columns:repeat(3,1fr)}
+  .mgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}.mgrid .chk{padding:6px 4px;gap:6px;min-width:0}
   .mact{flex-wrap:wrap}.mact .btn{flex:1;justify-content:center}
   .celled{left:8px!important;right:8px;width:auto;top:auto!important;bottom:calc(8px + env(safe-area-inset-bottom))}
   .preview{padding:10px;gap:12px;margin:0 -12px;border-radius:0}
@@ -1281,6 +1281,41 @@ textarea.in2.mz{width:100%}
 .rtxt{margin-top:10px;font-size:13px}
 .rtxt summary{cursor:pointer;color:var(--ink2);font-weight:600}
 .rtxt pre{white-space:pre-wrap;word-break:break-word;font-size:12.5px;max-height:30vh;overflow:auto;background:var(--bg);border-radius:8px;padding:10px;margin:6px 0 0;font-family:ui-monospace,Menlo,Consolas,monospace}
+
+/* ---- E-Mail (v2.24): Empfänger als Chips, Weg-Auswahl nach dem PDF ---- */
+.mailbox{width:min(640px,94vw)}
+.mchips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px;min-height:28px;align-items:center}
+.mchip{display:inline-flex;align-items:center;gap:4px;max-width:100%;background:var(--acc2);color:var(--acc);border-radius:999px;padding:3px 4px 3px 11px;font-size:13px;font-weight:600}
+.mchip .ma{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.mchip .mx{border:0;background:transparent;color:inherit;cursor:pointer;width:24px;height:24px;border-radius:50%;font-size:12px;line-height:1;flex:none}
+.mchip .mx:hover,.mchip .mx:focus-visible{background:rgba(220,38,38,.14);color:#dc2626}
+.mladd{display:flex;gap:8px}
+.mladd input{flex:1;min-width:0}
+.mlfeld{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);resize:vertical}
+.mladd input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink)}
+.mlres{margin-top:12px;padding:12px;border-radius:12px;background:var(--acc2)}
+.mlres.hidden{display:none}
+.mlpdf{font-size:13.5px;margin-bottom:9px;overflow-wrap:anywhere}
+.mlwarn{color:#b45309;font-weight:600}
+.mlwege{display:flex;flex-wrap:wrap;gap:8px}
+.mlhint{margin-top:7px}
+.mlmehr{margin-top:6px;font-size:13px}
+#btnMail{position:relative}
+.tabsplit>.tabs.tabs-r button.tact#btnMail .pt{position:absolute;top:6px;right:8px;width:8px;height:8px;border-radius:50%;background:#16a34a;display:none}
+.tabsplit>.tabs.tabs-r button.tact#btnMail.hat .pt{display:block}
+@media (max-width:760px){
+  .mhead #btnMail .mlbl{display:none}
+  .mhead .actions #btnMail{flex:0 0 auto;padding-left:12px;padding-right:12px}
+  .mladd{flex-direction:column}
+  .mlwege .btn{flex:1 1 100%;justify-content:center}
+}
+@media (max-width:380px){
+  .mhead .actions .btn{padding-left:8px;padding-right:8px}
+  .mhead .actions #btnMail{padding-left:10px;padding-right:10px}
+  .mhead .actions #btnPrint>span:first-child{display:none}
+}
+:root[data-theme=dark] .mlwarn{color:#fbbf24}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .mlwarn{color:#fbbf24}}
 </style>
 <script>try{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}catch(e){}</script>
 <script>window.RK_SERVER=true</script>
@@ -4405,12 +4440,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   function loadUi() { try { return JSON.parse(lsGet(UI_KEY)) || null; } catch (e) { return null; } }
   function emptyState() {
     const u = loadUi() || {};
-    return { version: 1, current: u.current || null, years: {}, odo: {}, ui: Object.assign({ tab: 'reise', view: 'month' }, u.ui || {}) };
+    return { version: 1, current: u.current || null, years: {}, odo: {}, einst: {}, ui: Object.assign({ tab: 'reise', view: 'month' }, u.ui || {}) };
   }
   function defaultState() {
     if (!SEED) return emptyState();
     const y = String(SEED.year);
-    return { version: 1, current: y, years: { [y]: { info: {}, months: JSON.parse(JSON.stringify(SEED.months)), signature: null } }, odo: {}, ui: { month: guessMonth(+y), tab: 'reise' } };
+    return { version: 1, current: y, years: { [y]: { info: {}, months: JSON.parse(JSON.stringify(SEED.months)), signature: null } }, odo: {}, einst: {}, ui: { month: guessMonth(+y), tab: 'reise' } };
   }
   // Abrechnungsmonat von heute (ab dem 21. zählt der nächste Monat, ab 21.12. Januar des Folgejahres)
   function heuteAbrechnung() {
@@ -4445,6 +4480,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       if (ys.signature === undefined) ys.signature = null;
     }
     if (!s.odo || typeof s.odo !== 'object') s.odo = {};
+    if (!s.einst || typeof s.einst !== 'object' || Array.isArray(s.einst)) s.einst = {}; // Einstellungen für alle Geräte (ab v2.24: E-Mail-Empfänger)
     if (!s.ui || typeof s.ui !== 'object') s.ui = { tab: 'reise' };
     return s;
   }
@@ -4506,7 +4542,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   const docIds = y => { const ys = state.years[y]; return [`y${y}-i`, ...MONTHS.map((m, i) => `y${y}-m${pad2(i + 1)}`), ...Object.keys((ys && ys.receipts) || {}).map(r => `y${y}-b-${r}`)]; };
   // Kilometerstände (Renault oder von Hand): ein Dokument je Kalendermonat odo-2026-12 = { v, d: { '15': { s:{km,at,src}, e:{km,at,src}, off } } }
   const odoIds = () => Object.keys(state.odo || {}).filter(ym => /^\d{4}-\d{2}$/.test(ym)).map(ym => 'odo-' + ym);
-  const allDocIds = () => [...Object.keys(state.years).flatMap(docIds), ...odoIds()];
+  // Einstellungen für alle Geräte (ab v2.24): ein Dokument „einst“ = { v, d: { 'an_<hash>': { a: Adresse, i: Reihenfolge }, …, text } }
+  // (jede Adresse eine eigene Zelle, damit zwei Geräte gleichzeitig Empfänger hinzufügen/entfernen können, ohne dass eine Änderung verloren geht)
+  const allDocIds = () => [...Object.keys(state.years).flatMap(docIds), ...odoIds(), 'einst'];
   function parseId(id) {
     let m = /^y(\d{4})-i$/.exec(id); if (m) return { y: m[1], kind: 'i' };
     m = /^y(\d{4})-m(\d{2})$/.exec(id); if (m && +m[2] >= 1 && +m[2] <= 12) return { y: m[1], kind: 'm', month: MONTHS[+m[2] - 1] };
@@ -4514,10 +4552,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     m = /^y(\d{4})$/.exec(id); if (m) return { y: m[1], kind: 'legacy' };
     m = /^odo-(\d{4}-(?:0[1-9]|1[0-2]))$/.exec(id); if (m) return { kind: 'odo', ym: m[1] };
     if (id === 'odo-status') return { kind: 'odost' };
+    if (id === 'einst') return { kind: 'einst' };
     return null;
   }
   function docBody(id) {
     const p = parseId(id); if (p && p.kind === 'odo') return { v: 1, d: (state.odo || {})[p.ym] || {} };
+    if (p && p.kind === 'einst') return { v: 1, d: state.einst || {} };
     const ys = p && state.years[p.y]; if (!ys) return null;
     if (p.kind === 'i') return { v: 1, info: ys.info || {}, signature: ys.signature === undefined ? null : ys.signature };
     if (p.kind === 'b') { const r = (ys.receipts || {})[p.rid]; return r ? { v: 1, b: r } : null; }
@@ -4564,7 +4604,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   function normBody(p, body) {
     if (p.kind === 'i') return { v: 1, info: cleanCells(body.info), signature: body.signature === undefined ? null : body.signature };
     if (p.kind === 'b') return body.b && typeof body.b === 'object' && !Array.isArray(body.b) ? { v: 1, b: ohneNull(body.b) } : null;
-    if (p.kind === 'odo') return { v: 1, d: cleanCells(body.d) };
+    if (p.kind === 'odo' || p.kind === 'einst') return { v: 1, d: cleanCells(body.d) };
     return { v: 1, ov: cleanCells(body.ov) };
   }
   // nur die geänderten Zellen schreiben – so überschreibt ein Gerät nie die Eingaben eines anderen
@@ -4642,6 +4682,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   }
   function mergeDoc(p, ys, base, remote) {
     if (p.kind === 'odo') { state.odo = state.odo || {}; state.odo[p.ym] = merge3(base && base.d, state.odo[p.ym] || {}, remote.d); return; }
+    if (p.kind === 'einst') { state.einst = merge3(base && base.d, state.einst || {}, remote.d); return; }
     if (p.kind === 'm') {
       ys.months = ys.months || {};
       // aus dem Tacho berechnete km sind abgeleitet: wie unverändert behandeln (rebuild rechnet sie aus dem neuen Stand neu)
@@ -4689,7 +4730,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       const js = JSON.stringify(norm);
       cloud.lastRemote[d.id] = js;
       if (cloud.created[d.id]) { // eigene neu angelegte Zellen sind bestätigt → Schutz aufheben (sonst kämen dort gelöschte Werte zurück)
-        const key = p.kind === 'm' ? 'ov' : p.kind === 'odo' ? 'd' : 'info';
+        const key = p.kind === 'm' ? 'ov' : p.kind === 'odo' || p.kind === 'einst' ? 'd' : 'info';
         if (cloud.created[d.id].every(k => k in (norm[key] || {}))) delete cloud.created[d.id];
       }
       if (cloud.synced[d.id] === js) continue;
@@ -4700,7 +4741,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       // eben neu angelegtes Dokument: fehlen dem Stand im Konto eigene Zellen (gleichzeitiges Anlegen auf zwei Geräten),
       // gelten sie als noch nicht gespeichert und werden nachgeschrieben statt verworfen
       if (cloud.created[d.id] && base) {
-        const key = p.kind === 'm' ? 'ov' : p.kind === 'odo' ? 'd' : 'info';
+        const key = p.kind === 'm' ? 'ov' : p.kind === 'odo' || p.kind === 'einst' ? 'd' : 'info';
         const loc = (docBody(d.id) || {})[key] || {};
         const mine = cloud.created[d.id].filter(k => k in loc);
         const missing = mine.filter(k => !(k in (norm[key] || {})));
@@ -4708,6 +4749,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
         else delete cloud.created[d.id];
       }
       if (p.kind === 'odo') { const before = JSON.stringify(docBody(d.id)); mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; if (JSON.stringify(docBody(d.id)) !== before) odoTouched = true; continue; }
+      if (p.kind === 'einst') { mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; mailNeu(); continue; }
       const ys = ensureYear(p.y);
       const before = JSON.stringify(docBody(d.id));
       mergeDoc(p, ys, base, norm);
@@ -4803,6 +4845,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       cloud.failed[id] = code || 'error';
       if ((code === 'unavailable' || code === 'resource_exhausted') && !retry) again = true;
       else if (code === 'quota_exceeded') toast('Speicherplatz im Konto voll – bitte Datensicherung exportieren.', true);
+      else if (code === 'invalid_argument' && id === 'einst') { /* Dokument wird abgelehnt (fremde/ältere Datenbank): nur dieses Dokument betrifft es, nicht alles sperren */ }
       else if (code === 'invalid_argument') { cloud.readonly = true; toast('Speichern nicht erlaubt – Änderungen bitte als Datensicherung exportieren.', true); }
       else if (!again) toast('Speichern fehlgeschlagen – wird beim nächsten Ändern erneut versucht.', true);
     } finally {
@@ -5138,7 +5181,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.23';
+  const APP_VERSION = 'v2.24';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -5362,7 +5405,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     const kmHier = tab === 'kfz' && kmKnopf();
     const actHtml = `<span class="tsep" aria-hidden="true"></span>
   <button class="tact" id="btnScan" title="Beleg scannen"><span class="ti">📷</span><span class="ts">Scannen</span></button>
-  <button class="tact prim" id="btnPrint" title="${printLbl}"><span class="ti">🖨</span><span class="ts">${OWN_PAGE ? 'Drucken' : 'PDF'}</span></button>`;
+  <button class="tact prim" id="btnPrint" title="${printLbl}"><span class="ti">🖨</span><span class="ts">${OWN_PAGE ? 'Drucken' : 'PDF'}</span></button>
+  <button class="tact" id="btnMail" title="Ausdruck per E-Mail senden"><span class="ti">✉️</span><span class="ts">E-Mail</span><i class="pt" aria-hidden="true"></i></button>`;
     const tabsHtml = `<div class="tabs${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
   <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit"><span class="ti">🗓</span><span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten"><span class="ti">🚗</span><span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
@@ -5385,6 +5429,7 @@ ${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
     <button class="btn ghost" id="nextM" title="Folgemonat">›</button>
 ${tabsR ? '' : `    <button class="btn" id="btnScan"><span>📷</span> Beleg scannen</button>
     <button class="btn primary" id="btnPrint"><span>🖨</span> ${printLbl}</button>
+    <button class="btn" id="btnMail" title="Ausdruck per E-Mail senden"><span>✉</span><span class="mlbl"> E-Mail</span></button>
 `}  </div>
 </header>
 ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + (kopf ? '</div>' : '') + '<section id="tabbody"></section>'}
@@ -5395,6 +5440,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     $('#nextM').onclick = () => stepMonth(1);
     kopfBeobachten();
     $('#btnPrint').onclick = () => openPrintDialog();
+    $('#btnMail').onclick = () => openMailDialog(); mailNeu();
     $('#btnHeute').onclick = goToday;
     if ($('#btnKm')) $('#btnKm').onclick = e => kmHolen(e.currentTarget);
     $('#btnScan').onclick = startScan; $('#fabScan').onclick = startScan;
@@ -6208,6 +6254,199 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const sh = $('[data-share]', modal);
     if (sh) sh.onclick = e => { const x = sel(); if (!x) return; busy(e.currentTarget, async () => { const r = await makePdf(x.months, x.pages, x.rec); if (!r) return; try { await navigator.share({ files: [new File([r.blob], r.name, { type: 'application/pdf' })], title: r.name }); modal.classList.add('hidden'); } catch (err) { if (err && err.name !== 'AbortError') toast('Teilen nicht möglich – bitte „PDF speichern“ verwenden.', true); } }); };
   }
+  // ---------------- E-Mail (ab v2.24, Wunsch des Nutzers: „Emailadressen sollen hinterlegt werden können, an die der Druck immer geschickt wird“) ----------------
+  // Versand über das Mail-Programm des Geräts (Render-Server im kostenlosen Tarif darf kein SMTP): PDF wie beim Drucken erzeugen, dann
+  // „An Mail-App übergeben“ (Teilen, Handy/Tablet), „Entwurf mit Anhang“ (.eml mit X-Unsent → Outlook öffnet einen fertigen Entwurf) oder
+  // „Mail-Programm öffnen“ (mailto mit Empfängern/Betreff/Text, PDF wird gespeichert und von Hand angehängt). Empfänger und Text liegen im
+  // Dokument „einst“ (alle Geräte), der zuletzt gewählte Weg je Gerät in state.ui.mailWeg.
+  const MAIL_RE = /^[^\s@,;<>"'()\[\]\\]+@[^\s@,;<>"'()\[\]\\]+\.[^\s@,;<>"'()\[\]\\]{2,}$/;
+  const MAIL_MAX = 20;
+  const MAIL_TEXT0 = 'Hallo,\n\nanbei die Reisekostenabrechnung.\n\nViele Grüße';
+  const mailSchl = a => { let h = 0x811c9dc5; for (const ch of a.toLowerCase()) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return 'an_' + h.toString(16).padStart(8, '0'); };
+  const mailEintraege = () => {
+    const e = state.einst || {}, l = [];
+    for (const [k, v] of Object.entries(e)) if (/^an_[0-9a-f]{8}$/.test(k) && v && typeof v.a === 'string' && MAIL_RE.test(v.a)) l.push({ k, a: v.a, i: +v.i || 0 });
+    if (Array.isArray(e.an)) e.an.forEach((a, i) => { if (typeof a === 'string' && MAIL_RE.test(a)) l.push({ k: null, a, i: -1e15 + i }); }); // nur zur Sicherheit (Testfassung)
+    const seen = new Set();
+    return l.sort((x, y) => x.i - y.i || (x.a < y.a ? -1 : 1)).filter(x => { const lc = x.a.toLowerCase(); if (seen.has(lc)) return false; seen.add(lc); return true; });
+  };
+  const mailAn = () => mailEintraege().map(x => x.a);
+  const mailText = () => (state.einst && typeof state.einst.text === 'string') ? state.einst.text : MAIL_TEXT0;
+  function mailDazu(liste) {
+    const e = Object.assign({}, state.einst || {}); let i = Date.now();
+    for (const a of liste) e[mailSchl(a)] = { a, i: i++ };
+    state.einst = e; save(); mailNeu();
+  }
+  function mailWeg(a) {
+    const e = Object.assign({}, state.einst || {}), lc = a.toLowerCase();
+    for (const [k, v] of Object.entries(e)) if (/^an_/.test(k) && v && typeof v.a === 'string' && v.a.toLowerCase() === lc) delete e[k];
+    if (Array.isArray(e.an)) { const r = e.an.filter(x => typeof x !== 'string' || x.toLowerCase() !== lc); if (r.length) e.an = r; else delete e.an; }
+    state.einst = e; save(); mailNeu();
+  }
+  // Adressen aus eingetipptem/eingefügtem Text (auch „Name <a@b.de>“, mehrere mit , ; Leerzeichen oder Zeilen)
+  function mailAdressen(txt) {
+    const out = [], bad = [];
+    for (let t of String(txt || '').split(/[,;\s]+/)) {
+      t = t.replace(/^[<("']+|[>)"'.]+$/g, '').replace(/^mailto:/i, '').trim(); if (!t) continue;
+      if (MAIL_RE.test(t) && t.length <= 254) out.push(t); else bad.push(t);
+    }
+    // Wörter ohne @ neben gültigen Adressen sind Namen („Max Muster <max@…>“) – nur ohne jede gültige Adresse zählen sie als Fehler
+    return { out, bad: out.length ? bad.filter(t => /@/.test(t)) : bad };
+  }
+  const kannTeilen = () => { try { return !!(navigator.canShare && navigator.share && navigator.canShare({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] })); } catch (e) { return false; } };
+  // Punkt am Knopf (Empfänger hinterlegt) und offenes Fenster nach Änderungen eines anderen Geräts auffrischen
+  function mailNeu() {
+    const n = mailAn().length;
+    $$('#btnMail').forEach(b => { b.classList.toggle('hat', n > 0); b.title = n ? `Ausdruck per E-Mail an ${n === 1 ? mailAn()[0] : n + ' Empfänger'} senden` : 'Ausdruck per E-Mail senden – Empfänger hinterlegen'; });
+    const m = $('#modal'); if (m && !m.classList.contains('hidden') && modalArt() === 'mail' && m.mailChips) m.mailChips();
+  }
+  function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+  function b64Zeilen(t) { const z = []; for (let i = 0; i < t.length; i += 76) z.push(t.slice(i, i + 76)); return z.join('\r\n'); }
+  // Kopfzeilen-Text nach RFC 2047 (UTF-8, Stücke ≤ 45 Byte, damit keine Zeile zu lang wird)
+  function kopfText(s) {
+    if (/^[\x20-\x7e]*$/.test(s) && !/=\?/.test(s)) return s;
+    const te = new TextEncoder(), teile = []; let cur = '';
+    for (const ch of s) { if (te.encode(cur + ch).length > 45) { teile.push(cur); cur = ''; } cur += ch; }
+    if (cur) teile.push(cur);
+    return teile.map(t => '=?UTF-8?B?' + b64(te.encode(t)) + '?=').join('\r\n ');
+  }
+  // E-Mail-Entwurf (.eml): X-Unsent: 1 → Outlook öffnet ihn als neue, sendebereite Nachricht mit Anhang
+  function emlBauen(an, betreff, text, name, bytes) {
+    const te = new TextEncoder(), g = '----=_BT' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const fn = name.replace(/["\\\r\n]/g, '');
+    return [
+      'To: ' + an.join(',\r\n '), 'Subject: ' + kopfText(betreff), 'X-Unsent: 1', 'MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${g}"`, '',
+      'This is a multi-part message in MIME format.', '--' + g, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
+      b64Zeilen(b64(te.encode(text.replace(/\r?\n/g, '\r\n')))), '--' + g,
+      `Content-Type: application/pdf; name="${kopfText(fn)}"`, `Content-Disposition: attachment; filename="${kopfText(fn)}"; filename*=UTF-8''${encodeURIComponent(fn)}`,
+      'Content-Transfer-Encoding: base64', '', b64Zeilen(b64(bytes)), '--' + g + '--', ''
+    ].join('\r\n');
+  }
+  const mailtoLink = (an, betreff, text) => 'mailto:' + an.map(encodeURIComponent).join(',') + '?subject=' + encodeURIComponent(betreff) + '&body=' + encodeURIComponent(text.replace(/\r?\n/g, '\r\n'));
+  const mailGroesse = n => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  async function kopieren(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } }
+  function openMailDialog() {
+    const m = state.ui.month, modal = $('#modal');
+    const desk = !isMobile(), teilen = !desk && kannTeilen();
+    modal.innerHTML = `<div class="mbox mailbox" data-art="mail">
+<h2>✉ Ausdruck per E-Mail senden</h2>
+<div class="grp"><div class="gl">Empfänger <span class="muted small">– bleiben gespeichert (alle Geräte)</span></div>
+<div class="mchips" id="mlAn" role="list" aria-label="Empfänger"></div>
+<div class="mladd"><input type="email" id="mlNeu" placeholder="name@beispiel.de" autocomplete="email" inputmode="email" spellcheck="false" aria-label="E-Mail-Adresse hinzufügen" maxlength="1000"><button class="btn" id="mlPlus" type="button">＋ Hinzufügen</button></div></div>
+<div class="grp"><div class="gl">Monate</div><div class="mgrid">${MONTHS.map(x => `<label class="chk"><input type="checkbox" value="${esc(x)}" ${x === m ? 'checked' : ''}>${esc(x)}</label>`).join('')}</div>
+<div class="quick"><button class="link" data-q="cur">nur aktueller Monat</button> · <button class="link" data-q="filled">alle mit Einträgen</button> · <button class="link" data-q="all">alle</button></div></div>
+<div class="grp"><div class="gl">Inhalt (wie beim Drucken)</div><label class="chk"><input type="checkbox" id="ml1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="ml2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="mlB" checked>Gescannte Belege anhängen <span class="muted" id="mlBn"></span></label></div>
+<div class="grp"><div class="gl">Betreff</div><input type="text" id="mlBetr" class="mlfeld" maxlength="200" aria-label="Betreff"></div>
+<div class="grp"><div class="gl">Nachricht</div><textarea id="mlText" class="mlfeld" rows="4" maxlength="2000" aria-label="Nachricht"></textarea></div>
+<div class="mlres hidden" id="mlRes" aria-live="polite"></div>
+<div class="mact"><button class="btn ghost" data-x>Schließen</button><button class="btn primary" data-mk>✉ E-Mail vorbereiten</button></div></div>`;
+    modal.classList.remove('hidden');
+    let pdf = null, betrGetippt = false;
+    const res = $('#mlRes'), neu = $('#mlNeu');
+    const monate = () => $$('.mgrid input', modal).filter(c => c.checked).map(c => c.value);
+    const betreff0 = () => { const ms = monate(); const t = pdfName(ms.length ? ms : [m]).replace(/^RK - \d{4}/, '').replace(/\.pdf$/, '').replace(/^ - /, ''); return `Reisekostenabrechnung ${t ? t + ' ' : ''}${state.current}`; };
+    const verwerfen = () => { pdf = null; res.classList.add('hidden'); res.innerHTML = ''; };
+    modal.mailChips = () => {
+      const an = mailAn(), box = $('#mlAn', modal); if (!box) return;
+      box.innerHTML = an.length ? an.map((a, i) => `<span class="mchip" role="listitem"><span class="ma">${esc(a)}</span><button type="button" class="mx" data-weg="${i}" title="${esc(a)} entfernen" aria-label="${esc(a)} entfernen">✕</button></span>`).join('') : '<span class="muted small">Noch keine Empfänger – Adresse unten eintragen.</span>';
+      $$('[data-weg]', box).forEach(b => b.onclick = () => { const a = an[+b.dataset.weg]; if (!a) return; mailWeg(a); toast(`${a} entfernt.`); neu.focus(); });
+    };
+    modal.mailChips();
+    const hinzu = () => {
+      const { out, bad } = mailAdressen(neu.value);
+      if (!out.length) { if (neu.value.trim()) toast('Keine gültige E-Mail-Adresse.', true); neu.focus(); return false; }
+      const l = mailAn(), klein = new Set(l.map(a => a.toLowerCase())), dazu = [], voll = [];
+      for (const a of out) { if (klein.has(a.toLowerCase())) continue; if (l.length + dazu.length >= MAIL_MAX) { voll.push(a); continue; } dazu.push(a); klein.add(a.toLowerCase()); }
+      if (dazu.length) mailDazu(dazu);
+      neu.value = [...voll, ...bad].join(' '); // nicht Übernommenes bleibt im Feld
+      toast(voll.length ? `Höchstens ${MAIL_MAX} Empfänger – nicht übernommen: ${voll.join(', ')}` : bad.length ? `Nicht übernommen (ungültig): ${bad.join(', ')}` : dazu.length ? (dazu.length === 1 ? 'Empfänger gespeichert.' : `${dazu.length} Empfänger gespeichert.`) : 'Schon in der Liste.', !!(voll.length || bad.length));
+      return !voll.length;
+    };
+    $('#mlPlus').onclick = () => { hinzu(); neu.focus(); };
+    neu.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); hinzu(); } };
+    $('#mlBetr').value = betreff0();
+    $('#mlBetr').oninput = () => { betrGetippt = true; };
+    $('#mlText').value = mailText();
+    $('#mlText').onchange = e => { const t = e.target.value.slice(0, 2000); state.einst = Object.assign({}, state.einst || {}); if (t === MAIL_TEXT0) delete state.einst.text; else state.einst.text = t; save(); };
+    const belN = () => {
+      const n = monate().reduce((k, x) => k + monthReceipts(state.current, x).filter(r => !r.noimg).length, 0);
+      $('#mlBn').textContent = n === 1 ? '– 1 Beleg' : n ? `– ${n} Belege` : '– keine in den gewählten Monaten';
+      if (!betrGetippt) $('#mlBetr').value = betreff0();
+      verwerfen();
+      receiptItems(monate()).catch(() => {});
+    };
+    $$('.mgrid input', modal).forEach(c => c.addEventListener('change', belN));
+    $$('#ml1,#ml2,#mlB', modal).forEach(c => c.addEventListener('change', verwerfen));
+    belN();
+    $$('[data-q]', modal).forEach(b => b.onclick = () => {
+      const filled = x => Object.entries(Y().months[x] || {}).some(([k, c]) => !(c && c.src === 'vj')) || monthReceipts(state.current, x).length > 0;
+      $$('.mgrid input', modal).forEach(c => { c.checked = b.dataset.q === 'all' ? true : b.dataset.q === 'cur' ? c.value === m : filled(c.value); });
+      belN();
+    });
+    $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
+    const busy = async (btn, txt, fn) => { const t = btn.innerHTML; btn.disabled = true; btn.dataset.busy = '1'; btn.textContent = txt; try { await fn(); } finally { btn.disabled = false; delete btn.dataset.busy; btn.innerHTML = t; } };
+    // Schritt 2: fertiges PDF → Weg wählen (eigener Klick, sonst verweigern Teilen/Zwischenablage am iPhone)
+    const zeigeWege = () => {
+      const wege = [];
+      if (teilen) wege.push(['teilen', '⇪ An Mail-App übergeben', 'Teilen-Menü → Mail wählen; die Empfänger sind kopiert – im Feld „An“ einfügen.']);
+      if (desk) wege.push(['eml', '📧 Entwurf mit Anhang öffnen', 'Speichert eine E-Mail-Datei (.eml) mit Empfängern, Betreff und PDF – in Outlook öffnen, dann nur noch „Senden“.']);
+      wege.push(['mailto', '✉ Mail-Programm öffnen', 'Öffnet eine neue E-Mail mit Empfängern, Betreff und Text; das PDF wird gespeichert – bitte anhängen.']);
+      const fav = wege.some(w => w[0] === state.ui.mailWeg) ? state.ui.mailWeg : wege[0][0];
+      const gross = pdf.blob.size > 15 * 1048576;
+      res.innerHTML = `<div class="mlpdf">📄 <b>${esc(pdf.name)}</b> · ${mailGroesse(pdf.blob.size)}${gross ? ' <span class="mlwarn">– sehr groß: viele Mail-Dienste nehmen höchstens 20–25 MB an</span>' : ''}</div>
+<div class="mlwege">${wege.map(w => `<button type="button" class="btn ${w[0] === fav ? 'primary' : ''}" data-w="${w[0]}" title="${esc(w[2])}">${w[1]}</button>`).join('')}</div>
+<div class="muted small mlhint" id="mlHint">${esc((wege.find(w => w[0] === fav) || wege[0])[2])}</div>
+<div class="mlmehr"><button type="button" class="link" data-w="pdf">PDF speichern</button> · <button type="button" class="link" data-w="kopie">Empfänger kopieren</button></div>`;
+      res.classList.remove('hidden');
+      $$('[data-w]', res).forEach(b => {
+        b.onmouseenter = b.onfocus = () => { const w = wege.find(x => x[0] === b.dataset.w); if (w) $('#mlHint').textContent = w[2]; };
+        b.onclick = async () => {
+          // Empfänger, Betreff und Text erst beim Klick lesen (können nach dem Erstellen des PDFs noch geändert worden sein)
+          const w = b.dataset.w, an = mailAn(), adr = an.join(', '), betr = ($('#mlBetr').value || betreff0()).trim(), text = $('#mlText').value;
+          if (w !== 'pdf' && !an.length) { toast('Bitte zuerst eine E-Mail-Adresse hinterlegen.', true); neu.focus(); return; }
+          if (['teilen', 'eml', 'mailto'].includes(w)) { state.ui.mailWeg = w; save(); }
+          if (w === 'kopie') { toast(await kopieren(adr) ? 'Empfänger kopiert.' : 'Kopieren nicht möglich: ' + adr, false); return; }
+          if (w === 'pdf') { if (await saveFile(pdf.name, pdf.blob)) toast('PDF gespeichert.'); return; }
+          if (w === 'teilen') {
+            const kp = kopieren(adr); // im selben Klick wie das Teilen (iPhone)
+            try {
+              await navigator.share({ files: [new File([pdf.blob], pdf.name, { type: 'application/pdf' })], title: betr, text });
+              modal.classList.add('hidden'); toast((await kp) ? 'Empfänger waren kopiert – im Feld „An“ einfügen.' : 'Übergeben.');
+            } catch (err) { if (err && err.name !== 'AbortError') toast('Teilen nicht möglich – bitte „Mail-Programm öffnen“ verwenden.', true); }
+            return;
+          }
+          if (w === 'eml') {
+            await busy(b, 'Erstelle Entwurf …', async () => {
+              const bytes = new Uint8Array(await pdf.blob.arrayBuffer());
+              const eml = new Blob([emlBauen(an, betr, text, pdf.name, bytes)], { type: 'message/rfc822' });
+              if (await saveFile(pdf.name.replace(/\.pdf$/i, '') + '.eml', eml)) toast('Entwurf gespeichert – Datei öffnen (Outlook), dann „Senden“.');
+            });
+            return;
+          }
+          if (w === 'mailto') {
+            const link = mailtoLink(an, betr, text);
+            if (link.length > 1900) kopieren(text); // sehr lange Links schneiden manche Programme ab
+            // im Artefakt die neue E-Mail noch im selben Klick öffnen (nach dem Speichern blockiert der Browser das Fenster)
+            let offen = true;
+            if (ARTIFACT) { try { offen = !!window.open(link, '_blank'); } catch (e) { offen = false; } }
+            if (!(await saveFile(pdf.name, pdf.blob))) { if (ARTIFACT && !offen) toast('Mail-Programm ließ sich nicht öffnen – „Empfänger kopieren“ und E-Mail selbst anlegen.', true); return; }
+            if (!ARTIFACT) { try { location.href = link; } catch (e) { offen = false; } }
+            toast(offen ? 'PDF gespeichert – in der neuen E-Mail anhängen.' : 'PDF gespeichert. Mail-Programm ließ sich nicht öffnen – „Empfänger kopieren“ und E-Mail selbst anlegen.', !offen);
+          }
+        };
+      });
+      const p0 = $(`[data-w="${fav}"]`, res); if (p0) p0.focus({ preventScroll: true });
+      try { res.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* alt */ }
+    };
+    $('[data-mk]', modal).onclick = e => {
+      if (neu.value.trim() && !hinzu()) return; // eingetippte, noch nicht hinzugefügte Adresse mitnehmen
+      if (!mailAn().length) { toast('Bitte zuerst eine E-Mail-Adresse hinterlegen.', true); neu.focus(); return; }
+      const months = monate(), pages = [$('#ml1').checked ? 0 : null, $('#ml2').checked ? 1 : null].filter(x => x !== null), rec = $('#mlB').checked;
+      if (!months.length || (!pages.length && !rec)) { toast('Bitte mindestens einen Monat und eine Seite wählen.', true); return; }
+      { const ae = document.activeElement; if (ae && ae.id === 'mlText') ae.dispatchEvent(new Event('change')); }
+      busy(e.currentTarget, 'Erstelle PDF …', async () => { const r = await makePdf(months, pages, rec); if (!r) return; pdf = r; zeigeWege(); });
+    };
+  }
   function pdfName(months) {
     const ix = months.map(x => MONTHS.indexOf(x)).sort((a, b) => a - b);
     let s = '';
@@ -6453,7 +6692,7 @@ ${bsGruppe()}
     $('#exJson').onclick = async () => {
       const images = {};
       for (const ys of Object.values(state.years)) for (const [rid, r] of Object.entries(ys.receipts || {})) for (const id of bildIds(r, rid)) { const u = await getImage(id); if (u) images[id] = u; }
-      const blob = new Blob([JSON.stringify({ version: 1, current: state.current, years: state.years, odo: state.odo || {}, ui: state.ui, images }, null, 1)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify({ version: 1, current: state.current, years: state.years, odo: state.odo || {}, einst: state.einst || {}, ui: state.ui, images }, null, 1)], { type: 'application/json' });
       if (await saveFile(`Reisekosten-Sicherung-${new Date().toISOString().slice(0, 10)}.json`, blob)) toast('Datensicherung gespeichert.');
     };
     $('#imJson').onchange = e => importJsonFile(e.target);
@@ -6999,6 +7238,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       }
       if (s.images && typeof s.images === 'object') for (const [rid, url] of Object.entries(s.images)) { if (/^[a-z0-9]{4,40}$/.test(rid) && typeof url === 'string' && IMG_RE.test(url)) { try { await putImage(rid, url); } catch (e) { /* Bild fehlt dann */ } } }
       if (s.odo && typeof s.odo === 'object') { state.odo = state.odo || {}; for (const [ym, d] of Object.entries(s.odo)) if (/^\d{4}-\d{2}$/.test(ym) && d && typeof d === 'object') state.odo[ym] = Object.assign({}, state.odo[ym] || {}, d); }
+      if (s.einst && typeof s.einst === 'object' && !Array.isArray(s.einst)) { state.einst = state.einst || {}; for (const [k, v] of Object.entries(s.einst)) if (state.einst[k] === undefined) state.einst[k] = v; } // eigene Einstellungen haben Vorrang
       applyOdo();
       state.current = s.years[s.current] ? String(s.current) : ys[ys.length - 1];
       state.ui = Object.assign({ tab: 'reise' }, state.ui, { view: 'month' });
