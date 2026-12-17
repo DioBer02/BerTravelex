@@ -3539,7 +3539,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       } catch (e) { console.error(e); if (!drin) frei(cv); toast('Aufnahme fehlgeschlagen.', true); }
       finally {
         L.busy = false;
-        if (L.fertigWunsch && !L.closed) { L.fertigWunsch = false; const b = $('[data-done]', ov); if (b) b.click(); } // „Fertig“ während der Serie gedrückt
+        if (L.fertigWunsch && !L.closed && !L.pause) { L.fertigWunsch = false; const b = $('[data-done]', ov); if (b) b.click(); } // „Fertig“ während der Serie gedrückt
       }
     };
     const schritt = () => {
@@ -3663,6 +3663,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     }
     L.zu = zu;
     const schliessen = async () => {
+      L.fertigWunsch = false; // ✕ nach „Fertig“ während der Serie: das spätere Schließen gilt
       if (L.pages.length) {
         L.pause = true; let ok = false;
         try { ok = await askConfirm(`${L.pages.length === 1 ? '1 Foto' : L.pages.length + ' Fotos'} verwerfen?`, 'Verwerfen'); } finally { L.pause = false; }

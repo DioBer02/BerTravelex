@@ -556,7 +556,7 @@
   // gleiches Ergebnis wie am Stück) und überträgt die Änderung auf R, G, B. null = Foto ist scharf (nichts zu tun).
   // opt: fotoLang = lange Seite des Fotos, massstab = Verkleinerung beim Entzerren (warp → _skala)
   // async: gibt zwischen den Streifen die Oberfläche frei; opt.fort(0…1) meldet den Fortschritt, opt.abbruch() → true bricht ab (Ergebnis null)
-  const STREIFEN_PX = 3.5e6; // Pixel je Streifen (mit Rand): größere Streifen = weniger doppelt gerechneter Rand, mehr Speicher
+  const STREIFEN_PX = 3.5e6, ARBEIT_MAX = 1200; // Pixel je Streifen (mit Rand): größere Streifen = weniger doppelt gerechneter Rand, mehr Speicher
   async function schaerfen(cv, opt) {
     const D = G.RKSchaerfe; if (!D || !cv || cv.width < 64 || cv.height < 64) return null;
     const w = cv.width, h = cv.height, c = ctx2d(cv);
@@ -568,7 +568,11 @@
     const hs = Math.min(h, Math.max(64, Math.floor(3e6 / w))), y0 = (h - hs) >> 1;
     const E = D.schaetzen(lum(c.getImageData(0, y0, w, hs).data, w * hs), w, hs, Object.assign({}, opt, { S }));
     if (!E || !E.sigma) return null;
-    const L = D.raster(E), ov = D.rand(E, 1), kern = Math.max(L, Math.floor((STREIFEN_PX / w - 2 * ov) / L) * L);
+    // Rechenzeit begrenzen (nur sehr große, sehr stark unscharfe Seiten): Mio. Pixel × Schritte × Kernbreite ≤ ARBEIT_MAX
+    const rv = E.PSF.k1.length + E.PSF.k2.length - 2, nMax = Math.max(2, Math.floor(ARBEIT_MAX / (w * h / 1e6 * Math.max(1, rv))));
+    if (E.N > nMax) { E.N = nMax; if (E.info) E.info.Nbegrenzt = nMax; }
+    // Streifen mindestens ~600 Zeilen (sonst kostet der Rand ein Vielfaches), bei schmalen Bildern bis STREIFEN_PX
+    const L = D.raster(E), ov = D.rand(E, 1), kern = Math.max(Math.ceil(600 / L) * L, Math.floor((STREIFEN_PX / w - 2 * ov) / L) * L);
     const out = mkCanvas(w, h), oc = ctx2d(out), pool = [];
     fort(0.05); await pause(); if (ab()) { out.width = 0; out.height = 0; return null; }
     for (let ys = 0; ys < h; ys += kern) {
