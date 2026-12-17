@@ -239,7 +239,11 @@ function passV(src, dst, w, h, k, S, T) {
     for (let yy = y0; yy < y1; yy++) { const o = yy * w;
       for (let q = 0; q < l.length; q += 2) { const xa = l[q], xb = l[q + 1];
         for (let x = xa; x < xb; x++) dst[o + x] = k0 * src[o + x];
-        for (let j = 1; j <= r; j++) { const a = (yy - j < 0 ? 0 : yy - j) * w, b = (yy + j >= h ? h - 1 : yy + j) * w, kj = k[j];
+        let j = 1; // zwei Abgriffe je Durchlauf (halb so viele Schreibzugriffe)
+        for (; j + 1 <= r; j += 2) { const a = (yy - j < 0 ? 0 : yy - j) * w, b = (yy + j >= h ? h - 1 : yy + j) * w, kj = k[j];
+          const c = (yy - j - 1 < 0 ? 0 : yy - j - 1) * w, d = (yy + j + 1 >= h ? h - 1 : yy + j + 1) * w, kk = k[j + 1];
+          for (let x = xa; x < xb; x++) dst[o + x] += kj * (src[a + x] + src[b + x]) + kk * (src[c + x] + src[d + x]); }
+        if (j <= r) { const a = (yy - j < 0 ? 0 : yy - j) * w, b = (yy + j >= h ? h - 1 : yy + j) * w, kj = k[j];
           for (let x = xa; x < xb; x++) dst[o + x] += kj * (src[a + x] + src[b + x]); } } } }
 }
 function passSlant(src, dst, w, h, k, mu, S, T) { // Versatz (j*mu, j)
@@ -342,10 +346,12 @@ function rand(E, f) {
   return Math.ceil(ov / L) * L;
 }
 // 2) Korrektur (ganzes Bild oder Streifen, dessen oberer Rand auf dem Raster liegt) → neue Helligkeit
-function anwenden(g, w, h, E) {
+// pool (optional, für Streifen): Arbeitsspeicher wird wiederverwendet; das Ergebnis liegt dann im Pool (vor dem nächsten Aufruf auslesen)
+function anwenden(g, w, h, E, pool) {
   const n = w * h, T = E.T, off = E.off, p = E.p, PSF = E.PSF, thrInk = E.thrInk, N = E.N;
+  const F = (i) => { if (!pool) return new Float32Array(n); if (!pool[i] || pool[i].length < n) pool[i] = new Float32Array(n); return pool[i].subarray(0, n); };
   const P = background(g, w, h, E.B, 0.9);
-  const bb = new Float32Array(n); for (let i = 0; i < n; i++) { const v = P[i] - g[i]; bb[i] = (v > 0 ? v : 0) + off; }
+  const bb = F(0); for (let i = 0; i < n; i++) { const v = P[i] - g[i]; bb[i] = (v > 0 ? v : 0) + off; }
   // Tinte grob: Kontrastschwelle, Blöcke mit Tinte → Regionen U (aktualisieren), R1, R2 (Ränder)
   const bw = Math.ceil(w / T), bh = Math.ceil(h / T); const blk = new Uint8Array(bw * bh);
   for (let y = 0; y < h; y++) { const by = (y / T) | 0, o2 = y * w; for (let x = 0; x < w; x++) if (bb[o2 + x] > thrInk) blk[by * bw + ((x / T) | 0)] = 1; }
@@ -353,8 +359,8 @@ function anwenden(g, w, h, E) {
   const U = dil(blk), R1 = dil(U), R2 = dil(R1);
   const spans = (m) => { const sp = []; for (let by = 0; by < bh; by++) { const l = []; let bx = 0; while (bx < bw) { if (!m[by * bw + bx]) { bx++; continue; } const s0 = bx; while (bx < bw && m[by * bw + bx]) bx++; l.push(s0 * T, Math.min(w, bx * T)); } sp.push(l); } return sp; };
   const SU = spans(U), S1 = spans(R1), S2 = spans(R2);
-  let x = Float32Array.from(bb), xp = Float32Array.from(bb); const y = Float32Array.from(bb);
-  const t1 = P, t2 = new Float32Array(n), t3 = new Float32Array(n); t1.fill(1);
+  const x = F(1), xp = F(2), y = F(3); x.set(bb); xp.set(bb); y.set(bb);
+  const t1 = P, t2 = F(4).fill(0), t3 = F(5).fill(0); t1.fill(1);
   const row = new Float32Array(w + 2 * T + 8);
   for (let it = 0; it < N; it++) {
     const beta = it > 1 ? (it - 1) / (it + 2) : 0;

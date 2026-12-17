@@ -555,26 +555,33 @@
   // Schätzt die Unschärfe auf einem mittleren Band (≤ 3 Mio. Pixel), korrigiert die Helligkeit in Streifen (wenig Speicher,
   // gleiches Ergebnis wie am Stück) und überträgt die Änderung auf R, G, B. null = Foto ist scharf (nichts zu tun).
   // opt: fotoLang = lange Seite des Fotos, massstab = Verkleinerung beim Entzerren (warp → _skala)
-  function schaerfen(cv, opt) {
+  // async: gibt zwischen den Streifen die Oberfläche frei; opt.fort(0…1) meldet den Fortschritt, opt.abbruch() → true bricht ab (Ergebnis null)
+  const STREIFEN_PX = 3.5e6; // Pixel je Streifen (mit Rand): größere Streifen = weniger doppelt gerechneter Rand, mehr Speicher
+  async function schaerfen(cv, opt) {
     const D = G.RKSchaerfe; if (!D || !cv || cv.width < 64 || cv.height < 64) return null;
     const w = cv.width, h = cv.height, c = ctx2d(cv);
     opt = Object.assign({ massstab: cv._skala || 1 }, opt || {});
-    const lum = (d, n) => { const g = new Float32Array(n); for (let i = 0, j = 0; i < n; i++, j += 4) g[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2]; return g; };
+    const fort = typeof opt.fort === 'function' ? opt.fort : () => {}, ab = typeof opt.abbruch === 'function' ? opt.abbruch : () => false;
+    const pause = () => new Promise(r => setTimeout(r, 0));
+    let gb = null; const lum = (d, n) => { if (!gb || gb.length < n) gb = new Float32Array(n); const g = gb.subarray(0, n); for (let i = 0, j = 0; i < n; i++, j += 4) g[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2]; return g; };
     const S = D.massstab(w, h, opt);
     const hs = Math.min(h, Math.max(64, Math.floor(3e6 / w))), y0 = (h - hs) >> 1;
     const E = D.schaetzen(lum(c.getImageData(0, y0, w, hs).data, w * hs), w, hs, Object.assign({}, opt, { S }));
     if (!E || !E.sigma) return null;
-    const L = D.raster(E), ov = D.rand(E, 1), kern = Math.max(L, Math.ceil(600 / L) * L);
-    const out = mkCanvas(w, h), oc = ctx2d(out);
+    const L = D.raster(E), ov = D.rand(E, 1), kern = Math.max(L, Math.floor((STREIFEN_PX / w - 2 * ov) / L) * L);
+    const out = mkCanvas(w, h), oc = ctx2d(out), pool = [];
+    fort(0.05); await pause(); if (ab()) { out.width = 0; out.height = 0; return null; }
     for (let ys = 0; ys < h; ys += kern) {
       const a = Math.max(0, ys - ov), e = Math.min(h, ys + kern + ov), y1 = Math.min(h, ys + kern);
       const id = c.getImageData(0, a, w, e - a), d = id.data, g = lum(d, w * (e - a));
-      const r = D.anwenden(g, w, e - a, E);
+      const r = D.anwenden(g, w, e - a, E, pool);
       for (let i = (ys - a) * w, j = i * 4, ie = (y1 - a) * w; i < ie; i++, j += 4) {
         const dl = r[i] - g[i]; if (dl === 0) continue;
         d[j] += dl; d[j + 1] += dl; d[j + 2] += dl; // Uint8ClampedArray rundet und begrenzt
       }
       oc.putImageData(id, 0, a, 0, ys - a, w, y1 - ys);
+      fort(0.05 + 0.95 * y1 / h); await pause();
+      if (ab()) { out.width = 0; out.height = 0; return null; }
     }
     return { cv: out, sigma: Math.max(0.01, E.sigma), info: E.info };
   }

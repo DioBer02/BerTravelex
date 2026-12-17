@@ -3140,7 +3140,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (e.key !== 'Escape' || !scan || live) return;
     const el = $('#scan'); if (!el || !el.classList.contains('open')) return;
     const d = $('#dlg'); if (d && !d.classList.contains('hidden')) return;
-    if (scan.saving || scan.laedt) return; // speichert gerade bzw. Bild wird geladen
+    if (scan.saving || scan.laedt || scan.klaert) return; // speichert gerade, Bild wird geladen bzw. Unschärfe wird korrigiert
     e.preventDefault();
     const kp = $('#scKatNeu'); if (kp && !kp.classList.contains('hidden')) { katNeuZeigen(false); const nb = $('#scCats [data-neu]'); if (nb) nb.focus(); return; } // erst nur „Neue Kategorie“ zuklappen
     if ($('#scCv')) cancelCrop(true); else scanX(); // im Zuschnitt: zurück (Editor bzw. Seite verwerfen)
@@ -3154,7 +3154,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   }
   // Scanner per ✕/Esc/„Fertig“ schließen: noch offene Fotos aus dem Stapel erst nach Rückfrage verwerfen
   async function scanX() {
-    if (scan && (scan.saving || scan.laedt)) return false;
+    if (scan && (scan.saving || scan.laedt || scan.klaert)) return false;
     const seiten = scan && !scan.fertig ? [scan, ...scan.extra].filter(p => p.src || p.datei || p.out) : []; // Editor: nur neu aufgenommene Fotos haben src/datei/out
     const wert = seiten.length > 1 || seiten.some(p => p.live); // Kamera-Fotos bzw. mehrere Seiten: nicht stumm verwerfen
     if (wert) {
@@ -3364,15 +3364,23 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     $('[data-full]', el).onclick = () => { const W = pg.src.width, H = pg.src.height; pg.quad = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }]; draw(); };
     $('[data-next]', el).onclick = () => {
       el.querySelector('.scanbox').insertAdjacentHTML('beforeend', '<div class="sbusy over"><div class="spin"></div><div>Beleg wird entzerrt …</div></div>');
-      setTimeout(() => {
-        if (!scan || scan.cropPg !== pg) return;
+      const sbx = el.querySelector('.scanbox'), txt = sbx.querySelector('.sbusy.over:last-child div:last-child'), my = scan;
+      // während der Korrektur (einige Sekunden bei großen, stark unscharfen Seiten) nichts bedienbar, Esc/✕ warten (scan.klaert)
+      scan.klaert = true; sbx.inert = true;
+      const weg = () => my !== scan || !scan || scan.cropPg !== pg;
+      const frei = () => { if (scan === my) { scan.klaert = false; sbx.inert = false; } };
+      setTimeout(async () => {
+        if (weg()) { frei(); return; }
         try {
-          const k = klaeren(window.RKScan.warp(pg.src, pg.quad, warpLang()), Math.max(pg.src.width, pg.src.height));
+          const w0 = window.RKScan.warp(pg.src, pg.quad, warpLang());
+          const k = await klaeren(w0, Math.max(pg.src.width, pg.src.height), f => { if (txt) txt.textContent = `Unschärfe wird korrigiert … ${Math.round(f * 100)} %`; }, weg);
+          if (weg()) { if (k.cv) { k.cv.width = 0; k.cv.height = 0; } frei(); return; }
+          frei();
           const alt = { warped: pg.warped, klar: pg.klar, klarAus: pg.klarAus, rot: pg.rot, out: pg.out, size: pg.size, mini: pg.mini };
           pg.warped = k.cv; pg.klar = k.klar; pg.klarAus = k.aus; pg.rot = 0;
           try { processOut(pg); } catch (e) { Object.assign(pg, alt); throw e; }
           pg.prev = null; if (pg.datei) pg.src = null; scan.lesen = true; naechsterZuschnitt();
-        } catch (e) { console.error(e); toast('Entzerren fehlgeschlagen.', true); if (pg.src) cropStep(pg); else zuschnitt(pg); }
+        } catch (e) { console.error(e); frei(); if (weg()) return; toast('Entzerren fehlgeschlagen.', true); if (pg.src) cropStep(pg); else zuschnitt(pg); }
       }, 30);
     };
     requestAnimationFrame(layoutCv);
@@ -3383,30 +3391,37 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   // Unschärfe korrigieren (ab v2.23, Wunsch des Nutzers: „Sollte ein Scan leicht verschwommen sein. Korrigiere ihn.“):
   // gleich nach dem Entzerren, je Gerät abschaltbar (state.ui.scanKlar = 'aus'); scharfe Fotos bleiben unverändert (RKScan.schaerfen → null)
   const klarAn = () => state.ui.scanKlar !== 'aus';
-  function klaeren(w, fotoLang) {
+  // async (ab v2.23 nach der Prüfung): rechnet in Streifen und gibt dazwischen die Oberfläche frei; fort(0…1) für die Anzeige,
+  // abbruch() → true: Ergebnis verwerfen (Scanner geschlossen/anderer Schritt) – dann gilt die Seite als nicht geprüft
+  async function klaeren(w, fotoLang, fort, abbruch) {
     if (!klarAn()) return { cv: w, klar: 0, aus: true };
-    let r = null; try { r = window.RKScan.schaerfen(w, { fotoLang: fotoLang }); } catch (e) { console.error(e); r = null; }
-    if (!r || !r.cv) return { cv: w, klar: 0, aus: false };
+    let r = null; try { r = await window.RKScan.schaerfen(w, { fotoLang: fotoLang, fort, abbruch }); } catch (e) { console.error(e); r = null; }
+    if (!r || !r.cv) return { cv: w, klar: 0, aus: !!(abbruch && abbruch()) };
     w.width = 0; w.height = 0; // unkorrigiertes Bild freigeben (iPhone-Grafikspeicher) – „aus“ entzerrt neu aus dem Foto
     return { cv: r.cv, klar: r.sigma || 1, aus: false };
   }
   // Seite neu entzerren (Schalter „Unschärfe korrigieren“ umgelegt): aus dem Foto, mit denselben Ecken und derselben Drehung
-  async function neuEntzerren(p) {
+  async function neuEntzerren(p, fort, abbruch) {
     const S = window.RKScan; let src = p.src, geladen = false;
     if (!src && p.datei) { try { src = await S.loadImageFile(p.datei); geladen = true; } catch (e) { src = null; } }
     if (!src || !p.quad) return false;
     let q = p.quad; if (p.wh && (p.wh[0] !== src.width || p.wh[1] !== src.height)) { const kx = src.width / p.wh[0], ky = src.height / p.wh[1]; q = q.map(t => ({ x: t.x * kx, y: t.y * ky })); }
     const w = S.warp(src, q, warpLang()), lang = Math.max(src.width, src.height); if (geladen) { src.width = 0; src.height = 0; }
-    const k = klaeren(w, lang), alt = { warped: p.warped, klar: p.klar, klarAus: p.klarAus, out: p.out, size: p.size, mini: p.mini };
+    const k = await klaeren(w, lang, fort, abbruch), alt = { warped: p.warped, klar: p.klar, klarAus: p.klarAus, out: p.out, size: p.size, mini: p.mini };
+    if (abbruch && abbruch()) { if (k.cv !== alt.warped) { k.cv.width = 0; k.cv.height = 0; } return false; }
     p.warped = k.cv; p.klar = k.klar; p.klarAus = k.aus;
-    try { processOut(p); } catch (e) { Object.assign(p, alt); throw e; }
+    try { processOut(p); } catch (e) { Object.assign(p, alt); if (k.cv !== alt.warped) { k.cv.width = 0; k.cv.height = 0; } throw e; }
     if (alt.warped && alt.warped !== p.warped && !(p.prev && p.prev.warped === alt.warped)) { alt.warped.width = 0; alt.warped.height = 0; }
     return true;
   }
   function klarInfo() {
     const el = $('#scKlarInfo'); if (!el || !scan) return;
-    const alle = [scan, ...scan.extra].filter(p => p.warped), n = alle.filter(p => p.klar > 0).length;
-    el.textContent = !klarAn() || !alle.length ? '' : n ? '✨ korrigiert' + (alle.length > 1 ? ` (${n} von ${alle.length} Seiten)` : '') : '· nicht nötig, Foto ist scharf';
+    const alle = [scan, ...scan.extra].filter(p => p.warped), n = alle.filter(p => p.klar > 0).length, offen = alle.filter(p => p.klarAus).length;
+    const s = k => k === 1 ? (alle.length > 1 ? '1 Seite' : 'Foto') : k + ' Seiten';
+    // Seiten, die nicht zum Schalter passen (Neuberechnung fehlgeschlagen): ehrlich anzeigen statt „nicht nötig“
+    el.textContent = !alle.length ? '' : !klarAn() ? (n ? `· ${s(n)} noch korrigiert` : '')
+      : offen ? `· ${s(offen)} nicht geprüft` + (n ? `, ✨ ${n} korrigiert` : '')
+      : n ? '✨ korrigiert' + (alle.length > 1 ? ` (${n} von ${alle.length} Seiten)` : '') : '· nicht nötig, Foto ist scharf';
   }
   // Bild einer Seite fertig machen: drehen, Filter, Größe (Papierformat gilt für alle Seiten)
   function processOut(pg) {
@@ -3491,9 +3506,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const ausloesen = async art => {
       if (L.busy || L.closed || L.pause || !video.videoWidth) return;
       if (voll()) { if (art !== 'auto') toast(`Höchstens ${SEITEN_MAX * 2} Fotos auf einmal – bitte „Fertig“.`, true); return; }
-      L.busy = true;
+      L.busy = true; let cv = null, drin = false;
       try {
-        let cv = greife();
+        cv = greife();
         ov.classList.remove('blitz'); void ov.offsetWidth; ov.classList.add('blitz');
         if (navigator.vibrate) try { navigator.vibrate(25); } catch (e) { /* ignore */ }
         L.ruhig = 0; L.folge = 0; L.entsch = null;
@@ -3509,7 +3524,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         }
         L.serie = serie;
         await new Promise(r => setTimeout(r, 30));
-        if (L.closed) return;
+        if (L.closed) { frei(cv); return; }
         const det = S.detectQuad(cv);
         let unscharf = false;
         try { const mx = Math.max(0, ...L.scharf.map(s => s.v)); const sv = S.sharpness(cv, bbox(det.quad, cv.width, cv.height)); unscharf = art !== 'auto' && mx > 0 && sv < mx * 0.45; } catch (e) { unscharf = false; }
@@ -3517,11 +3532,15 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         const mini = miniBild(cv, det.quad);
         // als JPEG ablegen statt als Rohbild (iPhone: Grafikspeicher reicht sonst nur für wenige Fotos)
         let datei = null; try { datei = await S.canvasBlob(cv, 0.92); } catch (e) { datei = null; }
-        if (L.closed) return;
-        L.pages.push({ src: datei ? null : cv, datei, wh: [cv.width, cv.height], quad: det.quad, auto: det.auto, unscharf, mini, fp });
+        if (L.closed) { frei(cv); return; }
+        L.pages.push({ src: datei ? null : cv, datei, wh: [cv.width, cv.height], quad: det.quad, auto: det.auto, unscharf, mini, fp }); drin = !datei;
+        if (datei) frei(cv); // Seite hält nur die JPEG-Datei
         L.entsch = { bekannt: true, foto: true }; L.folge = 0; streifen(); // der Beleg im Bild ist gerade aufgenommen – bekannt bis zu deutlicher Bewegung
-      } catch (e) { console.error(e); toast('Aufnahme fehlgeschlagen.', true); }
-      finally { L.busy = false; }
+      } catch (e) { console.error(e); if (!drin) frei(cv); toast('Aufnahme fehlgeschlagen.', true); }
+      finally {
+        L.busy = false;
+        if (L.fertigWunsch && !L.closed) { L.fertigWunsch = false; const b = $('[data-done]', ov); if (b) b.click(); } // „Fertig“ während der Serie gedrückt
+      }
     };
     const schritt = () => {
       const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh) return;
@@ -3654,7 +3673,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     document.addEventListener('visibilitychange', vis); document.addEventListener('keydown', taste, true);
     $('[data-x]', ov).onclick = schliessen;
     $('[data-shot]', ov).onclick = () => ausloesen('hand');
-    $('[data-done]', ov).onclick = () => { if (!L.pages.length || L.busy) return; const p = L.pages.map(x => ({ src: x.src, datei: x.datei, wh: x.wh, quad: x.quad, auto: x.auto, unscharf: x.unscharf, live: true })); zu(); onPages(p); };
+    $('[data-done]', ov).onclick = () => { if (L.busy) { L.fertigWunsch = true; setHint('Foto wird noch gespeichert …'); return; } if (!L.pages.length) return; const p = L.pages.map(x => ({ src: x.src, datei: x.datei, wh: x.wh, quad: x.quad, auto: x.auto, unscharf: x.unscharf, live: true })); zu(); onPages(p); };
     $('[data-auto]', ov).onclick = () => { L.auto = !L.auto; state.ui.scanAuto = L.auto ? '' : 'aus'; save(); autoBtn(); };
     $('[data-torch]', ov).onclick = async () => { if (!L.track) return; try { await L.track.applyConstraints({ advanced: [{ torch: !L.torch }] }); L.torch = !L.torch; } catch (e) { toast('Licht lässt sich nicht einschalten.', true); } torchBtn(); };
     const gal = $('[data-gal]', ov);
@@ -3743,10 +3762,15 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         if (!seiten.length) { klarInfo(); return; }
         // wie beim Speichern: solange gerechnet wird, nichts bedienbar (Zuschnitt, Seiten, Speichern)
         const sbx = el.querySelector('.scanbox'); scan.klaert = true;
-        if (sbx) { sbx.inert = true; sbx.insertAdjacentHTML('beforeend', '<div class="sbusy over" data-klaert><div class="spin"></div><div>Wird neu berechnet …</div></div>'); }
+        if (sbx) { sbx.inert = true; sbx.insertAdjacentHTML('beforeend', '<div class="sbusy over" data-klaert><div class="spin"></div><div data-txt>Wird neu berechnet …</div></div>'); }
+        const txt = sbx && sbx.querySelector('[data-klaert] [data-txt]'), weg = () => my !== scan || !scan || scan.fertig;
         await new Promise(r => setTimeout(r, 30));
         let fehler = false;
-        for (const p of seiten) { if (my !== scan || scan.fertig) break; try { await neuEntzerren(p); } catch (e) { console.error(e); fehler = true; } }
+        for (let i = 0; i < seiten.length; i++) {
+          if (weg()) break; const p = seiten[i];
+          const fort = f => { if (txt) txt.textContent = (an ? 'Unschärfe wird korrigiert' : 'Wird neu berechnet') + (seiten.length > 1 ? ` (Seite ${i + 1}/${seiten.length})` : '') + ` … ${Math.round(f * 100)} %`; };
+          try { if (!(await neuEntzerren(p, fort, weg)) && !weg()) fehler = true; } catch (e) { console.error(e); fehler = true; }
+        }
         if (my !== scan) return;
         scan.klaert = false; if (sbx) { sbx.inert = false; const o = sbx.querySelector('[data-klaert]'); if (o) o.remove(); }
         if (fehler) toast('Neu berechnen fehlgeschlagen.', true);

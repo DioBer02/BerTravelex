@@ -246,6 +246,7 @@ body.noscroll{overflow:hidden}
 .sbusy{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6px;color:var(--ink2);background:var(--card);z-index:5}
 .sbusy.over{background:rgba(255,255,255,.75)}
 :root[data-theme=dark] .sbusy.over{background:rgba(13,18,32,.75)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .sbusy.over{background:rgba(13,18,32,.75)}}
 .asg{flex:1;min-height:0;display:grid;grid-template-columns:minmax(220px,38%) 1fr;gap:0;overflow:hidden}
 .rcol{background:var(--pvbg);padding:14px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
 .rimg{flex:1;min-height:160px;display:flex;align-items:flex-start;justify-content:center;overflow:auto}
