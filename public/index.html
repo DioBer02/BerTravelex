@@ -7029,7 +7029,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     // Nr.-Feld leer = automatisch: im selben Monat bleibt die Nr., in einem anderen Monat gibt es die nächste freie
     const f = { date: r.date || '', amt: r.amt ? E.formatValue(r.amt, '0.00').text : '', vendor: r.vendor || '', cat: CAT[r.cat] ? r.cat : 'sonst', kat: katGelesen(r), city: '', nr: '', bem: r.bem || (r.ap && r.ap.bem) || '' };
     const filter = FILTER_NAMEN.some(x => x[0] === r.filter) ? r.filter : filterStd();
-    scan = { kind: 'edit', edit: { y, id: rid }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, filter, extra: [], pi: 0, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add' };
+    scan = { kind: 'edit', edit: { y, id: rid }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, filter, extra: [], pi: 0, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add', bemFrueher: f.bem && !r.bemHand && bemGleich(f.bem, bemName(r)) ? f.bem : null };
     assignStep();
   }
   // Foto für den Beleg im Editor aufnehmen/ersetzen (mehrere Fotos = Seiten dieses Belegs)
@@ -7416,7 +7416,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         let sv0 = -1; try { sv0 = S.sharpness(cv, bereichIn(cv)); } catch (e) { sv0 = -1; }
         const serie = { erst: sv0, best: sv0, n: 1, gewaehlt: 0 };
         for (let i = 0, extra = art === 'auto' ? 2 : 4; i < extra && sv0 >= 0; i++) {
-          await naechstesBild(); if (L.closed) { frei(cv); return; }
+          await new Promise(r => setTimeout(r, 60)); await naechstesBild(); if (L.closed) { frei(cv); return; } // Abstand: bei 30 Bildern/s wackelten sonst alle Bilder der Serie gleich
           if (!video.videoWidth) break;
           const c2 = greife(); let s2 = -1; try { s2 = S.sharpness(c2, bereichIn(c2)); } catch (e) { s2 = -1; }
           serie.n++;
@@ -7651,7 +7651,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     katZeichnen(); katNeuVerdrahten();
     const bind = (id, key) => { const i = $(id); i.value = scan.f[key] || ''; i.addEventListener('input', () => { scan.f[key] = i.value; scan.touched[key] = true; updAssign(); }); };
     bind('#scDate', 'date'); bind('#scAmt', 'amt'); bind('#scVen', 'vendor'); bind('#scNr', 'nr');
-    const bi = $('#scBem'); bi.value = scan.f.bem || ''; bi.addEventListener('input', () => { scan.f.bem = bi.value; });
+    const bi = $('#scBem'); bi.value = scan.f.bem || ''; bi.addEventListener('input', () => { scan.f.bem = bi.value; scan.bemFrueher = null; scan.bemGetippt = true; });
     $('[data-save]', el).onclick = saveScan;
     showOut(); updAssign(); filterVorschau();
     if (!photo && scan.kind === 'manual' && !scan.readMsg) readStatus('Ohne Foto erfasst – ein Foto kann jederzeit ergänzt werden.', 'info');
@@ -7818,6 +7818,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   }
   const serialIso = s => { if (typeof s !== 'number') return ''; const d = new Date(Math.round((s - 25569) * 864e5)); return d.toISOString().slice(0, 10); };
   function updAssign() {
+    // früher (bis v2.22) automatisch eingetragener Kategoriename eines alten Belegs gehört zur alten Kategorie: andere Kategorie → leer, zurück → wieder da (eingetippter Text bleibt immer)
+    if (scan.bemFrueher) { const v = bemGleich(scan.f.cat ? bemName({ cat: scan.f.cat, kat: scan.f.kat }) : '', scan.bemFrueher) ? scan.bemFrueher : ''; if ((scan.f.bem || '') !== v) { scan.f.bem = v; const bi = $('#scBem'); if (bi) { bi.value = v; mzHoehe([bi]); } } }
     const fk = scan.f.kat ? katKey(scan.f.kat.n) : '';
     $$('#scCats [data-c]').forEach(b => { b.classList.toggle('act', !fk && b.dataset.c === scan.f.cat); b.classList.toggle('isug', !!(scan.read && scan.read.cat === b.dataset.c)); });
     $$('#scCats [data-u]').forEach(b => { const k = (scan.eigene || [])[+b.dataset.u]; b.classList.toggle('act', !!(k && fk && katKey(k.n) === fk && k.b === scan.f.cat)); });
@@ -8133,7 +8135,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const S = window.RKScan; const t = scan.target; const c = CAT[scan.f.cat];
     // alles, was gespeichert wird, jetzt festhalten: ein Leseergebnis/Tipp während des Hochladens ändert sonst Datum, Ort, Bild und Maße
     const lesAbgebr = !!scan.ctl; if (scan.ctl) { const lc = scan.ctl; scan.ctl = null; try { lc.abort(); } catch (e) { /* ignore */ } }
-    const f = Object.assign({}, scan.f), mode = scan.mode, filter = scan.filter, paper = scan.paper, size = scan.size, out = scan.out;
+    const f = Object.assign({}, scan.f), bemGetippt = !!scan.bemGetippt, mode = scan.mode, filter = scan.filter, paper = scan.paper, size = scan.size, out = scan.out;
     const txt = scan.read && typeof scan.read.text === 'string' ? scan.read.text : '';
     const ex = out ? scan.extra.filter(p => p.out && p.size).map(p => ({ out: p.out, size: p.size })) : [];
     let neuBilder = null;
@@ -8227,7 +8229,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (img) { thumbSaved.delete(rid); thumbOk.delete(rid); Object.assign(rec, { color: filter === 'farbe' || filter === 'orig', paper, mm: [Math.round(size.w), Math.round(size.h)], px: [img.w, img.h], thumb: S.thumb(out, 180, 260) }); delete rec.noimg; }
       else if (!ed) Object.assign(rec, { noimg: true, paper: null, mm: null, px: null, thumb: null });
       if (f.kat && katName(f.kat.n)) rec.kat = { n: katName(f.kat.n), i: katIco(f.kat.i, '🏷') }; else delete rec.kat;
-      { const nb = bemText(f.bem); if (nb) rec.bem = nb; else delete rec.bem; } // eingegebene Bemerkung gehört zum Beleg
+      { const nb = bemText(f.bem); if (nb) { rec.bem = nb; if (!ed || bemGetippt) rec.bemHand = 1; } else { delete rec.bem; delete rec.bemHand; } } // eingegebene Bemerkung gehört zum Beleg; bemHand = ab v2.23 eingetippt
       if (rec.ap && rec.ap.nrRef && state.current === rec.y) {
         const neu = bemText(f.bem), alt = rec.ap.bem || null;
         if (!alt || !neu || !bemGleich(alt, neu)) {
