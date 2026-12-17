@@ -993,7 +993,7 @@
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten"><span class="ti">🚗</span><span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
   <button data-tab="belege" class="t-belege ${tab === 'belege' ? 'act' : ''}" title="Belege"><span class="ti">🧾</span><span class="tl">Belege</span><span class="ts">Belege</span>${nRec ? ` <span class="cnt">${nRec}</span>` : ''}</button>
   <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht"><span class="ti">🖨</span><span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
-${tabsR ? actHtml : ''}</div>`;
+${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
     // Handy: Zeitraum, Heute/Drucken und Reiter bleiben beim Scrollen oben stehen (ab v2.19)
     const kopf = isMobile() && !tabsR;
     main.innerHTML = `${kopf ? '<div class="mkopf" id="mKopf">' : ''}
@@ -1030,6 +1030,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     refreshMonth();
     fitTable();
     if (tab !== 'druck') scrollToday(false);
+    if (xOffen) { if (leisteFenster() && $('#xpan-' + xOffen)) xAuf(xOffen, false); else xOffen = null; }
   }
   // Tabelle füllt den Platz bis zu den Kennzahlen unten (statt fester Höhe); bei Größenänderung neu
   function fitTable() {
@@ -1181,10 +1182,78 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   }
   document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-zu]'); if (t) zuToggle(t); });
   document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-zu]')) { e.preventDefault(); zuToggle(e.target); } });
+  // „Kilometerstand automatisch“ und „Bemerkung · Tacho-Startwert“ an der rechten Leiste (ab v2.23, Wunsch des Nutzers):
+  // bei „Reiter rechts“ am Desktop im Reiter Kfz je ein Knopf unten an der Leiste; ein Klick öffnet das Fenster nach links über
+  // der Tabelle (Pfeil zum Knopf). Schließen: ✕, Esc, Klick daneben oder derselbe Knopf. Sonst (eigene Zeile, Handy) bleiben die
+  // Karten unter der Tabelle. Punkt am Knopf: km-Stand grün = letzter Abruf ok, gelb = Abweichung/Abruf fehlgeschlagen, rot = bitte
+  // prüfen; Notiz = Bemerkung vorhanden. Das offene Fenster bleibt beim Monatswechsel offen.
+  const leisteFenster = () => state.ui.reiter === 'rechts' && !isMobile() && (state.ui.tab || 'reise') === 'kfz';
+  let xOffen = null; // 'km' | 'not' | null
+  const X_TITEL = { km: 'Kilometerstand automatisch (Renault)', not: 'Bemerkung · Tacho-Startwert' };
+  const xKnoepfe = () => `<span class="tsep" aria-hidden="true"></span>
+  <button class="xb" type="button" data-xpan="km" aria-controls="xpan-km" aria-expanded="false" title="${X_TITEL.km}"><span class="ti">⛽</span><span class="ts">km-Stand</span><i class="pt" aria-hidden="true"></i></button>
+  <button class="xb" type="button" data-xpan="not" aria-controls="xpan-not" aria-expanded="false" title="${X_TITEL.not}"><span class="ti">📝</span><span class="ts">Notiz</span><i class="pt" aria-hidden="true"></i></button>`;
+  const xFenster = (k, ico, titel, extra, inhalt) => `<div class="xpan" id="xpan-${k}" role="dialog" aria-label="${esc(X_TITEL[k])}" tabindex="-1"><div class="xin"><div class="xph"><span class="oi">${ico}</span> ${esc(titel)}${extra ? ' ' + extra : ''}<button class="xzu" type="button" data-xzu title="Schließen (Esc)" aria-label="Schließen">✕</button></div>${inhalt}</div></div>`;
+  const xRO = window.ResizeObserver ? new ResizeObserver(() => xNeu()) : null;
+  function xLage() {
+    if (!xOffen) return;
+    const p = $('#xpan-' + xOffen), b = $(`[data-xpan="${xOffen}"]`), rail = b && b.closest('.tabs-r');
+    if (!p || !b || !rail || !p.classList.contains('auf')) return;
+    const rr = rail.getBoundingClientRect(), br = b.getBoundingClientRect(), vh = window.innerHeight;
+    p.style.width = Math.min(480, Math.max(260, rr.left - 24)) + 'px';
+    p.style.right = Math.round(document.documentElement.clientWidth - rr.left + 12) + 'px';
+    const h = p.offsetHeight, t = Math.max(12, Math.min(br.top - 10, vh - 12 - h));
+    p.style.top = Math.round(t) + 'px';
+    const pf = br.top + br.height / 2 - t - 7;
+    p.style.setProperty('--pfeil', Math.round(pf) + 'px'); p.classList.toggle('ohnepfeil', pf < 10 || pf > h - 24);
+  }
+  let xRaf = 0;
+  function xNeu() { if (!xOffen || xRaf) return; xRaf = requestAnimationFrame(() => { xRaf = 0; xLage(); }); }
+  function xAuf(k, fokus = true) {
+    const p = $('#xpan-' + k); if (!p) return;
+    if (xOffen && xOffen !== k) xZu(false);
+    xOffen = k; p.classList.add('auf');
+    const b = $(`[data-xpan="${k}"]`); if (b) { b.classList.add('auf'); b.setAttribute('aria-expanded', 'true'); }
+    if (k === 'km') { const el = $('#odoCard'); if (el) { el._h = null; renderOdoCard(); } }
+    xLage();
+    if (xRO) { xRO.disconnect(); xRO.observe(p); }
+    if (fokus) p.focus({ preventScroll: true });
+  }
+  function xZu(fokus) {
+    const k = xOffen; if (!k) return; xOffen = null;
+    if (xRO) xRO.disconnect();
+    const p = $('#xpan-' + k), b = $(`[data-xpan="${k}"]`);
+    if (p) { const a = document.activeElement; if (a && a !== p && p.contains(a)) a.blur(); p.classList.remove('auf'); } // Eingabe vorher übernehmen
+    if (b) { b.classList.remove('auf'); b.setAttribute('aria-expanded', 'false'); if (fokus) b.focus(); }
+  }
+  document.addEventListener('click', e => {
+    const t = e.target; if (!t || !t.closest) return;
+    const b = t.closest('[data-xpan]');
+    if (b) { const k = b.dataset.xpan; if (xOffen === k) xZu(false); else xAuf(k); return; }
+    if (t.closest('[data-xzu]')) { xZu(true); return; }
+    if (!xOffen || !t.isConnected) return; // Knopf im Fenster, der sich beim Klick neu gezeichnet hat
+    if (t.closest('.xpan, #dlg, #modal, .menu, .dd-pan, .suchpop, .toast, #scan, .live')) return;
+    xZu(false); // Klick daneben
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !xOffen || e.defaultPrevented || tblMax) return;
+    if ($('.menu') || $('.dd-pan') || $('#scan.open') || visible($('#dlg')) || visible($('#modal'))) return;
+    const a = document.activeElement; if (a && a.classList && a.classList.contains('editing')) return; // Esc bricht zuerst die Eingabe ab
+    e.preventDefault(); xZu(true);
+  });
+  window.addEventListener('resize', xNeu);
+  document.addEventListener('scroll', xNeu, true);
+  document.addEventListener('toggle', xNeu, true); // „Ablesungen in diesem Monat“ auf-/zuklappen
   function notesHtml(tab) {
     let h = '';
+    const kNotiz = `<label>Bemerkung (Kfz-Blatt)<textarea class="in" data-ref="Y69" data-kind="text" rows="3"></textarea></label><label>Tacho-Startwert des Monats<input class="in" data-ref="W5" data-kind="num" data-formula="1"></label>`;
+    if (tab === 'kfz' && leisteFenster()) { // Reiter rechts: beide Bereiche als Fenster an der Leiste (nach links aufklappend)
+      h += xFenster('km', '⛽', 'Kilometerstand automatisch', '<span class="muted">(Renault)</span>', `<div class="card odo" id="odoCard"></div>`);
+      h += xFenster('not', '📝', 'Bemerkung · Tacho-Startwert', '', `<div class="card notes">${kNotiz}</div>`);
+      return h;
+    }
     if (tab === 'kfz') h += `<div class="card odo${zuKlasse('odo')}" id="odoCard"></div>`;
-    if (tab === 'kfz') h += `<div class="card notes${zuKlasse('knotes')}">${zuKopf('knotes', '📝', 'Bemerkung · Tacho-Startwert')}<label>Bemerkung (Kfz-Blatt)<textarea class="in" data-ref="Y69" data-kind="text" rows="3"></textarea></label><label>Tacho-Startwert des Monats<input class="in" data-ref="W5" data-kind="num" data-formula="1"></label></div>`;
+    if (tab === 'kfz') h += `<div class="card notes${zuKlasse('knotes')}">${zuKopf('knotes', '📝', 'Bemerkung · Tacho-Startwert')}${kNotiz}</div>`;
     else if (!isMobile()) { /* Desktop: Tipps am 💡-Knopf oben rechts an der Tabelle */ }
     else h += `<details class="card tipps"${state.ui.tippsZu ? '' : ' open'}><summary title="Tipps ein- oder ausklappen">💡 Tipps</summary><div class="hint">Uhrzeiten als <code>7</code>, <code>715</code>, <code>7,30</code> oder <code>7,5</code> (= 7:30) eingeben · Über <b>▾</b> Urlaub, Krank, Ü-frei oder Bereitschaft eintragen · Felder mit <span class="fx">ƒ</span> werden automatisch berechnet (leeren = wieder automatisch).</div></details>`;
     return h;
@@ -1472,6 +1541,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if ($('#nr')) $('#nr').textContent = nr;
     if ($('#period') && typeof n2 === 'number') { const fett = t => esc(t).replace(/\d{2}\.\d{2}\.\d{4}/, '<b>$&</b>'); $('#period').innerHTML = `Zeitraum ${fett(E.formatValue(n2, 'dddd, dd.mm.yyyy').text)} – ${fett(E.formatValue(r2, 'dddd, dd.mm.yyyy').text)}`; } // Daten fett (Wunsch des Nutzers, nur Bildschirm)
     renderKpis(m);
+    { const nb = $('[data-xpan="not"]'); if (nb) { const t = val(m, 'Y69'); nb.dataset.st = t !== null && t !== undefined && String(t).trim() !== '' ? 'hat' : ''; } }
     const body = $('#tabbody'); if (!body) return;
     if (state.ui.tab === 'druck') { renderPreview(); return; }
     if (state.ui.tab === 'belege') return;
@@ -2866,7 +2936,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const st = state.odoStatus && typeof state.odoStatus === 'object' ? state.odoStatus : null;
     const when = at => { const d = new Date(at); return isNaN(d) ? '' : d.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
     const day = iso => `<b>${esc(isoDe(iso, true).replace(/\.\d{4}$/, '.'))}</b>`;
-    let h = zuKopf('odo', '⛽', 'Kilometerstand automatisch', ' <span class="muted">(Renault)</span>');
+    let h = el.closest('.xpan') ? '' : zuKopf('odo', '⛽', 'Kilometerstand automatisch', ' <span class="muted">(Renault)</span>');
     if (st && st.msg) h += `<div class="ost ${st.ok ? 'ok' : 'bad'}">${esc(st.msg)}${st.at ? ` <span class="muted">· ${esc(when(st.at))}</span>` : ''}</div>`;
     else if (!st) h += `<div class="ost">${ARTIFACT && !window.BT_SERVER ? 'In dieser Ansicht gibt es keinen automatischen Abruf – km-Stand unten von Hand eintragen. Automatisch geht es mit der leoBerTravelex-App (eigener Server).' : 'Noch kein Abruf vom Renault-Server.'}</div>`;
     h += `<p class="muted small">Automatisch: der Stand um 05:00 ist Tacho Ende des Vortags und Tacho Anfang des Tages. Tagsüber holt der Knopf „⟳ km-Stand“ den aktuellen Stand als vorläufiges Tacho Ende (<span class="muted">≈</span>). Tage ohne Fahrt bleiben leer. Eigene Eingaben haben immer Vorrang. Felder mit <span class="odot">R</span> stammen aus dem km-Stand.</p>`;
@@ -2881,6 +2951,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (typeof e === 'number') lastE = e;
     }
     if (tw.length) es.push(...tw);
+    { const xb = $('[data-xpan="km"]'); if (xb) { const z = es.length ? 'bad' : cs.length || (st && !st.ok) ? 'warn' : st && st.ok ? 'ok' : ''; xb.dataset.st = z; xb.title = X_TITEL.km + (z === 'bad' ? ' – bitte prüfen' : z === 'warn' ? (cs.length ? ' – Abweichung zu Ihren Eingaben' : ' – letzter Abruf fehlgeschlagen') : ''); } }
     if (cs.length) h += `<div class="ogrp"><div class="ogl">Abweichungen zu Ihren Eingaben</div>${cs.map(c => `<div class="orow">${day(c.iso)} <span>Ihre Eingabe ${c.mine.km !== null ? kmFmt(c.mine.km) + ' km' : '–'}${c.diff.includes('s') || c.diff.includes('e') ? ` (Tacho ${c.mine.s !== null ? kmFmt(c.mine.s) : 'ƒ'} → ${c.mine.e !== null ? kmFmt(c.mine.e) : 'ƒ'})` : ''} · km-Stand ${kmFmt(c.want.km)} km (${kmFmt(c.want.s)} → ${kmFmt(c.want.e)})</span><button class="btn sm" data-otake="${c.iso}">km-Stand übernehmen</button></div>`).join('')}</div>`;
     if (es.length) h += `<div class="ogrp bad"><div class="ogl">Bitte prüfen</div>${es.map(c => `<div class="orow">${day(c.iso)} <span>${esc(c.msg)}</span></div>`).join('')}</div>`;
     if (os.length) h += `<div class="ogrp"><div class="ogl">Ausgenommene Tage</div>${os.map(c => `<div class="orow">${day(c.iso)} <span>km-Stand ${kmFmt(c.want.km)} km</span><button class="btn sm" data-oinc="${c.iso}">wieder übernehmen</button></div>`).join('')}</div>`;
