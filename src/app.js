@@ -2116,10 +2116,11 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   }
   // Zusatz direkt nach „?“ (kürzt ein Programm den Link, bleibt der Anhang); zu lang (Windows: ~2000 Zeichen) → Text weglassen, er ist kopiert
   function mailtoMitAnhang(link, url, an, betreff, text) {
+    mailtoMitAnhang.ohneText = false;
     if (!url) return link;
     const zus = 'x-bertravelex-anhang=' + encodeURIComponent(url) + '&';
     let l = link.replace('?', '?' + zus);
-    if (l.length > 2000) { l = mailtoLink(an, betreff, '').replace(/&body=$/, '').replace('?', '?' + zus); kopieren(text); toast('Nachrichtentext ist zu lang für den Link – er ist kopiert: in der E-Mail einfügen (Strg+V).'); }
+    if (l.length > 2000) { l = mailtoLink(an, betreff, '').replace(/&body=$/, '').replace('?', '?' + zus); kopieren(text); mailtoMitAnhang.ohneText = true; }
     return l;
   }
   const mailtoLink = (an, betreff, text) => 'mailto:' + an.map(encodeURIComponent).join(',') + '?subject=' + encodeURIComponent(betreff) + '&body=' + encodeURIComponent(text.replace(/\r?\n/g, '\r\n'));
@@ -2200,7 +2201,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 <div class="mlmehr"><button type="button" class="link" data-w="pdf">💾 PDF speichern …</button> · <button type="button" class="link" data-w="kopie">Empfänger kopieren</button></div>`;
       res.classList.remove('hidden');
       $$('[data-w]', res).forEach(b => {
-        b.onmouseenter = b.onfocus = () => { const w = wege.find(x => x[0] === b.dataset.w); if (w) $('#mlHint').textContent = w[2]; };
+        b.onmouseenter = b.onfocus = () => { const w = wege.find(x => x[0] === b.dataset.w); if (w) $('#mlHint').textContent = w[2]; if (b.dataset.w === 'mailto') anhangVorbereiten(pdf); };
         b.onclick = async () => {
           // Empfänger, Betreff und Text erst beim Klick lesen (können nach dem Erstellen des PDFs noch geändert worden sein)
           const w = b.dataset.w, an = mailAn(), adr = an.join(', '), betr = ($('#mlBetr').value || betreff0()).trim(), text = $('#mlText').value;
@@ -2232,16 +2233,20 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
             // im Artefakt die neue E-Mail noch im selben Klick öffnen (nach dem Speichern blockiert der Browser das Fenster)
             // nur im claude.ai-Artefakt vorher (die eigene App stellt window.claude ebenfalls bereit; window.open verbraucht dort den Klick für den Speichern-Dialog)
             const echtArt = ARTIFACT && !window.BT_SHIM;
-            let offen = true;
+            let offen = true, url = null;
             if (echtArt) { try { offen = !!window.open(link, '_blank'); } catch (e) { offen = false; } }
+            else anhangVorbereiten(pdf); // läuft während des Speichern-Dialogs
             const gesp = await pdfSichern(pdf, { download: true }); // Abbrechen verhindert die E-Mail nicht
             if (!echtArt) {
               const alt = b.textContent; if (anhangMoeglich()) b.textContent = 'E-Mail wird geöffnet …';
-              try { const url = await anhangVorbereiten(pdf, true); location.href = mailtoMitAnhang(link, url, an, betr, text); } catch (e) { offen = false; }
+              try { url = await anhangVorbereiten(pdf, true); location.href = mailtoMitAnhang(link, url, an, betr, text); } catch (e) { offen = false; }
               finally { b.textContent = alt; }
             }
             const ok = gesp === true || gesp === 'teilen';
-            toast(!offen ? 'Mail-Programm ließ sich nicht öffnen – „Empfänger kopieren“ und E-Mail selbst anlegen.' : ok ? 'PDF gespeichert – in der neuen E-Mail anhängen.' : 'Neue E-Mail geöffnet – PDF nicht gespeichert („PDF speichern …“).', !offen);
+            const ohneText = url && mailtoMitAnhang.ohneText ? ' Der Text war zu lang für den Link – er ist kopiert: in der E-Mail einfügen (Strg+V).' : '';
+            toast(!offen ? 'Mail-Programm ließ sich nicht öffnen – „Empfänger kopieren“ und E-Mail selbst anlegen.'
+              : url ? 'Neue E-Mail geöffnet – leoBerMail hängt das PDF selbst an, anderes Mail-Programm: PDF anhängen.' + ohneText
+              : ok ? 'PDF gespeichert – in der neuen E-Mail anhängen.' : 'Neue E-Mail geöffnet – PDF nicht gespeichert („PDF speichern …“).', !offen);
             } finally { delete b.dataset.mt; }
           }
         };
@@ -2338,6 +2343,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         go.textContent = WEGE[weg][0]; go.dataset.weg = weg; hint.textContent = WEGE[weg][1];
         const rest = wege.filter(w => w !== weg);
         andere.innerHTML = rest.length ? 'Anderer Weg: ' + rest.map(w => `<button type="button" class="link" data-w="${w}">${esc(WEGE[w][0].replace(/^\S+\s/, ''))}</button>`).join(' · ') : '';
+        $$('[data-w="mailto"]', andere).forEach(b => b.onpointerenter = b.onfocus = () => anhangVorbereiten(pdf));
         $$('[data-w]', andere).forEach(b => b.onclick = () => { if (laeuft) return; weg = b.dataset.w; state.ui.mailWeg2 = weg; save(); wegZeig(); oeffnen(true); });
       };
       wegZeig();
@@ -2385,7 +2391,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         try { if (echtArt) auf = !!window.open(link, '_blank'); else location.href = mailtoMitAnhang(link, url, an, betr, text); } catch (e) { auf = false; }
         // Ob sich wirklich ein Programm öffnet, meldet der Browser nicht – deshalb kein ✓, sondern Hinweis mit Ausweg
         meld(auf ? null : false, !auf ? '⚠ Mail-Programm ließ sich nicht öffnen – bitte einen anderen Weg wählen.'
-          : url ? 'Die neue E-Mail öffnet sich mit Empfängern und Text – leoBerMail hängt das PDF selbst an, dann „Senden“. Anderes Mail-Programm: PDF bitte anhängen. Öffnet sich nichts? „Anderer Weg“ wählen.'
+          : url ? (mailtoMitAnhang.ohneText ? 'Die neue E-Mail öffnet sich mit Empfängern – der Text war zu lang für den Link und ist kopiert (in der E-Mail Strg+V). leoBerMail hängt das PDF selbst an, dann „Senden“. Öffnet sich nichts? „Anderer Weg“ wählen.'
+            : 'Die neue E-Mail öffnet sich mit Empfängern und Text – leoBerMail hängt das PDF selbst an, dann „Senden“. Anderes Mail-Programm: PDF bitte anhängen. Öffnet sich nichts? „Anderer Weg“ wählen.')
           : 'Das Mail-Programm öffnet eine neue E-Mail mit Empfängern und Text – das PDF bitte anhängen, dann „Senden“. Öffnet sich nichts? „Anderer Weg“ wählen.');
       };
       go.onclick = () => { state.ui.mailWeg2 = weg; save(); oeffnen(true); };
