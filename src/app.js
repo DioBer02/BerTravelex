@@ -753,6 +753,7 @@
     const sh = ms && ms.offsetHeight && getComputedStyle(ms).position === 'sticky' ? ms.offsetHeight : 0;
     st.setProperty('--mtoph', th + 'px'); st.setProperty('--kopftop', (th + sh) + 'px');
     st.setProperty('--kopfh', (k ? k.offsetHeight : 0) + 'px');
+    vvBald();
   }
   function kopfBeobachten() {
     if (!window.ResizeObserver) { kopfMessen(); return; }
@@ -764,6 +765,39 @@
     kopfMessen();
   }
   window.addEventListener('resize', () => kopfMessen());
+  // Untere Leiste am Handy fest am sichtbaren Bildschirmrand (ab v2.26, Wunsch des Nutzers: „der untere Teil soll fest sein“):
+  // iPhone-Safari legt position:fixed; bottom:0 an den unteren Rand des Layout-Bereichs – der ist beim Scrollen (Leiste
+  // ein-/ausgeblendet) oft größer als der sichtbare Teil, dann rutscht die Leiste nach unten weg. --vvunten = Abstand des
+  // sichtbaren Rands zum Layout-Rand. Bei offener Tastatur und beim Zoomen bleibt es 0 (Leiste nicht über die Tastatur schieben).
+  // Untere Reiterleiste (Design b, Handy) fest am sichtbaren Rand (ab v2.26): iPhone-Safari legt position:fixed an den
+  // Layout-Viewport, der größer sein kann als der sichtbare Bereich (Leiste rutschte unter den Rand). Gemessen wird die
+  // echte Unterkante der Leiste (ohne die schon gesetzte Verschiebung) gegen die sichtbare Unterkante.
+  function vvUnten() {
+    const vv = window.visualViewport, root = document.documentElement; if (!vv) return;
+    const alt = root.style.getPropertyValue('--vvunten');
+    const tabs = document.querySelector('.d2 .tabs');
+    let d = 0;
+    if (tabs && getComputedStyle(tabs).position === 'fixed') {
+      const ae = document.activeElement;
+      const tippt = ae && ae !== document.body && ae.matches && ae.matches('input,textarea,select,[contenteditable="true"]');
+      // Tastatur offen/geht zu (sichtbare Höhe stark verkleinert) oder Zoom: nicht verschieben
+      const tastatur = vv.height < window.innerHeight * 0.75;
+      if (!tippt && !tastatur && vv.scale <= 1.01) {
+        const cur = parseFloat(alt) || 0;
+        d = Math.round(tabs.getBoundingClientRect().bottom + cur - (vv.offsetTop + vv.height));
+      }
+    }
+    const v = Math.max(0, Math.min(200, d)) + 'px';
+    if (alt !== v && !(v === '0px' && !alt)) root.style.setProperty('--vvunten', v);
+  }
+  var vvRaf = 0; function vvBald() { if (window.visualViewport && !vvRaf) vvRaf = requestAnimationFrame(() => { vvRaf = 0; vvUnten(); }); }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', vvBald); window.visualViewport.addEventListener('scroll', vvBald);
+    window.addEventListener('scroll', vvBald, { passive: true }); window.addEventListener('resize', vvBald);
+    window.addEventListener('orientationchange', () => setTimeout(vvBald, 400));
+    document.addEventListener('focusin', vvBald); document.addEventListener('focusout', () => setTimeout(vvBald, 400));
+    setTimeout(vvBald, 500);
+  }
   function drawer(open) { $('#app').classList.toggle('drawer', !!open); }
   // Welches Fenster gerade in #modal offen ist ('data' = Import/Export, 'look' = Aussehen), sonst ''
   function modalArt() { const m = $('#modal'), b = m && !m.classList.contains('hidden') && m.firstElementChild; return (b && b.dataset.art) || ''; }
