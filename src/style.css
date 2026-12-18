@@ -1321,3 +1321,12 @@ textarea.in2.mz{width:100%}
 :root[data-kraeftig] .prevbar{color:rgba(255,255,255,.88)}
 @media (max-width:760px){ .mhead .actions:has(.mhkm){flex-wrap:wrap} .mhead .mhkm{flex:1 1 100%;white-space:normal;justify-content:flex-start} }
 @media (min-width:761px){ .mhead .actions:has(.mhkm){flex-wrap:wrap;justify-content:flex-end;row-gap:6px} .mhead .actions:has(.mhkm) .btn{white-space:nowrap} .mhead:has(.mhkm)>div:first-child{flex-shrink:0} }
+/* Monatskopf bleibt beim Scrollen stehen (ab v2.28.2, Wunsch des Nutzers; Desktop – das Handy hat #mKopf) */
+@media (min-width:761px){
+  #main{--pgb:var(--bg);scroll-padding-top:130px}
+  :root[data-kraeftig] #main{--pgb:var(--pagebg)}
+  #main>.mhead{position:sticky;top:0;z-index:20}
+  .d1 #main>.mhead{background:var(--pgb);box-shadow:0 0 0 34px var(--pgb);clip-path:inset(-26px -34px -10px -34px)}
+  .d2 #main>.mhead{box-shadow:var(--sh),0 -22px 0 12px var(--pgb)}
+  .tabsplit>.tabs.tabs-r{top:calc(var(--mheadh,0px) + 10px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+}

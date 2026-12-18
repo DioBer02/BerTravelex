@@ -697,7 +697,8 @@
       const c1 = String(val(m, 'C' + r) || '').trim().toLowerCase();
       const frei = wd === 'Sa' || wd === 'So' || fill === '#D9D9D9' || fill === '#FFFF99' || !!String(disp(m, 'E' + (r + 1)) || '').trim()
         || c1.startsWith('urlaub') || c1.startsWith('krank');
-      if (frei) { leer.add('W' + r); leer.add('W' + (r + 1)); }
+      // Bereitschaft (z. B. Samstag) ist Arbeit: Tacho wird gedruckt (ab v2.28.2, Wunsch des Nutzers)
+      if (frei && !c1.includes('bereitschaft')) { leer.add('W' + r); leer.add('W' + (r + 1)); }
     } } catch (e) { /* Monat nicht lesbar: nur die Tages-km bleiben leer */ }
     return leer;
   }
@@ -774,12 +775,15 @@
     const sh = ms && ms.offsetHeight && getComputedStyle(ms).position === 'sticky' ? ms.offsetHeight : 0;
     st.setProperty('--mtoph', th + 'px'); st.setProperty('--kopftop', (th + sh) + 'px');
     st.setProperty('--kopfh', (k ? k.offsetHeight : 0) + 'px');
+    // Desktop (ab v2.28.2): Monatskopf steht fest – rechte Reiterleiste bleibt darunter
+    const mh = $('#main>.mhead'); st.setProperty('--mheadh', (mh && mh.offsetParent !== null ? mh.offsetHeight : 0) + 'px');
+    railMessen();
     vvBald();
   }
   function kopfBeobachten() {
     if (!window.ResizeObserver) { kopfMessen(); return; }
     if (!kopfRO) { kopfRO = new ResizeObserver(() => kopfMessen()); const t = $('.mtop'), ms = $('#mStrip'); if (t) kopfRO.observe(t); if (ms) kopfRO.observe(ms); }
-    const k = $('#mKopf');
+    const k = $('#mKopf') || $('#main>.mhead');
     if (kopfEl && kopfEl !== k) kopfRO.unobserve(kopfEl); // alten Kopf nicht weiter beobachten
     if (k && k !== kopfEl) kopfRO.observe(k);
     kopfEl = k;
@@ -1109,6 +1113,21 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const unten = kp && kp.offsetHeight ? kp.offsetHeight + (d2 ? 12 : 30) : 16;
     const h = Math.max(260, Math.floor(window.innerHeight - top - unten));
     wrap.style.setProperty('--tblh', h + 'px'); wrap.classList.add('fit');
+    railMessen();
+  }
+  // Rechte Reiterleiste (Desktop, ab v2.28.2): höchstens so hoch, dass sie auch ganz unten gescrollt nicht unter den
+  // stehenden Monatskopf geschoben wird (Ende von .tabsplit) und nicht unter die Kennzahlenleiste reicht – sonst scrollt sie selbst
+  function railMessen() {
+    const rail = $('#main .tabsplit>.tabs.tabs-r'), main = $('#main'), mh = $('#main>.mhead');
+    if (!rail) return;
+    if (isMobile() || !main || !mh || getComputedStyle(mh).position !== 'sticky') { rail.style.removeProperty('max-height'); return; }
+    const mr = main.getBoundingClientRect(), cs = getComputedStyle(main);
+    const kopfUnten = (parseFloat(cs.paddingTop) || 0) + mh.offsetHeight + 10;
+    const sp = rail.parentElement.getBoundingClientRect();
+    const spUnten = sp.bottom - mr.top + main.scrollTop - Math.max(0, main.scrollHeight - main.clientHeight); // ganz unten gescrollt
+    const kp = $('#kpis'), kpFest = kp && /sticky|fixed/.test(getComputedStyle(kp).position) ? kp.offsetHeight + 12 : 0;
+    const max = Math.floor(Math.min(spUnten, main.clientHeight - kpFest) - kopfUnten - 4);
+    rail.style.maxHeight = Math.max(120, max) + 'px';
   }
   let fitT = null;
   window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitTable, 80); });

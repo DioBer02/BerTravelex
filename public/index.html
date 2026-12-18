@@ -1333,6 +1333,15 @@ textarea.in2.mz{width:100%}
 :root[data-kraeftig] .prevbar{color:rgba(255,255,255,.88)}
 @media (max-width:760px){ .mhead .actions:has(.mhkm){flex-wrap:wrap} .mhead .mhkm{flex:1 1 100%;white-space:normal;justify-content:flex-start} }
 @media (min-width:761px){ .mhead .actions:has(.mhkm){flex-wrap:wrap;justify-content:flex-end;row-gap:6px} .mhead .actions:has(.mhkm) .btn{white-space:nowrap} .mhead:has(.mhkm)>div:first-child{flex-shrink:0} }
+/* Monatskopf bleibt beim Scrollen stehen (ab v2.28.2, Wunsch des Nutzers; Desktop – das Handy hat #mKopf) */
+@media (min-width:761px){
+  #main{--pgb:var(--bg);scroll-padding-top:130px}
+  :root[data-kraeftig] #main{--pgb:var(--pagebg)}
+  #main>.mhead{position:sticky;top:0;z-index:20}
+  .d1 #main>.mhead{background:var(--pgb);box-shadow:0 0 0 34px var(--pgb);clip-path:inset(-26px -34px -10px -34px)}
+  .d2 #main>.mhead{box-shadow:var(--sh),0 -22px 0 12px var(--pgb)}
+  .tabsplit>.tabs.tabs-r{top:calc(var(--mheadh,0px) + 10px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+}
 </style>
 <script>try{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}catch(e){}</script>
 <script>window.RK_SERVER=true</script>
@@ -5124,7 +5133,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       const c1 = String(val(m, 'C' + r) || '').trim().toLowerCase();
       const frei = wd === 'Sa' || wd === 'So' || fill === '#D9D9D9' || fill === '#FFFF99' || !!String(disp(m, 'E' + (r + 1)) || '').trim()
         || c1.startsWith('urlaub') || c1.startsWith('krank');
-      if (frei) { leer.add('W' + r); leer.add('W' + (r + 1)); }
+      // Bereitschaft (z. B. Samstag) ist Arbeit: Tacho wird gedruckt (ab v2.28.2, Wunsch des Nutzers)
+      if (frei && !c1.includes('bereitschaft')) { leer.add('W' + r); leer.add('W' + (r + 1)); }
     } } catch (e) { /* Monat nicht lesbar: nur die Tages-km bleiben leer */ }
     return leer;
   }
@@ -5201,12 +5211,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     const sh = ms && ms.offsetHeight && getComputedStyle(ms).position === 'sticky' ? ms.offsetHeight : 0;
     st.setProperty('--mtoph', th + 'px'); st.setProperty('--kopftop', (th + sh) + 'px');
     st.setProperty('--kopfh', (k ? k.offsetHeight : 0) + 'px');
+    // Desktop (ab v2.28.2): Monatskopf steht fest – rechte Reiterleiste bleibt darunter
+    const mh = $('#main>.mhead'); st.setProperty('--mheadh', (mh && mh.offsetParent !== null ? mh.offsetHeight : 0) + 'px');
+    railMessen();
     vvBald();
   }
   function kopfBeobachten() {
     if (!window.ResizeObserver) { kopfMessen(); return; }
     if (!kopfRO) { kopfRO = new ResizeObserver(() => kopfMessen()); const t = $('.mtop'), ms = $('#mStrip'); if (t) kopfRO.observe(t); if (ms) kopfRO.observe(ms); }
-    const k = $('#mKopf');
+    const k = $('#mKopf') || $('#main>.mhead');
     if (kopfEl && kopfEl !== k) kopfRO.unobserve(kopfEl); // alten Kopf nicht weiter beobachten
     if (k && k !== kopfEl) kopfRO.observe(k);
     kopfEl = k;
@@ -5536,6 +5549,21 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const unten = kp && kp.offsetHeight ? kp.offsetHeight + (d2 ? 12 : 30) : 16;
     const h = Math.max(260, Math.floor(window.innerHeight - top - unten));
     wrap.style.setProperty('--tblh', h + 'px'); wrap.classList.add('fit');
+    railMessen();
+  }
+  // Rechte Reiterleiste (Desktop, ab v2.28.2): höchstens so hoch, dass sie auch ganz unten gescrollt nicht unter den
+  // stehenden Monatskopf geschoben wird (Ende von .tabsplit) und nicht unter die Kennzahlenleiste reicht – sonst scrollt sie selbst
+  function railMessen() {
+    const rail = $('#main .tabsplit>.tabs.tabs-r'), main = $('#main'), mh = $('#main>.mhead');
+    if (!rail) return;
+    if (isMobile() || !main || !mh || getComputedStyle(mh).position !== 'sticky') { rail.style.removeProperty('max-height'); return; }
+    const mr = main.getBoundingClientRect(), cs = getComputedStyle(main);
+    const kopfUnten = (parseFloat(cs.paddingTop) || 0) + mh.offsetHeight + 10;
+    const sp = rail.parentElement.getBoundingClientRect();
+    const spUnten = sp.bottom - mr.top + main.scrollTop - Math.max(0, main.scrollHeight - main.clientHeight); // ganz unten gescrollt
+    const kp = $('#kpis'), kpFest = kp && /sticky|fixed/.test(getComputedStyle(kp).position) ? kp.offsetHeight + 12 : 0;
+    const max = Math.floor(Math.min(spUnten, main.clientHeight - kpFest) - kopfUnten - 4);
+    rail.style.maxHeight = Math.max(120, max) + 'px';
   }
   let fitT = null;
   window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitTable, 80); });
