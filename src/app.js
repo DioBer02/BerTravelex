@@ -2393,7 +2393,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         meld(auf ? null : false, !auf ? '⚠ Mail-Programm ließ sich nicht öffnen – bitte einen anderen Weg wählen.'
           : url ? (mailtoMitAnhang.ohneText ? 'Die neue E-Mail öffnet sich mit Empfängern – der Text war zu lang für den Link und ist kopiert (in der E-Mail Strg+V). leoBerMail hängt das PDF selbst an, dann „Senden“. Öffnet sich nichts? „Anderer Weg“ wählen.'
             : 'Die neue E-Mail öffnet sich mit Empfängern und Text – leoBerMail hängt das PDF selbst an, dann „Senden“. Anderes Mail-Programm: PDF bitte anhängen. Öffnet sich nichts? „Anderer Weg“ wählen.')
-          : 'Das Mail-Programm öffnet eine neue E-Mail mit Empfängern und Text – das PDF bitte anhängen, dann „Senden“. Öffnet sich nichts? „Anderer Weg“ wählen.');
+          : (!echtArt && anhangMoeglich() ? '⚠ Das PDF konnte nicht für leoBerMail bereitgestellt werden (Verbindung?). ' : '') + 'Das Mail-Programm öffnet eine neue E-Mail mit Empfängern und Text – das PDF bitte anhängen, dann „Senden“. Öffnet sich nichts? „Anderer Weg“ wählen.');
       };
       go.onclick = () => { state.ui.mailWeg2 = weg; save(); oeffnen(true); };
       const aktiv = () => !navigator.userActivation || navigator.userActivation.isActive;

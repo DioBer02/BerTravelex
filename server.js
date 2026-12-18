@@ -110,8 +110,9 @@ function anhangAbholen(res, id, m) {
   if (m === 'OPTIONS') return send(res, 204, '', cors);
   anhangAufraeumen();
   const a = ANHAENGE.get(id);
-  if (!a) return json(res, 404, { error: 'Abholadresse abgelaufen', code: 'not_found' }, cors);
+  if (!a) { console.log('E-Mail-Anhang: Abholadresse unbekannt oder abgelaufen'); return json(res, 404, { error: 'Abholadresse abgelaufen', code: 'not_found' }, cors); }
   a.n++;
+  console.log(`E-Mail-Anhang abgeholt (${a.n}/5)`);
   const ascii = a.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '');
   return send(res, 200, a.buf, Object.assign({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(a.name)}`, 'X-Content-Type-Options': 'nosniff' }, cors));
 }
@@ -377,6 +378,7 @@ async function handle(req, res) {
     anhangPlatz(buf.length);
     const id = crypto.randomBytes(32).toString('base64url');
     ANHAENGE.set(id, { buf, name, bis: Date.now() + ANHANG_MS, n: 0 });
+    console.log(`E-Mail-Anhang bereitgestellt (${Math.round(buf.length / 1024)} KB, ${ANHAENGE.size} im Speicher)`); // nie die Id protokollieren
     return json(res, 200, { id, pfad: '/api/anhang/' + id, gueltigMin: ANHANG_MS / 60000 });
   }
   if (p === '/api/me') {
