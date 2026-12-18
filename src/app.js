@@ -2042,16 +2042,17 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const e = state.einst || {}, l = [];
     for (const [k, v] of Object.entries(e)) { const m = /^(an|cc|bcc)_[0-9a-f]{8}$/.exec(k); if (m && v && typeof v.a === 'string' && MAIL_RE.test(v.a)) l.push({ k, a: v.a, i: +v.i || 0, t: m[1] }); }
     if (Array.isArray(e.an)) e.an.forEach((a, i) => { if (typeof a === 'string' && MAIL_RE.test(a)) l.push({ k: null, a, i: -1e15 + i, t: 'an' }); }); // nur zur Sicherheit (Testfassung)
-    const seen = new Set();
-    return l.sort((x, y) => x.i - y.i || (x.a < y.a ? -1 : 1)).filter(x => { const lc = x.a.toLowerCase(); if (seen.has(lc)) return false; seen.add(lc); return true; });
+    const RANG = { bcc: 0, cc: 1, an: 2 }, best = new Map();
+    for (const x of l) { const lc = x.a.toLowerCase(), b = best.get(lc); if (!b || RANG[x.t] < RANG[b.t] || (RANG[x.t] === RANG[b.t] && x.i < b.i)) best.set(lc, x); }
+    return [...best.values()].sort((x, y) => x.i - y.i || (x.a < y.a ? -1 : x.a > y.a ? 1 : 0));
   };
   const mailAn = () => mailEintraege().map(x => x.a);
   // feste Empfänger nach Art (ab v2.35, Wunsch des Nutzers: „immer an die gleichen Empfänger – fest einstellen“)
   const MAIL_ARTEN = [['an', 'An'], ['cc', 'Cc'], ['bcc', 'Bcc']];
   const mailZiel = () => { const z = { an: [], cc: [], bcc: [] }; for (const x of mailEintraege()) z[x.t].push(x.a); return z; };
-  const mailKopie = z => (z.an.length ? z.an : z.cc).join(', ');
-  const mailRest = z => [z.an.length && z.cc.length ? 'Cc: ' + z.cc.join(', ') : '', z.bcc.length ? 'Bcc: ' + z.bcc.join(', ') : ''].filter(Boolean).join(' · ');
-  const mailFeld = z => z.an.length ? '„An“' : '„Cc“';
+  const mailKopie = z => (z.an.length ? z.an : z.cc.length ? z.cc : z.bcc).join(', ');
+  const mailRest = z => [z.an.length && z.cc.length ? 'Cc: ' + z.cc.join(', ') : '', z.bcc.length && (z.an.length || z.cc.length) ? 'Bcc: ' + z.bcc.join(', ') : ''].filter(Boolean).join(' · ');
+  const mailFeld = z => z.an.length ? '„An“' : z.cc.length ? '„Cc“' : '„Bcc“';
   const mailZielText = z => MAIL_ARTEN.filter(([t]) => z[t].length).map(([t, n]) => n + ': ' + z[t].join(', ')).join(' · ');
   function mailArtSetzen(a, t) {
     const e = Object.assign({}, state.einst || {}), lc = a.toLowerCase();
@@ -3261,7 +3262,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       }
       if (s.images && typeof s.images === 'object') for (const [rid, url] of Object.entries(s.images)) { if (/^[a-z0-9]{4,40}$/.test(rid) && typeof url === 'string' && IMG_RE.test(url)) { try { await putImage(rid, url); } catch (e) { /* Bild fehlt dann */ } } }
       if (s.odo && typeof s.odo === 'object') { state.odo = state.odo || {}; for (const [ym, d] of Object.entries(s.odo)) if (/^\d{4}-\d{2}$/.test(ym) && d && typeof d === 'object') state.odo[ym] = Object.assign({}, state.odo[ym] || {}, d); }
-      if (s.einst && typeof s.einst === 'object' && !Array.isArray(s.einst)) { state.einst = state.einst || {}; for (const [k, v] of Object.entries(s.einst)) if (state.einst[k] === undefined) state.einst[k] = v; } // eigene Einstellungen haben Vorrang
+      if (s.einst && typeof s.einst === 'object' && !Array.isArray(s.einst)) { state.einst = state.einst || {}; const da = new Set(mailEintraege().map(x => x.a.toLowerCase())); for (const [k, v] of Object.entries(s.einst)) { if (state.einst[k] !== undefined) continue; if (/^(an|cc|bcc)_/.test(k)) { const lc = v && typeof v.a === 'string' ? v.a.toLowerCase() : ''; if (!lc || da.has(lc)) continue; da.add(lc); } state.einst[k] = v; } } // eigene Einstellungen haben Vorrang (auch die Art An/Cc/Bcc einer schon vorhandenen Adresse)
       applyOdo();
       state.current = s.years[s.current] ? String(s.current) : ys[ys.length - 1];
       state.ui = Object.assign({ tab: 'reise' }, state.ui, { view: 'month' });
