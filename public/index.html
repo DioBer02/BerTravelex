@@ -6582,7 +6582,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   async function kopieren(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } }
   function openMailDialog() {
     const m = state.ui.month, modal = $('#modal');
-    const desk = !isMobile(), teilen = !desk && kannTeilen();
+    const desk = !grobZeiger(), teilen = !desk && kannTeilen();
     modal.innerHTML = `<div class="mbox mailbox" data-art="mail">
 <h2>✉ Ausdruck per E-Mail senden</h2>
 <div class="grp"><div class="gl">Empfänger <span class="muted small">– bleiben gespeichert (alle Geräte)</span></div>
@@ -6683,12 +6683,14 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
             const link = mailtoLink(an, betr, text);
             if (link.length > 1900) kopieren(text); // sehr lange Links schneiden manche Programme ab
             // im Artefakt die neue E-Mail noch im selben Klick öffnen (nach dem Speichern blockiert der Browser das Fenster)
+            // nur im claude.ai-Artefakt vorher (die eigene App stellt window.claude ebenfalls bereit; window.open verbraucht dort den Klick für den Speichern-Dialog)
+            const echtArt = ARTIFACT && !window.BT_SHIM;
             let offen = true;
-            if (ARTIFACT) { try { offen = !!window.open(link, '_blank'); } catch (e) { offen = false; } }
-            const gesp = await pdfSichern(pdf, { download: true });
-            if (gesp !== true && gesp !== 'teilen') { if (ARTIFACT && !offen) toast('Mail-Programm ließ sich nicht öffnen – „Empfänger kopieren“ und E-Mail selbst anlegen.', true); return; }
-            if (!ARTIFACT) { try { location.href = link; } catch (e) { offen = false; } }
-            toast(offen ? 'PDF gespeichert – in der neuen E-Mail anhängen.' : 'PDF gespeichert. Mail-Programm ließ sich nicht öffnen – „Empfänger kopieren“ und E-Mail selbst anlegen.', !offen);
+            if (echtArt) { try { offen = !!window.open(link, '_blank'); } catch (e) { offen = false; } }
+            const gesp = await pdfSichern(pdf, { download: true }); // Abbrechen verhindert die E-Mail nicht
+            if (!echtArt) { try { location.href = link; } catch (e) { offen = false; } }
+            const ok = gesp === true || gesp === 'teilen';
+            toast(!offen ? 'Mail-Programm ließ sich nicht öffnen – „Empfänger kopieren“ und E-Mail selbst anlegen.' : ok ? 'PDF gespeichert – in der neuen E-Mail anhängen.' : 'Neue E-Mail geöffnet – PDF nicht gespeichert („PDF speichern …“).', !offen);
           }
         };
       });
@@ -6710,10 +6712,15 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   // PDF über einen Speichern-Dialog sichern: PC (Chrome/Edge) „Speichern unter“ (showSaveFilePicker), Handy/Tablet Teilen-Menü („In Dateien sichern“),
   // sonst Download (Firefox/Safari fragen je nach Einstellung nach dem Ort) bzw. im claude.ai-Artefakt dessen Speichern-Abfrage.
   // Ergebnis: true (gespeichert) | 'teilen' (Teilen-Menü übergeben) | 'abbruch' | 'klick' (braucht einen frischen Klick, nur ohne download:true)
+  const grobZeiger = () => { try { return matchMedia('(pointer: coarse)').matches; } catch (e) { return isMobile(); } }; // Handy/Tablet (auch iPad, quer)
   async function pdfSichern(pdf, { download = false } = {}) {
     const artefakt = ARTIFACT && !window.BT_SHIM; // eigene App stellt window.claude ebenfalls bereit
     const file = () => new File([pdf.blob], pdf.name, { type: 'application/pdf' });
-    if (!artefakt && !isMobile() && typeof window.showSaveFilePicker === 'function') {
+    if (!artefakt && grobZeiger() && kannTeilen()) {
+      try { await navigator.share({ files: [file()], title: pdf.name }); return 'teilen'; }
+      catch (e) { if (e && e.name === 'AbortError') return 'abbruch'; if (!download) return 'klick'; }
+    }
+    if (!artefakt && typeof window.showSaveFilePicker === 'function') {
       try {
         const h = await window.showSaveFilePicker({ suggestedName: pdf.name, types: [{ description: 'PDF-Dokument', accept: { 'application/pdf': ['.pdf'] } }] });
         const w = await h.createWritable(); await w.write(pdf.blob); await w.close(); return true;
@@ -6724,10 +6731,6 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         // sonst: Download wie bisher
       }
     }
-    if (!artefakt && isMobile() && kannTeilen()) {
-      try { await navigator.share({ files: [file()], title: pdf.name }); return 'teilen'; }
-      catch (e) { if (e && e.name === 'AbortError') return 'abbruch'; if (!download) return 'klick'; }
-    }
     return (await saveFile(pdf.name, pdf.blob)) ? true : 'abbruch';
   }
   // Klick auf „E-Mail“: mit hinterlegten Empfängern sofort PDF (offener Monat, Seite 1+2, Belege) → Speichern-Dialog (PC) → Mail-App; sonst der Dialog
@@ -6736,7 +6739,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const an0 = mailAn();
     if (!an0.length) { openMailDialog(); return; }
     { const ae = document.activeElement; if (ae && ae.classList && (ae.classList.contains('in') || (ae.classList.contains('in2') && ae.dataset.iref))) ae.blur(); }
-    const m = state.ui.month || MONTHS[0], modal = $('#modal'), desk = !isMobile(), teilen = !desk && kannTeilen();
+    const m = state.ui.month || MONTHS[0], modal = $('#modal'), desk = !grobZeiger(), teilen = !desk && kannTeilen();
     const wer = an0.length === 1 ? an0[0] : an0.length + ' Empfänger';
     const echtArt = ARTIFACT && !window.BT_SHIM; // claude.ai-Artefakt (die eigene App stellt window.claude ebenfalls bereit)
     modal.innerHTML = `<div class="mbox mailbox mlschnell" data-art="mailschnell">
@@ -6768,7 +6771,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         sp.className = 'mlst' + (r === true ? ' ok' : '');
         sp.textContent = r === true ? '✓ PDF gespeichert.' : r === 'teilen' ? '✓ An das Teilen-Menü übergeben („In Dateien sichern“).'
           : r === 'abbruch' ? 'PDF nicht gespeichert – „PDF speichern …“ wählen, wenn du es behalten möchtest.'
-          : desk ? 'Zum Speichern „PDF speichern …“ klicken.' : 'Zum Speichern „PDF speichern …“ tippen → „In Dateien sichern“.';
+          : desk ? 'Zum Speichern „PDF speichern …“ klicken.' : teilen ? 'Zum Speichern „PDF speichern …“ tippen → „In Dateien sichern“.' : 'Zum Speichern „PDF speichern …“ tippen.';
       };
       let spLaeuft = false;
       const sichern = async (opts) => { if (spLaeuft) return; spLaeuft = true; try { spZeig(await pdfSichern(pdf, opts)); } catch (e) { console.error(e); sp.className = 'mlst err'; sp.textContent = '⚠ PDF konnte nicht gespeichert werden.'; } finally { spLaeuft = false; } };
@@ -6804,8 +6807,10 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       go.onclick = () => oeffnen(true);
       const aktiv = !navigator.userActivation || navigator.userActivation.isActive;
       if (desk) {
-        // PC: erst der Speichern-Dialog (braucht die noch gültige Benutzeraktion des Klicks), dann der Mail-Entwurf
-        if (aktiv || echtArt) await sichern({}); else spZeig('klick');
+        // PC: erst der Speichern-Dialog (braucht die noch gültige Benutzeraktion des Klicks), dann der Mail-Entwurf.
+        // Ohne „Speichern unter“ (Firefox/Safari: Download ohne Rückfrage) nur per Knopf – nie automatisch in den Download-Ordner.
+        const dialogDa = echtArt || typeof window.showSaveFilePicker === 'function';
+        if (dialogDa && (aktiv || echtArt)) await sichern({}); else spZeig('klick');
         if (offen()) {
           if (weg === 'eml' || !echtArt) await oeffnen(false);
           else info.textContent = 'Bitte „Mail-Programm öffnen“ klicken.'; // im Artefakt öffnet mailto nur im Klick
@@ -6813,8 +6818,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       } else {
         // Handy/Tablet: zuerst die Mail (Teilen braucht die Benutzeraktion), Speichern per Knopf (Teilen-Menü → „In Dateien sichern“)
         spZeig('klick');
-        if (weg === 'teilen' ? aktiv : !echtArt) { if (offen()) await oeffnen(false); }
-        else info.textContent = weg === 'teilen' ? 'Bitte „An Mail-App übergeben“ tippen.' : 'Bitte „Mail-Programm öffnen“ tippen.';
+        if (weg === 'teilen' && aktiv) { if (offen()) await oeffnen(false); }
+        else info.textContent = weg === 'teilen' ? 'Bitte „An Mail-App übergeben“ tippen.' : 'Erst „PDF speichern …“, dann „Mail-Programm öffnen“ tippen (PDF in der E-Mail anhängen).';
       }
       if (box.isConnected) (weg === 'teilen' && !/✓/.test(info.textContent) ? go : desk ? go : spK).focus({ preventScroll: true });
     })();
