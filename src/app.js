@@ -2339,12 +2339,12 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       if (weg === 'teilen' ? aktiv : weg === 'eml' || !ARTIFACT) {
         if (offen()) await oeffnen(false);
         if (weg === 'eml') {
-          await st.speichern(); // PDF aufs Gerät erst nach dem Entwurf (im Artefakt nicht zwei Speichern-Abfragen zugleich)
-          if (window.BT_SHIM && box.isConnected) info.insertAdjacentHTML('beforeend', '<div class="muted small">Fehlt eine Datei im Download-Ordner? Fragt der Browser nach „mehrere Dateien herunterladen“, bitte „Zulassen“.</div>');
+          if (st.geraet === 'warte') await st.speichern(); // PDF aufs Gerät erst nach dem Entwurf (im Artefakt nicht zwei Speichern-Abfragen zugleich); iPad: nur per Knopf
+          if (st.geraet === true && !(ARTIFACT && !window.BT_SHIM) && box.isConnected) info.insertAdjacentHTML('beforeend', '<div class="muted small">Fehlt eine Datei im Download-Ordner? Fragt der Browser nach „mehrere Dateien herunterladen“, bitte „Zulassen“.</div>');
         }
       } else {
         info.textContent = weg === 'teilen' ? 'Bitte „An Mail-App übergeben“ tippen.' : 'Bitte „Mail-Programm öffnen“ klicken.';
-        if (weg === 'eml') st.speichern();
+        if (st.geraet === 'warte') st.speichern();
       }
     })();
   }
