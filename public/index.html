@@ -1396,6 +1396,9 @@ textarea.in2.mz{width:100%}
 .mlkarte .mlfeld{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);width:100%;box-sizing:border-box;resize:vertical}
 .mlschnell .mlziel{margin:2px 0 4px;overflow-wrap:anywhere}
 .mlschnell .mact .link+.link{margin-left:12px}
+#pdfOrt .ortzeile{margin:8px 0 10px;word-break:break-word}
+#pdfOrt .row{display:flex;gap:8px;flex-wrap:wrap}
+#pdfOrt [hidden]{display:none!important}
 </style>
 <script>try{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}catch(e){}</script>
 <script>window.RK_SERVER=true</script>
@@ -5322,7 +5325,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.36';
+  const APP_VERSION = 'v2.37';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -6589,6 +6592,31 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     k.classList.add('fund'); setTimeout(() => k.classList.remove('fund'), 1800);
     const n = $('.mlneu', k); if (n && !mailAn().length) n.focus({ preventScroll: true });
   }
+  async function pdfOrtKarte(k) {
+    const name = $('#pdfOrtName', k), wahl = $('#pdfOrtWahl', k), weg = $('#pdfOrtWeg', k);
+    if (!ordnerMoeglich()) {
+      name.textContent = 'Auf diesem Gerät nicht möglich – nur am PC in Chrome oder Edge. Hier kommt der Speichern-Dialog.';
+      wahl.hidden = weg.hidden = true; return;
+    }
+    const zeigen = async () => {
+      const h = await ordnerHolen();
+      if (!k.isConnected) return;
+      weg.hidden = !h;
+      if (!h) { name.className = 'muted'; name.textContent = 'Kein Ordner gewählt – es kommt der Speichern-Dialog.'; return; }
+      const p = await ordnerRecht(h, false);
+      name.className = '';
+      name.innerHTML = `📁 <b>${esc(h.name)}</b>` + (p === 'granted' ? ' <span class="muted small">✓ bereit</span>' : ' <span class="muted small">– der Browser fragt beim ersten Speichern einmal nach dem Zugriff</span>');
+    };
+    wahl.onclick = async () => {
+      let h;
+      try { h = await window.showDirectoryPicker({ id: 'bt-pdf', mode: 'readwrite', startIn: 'documents' }); }
+      catch (e) { if (!(e && e.name === 'AbortError')) toast('Ordner konnte nicht gewählt werden.', true); return; }
+      try { await ordnerSetzen(h); } catch (e) { toast('Ordner konnte nicht gemerkt werden.', true); return; }
+      toast(`PDFs werden in „${h.name}“ gespeichert.`); zeigen();
+    };
+    weg.onclick = async () => { try { await ordnerSetzen(null); } catch (e) { /* egal */ } toast('Kein fester Ordner mehr – es kommt wieder der Speichern-Dialog.'); zeigen(); };
+    zeigen();
+  }
   const mailVon = () => { const v = state.einst && typeof state.einst.von === 'string' ? state.einst.von.trim() : ''; return MAIL_RE.test(v) ? v : ''; };
   const mailText = () => (state.einst && typeof state.einst.text === 'string') ? state.einst.text : MAIL_TEXT0;
   function mailDazu(liste) {
@@ -6743,7 +6771,7 @@ ${MLED_HTML('ml')}</div>
           if (w !== 'pdf' && !an.length) { toast('Bitte zuerst eine E-Mail-Adresse hinterlegen.', true); neu.focus(); return; }
           if (['teilen', 'eml', 'mailto'].includes(w)) { state.ui.mailWeg = w; save(); }
           if (w === 'kopie') { toast((await kopieren(adr) ? `Kopiert (für ${mailFeld(z)}): ${adr}` : 'Kopieren nicht möglich: ' + adr) + (rest ? ' – zusätzlich eintragen: ' + rest : ''), false); return; }
-          if (w === 'pdf') { const r = await pdfSichern(pdf, { download: true }); if (r === true) toast('PDF gespeichert.'); else if (r === 'teilen') toast('Im Teilen-Menü „In Dateien sichern“ wählen.'); return; }
+          if (w === 'pdf') { const r = await pdfSichern(pdf, { download: true }); if (r === 'ordner') toast('PDF gespeichert: ' + ordnerText()); else if (r === true) toast('PDF gespeichert.' + (pdfSichern.ordnerFehler ? ' (' + pdfSichern.ordnerFehler + ')' : '')); else if (r === 'teilen') toast('Im Teilen-Menü „In Dateien sichern“ wählen.'); return; }
           if (w === 'teilen') {
             const kp = kopieren(adr); // im selben Klick wie das Teilen (iPhone)
             try {
@@ -6777,11 +6805,11 @@ ${MLED_HTML('ml')}</div>
               try { url = await anhangVorbereiten(pdf, true); location.href = mailtoMitAnhang(link, url, z, betr, text); } catch (e) { offen = false; }
               finally { b.textContent = alt; }
             }
-            const ok = gesp === true || gesp === 'teilen';
+            const ok = gesp === true || gesp === 'teilen' || gesp === 'ordner';
             const ohneText = url && mailtoMitAnhang.ohneText ? ' Der Text war zu lang für den Link – er ist kopiert: in der E-Mail einfügen (Strg+V).' : '';
             toast(!offen ? 'Mail-Programm ließ sich nicht öffnen – „Empfänger kopieren“ und E-Mail selbst anlegen.'
               : url ? 'Neue E-Mail geöffnet – leoBerMail hängt das PDF selbst an, anderes Mail-Programm: PDF anhängen.' + ohneText
-              : ok ? 'PDF gespeichert – in der neuen E-Mail anhängen.' : 'Neue E-Mail geöffnet – PDF nicht gespeichert („PDF speichern …“).', !offen);
+              : ok ? (gesp === 'ordner' ? 'PDF gespeichert: ' + ordnerText() + ' – in der neuen E-Mail anhängen.' : 'PDF gespeichert – in der neuen E-Mail anhängen.') : 'Neue E-Mail geöffnet – PDF nicht gespeichert („PDF speichern …“).', !offen);
             } finally { delete b.dataset.mt; }
           }
         };
@@ -6803,12 +6831,57 @@ ${MLED_HTML('ml')}</div>
   // keine automatische Ablage in Cloud/Download-Ordner) ----------------
   // PDF über einen Speichern-Dialog sichern: PC (Chrome/Edge) „Speichern unter“ (showSaveFilePicker), Handy/Tablet Teilen-Menü („In Dateien sichern“),
   // sonst Download (Firefox/Safari fragen je nach Einstellung nach dem Ort) bzw. im claude.ai-Artefakt dessen Speichern-Abfrage.
-  // Ergebnis: true (gespeichert) | 'teilen' (Teilen-Menü übergeben) | 'abbruch' | 'klick' (braucht einen frischen Klick, nur ohne download:true)
+  // Ergebnis: true (gespeichert) | 'ordner' (im festen Ordner, ab v2.37) | 'teilen' (Teilen-Menü übergeben) | 'abbruch' | 'klick' (braucht einen frischen Klick, nur ohne download:true)
   // Handy/Tablet = iOS/Android (auch iPad, quer) – nicht nach Fensterbreite oder Touch: Windows-Tablets haben „Speichern unter“ und Outlook, aber kein „In Dateien sichern“
   const grobZeiger = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // ---- Fester PDF-Speicherort (ab v2.37, Wunsch des Nutzers: „in den Einstellungen soll auch das Verzeichnis für den PDF-Speicherort angegeben
+  // werden; hier wird dann automatisch „RK Monat Jahr“ abgespeichert“): nur am PC in Chrome/Edge (showDirectoryPicker), nicht im claude.ai-Artefakt.
+  // Der Ordner gilt je Gerät/Browser: Zugriffsrecht (FileSystemDirectoryHandle) in der eigenen IndexedDB 'bt-ordner', nie im Sync oder in der Sicherung.
+  const ordnerMoeglich = () => !(ARTIFACT && !window.BT_SHIM) && !grobZeiger() && typeof window.showDirectoryPicker === 'function';
+  let ordnerDbP = null;
+  function ordnerDb() {
+    if (ordnerDbP) return ordnerDbP;
+    ordnerDbP = new Promise((res, rej) => { try { const r = indexedDB.open('bt-ordner', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } });
+    ordnerDbP.catch(() => { ordnerDbP = null; });
+    return ordnerDbP;
+  }
+  async function ordnerOp(mode, fn) {
+    const db = await ordnerDb();
+    return new Promise((res, rej) => { const tx = db.transaction('h', mode); const rq = fn(tx.objectStore('h')); tx.oncomplete = () => res(rq ? rq.result : undefined); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); });
+  }
+  const ordnerHolen = async () => { if (!ordnerMoeglich()) return null; try { const h = await ordnerOp('readonly', st => st.get('pdf')); return h && h.kind === 'directory' ? h : null; } catch (e) { return null; } };
+  const ordnerSetzen = h => ordnerOp('readwrite', st => (h ? st.put(h, 'pdf') : st.delete('pdf')));
+  async function ordnerRecht(h, fragen) {
+    try {
+      let p = await h.queryPermission({ mode: 'readwrite' });
+      if (p !== 'granted' && fragen && (!navigator.userActivation || navigator.userActivation.isActive)) p = await h.requestPermission({ mode: 'readwrite' });
+      return p;
+    } catch (e) { return 'denied'; }
+  }
+  // Dateiname im Ordner: „RK - Dezember 2026.pdf“ (aus „RK - 2026 - Dezember.pdf“; ganzes Jahr bleibt „RK - 2026.pdf“) – gleicher Monat überschreibt
+  const ordnerName = n => { const m = /^RK - (\d{4}) - (.+)\.pdf$/.exec(n); return (m ? `RK - ${m[2]} ${m[1]}.pdf` : n).replace(/[\\/:*?"<>|]+/g, ' '); };
+  // Ergebnis: 'ordner' (gespeichert, Name in pdfSichern.zuletzt) | null (kein Ordner/kein Recht → Speichern-Dialog wie bisher)
+  async function ordnerSchreiben(pdf) {
+    pdfSichern.ordnerFehler = '';
+    const h = await ordnerHolen(); if (!h) return null;
+    if (await ordnerRecht(h, true) !== 'granted') { pdfSichern.ordnerFehler = `Kein Schreibrecht für „${h.name}“`; return null; }
+    const datei = ordnerName(pdf.name);
+    try {
+      const fh = await h.getFileHandle(datei, { create: true });
+      const w = await fh.createWritable(); await w.write(pdf.blob); await w.close();
+      pdfSichern.zuletzt = { ordner: h.name, datei };
+      return 'ordner';
+    } catch (e) {
+      console.warn('PDF-Ordner', e);
+      pdfSichern.ordnerFehler = e && e.name === 'NotFoundError' ? `Ordner „${h.name}“ nicht gefunden` : `Speichern in „${h.name}“ nicht möglich`;
+      return null;
+    }
+  }
+  const ordnerText = () => pdfSichern.zuletzt ? `„${pdfSichern.zuletzt.datei}“ in „${pdfSichern.zuletzt.ordner}“` : '';
   async function pdfSichern(pdf, { download = false } = {}) {
     const artefakt = ARTIFACT && !window.BT_SHIM; // eigene App stellt window.claude ebenfalls bereit
     const file = () => new File([pdf.blob], pdf.name, { type: 'application/pdf' });
+    if (ordnerMoeglich()) { const o = await ordnerSchreiben(pdf); if (o) return o; }
     if (!artefakt && grobZeiger() && kannTeilen()) {
       try { await navigator.share({ files: [file()], title: pdf.name }); return 'teilen'; }
       catch (e) { if (e && e.name === 'AbortError') return 'abbruch'; if (!download) return 'klick'; }
@@ -6886,8 +6959,9 @@ ${MLED_HTML('ml')}</div>
       wegZeig();
       if (weg === 'mailto') anhangVorbereiten(pdf); // läuft während des Speichern-Dialogs
       const spZeig = r => {
-        sp.className = 'mlst' + (r === true || r === 'teilen' ? ' ok' : '');
-        sp.textContent = r === true ? '✓ PDF gespeichert.' : r === 'teilen' ? '✓ An das Teilen-Menü übergeben („In Dateien sichern“).'
+        sp.className = 'mlst' + (r === true || r === 'teilen' || r === 'ordner' ? ' ok' : '');
+        const of = pdfSichern.ordnerFehler ? ` (${pdfSichern.ordnerFehler} – „Speichern unter“ benutzt)` : '';
+        sp.textContent = r === 'ordner' ? '✓ Gespeichert: ' + ordnerText() + '.' : r === true ? '✓ PDF gespeichert.' + of : r === 'teilen' ? '✓ An das Teilen-Menü übergeben („In Dateien sichern“).'
           : r === 'abbruch' ? 'PDF nicht gespeichert – „PDF speichern …“ wählen, wenn du es behalten möchtest.'
           : desk ? 'Zum Speichern „PDF speichern …“ klicken.' : teilenDa ? 'Zum Speichern „PDF speichern …“ tippen → „In Dateien sichern“.' : 'Zum Speichern „PDF speichern …“ tippen.';
       };
@@ -6945,7 +7019,9 @@ ${MLED_HTML('ml')}</div>
         // PC: erst der Speichern-Dialog (braucht die noch gültige Benutzeraktion des Klicks), dann die Mail.
         // Ohne „Speichern unter“ (Firefox/Safari: Download ohne Rückfrage) nur per Knopf – nie automatisch in den Download-Ordner.
         const dialogDa = echtArt || typeof window.showSaveFilePicker === 'function';
-        if (dialogDa && (aktiv() || echtArt)) await sichern({}); else spZeig('klick');
+        // fester Ordner mit erteiltem Schreibrecht braucht keine Benutzeraktion mehr (ab v2.37)
+        const oh = await ordnerHolen(), frei = !!oh && await ordnerRecht(oh, false) === 'granted';
+        if (frei || (dialogDa && (aktiv() || echtArt))) await sichern({}); else spZeig('klick');
         await auto();
       } else {
         // Handy/Tablet: zuerst die Mail (Teilen braucht die Benutzeraktion), Speichern per Knopf (Teilen-Menü → „In Dateien sichern“)
@@ -7083,6 +7159,12 @@ ${MLED_HTML('ml')}</div>
   <label style="margin-top:12px">Absender <span class="muted small">– Konto, über das leoBerMail sendet (leer = wie in leoBerMail eingestellt)</span><input type="email" id="mlStVon" class="mlfeld" placeholder="name@firma.de" autocomplete="email" inputmode="email" spellcheck="false" maxlength="254"></label>
   <label style="margin-top:12px">Nachricht<textarea id="mlStText" class="mlfeld" rows="4" maxlength="2000" aria-label="Nachricht"></textarea></label>
 </div>
+${ARTIFACT && !window.BT_SHIM ? '' : `<div class="card form mlkarte" id="pdfOrt">
+  <h3>📁 PDF-Speicherort <span class="muted">– nur dieses Gerät</span></h3>
+  <p class="muted small">Beim Klick auf „E-Mail“ wird das PDF ohne Rückfrage in diesem Ordner gespeichert, z. B. „RK - Dezember 2026.pdf“ (derselbe Monat wird überschrieben). Ohne Ordner kommt der Speichern-Dialog.</p>
+  <div class="ortzeile"><span id="pdfOrtName" class="muted">…</span></div>
+  <div class="row"><button type="button" class="btn sm" id="pdfOrtWahl">Ordner wählen …</button><button type="button" class="btn sm ghost" id="pdfOrtWeg">Entfernen</button></div>
+</div>`}
 <div class="card">
   <h3>Feiertage <span class="muted">– mit Schalter bestätigen (entspricht „x“)</span></h3>
   <table class="hol"><thead><tr><th>Datum</th><th>Feiertag</th><th>Eintrag in der Abrechnung</th><th class="c">aktiv</th></tr></thead><tbody>${hol}</tbody></table>
@@ -7090,6 +7172,7 @@ ${MLED_HTML('ml')}</div>
 <div class="card danger"><h3>Jahr ${esc(state.current)} löschen</h3><p class="muted">Entfernt alle Einträge, Stammdaten und Belege dieses Jahres – auch auf allen verbundenen Geräten. Vorher am besten eine Datensicherung speichern.</p><button class="btn sm" id="delYear">🗑 Jahr ${esc(state.current)} löschen …</button></div>`;
     $('#delYear').onclick = () => deleteYear(state.current);
     mailEditor($('#mlSt', main));
+    if ($('#pdfOrt', main)) pdfOrtKarte($('#pdfOrt', main));
     { const vf = $('#mlStVon', main); vf.value = mailVon(); vf.onchange = () => {
         const v = vf.value.trim();
         if (v && !MAIL_RE.test(v)) { toast('Keine gültige E-Mail-Adresse.', true); vf.value = mailVon(); return; }

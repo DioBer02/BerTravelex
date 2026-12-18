@@ -1384,3 +1384,6 @@ textarea.in2.mz{width:100%}
 .mlkarte .mlfeld{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);width:100%;box-sizing:border-box;resize:vertical}
 .mlschnell .mlziel{margin:2px 0 4px;overflow-wrap:anywhere}
 .mlschnell .mact .link+.link{margin-left:12px}
+#pdfOrt .ortzeile{margin:8px 0 10px;word-break:break-word}
+#pdfOrt .row{display:flex;gap:8px;flex-wrap:wrap}
+#pdfOrt [hidden]{display:none!important}
