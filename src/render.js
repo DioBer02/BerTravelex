@@ -294,7 +294,7 @@
     const offX = MARGIN.l + ((PAGE_W - MARGIN.l - MARGIN.r) - W) / 2 - HALF_PEN;
     const offY = MARGIN.t + ((PAGE_H - MARGIN.t - MARGIN.b) - H) / 2 - HALF_PEN;
     const dl = { offX, offY, W, H, fills: [], texts: [], borders: [], hits: [], img: null };
-    // opts.leer: Zellen, die im Ausdruck leer bleiben (Wert zählt in Formeln weiter, z. B. Tacho und gefahrene km an freien Tagen (kmDruckLeer in app.js))
+    // opts.leer: Zellen, die im Ausdruck leer bleiben (Wert zählt in Formeln weiter, z. B. gefahrene km je Tag – nur die Summe wird gedruckt; Tacho an freien Tagen, siehe kmDruckLeer in app.js)
     const leer = ref => !!(opts.leer && opts.leer.has(ref));
     // größte Schrift je Zeile (alle Spalten des Blatts, beide Seiten) für unten ausgerichteten Text
     const rowMax = [];
