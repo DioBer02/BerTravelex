@@ -377,7 +377,7 @@
     if (state.current && !MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+state.current);
     if (touched.has(state.current) || !wb) rebuild();
     const a = document.activeElement;
-    if (a && a.classList && (a.classList.contains('in') || a.classList.contains('in2') || a.classList.contains('cein'))) { refreshMonth(); renderSide(); }
+    if (a && a.classList && (a.classList.contains('in') || a.classList.contains('in2') || a.classList.contains('cein') || a.classList.contains('ulin'))) { refreshMonth(); renderSide(); }
     else if (!$('#scan.open')) render(); else renderSide();
   }
   function cloudFlush() {
@@ -1737,6 +1737,60 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   // (Feiertag, Urlaub, Krank, Frei mit Zeitkonto). Jede Karte frei verschiebbar (Maus ziehen, Handy lange drücken),
   // Reihenfolge je Gerät in state.ui.kpi = [[Reihe 1], [Reihe 2]].
   const KPI_STD = [['spesen', 'verpf', 'std', 'ueber', 'zk', 'tage', 'km'], ['fei', 'url', 'krank', 'uefrei']];
+  // Urlaubskonto (ab v2.29, Wunsch des Nutzers): je Kalenderjahr Resturlaub = Urlaub gesamt (Standard 30) + Vorjahr (±) − beantragt.
+  // „Beantragt“ = alle Tage mit Reiseanlass „Urlaub…“ an Mo–Fr (wie D70: COUNTIFS(C,"Urlaub*",K,"<=5")) im Kalenderjahr – genommene
+  // und geplante (z. B. aus dem Screenshot). Ein Kalenderjahr liegt in zwei Abrechnungsjahren (21.12.–31.12. steht im Folgejahr).
+  // Gesamt/Vorjahr im Sync-Dokument „einst“ (alle Geräte): 'ulg_<Jahr>' bzw. 'ulv_<Jahr>' (Zahl); fehlt 'ulv', gilt der Rest des
+  // Vorjahres, wenn dessen Abrechnungsjahr angelegt ist, sonst 0.
+  const UL_STD = 30;
+  const ulCache = new Map(); // Abrechnungsjahr → { sig, n: { Kalenderjahr: Tage } } (nur andere Jahre; das offene Jahr liest wb direkt)
+  function ulZaehlen(w) {
+    const n = {};
+    for (const m of MONTHS) for (const r of DAY_ROWS) {
+      let d, c, k; try { d = w.value(m, 'A' + r); c = w.value(m, 'C' + r); k = w.value(m, 'K' + r); } catch (e) { continue; }
+      if (typeof d !== 'number' || typeof c !== 'string' || !/^urlaub/i.test(c.trim())) continue;
+      // K = Wochentag 1…7 (Mo = 1) wie in der Excel-Formel; fehlt er, zählt der Wochentag des Datums
+      const mofr = typeof k === 'number' ? k <= 5 : !/^(Sa|So)/.test(E.formatValue(d, 'ddd').text);
+      if (!mofr) continue;
+      const cj = E.formatValue(d, 'yyyy').text; n[cj] = (n[cj] || 0) + 1;
+    }
+    return n;
+  }
+  function ulJahrTage(y) {
+    const ys = state.years[y]; if (!ys) return {};
+    if (y === state.current && wb && wbJahr === y) return ulZaehlen(wb);
+    let sig; try { sig = JSON.stringify([ys.info, ys.months]); } catch (e) { sig = ''; }
+    const c = ulCache.get(y); if (c && c.sig === sig) return c.n;
+    let n = {}; try { n = ulZaehlen(M.buildWorkbook(TPL, ys)); } catch (e) { n = {}; }
+    ulCache.set(y, { sig, n }); return n;
+  }
+  const ulBeantragt = cj => [cj, cj + 1].reduce((a, y) => a + (ulJahrTage(String(y))[cj] || 0), 0);
+  const ulZahl = k => { const v = state.einst && state.einst[k]; return typeof v === 'number' && isFinite(v) ? v : null; };
+  const ulGesamt = cj => { const v = ulZahl('ulg_' + cj); return v === null ? UL_STD : v; };
+  function ulVorjahr(cj, tiefe) {
+    const v = ulZahl('ulv_' + cj); if (v !== null) return { v, eigen: true };
+    if (state.years[String(cj - 1)] && (tiefe || 0) < 12) return { v: ulRest(cj - 1, (tiefe || 0) + 1), auto: cj - 1 };
+    return { v: 0 };
+  }
+  function ulRest(cj, tiefe) { return ulGesamt(cj) + ulVorjahr(cj, tiefe).v - ulBeantragt(cj); }
+  // Kalenderjahr des offenen Abrechnungsmonats = Jahr des Monatsendes (Januar 2026 = 21.12.2025–20.01.2026 → 2026)
+  function ulKalJahr(m) {
+    let d = null; for (let i = DAY_ROWS.length - 1; i >= 0 && typeof d !== 'number'; i--) { try { d = val(m, 'A' + DAY_ROWS[i]); } catch (e) { d = null; } }
+    return typeof d === 'number' ? +E.formatValue(d, 'yyyy').text : +state.current;
+  }
+  const ulFmt = (v, plus) => { const t = (Math.round(v * 100) / 100).toLocaleString('de-DE', { maximumFractionDigits: 2 }); return plus && v > 0 ? '+' + t : t.replace('-', '−'); };
+  function ulSetzen(inp) {
+    const art = inp.dataset.ul, cj = +inp.dataset.j, t = inp.value.trim().replace(/[−–]/g, '-').replace(/\s/g, '').replace(',', '.');
+    const key = (art === 'g' ? 'ulg_' : 'ulv_') + cj;
+    let v = null;
+    if (t !== '') { if (!/^[+-]?\d{1,3}(\.\d{1,2})?$/.test(t) || (art === 'g' && +t < 0)) { inp.classList.add('err'); toast(art === 'g' ? 'Urlaub gesamt: bitte eine Zahl wie 30 eingeben.' : 'Vorjahr: bitte eine Zahl wie +3 oder −2 eingeben (leer = automatisch).', true); return false; } v = +t; }
+    inp.classList.remove('err');
+    if (art === 'g' && v === UL_STD) v = null; // Standard nicht speichern
+    const alt = ulZahl(key); if (alt === v) return true;
+    state.einst = Object.assign({}, state.einst || {});
+    if (v === null) delete state.einst[key]; else state.einst[key] = v;
+    save(); return true;
+  }
   function kpiReihen() {
     const alle = KPI_STD.flat(), gesehen = new Set();
     const roh = state.ui && Array.isArray(state.ui.kpi) ? state.ui.kpi : KPI_STD;
@@ -1744,11 +1798,32 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     for (let i = 0; i < 2; i++) for (const id of KPI_STD[i]) if (!gesehen.has(id)) { rows[i].push(id); gesehen.add(id); } // neue/fehlende Karten an ihren Standardplatz
     return rows;
   }
-  let kpiZieht = null, kpiDruck = null, kpiKlickWeg = false;
+  const kpiBreite = ids => ids.reduce((a, id) => a + (id === 'url' ? 2 : 1), 0); // Urlaubskonto (ab v2.29) ist doppelt breit
+  // höchstens 4 Spalten (schmaler Desktop): passt das doppelt breite Urlaubskonto nicht in die Reihe, steht es in voller Breite am Ende
+  const kpiUlVoll = ids => ids.includes('url') && kpiBreite(ids) > 4;
+  const kpiN4 = ids => Math.max(1, kpiUlVoll(ids) ? Math.min(ids.length - 1, 4) : Math.min(kpiBreite(ids), 4));
+  const kpiUngerade = ids => ids.filter(id => id !== 'url').length % 2 === 1; // Handy: letzte Karte ohne Partner über die ganze Breite
+  let kpiZieht = null, kpiDruck = null, kpiKlickWeg = false, kpiSpaeter = false;
+  document.addEventListener('focusout', e => {
+    const k = $('#kpis'); if (!kpiSpaeter || !k || !k.contains(e.target)) return;
+    const nach = e.relatedTarget; if (nach && k.contains(nach) && nach.tagName === 'INPUT') return; // Fokus wandert in ein anderes Feld der Leiste
+    setTimeout(() => { const ae = document.activeElement; if (kpiSpaeter && Y() && state.ui.month && !(ae && k.contains(ae) && ae.tagName === 'INPUT')) renderKpis(state.ui.month); }, 0);
+  });
+  // Urlaubskonto ohne Neuaufbau nachrechnen (Fokus kann im Nachbarfeld stehen)
+  function ulAnzeige() {
+    const c = $('#kpis .kurl'); if (!c || !state.ui.month) return;
+    const cj = ulKalJahr(state.ui.month), g = ulGesamt(cj), vj = ulVorjahr(cj), b = ulBeantragt(cj), rest = g + vj.v - b, ae = document.activeElement;
+    const gi = $('#kpiUlG', c), vi = $('#kpiUlV', c), rb = $('.ulr', c), bb = $('.ulb b', c);
+    if (gi && gi !== ae) gi.value = ulFmt(g);
+    if (vi) { vi.placeholder = ulFmt(vj.v, true); vi.classList.toggle('auto', !vj.eigen); if (vi !== ae) vi.value = vj.eigen ? ulFmt(vj.v, true) : ''; }
+    if (bb) bb.textContent = ulFmt(b);
+    if (rb) { rb.classList.toggle('neg', rest < 0); $('b', rb).textContent = ulFmt(rest); }
+  }
   function renderKpis(m) {
     const k = $('#kpis'); if (!k) return;
     // Zeitkonto wird gerade eingegeben oder eine Karte wird gezogen: Leiste nicht neu aufbauen
-    const zk = $('#kpis .in'); if (zk && document.activeElement === zk) return;
+    const ae = document.activeElement; if (ae && k.contains(ae) && ae.tagName === 'INPUT') { kpiSpaeter = true; return; } // nachholen, sobald der Fokus die Leiste verlässt
+    kpiSpaeter = false;
     if (kpiZieht) { kpiZieht.offen = m; return; }
     const n = (ref, f) => { const v = val(m, ref); return typeof v === 'number' ? E.formatValue(v, f).text : '–'; };
     const tg = ref => disp(m, ref, { zero: true }) || '0';
@@ -1762,12 +1837,27 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       tage: () => `<div class="kpi k4" data-kid="tage" title="Tage (Mo–Fr) im Abrechnungszeitraum ${tg('D67')} · anwesend ${tg('D68')}"><div class="kl"><span class="kic">📅</span>Arbeitstage</div><div class="kv">${tg('D68')} <small>/ ${disp(m, 'D67', { zero: true })}</small></div><div class="ks">anwesend / Tage Mo–Fr</div></div>`,
       km: () => `<div class="kpi k5" data-kid="km" title="Tacho Monatsende ${n('X73', '#,##0')}"><div class="kl"><span class="kic">🚗</span>Gefahrene km</div><div class="kv">${n('X68', '#,##0')}</div><div class="ks">Tacho Monatsende ${n('X73', '#,##0')}</div></div>`,
       fei: () => `<div class="kpi k8" data-kid="fei" title="Feiertage (Mo–Fr) in diesem Abrechnungszeitraum"><div class="kl"><span class="kic">🎉</span>Feiertag</div><div class="kv">${tg('D69')}</div><div class="ks">Tage Mo–Fr</div></div>`,
-      url: () => `<div class="kpi k9" data-kid="url" title="Urlaubstage (Mo–Fr) in diesem Abrechnungszeitraum"><div class="kl"><span class="kic">🏖</span>Urlaub</div><div class="kv">${tg('D70')}</div><div class="ks">Tage Mo–Fr</div></div>`,
+      url: () => {
+        const cj = ulKalJahr(m), g = ulGesamt(cj), vj = ulVorjahr(cj), b = ulBeantragt(cj), rest = g + vj.v - b;
+        const vjTip = vj.eigen ? 'eigene Eingabe – leer lassen = automatisch' : vj.auto ? `automatisch: Resturlaub ${vj.auto} – Eingabe überschreibt` : 'Abrechnungsjahr ' + (cj - 1) + ' nicht angelegt – Resturlaub vom Vorjahr hier eintragen (+ oder −)';
+        return `<div class="kpi k9 kurl" data-kid="url" title="Urlaubskonto ${cj}: Resturlaub = Urlaub gesamt + Vorjahr − beantragt (alle Urlaubstage Mo–Fr im Kalenderjahr ${cj}, auch geplante)"><div class="kl"><span class="kic">🏖</span>Urlaub <span class="ulj">${cj}</span></div><div class="kv ulk"><span class="ulm" title="Urlaubstage (Mo–Fr) in diesem Abrechnungszeitraum">Monat <b>${tg('D70')}</b></span><label class="ulf" title="Urlaubsanspruch ${cj} (Standard ${UL_STD})">Gesamt <input class="kin ulin" id="kpiUlG" data-ul="g" data-j="${cj}" inputmode="decimal" autocomplete="off" value="${ulFmt(g)}" aria-label="Urlaub gesamt ${cj}"></label><label class="ulf" title="${esc(vjTip)}">Vorjahr <input class="kin ulin${vj.eigen ? '' : ' auto'}" id="kpiUlV" data-ul="v" data-j="${cj}" inputmode="text" autocomplete="off" value="${vj.eigen ? ulFmt(vj.v, true) : ''}" placeholder="${ulFmt(vj.v, true)}" aria-label="Resturlaub Vorjahr ${cj - 1} (+ oder −)"></label><span class="ulb" title="Urlaubstage Mo–Fr im Kalenderjahr ${cj} (genommen und geplant)">beantragt <b>${ulFmt(b)}</b></span><span class="ulr${rest < 0 ? ' neg' : ''}" title="Resturlaub ${cj}">Rest <b>${ulFmt(rest)}</b></span></div><div class="ks">Rest = Gesamt + Vorjahr − beantragt</div></div>`;
+      },
       krank: () => `<div class="kpi k10" data-kid="krank" title="Krankheitstage (Mo–Fr) in diesem Abrechnungszeitraum"><div class="kl"><span class="kic">🤒</span>Krank</div><div class="kv">${tg('D71')}</div><div class="ks">Tage Mo–Fr</div></div>`,
       uefrei: () => `<div class="kpi k11" data-kid="uefrei" title="Frei mit Zeitkonto (Ü-frei), Tage Mo–Fr"><div class="kl"><span class="kic">⏸</span>Frei mit Zeitkonto</div><div class="kv">${tg('D72')}</div><div class="ks">Ü-frei · Tage Mo–Fr</div></div>`,
     };
-    k.innerHTML = kpiReihen().map((r, i) => `<div class="kpirow r${i + 1}${r.length ? '' : ' leer'}" data-row="${i}" style="--n:${Math.max(r.length, 1)};--n4:${Math.min(Math.max(r.length, 1), 4)}">${r.map(id => K[id]()).join('')}</div>`).join('');
+    k.innerHTML = kpiReihen().map((r, i) => `<div class="kpirow r${i + 1}${r.length ? '' : ' leer'}${kpiUlVoll(r) ? ' ulvoll' : ''}${kpiUngerade(r) ? ' ungerade' : ''}" data-row="${i}" style="--n:${Math.max(kpiBreite(r), 1)};--n4:${kpiN4(r)}">${r.map(id => K[id]()).join('')}</div>`).join('');
     wireInputs(k, true);
+    $$('.ulin', k).forEach(inp => {
+      // ganzen Wert markieren (Eintippen ersetzt ihn); das Loslassen der Maus nach dem Fokus würde die Markierung sonst aufheben
+      inp.addEventListener('focus', () => { inp.dataset.orig = inp.value; inp.dataset.neu = '1'; try { inp.select(); } catch (e) { /* ignore */ } });
+      inp.addEventListener('mouseup', e => { if (inp.dataset.neu) { e.preventDefault(); delete inp.dataset.neu; } });
+      inp.addEventListener('input', () => { delete inp.dataset.neu; });
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); inp.value = inp.dataset.orig || ''; inp.classList.remove('err'); inp.blur(); }
+      });
+      inp.addEventListener('blur', () => { if (inp.value === (inp.dataset.orig || '') && !inp.classList.contains('err')) return; if (ulSetzen(inp)) { ulAnzeige(); setTimeout(() => renderKpis(state.ui.month), 0); } });
+    });
   }
   // Karten verschieben: Maus ab 6 px Bewegung, Finger/Stift nach 450 ms langem Drücken; Esc bricht ab
   function kpiStart(x, y) {
@@ -1791,7 +1881,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const ziel = el.closest('.kpi'), row = el.closest('.kpirow');
     if (ziel && ziel !== z.card) { const r = ziel.getBoundingClientRect(); const vor = x < r.left + r.width / 2; ziel.parentNode.insertBefore(z.card, vor ? ziel : ziel.nextSibling); }
     else if (row && !ziel && !row.contains(z.card)) row.appendChild(z.card);
-    $$('.kpirow', k).forEach(rw => { const c = $$('.kpi', rw).length; rw.style.setProperty('--n', Math.max(c, 1)); rw.style.setProperty('--n4', Math.min(Math.max(c, 1), 4)); rw.classList.toggle('leer', !c); });
+    $$('.kpirow', k).forEach(rw => { const ids = $$('.kpi', rw).map(x => x.dataset.kid), c = kpiBreite(ids); rw.classList.toggle('ulvoll', kpiUlVoll(ids)); rw.classList.toggle('ungerade', kpiUngerade(ids)); rw.style.setProperty('--n4', kpiN4(ids)); rw.style.setProperty('--n', Math.max(c, 1)); rw.classList.toggle('leer', !c); });
   }
   function kpiEnde(abbruch) {
     if (kpiDruck) { clearTimeout(kpiDruck.t); kpiDruck = null; }
@@ -1982,6 +2072,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const n = mailAn().length;
     $$('#btnMail').forEach(b => { b.classList.toggle('hat', n > 0); b.title = n ? `Ausdruck per E-Mail an ${n === 1 ? mailAn()[0] : n + ' Empfänger'} senden` : 'Ausdruck per E-Mail senden – Empfänger hinterlegen'; });
     const m = $('#modal'); if (m && !m.classList.contains('hidden') && modalArt() === 'mail' && m.mailChips) m.mailChips();
+    if (Y() && state.ui.month && $('#kpis .kurl')) renderKpis(state.ui.month); // Urlaubskonto (ab v2.29) liegt ebenfalls in „einst“
   }
   function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
   function b64Zeilen(t) { const z = []; for (let i = 0; i < t.length; i += 76) z.push(t.slice(i, i + 76)); return z.join('\r\n'); }
