@@ -23,6 +23,11 @@ function start(port, opts = {}) {
         if (st.fail) return j({ errors: [{ errorCode: st.fail }] }, 503);
         return j({ data: { attributes: { totalMileage: st.km } } });
       }
+      if (u.pathname === '/commerce/v1/accounts/A1/kamereon/kca/car-adapter/v1/cars/VF1TEST/location') {
+        st.location = (st.location || 0) + 1;
+        if (!st.parkedAt) return j({ errors: [{ errorCode: 'err.func.wired.notFound' }] }, 404);
+        return j({ data: { attributes: { gpsLatitude: 1, gpsLongitude: 2, lastUpdateTime: st.parkedAt } } });
+      }
       j({ errors: [{ errorCode: 'not.found' }] }, 404);
     });
   });

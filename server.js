@@ -165,11 +165,12 @@ const ddmm = (iso) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.';
 function setStatus(ok, msg, extra = {}) {
   store.apply({ op: 'set', path: 'odo/odo-status', data: Object.assign({ v: 1, ok, msg, at: new Date().toISOString() }, extra) });
 }
-async function rnRead() {
+async function rnRead(opts) {
   const r = secrets.renault && secrets.renault.key === credKey() ? secrets.renault.cache : {};
-  const out = await renault.readOdometer(rnConf(), r || {});
+  const out = await renault.readOdometer(rnConf(), r || {}, opts || {});
   const before = JSON.stringify(secrets.renault || null);
-  secrets.renault = { key: credKey(), cache: out.cache };
+  const abend = secrets.renault && secrets.renault.abend; // Abendstand (Vergleichswert fürs Nachholen) behalten
+  secrets.renault = Object.assign({ key: credKey(), cache: out.cache }, abend ? { abend } : {});
   if (JSON.stringify(secrets.renault) !== before) await saveSecrets().catch((e) => console.warn('Renault-Anmeldung nicht gemerkt:', e.message));
   return out;
 }
@@ -188,30 +189,90 @@ function writeReading(iso, which, km, at, vorl) {
 const jetzt = () => (env.BT_JETZT && !PROD ? new Date(env.BT_JETZT) : new Date());
 // Vorläufiger Stand (Knopf): nur ein eigener vorläufiger Renault-Stand darf ersetzt werden – nie ein endgültiger oder einer von Hand.
 const ersetzbar = (r) => !r || (r.src === 'renault' && r.vorl === true);
+// Letzter bekannter Tachostand vor Tag `iso` (Renault oder von Hand, auch vorläufig) → { km, iso } oder null
+function letzterStand(iso) {
+  let ym = iso.slice(0, 7);
+  for (let k = 0; k < 3; k++) {
+    const doc = store.get('odo/odo-' + ym), d = (doc && doc.d) || {};
+    const tage = Object.keys(d).filter((dd) => /^\d\d$/.test(dd) && ym + '-' + dd < iso).sort().reverse();
+    for (const dd of tage) for (const w of ['e', 's']) { const r = d[dd] && d[dd][w]; if (r && typeof r.km === 'number' && isFinite(r.km)) return { km: r.km, iso: ym + '-' + dd }; }
+    const [y, m] = ym.split('-').map(Number); ym = m === 1 ? (y - 1) + '-12' : y + '-' + String(m - 1).padStart(2, '0');
+  }
+  return null;
+}
+// Steht das Auto seit vor 05:00 von Tag `iso`? (gleicher Stand wie zuletzt bekannt bzw. wie der Abendstand, oder Parkzeit vor 05:00)
+function stehtSeitFrueh(iso, r) {
+  const frueh = zeit.fruehZeit(iso), vorher = letzterStand(iso);
+  const ab = secrets.renault && secrets.renault.abend;
+  const abT = ab ? Date.parse(ab.at) : NaN;
+  const gleich = !!((vorher && vorher.km === r.km) || (ab && ab.km === r.km && abT < frueh && frueh - abT < 12 * 3600000));
+  const geparkt = !!(r.parkedAt && Date.parse(r.parkedAt) <= frueh);
+  return { vorher, gleich, geparkt, sicher: gleich || geparkt };
+}
 async function rnTick(now = jetzt()) {
   if (RN.busy || !rnConfigured()) return;
-  // eine feste Ablesung am Tag: 05:00 = Tacho Anfang heute und Tacho Ende gestern (ersetzt den vorläufigen Stand vom Knopf)
-  const due = zeit.faellig(now);
-  if (!due || readingOf(due.iso, 's')) return; // nichts fällig oder schon da (auch eine eigene Eingabe von Hand bleibt)
   if (RN.badKey === credKey()) return;          // falsches Passwort: erst nach Änderung bei Render wieder
   if (Date.now() < RN.nextTry) return;
+  // eine feste Ablesung am Tag: 05:00 = Tacho Anfang heute und Tacho Ende gestern (ersetzt den vorläufigen Stand vom Knopf)
+  let due = zeit.faellig(now), nach = false;
+  if (due && readingOf(due.iso, 's')) return;   // schon da (auch eine eigene Eingabe von Hand bleibt)
+  if (!due) {
+    // ab v2.25: Morgenstand verpasst (Server schlief um 05:00) → später nachholen, aber nur wenn das Auto seit vor 05:00 steht
+    due = zeit.nachholbar(now); nach = true;
+    if (!due || readingOf(due.iso, 's') || RN.nachTag === due.iso) {
+      const ab = zeit.abends(now);
+      if (ab && RN.abendTag !== ab) await rnAbend(ab, now);
+      return;
+    }
+  }
   RN.busy = true;
   try {
-    const r = await rnRead();
+    const r = await rnRead(nach ? { parkzeit: true } : null);
     if (readingOf(due.iso, 's')) return; // inzwischen von Hand eingetragen
     const gestern = zeit.isoAdd(due.iso, -1);
+    if (nach) {
+      RN.nachTag = due.iso; // je Tag nur einmal entscheiden
+      const { vorher, sicher } = stehtSeitFrueh(due.iso, r);
+      if (!sicher) {
+        setStatus(false, `Morgenstand um 05:00 verpasst (Server schlief). Jetzt ${deKm(r.km)} km um ${hhmm(now)}${vorher ? `, zuletzt bekannt ${deKm(vorher.km)} km (${ddmm(vorher.iso)})` : ''}${r.parkedAt ? `, Auto bewegt um ${hhmm(new Date(r.parkedAt))}` : ''} – nicht sicher, ob das der Stand von 05:00 ist. Tacho Anfang vom ${ddmm(due.iso)} bitte von Hand eintragen.`, { km: r.km });
+        console.log('km-Stand nachholen verworfen', due.iso, r.km, vorher && vorher.km, r.parkedAt);
+        RN.nextTry = 0; RN.fails = 0;
+        return;
+      }
+    }
     const mitEnde = ersetzbar(readingOf(gestern, 'e'));
     writeReading(due.iso, 's', r.km, now.toISOString());
     if (mitEnde) writeReading(gestern, 'e', r.km, now.toISOString());
-    setStatus(true, `Renault: ${deKm(r.km)} km um ${hhmm(now)} als ${mitEnde ? `Tacho Ende vom ${ddmm(gestern)} und ` : ''}Tacho Anfang vom ${ddmm(due.iso)} übernommen`, { km: r.km });
+    const grund = nach ? ` (nachgeholt – ${r.parkedAt && Date.parse(r.parkedAt) <= zeit.fruehZeit(due.iso) ? 'Auto steht seit ' + hhmm(new Date(r.parkedAt)) + (Date.now() - Date.parse(r.parkedAt) > 20 * 3600000 ? ' am ' + ddmm(zeit.berlin(new Date(r.parkedAt)).iso) : '') : 'seitdem nicht gefahren'})` : '';
+    setStatus(true, `Renault: ${deKm(r.km)} km um ${hhmm(now)} als ${mitEnde ? `Tacho Ende vom ${ddmm(gestern)} und ` : ''}Tacho Anfang vom ${ddmm(due.iso)} übernommen${grund}`, { km: r.km });
     RN.nextTry = 0; RN.fails = 0;
-    console.log('km-Stand', due.iso, 's' + (mitEnde ? ' + ' + gestern + ' e' : ''), r.km);
+    console.log('km-Stand', due.iso, 's' + (mitEnde ? ' + ' + gestern + ' e' : '') + (nach ? ' (nachgeholt)' : ''), r.km);
   } catch (e) {
+    if (nach) RN.nachTag = null; // vorübergehender Fehler: später erneut versuchen
     RN.fails = (RN.fails || 0) + 1;
     if (e.badLogin) RN.badKey = credKey();
     RN.nextTry = Date.now() + (e.temporary ? 3 : 6) * 60000;
     setStatus(false, e.message || 'Renault-Abruf fehlgeschlagen');
     console.warn('km-Stand fehlgeschlagen:', e.message);
+  } finally { RN.busy = false; }
+}
+
+// Abendstand (ab v2.25): einmal zwischen 21 und 22 Uhr lesen, nur intern gemerkt (keine Zelle in der Tabelle) – Vergleichswert,
+// falls am nächsten Morgen die 05:00-Ablesung nachgeholt werden muss.
+async function rnAbend(iso, now) {
+  RN.busy = true;
+  try {
+    const r = await rnRead();
+    RN.abendTag = iso;
+    secrets.renault = Object.assign({}, secrets.renault, { abend: { km: r.km, at: now.toISOString(), iso } });
+    await saveSecrets().catch((e) => console.warn('Abendstand nicht gemerkt:', e.message));
+    console.log('Abendstand', iso, r.km);
+  } catch (e) {
+    RN.abendFehler = (RN.abendFehler || 0) + 1;
+    if (RN.abendFehler >= 3) { RN.abendTag = iso; RN.abendFehler = 0; }
+    if (e.badLogin) RN.badKey = credKey();
+    RN.nextTry = Date.now() + 6 * 60000;
+    console.warn('Abendstand fehlgeschlagen:', e.message);
   } finally { RN.busy = false; }
 }
 
@@ -319,7 +380,24 @@ async function handle(req, res) {
     const now = jetzt(); const iso = zeit.berlin(now).iso;
     RN.busy = true;
     try {
-      const r = await rnRead(); RN.badKey = null;
+      const morgenFehlt = zeit.berlin(now).min >= 5 * 60 && !readingOf(iso, 's');
+      const r = await rnRead(morgenFehlt ? { parkzeit: true } : null); RN.badKey = null;
+      // ab v2.25 (Wunsch des Nutzers: „spätestens wenn ich km aktualisieren klicke, soll der km-Stand übernommen werden“):
+      // fehlt der Morgenstand von heute, wird der Stand jetzt Tacho Anfang heute und Tacho Ende gestern (eigene Eingaben bleiben).
+      if (morgenFehlt && !readingOf(iso, 's')) {
+        const gestern = zeit.isoAdd(iso, -1), st = stehtSeitFrueh(iso, r);
+        const mitEnde = ersetzbar(readingOf(gestern, 'e'));
+        writeReading(iso, 's', r.km, now.toISOString());
+        if (mitEnde) writeReading(gestern, 'e', r.km, now.toISOString());
+        RN.nachTag = iso;
+        const was = `${mitEnde ? `Tacho Ende vom ${ddmm(gestern)} und ` : ''}Tacho Anfang vom ${ddmm(iso)}`;
+        const msg = st.sicher
+          ? `Renault: ${deKm(r.km)} km um ${hhmm(now)} als ${was} übernommen (Morgenstand nachgeholt – ${st.geparkt && !st.gleich ? 'Auto steht seit ' + hhmm(new Date(r.parkedAt)) : 'seitdem nicht gefahren'})`
+          : `Renault: ${deKm(r.km)} km um ${hhmm(now)} als ${was} übernommen – der Morgenstand um 05:00 fehlte. Bitte prüfen: falls heute schon gefahren, Tacho Anfang von Hand korrigieren.`;
+        setStatus(st.sicher, msg, { km: r.km });
+        console.log('km-Stand per Knopf als Morgenstand', iso, r.km, st.sicher ? 'sicher' : 'bitte prüfen');
+        return json(res, 200, { ok: true, km: r.km, iso, morgen: true, pruefen: !st.sicher, msg });
+      }
       const da = readingOf(iso, 'e');
       if (!ersetzbar(da)) {
         const msg = `Renault: ${deKm(r.km)} km – Tacho Ende vom ${ddmm(iso)} ist schon ${da.src === 'renault' ? 'endgültig (05:00 am Folgetag)' : 'von Hand'} eingetragen und bleibt.`;
@@ -474,7 +552,7 @@ const server = http.createServer((req, res) => {
 
 // ---------- Wach halten ----------
 // Render (kostenlos) schläft nach 15 Minuten ohne Aufruf. Die GitHub-Aufgabe „Server wecken“ ruft ihn zu Beginn der
-// Wach-Zeiten (04:45–07:30, 18:00–22:00, sonntags 11–13 Uhr, lib/zeitplan.js) auf, danach hält er sich selbst wach.
+// Wach-Zeiten (03:00–07:30, 18:00–22:00, sonntags 11–13 Uhr, lib/zeitplan.js) auf, danach hält er sich selbst wach.
 const SELF_URL = (env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
 let timers = [];
 // Vor jeder neuen Version eine Sicherung aller Daten anlegen (backup/version-<alt>-zu-<neu>-<Zeit>/), damit ein Update nie Daten kosten kann
