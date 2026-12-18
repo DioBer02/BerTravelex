@@ -1330,23 +1330,36 @@ textarea.in2.mz{width:100%}
   .d2 #main>.mhead{box-shadow:var(--sh),0 -22px 0 12px var(--pgb)}
   .tabsplit>.tabs.tabs-r{top:calc(var(--mheadh,0px) + 10px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 }
-/* Urlaubskonto in der Karte „Urlaub“ (ab v2.29, Wunsch des Nutzers): doppelt breit, Gesamt/Vorjahr eintippbar, Rest */
+/* Urlaubskonto in der Karte „Urlaub“ (ab v2.29, Wunsch des Nutzers; ab v2.29.2 als Rechnung: kleine Beschriftung über jeder Zahl,
+   dazwischen + − =, Rest hervorgehoben; die übrigen Karten der Reihe dürfen dafür schmaler werden) */
 #kpis .kpirow>.kpi.kurl{grid-column:span 2}
-#kpis .kpi .kv.ulk{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 14px;flex:1 1 auto;min-width:0;font-size:13px;font-weight:600;line-height:1.3}
-#kpis .kpi .ulk>*{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
-#kpis .kpi .ulk b{font-size:15px;font-weight:800}
-#kpis .kpi .ulk .ulm{opacity:.8}
-#kpis .kpi .ulk .ulr{padding:1px 9px;border-radius:999px;background:rgba(66,32,6,.14)}
-#kpis .kpi .ulk .ulr.neg b{color:#b91c1c}
+#kpis .kpi.kurl .ult{display:inline-flex;align-items:baseline;gap:6px;flex-wrap:wrap;min-width:0}
 #kpis .kpi .ulj{font-weight:800}
-#kpis .kpi .kv .kin.ulin{display:inline-block;width:5ch;min-width:0;text-align:right;color:#422006;font-weight:800;font-size:15px;border-bottom-color:rgba(66,32,6,.55);background:rgba(66,32,6,.08)}
+#kpis .kpi .ulm{font-size:11px;font-weight:600;opacity:.8;white-space:nowrap}
+#kpis .kpi .ulm b{font-weight:800}
+#kpis .kpi .kv.ulk{display:flex;align-items:flex-end;justify-content:flex-end;gap:4px 8px;flex:1 1 auto;min-width:0;font-size:15px;font-weight:800;line-height:1.15}
+#kpis .kpi .ulk .ulz{display:inline-flex;flex-direction:column;align-items:center;gap:1px;white-space:nowrap}
+#kpis .kpi .ulk .ulz small{font-size:10px;font-weight:600;letter-spacing:.01em;opacity:.8;line-height:1.1}
+#kpis .kpi .ulk .ulz b{font-size:15px;font-weight:800;padding:0 2px}
+#kpis .kpi .ulk .ulop{font-size:15px;font-weight:700;opacity:.65;padding-bottom:1px}
+#kpis .kpi .ulk .ulr b{padding:0 10px;border-radius:999px;background:rgba(66,32,6,.16)}
+#kpis .kpi .ulk .ulr.neg b{color:#fff;background:#b91c1c}
+#kpis .kpi .kv .kin.ulin{display:inline-block;width:4.5ch;min-width:0;padding:0 3px;text-align:center;color:#422006;font-weight:800;font-size:15px;line-height:1.15;border-bottom-color:rgba(66,32,6,.55);background:rgba(66,32,6,.08)}
 #kpis .kpi .kv .kin.ulin:hover{background:rgba(66,32,6,.14);border-bottom-color:#422006}
 #kpis .kpi .kv .kin.ulin:focus{background:rgba(255,255,255,.7);border-bottom-color:#422006;box-shadow:0 0 0 2px rgba(66,32,6,.45)}
 #kpis .kpi .kv .kin.ulin::placeholder{color:rgba(66,32,6,.75);font-style:italic}
 #kpis .kpi .kv .kin.ulin.err{background:rgba(220,38,38,.45)}
 #kpis .kpirow.r1 .kpi.kurl .kv.ulk{justify-content:flex-start;margin-top:6px}
-@media (min-width:761px){ #kpis .kpirow.r2 .kpi.kurl .kl{flex:none} #kpis .kpirow.r2 .kpi .kv.ulk{font-size:12.5px;flex:1 1 auto} #kpis .kpirow.r2 .kpi .kv .kin.ulin{width:4.5ch;font-size:13.5px;padding:0 3px} #kpis .kpirow.r2 .kpi .ulk b{font-size:13.5px} }
-@media (min-width:761px) and (max-width:1500px){ #kpis .kpi .ulk .ulm{display:none} }
+/* Desktop (breite Leiste): Reihe mit dem Urlaubskonto als Flexbox – das Konto nimmt sich seinen Platz, die übrigen Karten teilen den Rest */
+@media (min-width:1101px){
+  #kpis .kpirow:has(>.kurl){display:flex}
+  #kpis .kpirow:has(>.kurl)>.kpi{flex:1 1 0;min-width:0}
+  #kpis .kpirow:has(>.kurl)>.kpi.kurl{flex:0 0 auto;container-type:normal}
+  #kpis .kpirow.r2 .kpi.kurl{padding-top:2px;padding-bottom:2px}
+  #kpis .kpirow.r2 .kpi.kurl .kl{flex:none}
+  #kpis .kpirow.r2 .kpi .kv.ulk{flex:0 1 auto;margin-left:14px}
+}
+@media (min-width:1101px) and (max-width:1200px){ .d1 #kpis .kpirow.ulvoll{display:grid} .d1 #kpis .kpirow.ulvoll>.kpi.kurl{flex:none} }
 @media (min-width:761px) and (max-width:1100px){ #kpis .kpirow.ulvoll>.kpi.kurl{grid-column:1/-1;order:99} #kpis .kpirow.ulvoll>.kpi:last-child:nth-child(4n+3){grid-column:auto} }
 @media (min-width:761px) and (max-width:1200px){ .d1 #kpis .kpirow.ulvoll>.kpi.kurl{grid-column:1/-1;order:99} .d1 #kpis .kpirow.ulvoll>.kpi:last-child:nth-child(4n+3){grid-column:auto} }
-@media (max-width:760px){ #kpis .kpirow:has(>.kurl)>.kpi.kpi:nth-child(n){grid-column:auto} #kpis .kpirow:has(>.kurl)>.kpi.kpi.kurl:nth-child(n){grid-column:1/-1;order:99} #kpis .kpirow.ungerade:has(>.kurl)>.kpi:not(.kurl):nth-last-child(1 of :not(.kurl)){grid-column:1/-1} #kpis .kpi .kv.ulk{justify-content:flex-start;gap:6px 12px} }
+@media (max-width:760px){ #kpis .kpirow:has(>.kurl)>.kpi.kpi:nth-child(n){grid-column:auto} #kpis .kpirow:has(>.kurl)>.kpi.kpi.kurl:nth-child(n){grid-column:1/-1;order:99} #kpis .kpirow.ungerade:has(>.kurl)>.kpi:not(.kurl):nth-last-child(1 of :not(.kurl)){grid-column:1/-1} #kpis .kpi .kv.ulk{justify-content:flex-start;flex-wrap:wrap;margin-top:6px} #kpis .kpi.kurl .ks{display:none} }
