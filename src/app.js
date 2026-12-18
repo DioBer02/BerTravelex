@@ -2097,6 +2097,14 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       'Content-Transfer-Encoding: base64', '', b64Zeilen(b64(bytes)), '--' + g + '--', ''
     ].join('\r\n');
   }
+  // mailto mit Abholadresse für das PDF (eigene App): leoBerMail hängt es selbst an, andere Programme ignorieren den Zusatz (RFC 6068), ab v2.33
+  function anhangVorbereiten(pdf) {
+    const shim = window.BT_SHIM;
+    if (!shim || !shim.anhang) return Promise.resolve(null);
+    if (!pdf.anhangP) pdf.anhangP = shim.anhang(pdf.name, pdf.blob).then(r => (r && r.pfad ? location.origin + r.pfad : null), e => { console.warn('Anhang', e); return null; });
+    return pdf.anhangP;
+  }
+  const mailtoMitAnhang = (link, url) => url ? link + '&x-bertravelex-anhang=' + encodeURIComponent(url) : link;
   const mailtoLink = (an, betreff, text) => 'mailto:' + an.map(encodeURIComponent).join(',') + '?subject=' + encodeURIComponent(betreff) + '&body=' + encodeURIComponent(text.replace(/\r?\n/g, '\r\n'));
   const mailGroesse = n => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   async function kopieren(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } }
@@ -2208,7 +2216,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
             let offen = true;
             if (echtArt) { try { offen = !!window.open(link, '_blank'); } catch (e) { offen = false; } }
             const gesp = await pdfSichern(pdf, { download: true }); // Abbrechen verhindert die E-Mail nicht
-            if (!echtArt) { try { location.href = link; } catch (e) { offen = false; } }
+            if (!echtArt) { const url = await anhangVorbereiten(pdf); try { location.href = mailtoMitAnhang(link, url); } catch (e) { offen = false; } }
             const ok = gesp === true || gesp === 'teilen';
             toast(!offen ? 'Mail-Programm ließ sich nicht öffnen – „Empfänger kopieren“ und E-Mail selbst anlegen.' : ok ? 'PDF gespeichert – in der neuen E-Mail anhängen.' : 'Neue E-Mail geöffnet – PDF nicht gespeichert („PDF speichern …“).', !offen);
           }
@@ -2223,7 +2231,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       const months = monate(), pages = [$('#ml1').checked ? 0 : null, $('#ml2').checked ? 1 : null].filter(x => x !== null), rec = $('#mlB').checked;
       if (!months.length || (!pages.length && !rec)) { toast('Bitte mindestens einen Monat und eine Seite wählen.', true); return; }
       { const ae = document.activeElement; if (ae && ae.id === 'mlText') ae.dispatchEvent(new Event('change')); }
-      busy(e.currentTarget, 'Erstelle PDF …', async () => { const r = await makePdf(months, pages, rec); if (!r) return; pdf = r; zeigeWege(); });
+      busy(e.currentTarget, 'Erstelle PDF …', async () => { const r = await makePdf(months, pages, rec); if (!r) return; pdf = r; zeigeWege(); anhangVorbereiten(pdf); });
     };
   }
   // ---------------- Ein-Klick-E-Mail (ab v2.30, Wunsch des Nutzers: „bei E-Mail soll eine Mail an die eingefügten Empfänger mit dem Druck als PDF-Anhang
@@ -2285,7 +2293,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       // Mail-Programm (mailto: Empfänger/Betreff/Text, PDF von Hand anhängen), Outlook-Entwurf (.eml, nur PC). Zuletzt gewählter Weg je Gerät: state.ui.mailWeg2.
       const WEGE = {
         teilen: ['✉ Mit Mail-App senden', 'öffnet das Teilen-Menü – dort Mail/Outlook wählen: PDF ist angehängt, die Empfänger werden dabei kopiert (im Feld „An“ einfügen)'],
-        mailto: ['✉ Mail-Programm öffnen', 'neue E-Mail mit Empfängern, Betreff und Text – das gespeicherte PDF bitte anhängen (Büroklammer bzw. hineinziehen)'],
+        mailto: ['✉ Mail-Programm öffnen', window.BT_SHIM && window.BT_SHIM.anhang ? 'neue E-Mail mit Empfängern, Betreff und Text – leoBerMail hängt das PDF selbst an, in anderen Programmen bitte anhängen' : 'neue E-Mail mit Empfängern, Betreff und Text – das gespeicherte PDF bitte anhängen (Büroklammer bzw. hineinziehen)'],
         eml: ['📧 Outlook-Entwurf mit Anhang', 'lädt einen fertigen Entwurf mit Empfängern und PDF (.eml) – Datei im Download-Bereich öffnen (Outlook), dann „Senden“'],
       };
       // Standard je System: Handy/Tablet und Mac → Teilen (Mail ist dort Ziel), Windows → Mail-Programm (im Teilen-Menü von Windows fehlt
@@ -2309,6 +2317,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         $$('[data-w]', andere).forEach(b => b.onclick = () => { if (laeuft) return; weg = b.dataset.w; state.ui.mailWeg2 = weg; save(); wegZeig(); oeffnen(true); });
       };
       wegZeig();
+      anhangVorbereiten(pdf); // läuft während des Speichern-Dialogs
       const spZeig = r => {
         sp.className = 'mlst' + (r === true || r === 'teilen' ? ' ok' : '');
         sp.textContent = r === true ? '✓ PDF gespeichert.' : r === 'teilen' ? '✓ An das Teilen-Menü übergeben („In Dateien sichern“).'
@@ -2347,9 +2356,13 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         const link = mailtoLink(an, betr, text);
         if (link.length > 1900) kopieren(text);
         let auf = true;
-        try { if (echtArt) auf = !!window.open(link, '_blank'); else location.href = link; } catch (e) { auf = false; }
+        let url = null;
+        if (!echtArt) { meld(null, 'E-Mail wird geöffnet …'); url = await anhangVorbereiten(pdf); }
+        try { if (echtArt) auf = !!window.open(link, '_blank'); else location.href = mailtoMitAnhang(link, url); } catch (e) { auf = false; }
         // Ob sich wirklich ein Programm öffnet, meldet der Browser nicht – deshalb kein ✓, sondern Hinweis mit Ausweg
-        meld(auf ? null : false, auf ? 'Das Mail-Programm öffnet eine neue E-Mail mit Empfängern und Text – das PDF bitte anhängen, dann „Senden“. Öffnet sich nichts? „Anderer Weg“ wählen.' : '⚠ Mail-Programm ließ sich nicht öffnen – bitte einen anderen Weg wählen.');
+        meld(auf ? null : false, !auf ? '⚠ Mail-Programm ließ sich nicht öffnen – bitte einen anderen Weg wählen.'
+          : url ? 'Die neue E-Mail öffnet sich mit Empfängern und Text – leoBerMail hängt das PDF selbst an, dann „Senden“. Anderes Mail-Programm: PDF bitte anhängen. Öffnet sich nichts? „Anderer Weg“ wählen.'
+          : 'Das Mail-Programm öffnet eine neue E-Mail mit Empfängern und Text – das PDF bitte anhängen, dann „Senden“. Öffnet sich nichts? „Anderer Weg“ wählen.');
       };
       go.onclick = () => { state.ui.mailWeg2 = weg; save(); oeffnen(true); };
       const aktiv = () => !navigator.userActivation || navigator.userActivation.isActive;

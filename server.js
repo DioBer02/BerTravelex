@@ -96,6 +96,19 @@ function send(res, status, body, headers = {}) {
 }
 const json = (res, status, obj, headers = {}) => send(res, status, JSON.stringify(obj), Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, headers));
 const redirect = (res, to, headers = {}) => send(res, 303, '', Object.assign({ Location: to }, headers));
+// PDF-Anhänge für leoBerMail: nur im Arbeitsspeicher, 30 min, höchstens 5 Abrufe, höchstens 20 gleichzeitig (ab v2.33)
+const ANHAENGE = new Map(), ANHANG_MS = 30 * 60000, ANHANG_MAX = 30 * 1024 * 1024;
+function anhangAufraeumen() { const t = Date.now(); for (const [k, v] of ANHAENGE) if (v.bis < t || v.n >= 5) ANHAENGE.delete(k); }
+function anhangAbholen(res, id, m) {
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Expose-Headers': 'Content-Disposition', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
+  if (m === 'OPTIONS') return send(res, 204, '', cors);
+  anhangAufraeumen();
+  const a = ANHAENGE.get(id);
+  if (!a) return json(res, 404, { error: 'Abholadresse abgelaufen', code: 'not_found' }, cors);
+  a.n++;
+  const ascii = a.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '');
+  return send(res, 200, a.buf, Object.assign({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(a.name)}`, 'X-Content-Type-Options': 'nosniff' }, cors));
+}
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
     const len = Number(req.headers['content-length'] || 0);
@@ -315,6 +328,9 @@ async function handle(req, res) {
   const u = new URL(req.url, 'http://x'); const p = u.pathname; const m = req.method;
   if (p === '/healthz') return json(res, 200, { ok: true, version: VERSION, storage: backend.kind, pending: store.pending(), error: store.lastError });
   if (p === '/api/extern/bereitschaft') return extern(req, res, u);
+  // PDF-Anhang für leoBerMail abholen (ab v2.33): geheime, 30 min gültige Adresse, ohne Anmeldung, ohne Cookies (CORS *)
+  const am = /^\/api\/anhang\/([A-Za-z0-9_-]{43})$/.exec(p);
+  if (am && (m === 'GET' || m === 'OPTIONS')) return anhangAbholen(res, am[1], m);
   if (p === '/login' && m === 'GET') return staticFile(res, 'login.html', { cache: 'no-cache' });
   if (p === '/login' && m === 'POST') {
     const ip = ipOf(req); const f = fails.get(ip) || { n: 0, until: 0 };
@@ -340,6 +356,21 @@ async function handle(req, res) {
   }
   // ---- API (nur angemeldet) ----
   if (!loggedIn(req)) return json(res, 401, { error: 'Nicht angemeldet.', code: 'unauthenticated' });
+  // PDF für die E-Mail kurz bereitstellen → Abholadresse für den E-Mail-Link (leoBerMail hängt es an), ab v2.33
+  if (p === '/api/anhang' && m === 'POST') {
+    const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (type !== 'application/pdf') return json(res, 415, { error: 'Nur PDF', code: 'invalid_argument' });
+    const buf = await readBody(req, ANHANG_MAX);
+    if (buf.length < 5 || buf.subarray(0, 5).toString('latin1') !== '%PDF-') return json(res, 400, { error: 'Keine PDF-Datei', code: 'invalid_argument' });
+    let name = String(u.searchParams.get('name') || '').normalize('NFC').replace(/[^\p{L}\p{N} ._,()-]+/gu, ' ').replace(/\s+/g, ' ').trim();
+    name = Array.from(name).slice(0, 120).join('').trim() || 'Ausdruck.pdf';
+    if (!/\.pdf$/i.test(name)) name += '.pdf';
+    anhangAufraeumen();
+    while (ANHAENGE.size >= 20) ANHAENGE.delete(ANHAENGE.keys().next().value); // älteste zuerst
+    const id = crypto.randomBytes(32).toString('base64url');
+    ANHAENGE.set(id, { buf, name, bis: Date.now() + ANHANG_MS, n: 0 });
+    return json(res, 200, { id, pfad: '/api/anhang/' + id, gueltigMin: ANHANG_MS / 60000 });
+  }
   if (p === '/api/me') {
     return json(res, 200, { version: VERSION, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), wach: (() => { const w = nachtwache(); return { nacht: w.an, grund: w.grund, std: Math.round(LZ.stunden(jetzt())), max: WACH_MAX_STD }; })(), renault: { configured: rnConfigured(), status: store.get('odo/odo-status') || null } });
   }
