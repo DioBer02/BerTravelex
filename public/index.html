@@ -4763,9 +4763,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     }
     return out;
   }
+  // Fund der Prüfung v2.38: wurde eine Zelle (km-Tag, Beleg-Feld wie ap) hier und dort geändert, eine Ebene tiefer feldweise zusammenführen –
+  // sonst ginge z. B. das e vom Server verloren, und diffPatch/belegPatch schrieben danach den alten Wert zurück
+  const istObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  function merge3tief(base, local, remote) {
+    const out = merge3(base, local, remote), bs = base || {}, rs = remote || {};
+    for (const k of Object.keys(out)) if (istObj(local[k]) && istObj(rs[k]) && (bs[k] === undefined || istObj(bs[k])) && JSON.stringify(local[k]) !== JSON.stringify(bs[k])) out[k] = merge3(bs[k], local[k], rs[k]);
+    return out;
+  }
   function mergeDoc(p, ys, base, remote) {
-    if (p.kind === 'odo') { state.odo = state.odo || {}; state.odo[p.ym] = merge3(base && base.d, state.odo[p.ym] || {}, remote.d); return; }
-    if (p.kind === 'einst') { state.einst = merge3(base && base.d, state.einst || {}, remote.d); return; }
+    if (p.kind === 'odo') { state.odo = state.odo || {}; state.odo[p.ym] = merge3tief(base && base.d, state.odo[p.ym] || {}, remote.d); return; }
+    if (p.kind === 'einst') { state.einst = merge3tief(base && base.d, state.einst || {}, remote.d); return; }
     if (p.kind === 'm') {
       ys.months = ys.months || {};
       // aus dem Tacho berechnete km sind abgeleitet: wie unverändert behandeln (rebuild rechnet sie aus dem neuen Stand neu)
@@ -4787,12 +4795,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       } else if (remote.b && base.b) {
         // eigene Änderung noch nicht gespeichert: Foto eines anderen Geräts trotzdem übernehmen (Bildfelder als Gruppe), wenn hier am Foto nichts geändert wurde
         const g = (a, b) => JSON.stringify(a) === JSON.stringify(b), bb = ohneNull(base.b), lc = ohneNull(cur);
+        // übrige Felder feldweise (Fund der Prüfung v2.38): dort geänderte Felder übernehmen, wenn sie hier unverändert sind
+        const ohneBild = o => { const x = Object.assign({}, o); for (const k of BILD_FELDER) delete x[k]; return x; };
+        const mf = merge3tief(ohneBild(bb), ohneBild(lc), ohneBild(remote.b));
+        let n = null;
+        for (const k of new Set([...Object.keys(mf), ...Object.keys(ohneBild(lc))])) if (!g(mf[k], lc[k])) { n = n || Object.assign({}, cur); if (mf[k] === undefined) delete n[k]; else n[k] = mf[k]; }
         if (BILD_FELDER.some(k => !g(bb[k], remote.b[k])) && !BILD_FELDER.some(k => !g(bb[k], lc[k]))) {
-          const n = Object.assign({}, cur);
+          n = n || Object.assign({}, cur);
           for (const k of BILD_FELDER) { if (remote.b[k] === undefined) delete n[k]; else n[k] = remote.b[k]; }
           for (const id of new Set([...bildIds(cur, p.rid), ...bildIds(remote.b, p.rid)])) imgCache.delete(id);
-          ys.receipts[p.rid] = n;
         }
+        if (n) ys.receipts[p.rid] = n;
       }
     }
   }
@@ -4897,6 +4910,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     delete cloud.deleted[id]; if (cloud.failed[id] === 'delete') delete cloud.failed[id];
     return true;
   }
+  // set ersetzt das ganze Dokument: nur, wenn das Gerät nachweislich gerade verbunden ist (Netz da, letzter Abgleich < 10 s, nichts für das Dokument
+  // in der Warteschlange) – S.online allein bleibt im Funkloch bis zum nächsten gescheiterten Abgleich wahr (Fund der Prüfung v2.38)
+  const shimFrei = id => { const S = window.BT_SHIM && window.BT_SHIM.state; return !S || (S.online === true && navigator.onLine !== false && Date.now() - (S.zuletztOk || 0) < 10000 && !S.queue.some(o => o.id === id)); };
   async function cloudWrite(id, body, js, retry) {
     if (cloud.deleted[id] && !revived(id)) return;
     if (cloud.inflight[id]) { cloud.queued[id] = true; return; } // höchstens ein Schreibvorgang je Dokument
@@ -4912,7 +4928,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
           catch (e) { if (e && e.code === 'invalid_argument') await ref.set(body); else throw e; } // Dokument fehlt noch: anlegen
         }
       }
-      else if (p.kind === 'b' || (cloud.compact[id] && cloud.synced[id] !== undefined && cloud.synced[id] === cloud.lastRemote[id])) { await ref.set(body); delete cloud.compact[id]; }
+      // Fund der Prüfung v2.38: in der eigenen App nur online und ohne Wartendes für dieses Dokument aufräumen – ein offline eingereihtes
+      // set ersetzte später das ganze Dokument und überschriebe die Eingaben anderer Geräte
+      else if (p.kind === 'b' || (cloud.compact[id] && shimFrei(id) && cloud.synced[id] !== undefined && cloud.synced[id] === cloud.lastRemote[id])) { await ref.set(body); delete cloud.compact[id]; }
       else {
         const patch = base ? diffPatch(base, body) : body;
         if (Object.keys(patch).length) {
@@ -5325,7 +5343,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.37';
+  const APP_VERSION = 'v2.38';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -6086,6 +6104,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     pan.className = 'dd-pan' + (opt.months ? ' dd-mon' : ' dd-yr'); pan.setAttribute('role', 'listbox'); pan.setAttribute('aria-label', opt.title);
     pan.style.setProperty('--ddcols', opt.cols);
     const items = [...sel.options].filter(o => o.value !== '' || !opt.months);
+    if (!items.length) return; // Fund der Prüfung v2.38: ohne Jahr keine Monate → kein leeres Fenster, kein TypeError
     const jahr = opt.months ? (state.current || '') : '';
     pan.innerHTML = `<div class="dd-h">${esc(opt.title)}${jahr ? ` <span>${esc(jahr)}</span>` : ''}</div><div class="dd-g">` + items.map(o => {
       const neu = o.value === '__new', d = o.dataset;
@@ -6240,12 +6259,17 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   function ulZaehlen(w) {
     const n = {};
     for (const m of MONTHS) for (const r of DAY_ROWS) {
-      let d, c, k; try { d = w.value(m, 'A' + r); c = w.value(m, 'C' + r); k = w.value(m, 'K' + r); } catch (e) { continue; }
-      if (typeof d !== 'number' || typeof c !== 'string' || !/^urlaub/i.test(c.trim())) continue;
+      let d, c, k, h; try { d = w.value(m, 'A' + r); c = w.value(m, 'C' + r); k = w.value(m, 'K' + r); h = w.value(m, 'C' + (r + 1)); } catch (e) { continue; }
+      if (typeof d !== 'number') continue;
+      // Fund der Prüfung v2.38: auch den Feiertags-Hinweis in C r+1 werten (Silvester „Urlaub 0,5 / Feiertag 0,5“ zählt D70
+      // mit). Jeder Tag zählt nur einmal; eingetragener Urlaub = 1, sonst der Anteil aus dem Hinweis (Heiligabend/Silvester 0,5).
+      let t = typeof c === 'string' && /^urlaub/i.test(c.trim()) ? 1 : 0;
+      if (!t && typeof h === 'string') { const mm = /urlaub\s*(\d+(?:,\d+)?)/i.exec(h); if (mm) t = parseFloat(mm[1].replace(',', '.')) || 0; }
+      if (!t) continue;
       // K = Wochentag 1…7 (Mo = 1) wie in der Excel-Formel; fehlt er, zählt der Wochentag des Datums
       const mofr = typeof k === 'number' ? k <= 5 : !/^(Sa|So)/.test(E.formatValue(d, 'ddd').text);
       if (!mofr) continue;
-      const cj = E.formatValue(d, 'yyyy').text; n[cj] = (n[cj] || 0) + 1;
+      const cj = E.formatValue(d, 'yyyy').text; n[cj] = (n[cj] || 0) + t;
     }
     return n;
   }
@@ -6334,7 +6358,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         const cj = ulKalJahr(m), g = ulGesamt(cj), vj = ulVorjahr(cj), b = ulBeantragt(cj), rest = g + vj.v - b;
         const vjTip = vj.eigen ? 'eigene Eingabe – leer lassen = automatisch' : vj.auto ? `automatisch: Resturlaub ${vj.auto} – Eingabe überschreibt` : 'Abrechnungsjahr ' + (cj - 1) + ' nicht angelegt – Resturlaub vom Vorjahr hier eintragen (+ oder −)';
         // ab v2.29.2 (Wunsch des Nutzers: „übersichtlicher“, gewählt: als Rechnung): Jahr aktuell + vom Vorjahr − beantragt = Rest
-        return `<div class="kpi k9 kurl" data-kid="url" title="Urlaubskonto ${cj}: Resturlaub = Jahr aktuell + vom Vorjahr − beantragt (alle Urlaubstage Mo–Fr im Kalenderjahr ${cj}, auch geplante)"><div class="kl"><span class="kic">🏖</span><span class="ult">Urlaub <span class="ulj">${cj}</span><small class="ulm" title="Urlaubstage (Mo–Fr) in diesem Abrechnungszeitraum">dieser Monat <b>${tg('D70')}</b></small></span></div><div class="kv ulk"><label class="ulz" title="Urlaubsanspruch ${cj} (Standard ${UL_STD})"><small>Jahr aktuell</small><input class="kin ulin" id="kpiUlG" data-ul="g" data-j="${cj}" inputmode="decimal" autocomplete="off" value="${ulFmt(g)}" aria-label="Urlaub Jahr aktuell ${cj}"></label><span class="ulop" aria-hidden="true">+</span><label class="ulz" title="${esc(vjTip)}"><small>vom Vorjahr</small><input class="kin ulin${vj.eigen ? '' : ' auto'}" id="kpiUlV" data-ul="v" data-j="${cj}" inputmode="text" autocomplete="off" value="${vj.eigen ? ulFmt(vj.v, true) : ''}" placeholder="${ulFmt(vj.v, true)}" aria-label="Resturlaub vom Vorjahr ${cj - 1} (+ oder −)"></label><span class="ulop" aria-hidden="true">−</span><span class="ulz ulb" title="Urlaubstage Mo–Fr im Kalenderjahr ${cj} (genommen und geplant)"><small>beantragt</small><b>${ulFmt(b)}</b></span><span class="ulop" aria-hidden="true">=</span><span class="ulz ulr${rest < 0 ? ' neg' : ''}" title="Resturlaub ${cj}"><small>Rest</small><b>${ulFmt(rest)}</b></span></div><div class="ks">Rest = Jahr aktuell + vom Vorjahr − beantragt</div></div>`;
+        return `<div class="kpi k9 kurl" data-kid="url" title="Urlaubskonto ${cj}: Resturlaub = Jahr aktuell + vom Vorjahr − beantragt (alle Urlaubstage Mo–Fr im Kalenderjahr ${cj}, auch geplante)"><div class="kl"><span class="kic">🏖</span><span class="ult">Urlaub <span class="ulj">${cj}</span><small class="ulm" title="Urlaubstage (Mo–Fr) in diesem Abrechnungszeitraum (Excel-Zählung D70; „beantragt“ zählt Heiligabend/Silvester nur halb)">dieser Monat <b>${tg('D70')}</b></small></span></div><div class="kv ulk"><label class="ulz" title="Urlaubsanspruch ${cj} (Standard ${UL_STD})"><small>Jahr aktuell</small><input class="kin ulin" id="kpiUlG" data-ul="g" data-j="${cj}" inputmode="decimal" autocomplete="off" value="${ulFmt(g)}" aria-label="Urlaub Jahr aktuell ${cj}"></label><span class="ulop" aria-hidden="true">+</span><label class="ulz" title="${esc(vjTip)}"><small>vom Vorjahr</small><input class="kin ulin${vj.eigen ? '' : ' auto'}" id="kpiUlV" data-ul="v" data-j="${cj}" inputmode="text" autocomplete="off" value="${vj.eigen ? ulFmt(vj.v, true) : ''}" placeholder="${ulFmt(vj.v, true)}" aria-label="Resturlaub vom Vorjahr ${cj - 1} (+ oder −)"></label><span class="ulop" aria-hidden="true">−</span><span class="ulz ulb" title="Urlaubstage Mo–Fr im Kalenderjahr ${cj} (genommen und geplant; Heiligabend/Silvester je 0,5)"><small>beantragt</small><b>${ulFmt(b)}</b></span><span class="ulop" aria-hidden="true">=</span><span class="ulz ulr${rest < 0 ? ' neg' : ''}" title="Resturlaub ${cj}"><small>Rest</small><b>${ulFmt(rest)}</b></span></div><div class="ks">Rest = Jahr aktuell + vom Vorjahr − beantragt</div></div>`;
       },
       krank: () => `<div class="kpi k10" data-kid="krank" title="Krankheitstage (Mo–Fr) in diesem Abrechnungszeitraum"><div class="kl"><span class="kic">🤒</span>Krank</div><div class="kv">${tg('D71')}</div><div class="ks">Tage Mo–Fr</div></div>`,
       uefrei: () => `<div class="kpi k11" data-kid="uefrei" title="Frei mit Zeitkonto (Ü-frei), Tage Mo–Fr"><div class="kl"><span class="kic">⏸</span>Frei mit Zeitkonto</div><div class="kv">${tg('D72')}</div><div class="ks">Ü-frei · Tage Mo–Fr</div></div>`,
@@ -6526,7 +6550,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   // „An Mail-App übergeben“ (Teilen, Handy/Tablet), „Entwurf mit Anhang“ (.eml mit X-Unsent → Outlook öffnet einen fertigen Entwurf) oder
   // „Mail-Programm öffnen“ (mailto mit Empfängern/Betreff/Text, PDF wird gespeichert und von Hand angehängt). Empfänger und Text liegen im
   // Dokument „einst“ (alle Geräte), der zuletzt gewählte Weg je Gerät in state.ui.mailWeg.
-  const MAIL_RE = /^[^\s@,;<>"'()\[\]\\]+@[^\s@,;<>"'()\[\]\\]+\.[^\s@,;<>"'()\[\]\\]{2,}$/;
+  // Fund der Prüfung v2.38: Apostroph im lokalen Teil erlaubt (o'brien@…, RFC 5322)
+  const MAIL_RE = /^[^\s@,;<>"()\[\]\\]+@[^\s@,;<>"'()\[\]\\]+\.[^\s@,;<>"'()\[\]\\]{2,}$/;
   const MAIL_MAX = 20;
   const MAIL_TEXT0 = 'Hallo,\n\nanbei die Reisekostenabrechnung.\n\nViele Grüße';
   const mailSchl = (a, t) => (t === 'cc' || t === 'bcc' ? t : 'an') + mailHash(a);
@@ -6637,7 +6662,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   function mailAdressen(txt) {
     const out = [], bad = [];
     for (let t of String(txt || '').split(/[,;\s]+/)) {
-      t = t.replace(/^[<("']+|[>)"'.]+$/g, '').replace(/^mailto:/i, '').trim(); if (!t) continue;
+      t = t.replace(/^[<("]+|[>)".]+$/g, '').replace(/^'(.*)'$/, '$1').replace(/^mailto:/i, '').trim(); if (!t) continue;
       if (MAIL_RE.test(t) && t.length <= 254) out.push(t); else bad.push(t);
     }
     // Wörter ohne @ neben gültigen Adressen sind Namen („Max Muster <max@…>“) – nur ohne jede gültige Adresse zählen sie als Fehler
@@ -6679,11 +6704,12 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   // mailto mit Abholadresse für das PDF (eigene App): leoBerMail hängt es selbst an, andere Programme ignorieren den Zusatz (RFC 6068), ab v2.33
   // nur am PC in der eigenen App (Handy-Mail-Apps kennen den Zusatz nicht; Warten kostete dort die Benutzeraktion)
   const anhangMoeglich = () => !grobZeiger() && !!(window.BT_SHIM && window.BT_SHIM.anhang);
-  // Abholadresse gilt 30 min und 5 Abrufe: nach 25 min bzw. 4 benutzten Links neu hochladen, Fehlschläge nicht merken
+  // Abholadresse gilt 30 min und 5 Abrufe: nach 25 min neu hochladen, Fehlschläge nicht merken
+  // Fund der Prüfung v2.38: eine schon benutzte Adresse nie wiederverwenden (nach Server-Neustart wäre sie tot, „erneut wählen“ lieferte dieselbe)
   function anhangVorbereiten(pdf, benutzen) {
     if (!anhangMoeglich()) return Promise.resolve(null);
     const a = pdf.anhang;
-    if (!a || Date.now() - a.t > 25 * 60000 || a.n >= 4) {
+    if (!a || Date.now() - a.t > 25 * 60000 || a.n >= 1) {
       const neu = { t: Date.now(), n: 0 };
       neu.p = window.BT_SHIM.anhang(pdf.name, pdf.blob).then(r => (r && r.pfad ? location.origin + r.pfad : null), e => { console.warn('Anhang', e); return null; })
         .then(url => { if (!url && pdf.anhang === neu) pdf.anhang = null; return url; });
@@ -6694,14 +6720,20 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     return cur.p;
   }
   // Zusatz direkt nach „?“ (kürzt ein Programm den Link, bleibt der Anhang); zu lang (Windows: ~2000 Zeichen) → Text weglassen, er ist kopiert
-  function mailtoMitAnhang(link, url, an, betreff, text) {
-    mailtoMitAnhang.ohneText = false;
-    if (!url) return link;
-    const zus = 'x-bertravelex-anhang=' + encodeURIComponent(url) + '&';
+  // Fund der Prüfung v2.38: auch ohne Abholadresse kürzen; kopiert wird schon im Klick (kp = Ergebnis von kopieren), Erfolg in mailtoMitAnhang.kp
+  function mailtoMitAnhang(link, url, an, betreff, text, kp) {
+    mailtoMitAnhang.ohneText = false; mailtoMitAnhang.kp = null;
+    const zus = url ? 'x-bertravelex-anhang=' + encodeURIComponent(url) + '&' : '';
     let l = link.replace('?', '?' + zus);
-    if (l.length > 2000) { l = mailtoLink(an, betreff, '').replace(/&body=$/, '').replace('?', '?' + zus); kopieren(text); mailtoMitAnhang.ohneText = true; }
+    if (l.length > 2000 && (url || !grobZeiger())) { l = mailtoLink(an, betreff, '').replace(/&body=$/, '').replace('?', '?' + zus); mailtoMitAnhang.kp = kp || kopieren(text); mailtoMitAnhang.ohneText = true; }
     return l;
   }
+  // wird der Link (mit Abholadresse: id 43 Zeichen) zu lang? (nur PC – iOS/Android-Mail nehmen lange Links) → Text noch im Klick kopieren, solange die Benutzeraktion gilt (Fund der Prüfung v2.38)
+  const mailtoZuLang = link => !grobZeiger() && link.length + (anhangMoeglich() ? ('x-bertravelex-anhang=' + encodeURIComponent(location.origin + '/api/anhang/' + 'x'.repeat(43)) + '&').length : 0) > 2000;
+  // Hinweis, wenn der Text nicht in den Link passte (mailtoMitAnhang.ohneText)
+  const mailtoTextHinweis = async wo => !mailtoMitAnhang.ohneText ? '' : (await mailtoMitAnhang.kp)
+    ? ' Der Text war zu lang für den Link – er ist kopiert: in der E-Mail einfügen (Strg+V).'
+    : ` Der Text war zu lang für den Link und ließ sich nicht kopieren – bitte ${wo} kopieren und in der E-Mail einfügen.`;
   const mailtoLink = (z, betreff, text) => {
     if (Array.isArray(z)) z = { an: z, cc: [], bcc: [] };
     const q = ['cc', 'bcc'].filter(t => z[t] && z[t].length).map(t => t + '=' + z[t].map(encodeURIComponent).join(','));
@@ -6725,11 +6757,11 @@ ${MLED_HTML('ml')}</div>
 <div class="mlres hidden" id="mlRes" aria-live="polite"></div>
 <div class="mact"><button class="btn ghost" data-x>Schließen</button><button class="btn primary" data-mk>✉ E-Mail vorbereiten</button></div></div>`;
     modal.classList.remove('hidden');
-    let pdf = null, betrGetippt = false;
+    let pdf = null, betrGetippt = false, gen = 0; // gen: Zähler der PDF-Erstellung, verwerfen() macht eine laufende ungültig (Fund der Prüfung v2.38)
     const res = $('#mlRes'), neu = $('#mlNeu');
     const monate = () => $$('.mgrid input', modal).filter(c => c.checked).map(c => c.value);
     const betreff0 = () => { const ms = monate(); const t = pdfName(ms.length ? ms : [m]).replace(/^RK - \d{4}/, '').replace(/\.pdf$/, '').replace(/^ - /, ''); return `Reisekostenabrechnung ${t ? t + ' ' : ''}${state.current}`; };
-    const verwerfen = () => { pdf = null; res.classList.add('hidden'); res.innerHTML = ''; };
+    const verwerfen = () => { gen++; pdf = null; res.classList.add('hidden'); res.innerHTML = ''; };
     const { hinzu } = mailEditor($('#ml', modal));
     $('#mlBetr').value = betreff0();
     $('#mlBetr').oninput = () => { betrGetippt = true; };
@@ -6751,7 +6783,7 @@ ${MLED_HTML('ml')}</div>
       $$('.mgrid input', modal).forEach(c => { c.checked = b.dataset.q === 'all' ? true : b.dataset.q === 'cur' ? c.value === m : filled(c.value); });
       belN();
     });
-    $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
+    $('[data-x]', modal).onclick = () => { if (!modalBusy(modal)) modal.classList.add('hidden'); };
     const busy = async (btn, txt, fn) => { const t = btn.innerHTML; btn.disabled = true; btn.dataset.busy = '1'; btn.textContent = txt; try { await fn(); } finally { btn.disabled = false; delete btn.dataset.busy; btn.innerHTML = t; } };
     // Schritt 2: fertiges PDF → Weg wählen (eigener Klick, sonst verweigern Teilen/Zwischenablage am iPhone)
     const zeigeWege = () => {
@@ -6793,26 +6825,32 @@ ${MLED_HTML('ml')}</div>
           }
           if (w === 'mailto') {
             if (b.dataset.mt) return; b.dataset.mt = '1'; // Doppelklick: nicht zweimal öffnen
+            const g0 = gen; // Auswahl während des Hochladens geändert → altes PDF nicht mehr verschicken
             try {
             const link = mailtoLink(z, betr, text);
-            if (link.length > 1900) kopieren(text); // sehr lange Links schneiden manche Programme ab
+            const kp = mailtoZuLang(link) ? kopieren(text) : null; // sehr lange Links schneiden manche Programme ab – im Klick kopieren
             // im Artefakt die neue E-Mail noch im selben Klick öffnen (nach dem Speichern blockiert der Browser das Fenster)
             // nur im claude.ai-Artefakt vorher (die eigene App stellt window.claude ebenfalls bereit; window.open verbraucht dort den Klick für den Speichern-Dialog)
             const echtArt = ARTIFACT && !window.BT_SHIM;
             let offen = true, url = null;
-            if (echtArt) { try { offen = !!window.open(link, '_blank'); } catch (e) { offen = false; } }
+            if (echtArt) { try { offen = !!window.open(mailtoMitAnhang(link, null, z, betr, text, kp), '_blank'); } catch (e) { offen = false; } }
             else anhangVorbereiten(pdf); // läuft während des Speichern-Dialogs
             const gesp = await pdfSichern(pdf, { download: true }); // Abbrechen verhindert die E-Mail nicht
             if (!echtArt) {
               const alt = b.textContent; if (anhangMoeglich()) b.textContent = 'E-Mail wird geöffnet …';
-              try { url = await anhangVorbereiten(pdf, true); location.href = mailtoMitAnhang(link, url, z, betr, text); } catch (e) { offen = false; }
-              finally { b.textContent = alt; }
+              b.dataset.busy = '1'; // Schließen/Monate ändern gesperrt, solange das PDF hochgeladen wird (Fund der Prüfung v2.38)
+              try {
+                url = await anhangVorbereiten(pdf, true);
+                if (!res.isConnected || modal.classList.contains('hidden') || g0 !== gen) return; // Dialog zu oder Auswahl geändert: keine Mail mehr öffnen
+                location.href = mailtoMitAnhang(link, url, z, betr, text, kp);
+              } catch (e) { offen = false; }
+              finally { b.textContent = alt; delete b.dataset.busy; }
             }
             const ok = gesp === true || gesp === 'teilen';
-            const ohneText = url && mailtoMitAnhang.ohneText ? ' Der Text war zu lang für den Link – er ist kopiert: in der E-Mail einfügen (Strg+V).' : '';
+            const ohneText = await mailtoTextHinweis('aus dem Feld „Nachricht“');
             toast(!offen ? 'Mail-Programm ließ sich nicht öffnen – „Empfänger kopieren“ und E-Mail selbst anlegen.'
-              : url ? 'Neue E-Mail geöffnet – leoBerMail hängt das PDF selbst an, anderes Mail-Programm: PDF anhängen.' + ohneText
-              : ok ? 'PDF gespeichert – in der neuen E-Mail anhängen.' : 'Neue E-Mail geöffnet – PDF nicht gespeichert („PDF speichern …“).', !offen);
+              : (url ? 'Neue E-Mail geöffnet – leoBerMail hängt das PDF selbst an, anderes Mail-Programm: PDF anhängen.'
+              : ok ? 'PDF gespeichert – in der neuen E-Mail anhängen.' : 'Neue E-Mail geöffnet – PDF nicht gespeichert („PDF speichern …“).') + ohneText, !offen);
             } finally { delete b.dataset.mt; }
           }
         };
@@ -6826,7 +6864,13 @@ ${MLED_HTML('ml')}</div>
       const months = monate(), pages = [$('#ml1').checked ? 0 : null, $('#ml2').checked ? 1 : null].filter(x => x !== null), rec = $('#mlB').checked;
       if (!months.length || (!pages.length && !rec)) { toast('Bitte mindestens einen Monat und eine Seite wählen.', true); return; }
       { const ae = document.activeElement; if (ae && ae.id === 'mlText') ae.dispatchEvent(new Event('change')); }
-      busy(e.currentTarget, 'Erstelle PDF …', async () => { const r = await makePdf(months, pages, rec); if (!r) return; pdf = r; zeigeWege(); if (state.ui.mailWeg === 'mailto') anhangVorbereiten(pdf); });
+      const g = ++gen;
+      busy(e.currentTarget, 'Erstelle PDF …', async () => {
+        const r = await makePdf(months, pages, rec); if (!r) return;
+        // Auswahl während der Erstellung geändert oder Fenster gewechselt/geschlossen → altes PDF nicht anbieten (Fund der Prüfung v2.38)
+        if (g !== gen || !res.isConnected || modal.classList.contains('hidden')) { if (res.isConnected && g !== gen) toast('Auswahl geändert – bitte „E-Mail vorbereiten“ erneut klicken.', true); return; }
+        pdf = r; zeigeWege(); if (state.ui.mailWeg === 'mailto') anhangVorbereiten(pdf);
+      });
     };
   }
   // ---------------- Ein-Klick-E-Mail (ab v2.30, Wunsch des Nutzers: „bei E-Mail soll eine Mail an die eingefügten Empfänger mit dem Druck als PDF-Anhang
@@ -7007,16 +7051,23 @@ ${MLED_HTML('ml')}</div>
           return;
         }
         const link = mailtoLink(z, betr, text);
-        if (link.length > 1900) kopieren(text);
+        const kp = mailtoZuLang(link) ? kopieren(text) : null; // im Klick kopieren, solange die Benutzeraktion gilt (Fund der Prüfung v2.38)
         let auf = true;
         let url = null;
-        if (!echtArt && anhangMoeglich()) { meld(null, 'E-Mail wird geöffnet …'); url = await anhangVorbereiten(pdf, true); }
-        try { if (echtArt) auf = !!window.open(link, '_blank'); else location.href = mailtoMitAnhang(link, url, z, betr, text); } catch (e) { auf = false; }
+        if (!echtArt && anhangMoeglich()) {
+          meld(null, 'E-Mail wird geöffnet …');
+          // Fund der Prüfung v2.38: während des Hochladens „Schließen“/„Monate/Text ändern“ sperren, danach nur öffnen, wenn das Fenster noch offen ist
+          go.dataset.busy = '1';
+          try { url = await anhangVorbereiten(pdf, true); } finally { delete go.dataset.busy; }
+          if (!offen()) return;
+        }
+        try { if (echtArt) auf = !!window.open(mailtoMitAnhang(link, null, z, betr, text, kp), '_blank'); else location.href = mailtoMitAnhang(link, url, z, betr, text, kp); } catch (e) { auf = false; }
+        const tx = auf ? await mailtoTextHinweis('aus den Stammdaten ⚙ (Nachricht)') : '';
         // Ob sich wirklich ein Programm öffnet, meldet der Browser nicht – deshalb kein ✓, sondern Hinweis mit Ausweg
         meld(auf ? null : false, !auf ? '⚠ Mail-Programm ließ sich nicht öffnen – bitte einen anderen Weg wählen.'
-          : url ? (mailtoMitAnhang.ohneText ? 'Die neue E-Mail öffnet sich mit Empfängern – der Text war zu lang für den Link und ist kopiert (in der E-Mail Strg+V). leoBerMail hängt das PDF selbst an, dann „Senden“. Öffnet sich nichts? „Anderer Weg“ wählen.'
+          : url ? (tx ? 'Die neue E-Mail öffnet sich mit Empfängern.' + tx + ' leoBerMail hängt das PDF selbst an, dann „Senden“. Öffnet sich nichts? „Anderer Weg“ wählen.'
             : 'Die neue E-Mail öffnet sich mit Empfängern und Text – leoBerMail hängt das PDF selbst an, dann „Senden“. Anderes Mail-Programm: PDF bitte anhängen. Öffnet sich nichts? „Anderer Weg“ wählen.')
-          : (!echtArt && anhangMoeglich() ? '⚠ Das PDF konnte nicht für leoBerMail bereitgestellt werden (Verbindung?). ' : '') + 'Das Mail-Programm öffnet eine neue E-Mail mit Empfängern und Text – das PDF bitte anhängen, dann „Senden“. Öffnet sich nichts? „Anderer Weg“ wählen.');
+          : (!echtArt && anhangMoeglich() ? '⚠ Das PDF konnte nicht für leoBerMail bereitgestellt werden (Verbindung?). ' : '') + (tx ? 'Das Mail-Programm öffnet eine neue E-Mail mit Empfängern.' + tx + ' Das PDF bitte anhängen, dann „Senden“.' : 'Das Mail-Programm öffnet eine neue E-Mail mit Empfängern und Text – das PDF bitte anhängen, dann „Senden“.') + ' Öffnet sich nichts? „Anderer Weg“ wählen.');
       };
       go.onclick = () => { state.ui.mailWeg2 = weg; save(); oeffnen(true); };
       const aktiv = () => !navigator.userActivation || navigator.userActivation.isActive;
@@ -7253,14 +7304,19 @@ ${ARTIFACT && !window.BT_SHIM ? '' : `<div class="card form mlkarte" id="pdfOrt"
     if (!ys.length) { state.ui.view = 'info'; render(); }
   }
   // Jahr anlegen (Stammdaten und Unterschrift vom aktuellen Jahr, Tachostand vom Dezember des Vorjahres)
-  function createYear(y) {
-    if (state.years[y]) return;
+  // Stammdaten und leere Monate für ein neues Jahr (auch für die Probemappe der Urlaub-Vorschau)
+  function yearSeed(y) {
     const below = Object.keys(state.years).filter(k => +k < y).sort();
     const src = state.years[String(y - 1)] || state.years[below[below.length - 1]] || state.years[state.current] || { info: {}, signature: null };
     const info = {};
     for (const [k, v] of Object.entries(src.info || {})) if (k !== 'B15') info[k] = JSON.parse(JSON.stringify(v));
     info.B15 = { v: y };
     const months = {}; MONTHS.forEach(m => months[m] = {});
+    return { src, info, months };
+  }
+  function createYear(y) {
+    if (state.years[y]) return;
+    const { src, info, months } = yearSeed(y);
     // Tachostand vom Dezember des Vorjahres übernehmen
     if (state.years[y - 1]) {
       const pw = M.buildWorkbook(TPL, state.years[y - 1]); const km = pw.value('Dezember', 'X73');
@@ -7311,7 +7367,7 @@ ${bsGruppe()}
       const images = {};
       for (const ys of Object.values(state.years)) for (const [rid, r] of Object.entries(ys.receipts || {})) for (const id of bildIds(r, rid)) { const u = await getImage(id); if (u) images[id] = u; }
       const blob = new Blob([JSON.stringify({ version: 1, current: state.current, years: state.years, odo: state.odo || {}, einst: state.einst || {}, ui: state.ui, images }, null, 1)], { type: 'application/json' });
-      if (await saveFile(`Reisekosten-Sicherung-${new Date().toISOString().slice(0, 10)}.json`, blob)) toast('Datensicherung gespeichert.');
+      if (await saveFile(`Reisekosten-Sicherung-${isoLocal(new Date())}.json`, blob)) toast('Datensicherung gespeichert.');
     };
     $('#imJson').onchange = e => importJsonFile(e.target);
     $('#imXlsx').onchange = e => importXlsxFile(e.target);
@@ -7402,6 +7458,13 @@ ${bsGruppe()}
     if (!wbCache.has(key)) { wbCache.clear(); try { wbCache.set(key, M.buildWorkbook(TPL, ys)); } catch (e) { return null; } }
     return wbCache.get(key);
   }
+  // Probemappe für ein noch nicht angelegtes Jahr (nur Feiertage; je Jahr und Stammdaten gemerkt)
+  const probeCache = new Map();
+  function probeWb(y) {
+    const { info, months } = yearSeed(y); const key = y + ':' + JSON.stringify(info);
+    if (!probeCache.has(key)) { if (probeCache.size > 8) probeCache.clear(); let w = null; try { w = M.buildWorkbook(TPL, { info, months, signature: null, receipts: {} }); } catch (e) { w = null; } probeCache.set(key, w); }
+    return probeCache.get(key);
+  }
   // Was passiert mit einem Urlaubstag (Kalenderjahr cy, Monat 0–11, Tag 1–31)?
   function ulPlan(cy, mo, d) {
     const dt = new Date(cy, mo, d);
@@ -7411,9 +7474,13 @@ ${bsGruppe()}
     let ay = cy, am = mo; if (d >= 21) { am++; if (am > 11) { am = 0; ay++; } }
     const mName = MONTHS[am], lbl = `${mName} ${ay}`;
     if (wd === 0 || wd === 6) return { k: 'we', lbl };
-    if (!state.years[ay]) return { k: 'nojahr', lbl, ay };
     const start = new Date(ay, am - 1, 21);
     const r = 5 + 2 * Math.round((Date.UTC(cy, mo, d) - Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 864e5);
+    if (!state.years[ay]) {
+      // Fund der Prüfung v2.38: Feiertage auch im noch nicht angelegten Jahr erkennen (Probemappe), sonst zählt die Vorschau sie mit
+      const pw = probeWb(ay), hol = pw && r >= 5 && r <= 65 ? String(pw.value(mName, 'E' + (r + 1)) || '').trim() : '';
+      return hol ? { k: 'hol', lbl, txt: hol } : { k: 'nojahr', lbl, ay };
+    }
     const w = wbOf(ay); if (!w || r < 5 || r > 65) return { k: 'err', lbl };
     const hol = String(w.value(mName, 'E' + (r + 1)) || '').trim();
     if (hol) return { k: 'hol', lbl, txt: hol };
@@ -8019,6 +8086,15 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     }
     if (n && Y() && state.ui.tab === 'belege' && !$('#scan.open')) render();
   }
+  // Fund der Prüfung v2.38: Foto (Seite 1 unter derselben ID) auf einem anderen Gerät ersetzt und inzwischen hochgeladen –
+  // shim.js meldet die IDs mit neuem Hash; das vorher (noch alte) vorgeladene Bild aus imgCache verwerfen und neu laden
+  addEventListener('bt-bilder-veraltet', e => {
+    let n = 0; for (const id of (e && Array.isArray(e.detail) ? e.detail : [])) if (imgCache.delete(id)) n++;
+    if (!n || !Y() || $('#scan.open')) return;
+    const a = document.activeElement, tippt = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+    if ((state.ui.tab === 'druck' || state.ui.tab === 'belege') && !tippt) render();
+    receiptItems([state.ui.month]).catch(() => {});
+  });
   // mehrseitige Belege (ab v2.21): Seite 1 = Bild unter der Beleg-ID; r.seiten = [{ id, mm, px }] für Seite 2 … n.
   // Jede gespeicherte Fassung bekommt neue Bild-IDs („<id>s<zeit><a…>“): alte Bilder werden erst nach dem Speichern gelöscht.
   const SEITEN_MAX = 20;
@@ -8921,7 +8997,11 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
           try { const p = await ladeSeite(fs[i]); if (L.closed) return; p.mini = miniBild(p.src, p.quad); p.src = null; L.pages.push(p); streifen(); }
           catch (e) { toast('Bild konnte nicht gelesen werden.', true); }
         }
-      } finally { L.busy = false; }
+      } finally {
+        L.busy = false;
+        // Fund der Prüfung v2.38: „Fertig“ während des Ladens aus der Galerie jetzt ausführen (wie nach einer Serie)
+        if (L.fertigWunsch && !L.closed && !L.pause) { L.fertigWunsch = false; const b = $('[data-done]', ov); if (b) b.click(); }
+      }
     };
     autoBtn();
     $('[data-shot]', ov).focus();
@@ -9843,11 +9923,19 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const inp = $('#suchIn2'), box = $('#suchRes2');
     $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
     suchIdx = null; // beim Öffnen frisch (Daten können sich ohne save() geändert haben)
-    const los = () => { clearTimeout(suchT); suchT = setTimeout(() => { inp.removeAttribute('aria-activedescendant'); suchZeigen(box, inp.value); }, 120); };
+    // Fund der Prüfung v2.38: suchT nach dem Lauf zurücksetzen (sonst gilt die Leistenliste dauerhaft als veraltet)
+    const los = () => { clearTimeout(suchT); suchT = setTimeout(() => { suchT = null; inp.removeAttribute('aria-activedescendant'); suchZeigen(box, inp.value); }, 120); };
     inp.oninput = () => { suchQ = inp.value; los(); };
     inp.onkeydown = ev => {
       if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); suchAktiv(box, inp, ev.key === 'ArrowDown' ? 1 : -1); }
-      else if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(suchT); suchZeigen(box, inp.value); if (suchListe.length) suchOeffnen(suchAkt >= 0 ? suchAkt : 0); }
+      else if (ev.key === 'Enter') {
+        // Fund der Prüfung v2.38: nur bei veralteter Liste neu rechnen, sonst den markierten Treffer öffnen
+        ev.preventDefault();
+        const akt = suchT !== null || suchListeQ !== inp.value ? -1 : suchAkt;
+        clearTimeout(suchT); suchT = null;
+        if (akt < 0) suchZeigen(box, inp.value);
+        if (suchListe.length) suchOeffnen(akt >= 0 ? akt : 0);
+      }
     };
     inp.value = q !== undefined ? q : suchQ; suchZeigen(box, inp.value);
     setTimeout(() => { inp.focus(); inp.select(); }, 30);
@@ -9906,7 +9994,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         if (akt < 0) suchLeiste();
         if (suchListe.length && inp.value.trim()) suchOeffnen(akt >= 0 ? akt : 0);
       }
-      else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); if (!pop.classList.contains('hidden')) suchZu(); else { inp.value = ''; suchQ = ''; inp.blur(); } }
+      else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); clearTimeout(suchT); suchT = null; /* Fund der Prüfung v2.38: laufender Tipp-Timer öffnete die Liste wieder */ if (!pop.classList.contains('hidden')) suchZu(); else { inp.value = ''; suchQ = ''; inp.blur(); } }
     });
     window.addEventListener('resize', () => { if (!pop.classList.contains('hidden')) suchPopPos(); });
     window.addEventListener('scroll', () => { if (!pop.classList.contains('hidden')) suchPopPos(); }, true);

@@ -86,7 +86,13 @@ async function loadSecrets() {
   try { secrets = Object.assign({ renault: null, kal: null }, decrypt(r.buf)); }
   catch (_) { console.warn('private/secrets.enc lässt sich nicht entschlüsseln (APP_PASSWORD geändert?) – Renault meldet sich neu an.'); }
 }
-async function saveSecrets() { await backend.put('private/secrets.enc', encrypt(secrets), { type: 'application/octet-stream' }); }
+// Fund der Prüfung v2.38: Schreibvorgänge nacheinander, jeder verschlüsselt erst beim Start den aktuellen Stand –
+// sonst kann ein älterer (wiederholter) PUT einen neueren überholen (z. B. gelöschter Kalender-Zugangscode gilt wieder)
+let secQ = Promise.resolve();
+function saveSecrets() {
+  const p = secQ.catch(() => {}).then(() => backend.put('private/secrets.enc', encrypt(secrets), { type: 'application/octet-stream' }));
+  secQ = p; return p;
+}
 
 // ---------- HTTP-Helfer ----------
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
@@ -180,6 +186,10 @@ async function sampleJson(prompt, images, tier) {
 const RN = { busy: false, nextTry: 0, credKey: null };
 const rnConf = () => ({ email: env.RENAULT_EMAIL || '', password: env.RENAULT_PASSWORD || '', vin: env.RENAULT_VIN || '', country: env.RENAULT_COUNTRY || 'DE' });
 const rnConfigured = () => !!(env.RENAULT_EMAIL && env.RENAULT_PASSWORD);
+// Fund der Prüfung v2.38: bekannt falsches Passwort (403042) auch beim Knopf und „Test“ nicht erneut senden (Kontosperre);
+// die Zwei-Faktor-Bestätigung (403101) darf der Nutzer per Knopf erneut versuchen
+const rnFalsch = () => RN.badKey === credKey() && RN.badCode === 403042;
+const RN_FALSCH = 'Renault: E-Mail oder Passwort falsch – kein weiterer Anmeldeversuch, bis RENAULT_EMAIL / RENAULT_PASSWORD bei Render geändert sind.';
 const credKey = () => crypto.createHash('sha256').update(String(env.RENAULT_EMAIL) + '\0' + String(env.RENAULT_PASSWORD)).digest('hex').slice(0, 16);
 const deKm = (n) => Math.round(n).toLocaleString('de-DE');
 const hhmm = (d) => d.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
@@ -280,7 +290,7 @@ async function rnTick(now = jetzt()) {
       RN.nachFehler = RN.nachFehlerTag === due.iso ? (RN.nachFehler || 0) + 1 : 1; RN.nachFehlerTag = due.iso;
       RN.nachTag = RN.nachFehler >= 3 ? due.iso : null;
     }
-    if (e.badLogin) RN.badKey = credKey();
+    if (e.badLogin) { RN.badKey = credKey(); RN.badCode = e.code; }
     RN.nextTry = Date.now() + (nach ? 6 * Math.pow(2, (RN.nachFehler || 1) - 1) : (e.temporary ? 3 : 6)) * 60000;
     setStatus(false, e.message || 'Renault-Abruf fehlgeschlagen');
     console.warn('km-Stand fehlgeschlagen:', e.message);
@@ -293,14 +303,14 @@ async function rnAbend(iso, now) {
   RN.busy = true;
   try {
     const r = await rnRead();
-    RN.abendTag = iso;
+    RN.abendTag = iso; RN.abendFehler = 0; // Fund der Prüfung v2.38: Fehlversuche je Abend zählen
     secrets.renault = Object.assign({}, secrets.renault, { abend: { km: r.km, at: now.toISOString(), iso } });
     await saveSecrets().catch((e) => console.warn('Abendstand nicht gemerkt:', e.message));
     console.log('Abendstand', iso, r.km);
   } catch (e) {
-    RN.abendFehler = (RN.abendFehler || 0) + 1;
+    RN.abendFehler = RN.abendFehlerTag === iso ? (RN.abendFehler || 0) + 1 : 1; RN.abendFehlerTag = iso;
     if (RN.abendFehler >= 3) { RN.abendTag = iso; RN.abendFehler = 0; }
-    if (e.badLogin) RN.badKey = credKey();
+    if (e.badLogin) { RN.badKey = credKey(); RN.badCode = e.code; }
     RN.nextTry = Date.now() + 6 * 60000;
     console.warn('Abendstand fehlgeschlagen:', e.message);
   } finally { RN.busy = false; }
@@ -431,7 +441,9 @@ async function handle(req, res) {
       const buf = await readBody(req, 12 * 1024 * 1024);
       if (!buf.length) return json(res, 400, { error: 'Leeres Bild', code: 'invalid_argument' });
       await backend.put('belege/' + id, buf, { type });
-      store.apply({ op: 'set', path: 'bilder/' + id, data: { t: type, n: buf.length, h: crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16), z: new Date().toISOString() } });
+      const rev = store.apply({ op: 'set', path: 'bilder/' + id, data: { t: type, n: buf.length, h: crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16), z: new Date().toISOString() } });
+      // erst bestätigen, wenn die Bildangaben dauerhaft gespeichert sind (sonst fehlt das Bild in Sync und Wochensicherung) – Fund der Prüfung v2.38
+      if (!(await store.persist([{ cn: 'bilder', id, rev }], 20000))) return json(res, 503, { error: 'Speicher gerade nicht erreichbar', code: 'unavailable' });
       return json(res, 200, { ok: true });
     }
     if (m === 'DELETE') {
@@ -450,15 +462,18 @@ async function handle(req, res) {
   if (p === '/api/renault/jetzt' && m === 'POST') {
     if (!rnConfigured()) return json(res, 200, { ok: false, msg: 'RENAULT_EMAIL und RENAULT_PASSWORD sind bei Render noch nicht eingetragen.' });
     if (RN.busy) return json(res, 200, { ok: false, msg: 'Ein Abruf läuft gerade – bitte gleich nochmal.' });
+    if (rnFalsch()) return json(res, 200, { ok: false, msg: RN_FALSCH });
     const now = jetzt(); const iso = zeit.berlin(now).iso;
     RN.busy = true;
     try {
       const morgenFehlt = zeit.berlin(now).min >= 5 * 60 && !readingOf(iso, 's');
-      const r = await rnRead(morgenFehlt ? { parkzeit: true } : null); RN.badKey = null;
+      // Fund der Prüfung v2.38: 05:00–05:45 ist das Fenster der 05:00-Ablesung – dort gilt der Stand wie bei rnTick ohne Prüfung
+      const imFenster = !!zeit.faellig(now);
+      const r = await rnRead(morgenFehlt && !imFenster ? { parkzeit: true } : null); RN.badKey = null; RN.badCode = null;
       // ab v2.25 (Wunsch des Nutzers: „spätestens wenn ich km aktualisieren klicke, soll der km-Stand übernommen werden“):
       // fehlt der Morgenstand von heute, wird der Stand jetzt Tacho Anfang heute und Tacho Ende gestern (eigene Eingaben bleiben).
       if (morgenFehlt && !readingOf(iso, 's')) {
-        const gestern = zeit.isoAdd(iso, -1), st = stehtSeitFrueh(iso, r);
+        const gestern = zeit.isoAdd(iso, -1), st = imFenster ? { sicher: true, gleich: true, geparkt: false } : stehtSeitFrueh(iso, r);
         // unsicher (Auto evtl. heute schon gefahren): Tacho Ende gestern nur, wenn dort noch gar nichts steht, und nur vorläufig –
         // ein vorhandener (auch vorläufiger) Stand von gestern bleibt
         const altEnde = readingOf(gestern, 'e');
@@ -468,7 +483,7 @@ async function handle(req, res) {
         RN.nachTag = iso;
         const was = `${mitEnde ? `Tacho Ende vom ${ddmm(gestern)} und ` : ''}Tacho Anfang vom ${ddmm(iso)}`;
         const msg = st.sicher
-          ? `Renault: ${deKm(r.km)} km um ${hhmm(now)} als ${was} übernommen (Morgenstand nachgeholt – ${st.geparkt && !st.gleich ? 'Auto steht seit ' + hhmm(new Date(r.parkedAt)) : 'seitdem nicht gefahren'})`
+          ? `Renault: ${deKm(r.km)} km um ${hhmm(now)} als ${was} übernommen${imFenster ? '' : ` (Morgenstand nachgeholt – ${st.geparkt && !st.gleich ? 'Auto steht seit ' + hhmm(new Date(r.parkedAt)) : 'seitdem nicht gefahren'})`}`
           : `Renault: ${deKm(r.km)} km um ${hhmm(now)} als ${mitEnde ? `vorläufiges Tacho Ende vom ${ddmm(gestern)} und ` : ''}Tacho Anfang vom ${ddmm(iso)} übernommen – der Morgenstand um 05:00 fehlte. Bitte prüfen: falls heute schon gefahren, Tacho Anfang${mitEnde ? ' und Tacho Ende gestern' : ''} von Hand korrigieren.`;
         setStatus(st.sicher, msg, { km: r.km });
         console.log('km-Stand per Knopf als Morgenstand', iso, r.km, st.sicher ? 'sicher' : 'bitte prüfen');
@@ -484,7 +499,7 @@ async function handle(req, res) {
       setStatus(true, msg, { km: r.km });
       return json(res, 200, { ok: true, km: r.km, iso, msg });
     } catch (e) {
-      if (e.badLogin) RN.badKey = credKey();
+      if (e.badLogin) { RN.badKey = credKey(); RN.badCode = e.code; }
       setStatus(false, e.message); return json(res, 200, { ok: false, msg: e.message });
     } finally { RN.busy = false; }
   }
@@ -512,9 +527,10 @@ async function handle(req, res) {
   if (p === '/api/renault/test' && m === 'POST') {
     if (!rnConfigured()) return json(res, 200, { ok: false, msg: 'RENAULT_EMAIL und RENAULT_PASSWORD sind bei Render noch nicht eingetragen.' });
     if (RN.busy) return json(res, 200, { ok: false, msg: 'Ein Abruf läuft gerade.' });
+    if (rnFalsch()) return json(res, 200, { ok: false, msg: RN_FALSCH });
     RN.busy = true;
-    try { const r = await rnRead(); RN.badKey = null; setStatus(true, `Renault verbunden: aktuell ${deKm(r.km)} km (Test um ${hhmm(new Date())})`, { km: r.km }); return json(res, 200, { ok: true, km: r.km }); }
-    catch (e) { setStatus(false, e.message); return json(res, 200, { ok: false, msg: e.message }); }
+    try { const r = await rnRead(); RN.badKey = null; RN.badCode = null; setStatus(true, `Renault verbunden: aktuell ${deKm(r.km)} km (Test um ${hhmm(new Date())})`, { km: r.km }); return json(res, 200, { ok: true, km: r.km }); }
+    catch (e) { if (e.badLogin) { RN.badKey = credKey(); RN.badCode = e.code; } setStatus(false, e.message); return json(res, 200, { ok: false, msg: e.message }); }
     finally { RN.busy = false; }
   }
   return json(res, 404, { error: 'Unbekannt', code: 'not_found' });

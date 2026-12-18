@@ -225,7 +225,9 @@
     }
     // Foto auf einem anderen Gerät ersetzt: alte Kopie im Gerätespeicher verwerfen (eigene, noch nicht hochgeladene bleibt)
     const veraltet = Object.keys(S.imgMeta).filter((id) => altMeta[id] && altMeta[id].h && S.imgMeta[id] && S.imgMeta[id].h && altMeta[id].h !== S.imgMeta[id].h);
-    if (veraltet.length) { const q = await getAll('imgq').catch(() => ({})); await tx('img', 'readwrite', (s) => { for (const id of veraltet) if (!q[id]) s.delete(id); }).catch(() => {}); }
+    if (veraltet.length) await imgLoeschen(veraltet);
+    // Fund der Prüfung v2.38: auch der App melden – ihr imgCache hält sonst bis zum Neuladen das alte Foto
+    if (veraltet.length) { try { dispatchEvent(new CustomEvent('bt-bilder-veraltet', { detail: veraltet })); } catch (e) { /* ohne Bedeutung */ } }
     S.epoch = j.epoch; S.rev = j.rev;
     if (changed.length || removed.length || j.full || !firstSyncDone) await saveMirror(changed, removed);
     firstSyncDone = true;
@@ -266,7 +268,10 @@
       batch.forEach((o) => { if (spaeter.has(o.n) || halten.has(o.n)) delete o.sending; if (halten.has(o.n)) o.gehalten = true; else delete o.gehalten; });
       S.queue = S.queue.filter((o) => !sent.has(o.n));
       // ganzes Dokument neu anlegen; ist es auf dem Gerät nicht (mehr) bekannt, wenigstens die Änderung selbst (nie verwerfen)
+      // Fund der Prüfung v2.38: hat der Nutzer das Dokument danach selbst gelöscht (delete später in der Warteschlange), nichts anlegen
+      const spaeterGeloescht = (id, n) => okOps.concat(S.queue).some((o) => o.id === id && o.op === 'delete' && o.n > n);
       for (const id of new Set(fix.map((o) => o.id))) {
+        if (!viewVorher[id] && spaeterGeloescht(id, Math.max(...fix.filter((o) => o.id === id).map((o) => o.n)))) continue;
         const data = viewVorher[id] ? clone(viewVorher[id]) : applyOps({}, [{ op: 'create', id, data: {} }].concat(fix.filter((o) => o.id === id).map((o) => ({ op: 'update', id, data: o.data }))))[id];
         S.queue.unshift({ n: ++qSeq, op: 'create', id, data });
       }
@@ -285,6 +290,7 @@
       await loadP;
       await push();
       await pull();
+      S.zuletztOk = Date.now(); // letzter vollständiger Abgleich (App: Aufräumen per set nur direkt danach, Fund der Prüfung v2.38)
       setOnline(true);
     } catch (e) {
       if (e.code === 'unauthenticated') { setOnline(false, 'Abgemeldet'); goLogin(); }
@@ -356,6 +362,10 @@
   const dataUrlToBlob = (u) => { const m = /^data:([^;,]+);base64,(.*)$/.exec(u); if (!m) return null; const bin = atob(m[2]); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: m[1] }); };
   const blobToDataUrl = (b) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
   const imgGet = (id) => tx('img', 'readonly', (s) => req2p(s.get(id))).catch(() => null);
+  // Fund der Prüfung v2.38: Server-Fassung nur ablegen bzw. veraltete Kopie nur löschen, wenn im selben Schritt kein eigener Eintrag in
+  // imgq steht (Beleg währenddessen neu gescannt) – sonst überschriebe das Vorabladen den Neuscan mit dem alten Bild
+  const imgAblegen = (id, u) => tx(['img', 'imgq'], 'readwrite', (s, q) => { const a = q.get(id); a.onsuccess = () => { if (a.result) return; const b = s.get(id); b.onsuccess = () => { if (!b.result) s.put(u, id); }; }; });
+  const imgLoeschen = (ids) => tx(['img', 'imgq'], 'readwrite', (s, q) => { for (const id of ids) { const a = q.get(id); a.onsuccess = () => { if (!a.result) s.delete(id); }; } }).catch(() => {});
   let imgBusy = false, qN = 0;
   const qMarke = (w) => w + ':' + Date.now().toString(36) + '.' + (++qN) + '.' + Math.random().toString(36).slice(2, 8);
   async function flushImages() {
@@ -384,10 +394,10 @@
       for (const id of Object.keys(S.imgMeta)) {
         if (have.has(id) || q[id]) continue;
         const u = await blobToDataUrl(await api('GET', '/api/beleg/' + id, undefined, { raw: true, timeout: 60000 }));
-        await tx('img', 'readwrite', (s) => { s.put(u, id); });
+        await imgAblegen(id, u);
       }
       // auf anderen Geräten gelöschte Bilder auch hier entfernen
-      for (const id of have) if (!S.imgMeta[id] && !q[id]) await tx('img', 'readwrite', (s) => { s.delete(id); });
+      const weg = [...have].filter((id) => !S.imgMeta[id] && !q[id]); if (weg.length) await imgLoeschen(weg);
     } catch (e) { /* nächster Abgleich versucht es erneut */ }
     finally { preBusy = false; badge(); }
   }
@@ -407,7 +417,7 @@
           async get() {
             let u = await imgGet(id);
             if (!u && navigator.onLine !== false) {
-              try { u = await blobToDataUrl(await api('GET', '/api/beleg/' + id, undefined, { raw: true, timeout: 60000 })); tx('img', 'readwrite', (s) => { s.put(u, id); }).catch(() => {}); }
+              try { u = await blobToDataUrl(await api('GET', '/api/beleg/' + id, undefined, { raw: true, timeout: 60000 })); imgAblegen(id, u).catch(() => {}); }
               catch (e) { u = null; }
             }
             return { id, exists: !!u, data: () => (u ? { v: 1, img: u } : undefined) };
