@@ -97,8 +97,14 @@ function send(res, status, body, headers = {}) {
 const json = (res, status, obj, headers = {}) => send(res, status, JSON.stringify(obj), Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, headers));
 const redirect = (res, to, headers = {}) => send(res, 303, '', Object.assign({ Location: to }, headers));
 // PDF-Anhänge für leoBerMail: nur im Arbeitsspeicher, 30 min, höchstens 5 Abrufe, höchstens 20 gleichzeitig (ab v2.33)
-const ANHAENGE = new Map(), ANHANG_MS = 30 * 60000, ANHANG_MAX = 30 * 1024 * 1024;
+const ANHAENGE = new Map(), ANHANG_MS = 30 * 60000, ANHANG_MAX = 30 * 1024 * 1024, ANHANG_SUMME = 90 * 1024 * 1024; // Render free: 512 MB Arbeitsspeicher
+let anhangLaeuft = 0;
 function anhangAufraeumen() { const t = Date.now(); for (const [k, v] of ANHAENGE) if (v.bis < t || v.n >= 5) ANHAENGE.delete(k); }
+function anhangPlatz(neu) { // älteste zuerst verdrängen: höchstens 20 Stück und ANHANG_SUMME Bytes
+  let summe = neu; for (const v of ANHAENGE.values()) summe += v.buf.length;
+  for (const [k, v] of ANHAENGE) { if (ANHAENGE.size < 20 && summe <= ANHANG_SUMME) break; summe -= v.buf.length; ANHAENGE.delete(k); }
+}
+setInterval(anhangAufraeumen, 60000).unref();
 function anhangAbholen(res, id, m) {
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Expose-Headers': 'Content-Disposition', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
   if (m === 'OPTIONS') return send(res, 204, '', cors);
@@ -360,13 +366,15 @@ async function handle(req, res) {
   if (p === '/api/anhang' && m === 'POST') {
     const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
     if (type !== 'application/pdf') return json(res, 415, { error: 'Nur PDF', code: 'invalid_argument' });
-    const buf = await readBody(req, ANHANG_MAX);
+    if (anhangLaeuft >= 2) return json(res, 429, { error: 'Bitte kurz warten', code: 'resource_exhausted' });
+    let buf; anhangLaeuft++;
+    try { buf = await readBody(req, ANHANG_MAX); } finally { anhangLaeuft--; }
     if (buf.length < 5 || buf.subarray(0, 5).toString('latin1') !== '%PDF-') return json(res, 400, { error: 'Keine PDF-Datei', code: 'invalid_argument' });
     let name = String(u.searchParams.get('name') || '').normalize('NFC').replace(/[^\p{L}\p{N} ._,()-]+/gu, ' ').replace(/\s+/g, ' ').trim();
     name = Array.from(name).slice(0, 120).join('').trim() || 'Ausdruck.pdf';
     if (!/\.pdf$/i.test(name)) name += '.pdf';
     anhangAufraeumen();
-    while (ANHAENGE.size >= 20) ANHAENGE.delete(ANHAENGE.keys().next().value); // älteste zuerst
+    anhangPlatz(buf.length);
     const id = crypto.randomBytes(32).toString('base64url');
     ANHAENGE.set(id, { buf, name, bis: Date.now() + ANHANG_MS, n: 0 });
     return json(res, 200, { id, pfad: '/api/anhang/' + id, gueltigMin: ANHANG_MS / 60000 });
