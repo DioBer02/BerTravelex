@@ -13,6 +13,7 @@ const renault = require('./lib/renault');
 const zeit = require('./lib/zeitplan');
 const ical = require('./src/ical');
 const { wochenSicherung } = require('./lib/sicherung');
+const { laufzeit } = require('./lib/laufzeit');
 
 const env = process.env;
 // Falsch geschriebene Namen bei Render (z. B. „App_PASSWORD“, „ANTROPIC_API_KEY“) im Protokoll mit dem richtigen Namen melden
@@ -72,6 +73,7 @@ function decrypt(buf) {
 const backend = makeBackend(env);
 const store = new Store(backend);
 const woche = wochenSicherung({ backend, store, version: VERSION }); // sonntags 12:00 alles sichern
+const LZ = laufzeit({ backend }); // Laufzeit je Monat (Grenze für die Nachtwache)
 const DOC_RE = /^(?:y\d{4}-(?:i|m(?:0[1-9]|1[0-2])|b-[a-z0-9]{4,40})|y\d{4}|odo-\d{4}-(?:0[1-9]|1[0-2])|einst)$/;
 const IMG_RE = /^[a-z0-9]{4,40}$/;
 // „einst“ (ab v2.24: Einstellungen für alle Geräte, z. B. E-Mail-Empfänger) liegt in der Sammlung odo (wird beim Start geladen)
@@ -284,6 +286,28 @@ async function rnAbend(iso, now) {
   } finally { RN.busy = false; }
 }
 
+// Nachtwache bei Bedarf (ab v2.26.1, Wunsch des Nutzers: „wach bleiben, wenn notwendig“): ist der Server zwischen 22:00 und
+// 05:45 wach, bleibt er wach, bis die 05:00-Ablesung da ist – aber nur, wenn sie nötig und möglich ist und die Laufzeit
+// dieses Monats unter WACH_MAX_STD (Standard 450 Std.) liegt: 7 kostenlose Render-Dienste teilen sich 750 Std./Monat.
+const WACH_MAX_STD = env.WACH_MAX_STD !== undefined && env.WACH_MAX_STD !== '' && isFinite(Number(env.WACH_MAX_STD)) ? Math.max(0, Number(env.WACH_MAX_STD)) : 450;
+function nachtwache(now = jetzt()) {
+  const ziel = zeit.nachtZiel(now);
+  if (!ziel) return { an: false, grund: 'tags' };
+  if (!rnConfigured()) return { an: false, grund: 'Renault nicht eingerichtet' };
+  if (RN.badKey === credKey()) return { an: false, grund: 'Renault-Anmeldung falsch' };
+  if (readingOf(ziel, 's')) return { an: false, grund: 'Morgenstand schon da' };
+  if (!LZ.geladen) return { an: false, grund: 'Laufzeit unbekannt' };
+  if (LZ.stunden(now) >= WACH_MAX_STD) return { an: false, grund: `Monatsgrenze ${WACH_MAX_STD} Std. erreicht` };
+  return { an: true, grund: 'wartet auf den Morgenstand vom ' + ddmm(ziel), ziel };
+}
+const NW = { an: null };
+function nachtwacheMerken(now) {
+  const w = nachtwache(now);
+  if (w.an !== NW.an && (w.an || NW.an !== null)) console.log('Nachtwache ' + (w.an ? 'an' : 'aus') + ': ' + w.grund + ' (Laufzeit Monat ' + LZ.stunden(now).toFixed(1) + ' Std.)');
+  NW.an = w.an;
+  return w;
+}
+
 // ---------- Routen ----------
 const fails = new Map();
 const LG = { n: 0, ab: 0 }; // Fehlversuche insgesamt (X-Forwarded-For ist fälschbar)
@@ -317,7 +341,7 @@ async function handle(req, res) {
   // ---- API (nur angemeldet) ----
   if (!loggedIn(req)) return json(res, 401, { error: 'Nicht angemeldet.', code: 'unauthenticated' });
   if (p === '/api/me') {
-    return json(res, 200, { version: VERSION, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), renault: { configured: rnConfigured(), status: store.get('odo/odo-status') || null } });
+    return json(res, 200, { version: VERSION, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), wach: (() => { const w = nachtwache(); return { nacht: w.an, grund: w.grund, std: Math.round(LZ.stunden(jetzt())), max: WACH_MAX_STD }; })(), renault: { configured: rnConfigured(), status: store.get('odo/odo-status') || null } });
   }
   if (p === '/api/sync' && m === 'GET') {
     const since = u.searchParams.get('epoch') === store.epoch ? Number(u.searchParams.get('since')) || 0 : 0;
@@ -594,6 +618,7 @@ async function start() {
   }
   // Wöchentliche Sicherung: Stand laden; war ein Sonntag 12:00 verschlafen, jetzt (vor der ersten Anfrage) den Datenstand sichern
   await Promise.race([woche.vorbereiten(), new Promise((r) => setTimeout(r, 30000))]);
+  await Promise.race([LZ.laden(), new Promise((r) => setTimeout(r, 15000))]);
   await new Promise((r) => server.listen(PORT, r));
   console.log('leoBerTravelex ' + VERSION + ' läuft auf http://localhost:' + PORT + ' · Speicher: ' + backend.kind + (LOCAL_OPEN ? ' · lokal ohne Passwort' : '') + (rnConfigured() ? ' · Renault an' : ''));
   timers.push(setInterval(() => rnTick().catch(() => {}), Number(env.RENAULT_TAKT_MS) || 20000));
@@ -601,7 +626,10 @@ async function start() {
   // Wöchentliche Sicherung: jede Minute prüfen, ob die von Sonntag 12:00 fällig ist (nach dem Aufwachen sofort nachholen)
   timers.push(setTimeout(() => woche.pruefen(), 4000));
   timers.push(setInterval(() => { if (!store.closing) woche.pruefen(); }, 60000));
-  if (PROD && SELF_URL) timers.push(setInterval(() => { if (zeit.wachJetzt(new Date())) fetch(SELF_URL + '/healthz').catch(() => {}); }, 5 * 60000));
+  // Laufzeit zählen (je Minute) und alle 10 Minuten sichern
+  timers.push(setInterval(() => { LZ.minute(new Date()); if (!store.closing) LZ.speichern(); }, 60000));
+  // Selbstaufruf alle 5 Minuten in den Wach-Zeiten und während der Nachtwache
+  if (PROD && SELF_URL) timers.push(setInterval(() => { const n = new Date(), w = nachtwacheMerken(n); if (zeit.wachJetzt(n) || w.an) fetch(SELF_URL + '/healthz').catch(() => {}); }, 5 * 60000));
   // Dateien regelmäßig auf fremde Änderungen prüfen (beim Neustart speichert die alte Instanz noch ihre letzten Änderungen)
   const t0 = Date.now();
   const pruefen = async () => {
@@ -617,6 +645,7 @@ async function start() {
     store.closing = true; // ab jetzt keine neuen Änderungen annehmen (das Gerät behält sie und sendet sie an die neue Instanz)
     server.close();
     const ok = await store.flushAll(25000);
+    await Promise.race([LZ.speichern(true), new Promise((r) => setTimeout(r, 4000))]);
     console.log(ok ? 'Alles gespeichert.' : 'Achtung: nicht alles gespeichert (' + store.pending() + ' offen).');
     process.exit(0);
   };

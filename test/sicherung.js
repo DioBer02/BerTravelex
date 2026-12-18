@@ -25,6 +25,30 @@ const still = { log() {}, warn() {}, error() {} };
       && w('2026-12-16T17:00:00Z') && w('2026-12-16T20:59:00Z') && !w('2026-12-16T16:59:00Z') && !w('2026-12-16T21:00:00Z') && !w('2026-12-16T12:00:00Z')
       && w('2026-07-15T01:00:00Z') && !w('2026-07-15T00:59:00Z') && w('2026-07-15T19:59:00Z') && !w('2026-07-15T20:00:00Z')); }
   ok('sonntags 11–13 Uhr wach', zeit.wachJetzt(new Date('2026-12-20T10:30:00Z')) && !zeit.wachJetzt(new Date('2026-12-19T10:30:00Z')) && !zeit.wachJetzt(new Date('2026-12-20T12:30:00Z')));
+  { const n = (t) => zeit.nachtZiel(new Date(t)); // Nachtwache 22:00–05:45 deutscher Zeit
+    ok('Nachtwache: Zielmorgen 22:00–05:45', n('2026-12-16T21:00:00Z') === '2026-12-17' && n('2026-12-16T20:59:00Z') === null && n('2026-12-16T22:59:00Z') === '2026-12-17'
+      && n('2026-12-16T23:00:00Z') === '2026-12-17' && n('2026-12-17T04:44:00Z') === '2026-12-17' && n('2026-12-17T04:45:00Z') === null
+      && n('2026-07-15T20:00:00Z') === '2026-07-16' && n('2026-07-15T19:59:00Z') === null && n('2026-07-16T03:44:00Z') === '2026-07-16' && n('2026-07-16T03:45:00Z') === null
+      && n('2026-12-31T21:30:00Z') === '2027-01-01'); }
+  { // Laufzeit je Monat: zählt Minuten, nie kleiner beim Speichern (zweite Instanz), Monatswechsel beginnt bei 0
+    const { laufzeit } = require('../lib/laufzeit');
+    const ldir = fs.mkdtempSync(path.join(os.tmpdir(), 'bt-laufzeit-'));
+    const lb = makeBackend({ DATA_DIR: ldir });
+    const a = laufzeit({ backend: lb, log: still }), b = laufzeit({ backend: lb, log: still });
+    const t = new Date('2026-12-10T12:00:00Z');
+    await a.laden(t); await b.laden(t);
+    for (let k = 0; k < 120; k++) a.minute(t);
+    for (let k = 0; k < 30; k++) b.minute(t);
+    await a.speichern(true); await b.speichern(true);
+    const gelesen = JSON.parse((await lb.get('meta/laufzeit.json')).buf.toString('utf8'));
+    ok('Laufzeit: 2 Std. gezählt, zweite Instanz macht sie nicht kleiner', a.stunden(t) === 2 && b.stunden(t) === 2 && gelesen.m['2026-12'] === 120, gelesen);
+    const c = laufzeit({ backend: lb, log: still }); await c.laden(t);
+    ok('Laufzeit: nach Neustart wieder geladen', c.geladen && c.stunden(t) === 2);
+    const jan = new Date('2027-01-01T00:30:00Z'); c.minute(jan);
+    ok('Laufzeit: neuer Monat beginnt bei 0', c.stunden(jan) === 1 / 60 && c.stunden(t) === 0);
+    await lb.put('meta/laufzeit.json', Buffer.from('kaputt'));
+    const d = laufzeit({ backend: lb, log: still }); await d.laden(t);
+    ok('Laufzeit: beschädigte Datei → 0, Server läuft weiter', d.geladen && d.stunden(t) === 0); }
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bt-sicherung-'));
   const backend = makeBackend({ DATA_DIR: dir });

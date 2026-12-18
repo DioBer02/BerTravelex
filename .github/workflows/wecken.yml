@@ -1,6 +1,7 @@
 # leoBerTravelex wecken: Der kostenlose Render-Server schläft nach 15 Minuten ohne Aufruf.
 # Wach-Zeiten (deutsche Zeit, Wunsch des Nutzers ab v2.18): jeden Tag 03:00–07:30 (ab v2.25; km-Stand um 05:00) und 18:00–22:00,
-# sonntags zusätzlich 11–13 Uhr (wöchentliche Sicherung um 12:00). Diese Aufgabe weckt ihn; danach hält er sich
+# sonntags zusätzlich 11–13 Uhr (wöchentliche Sicherung um 12:00). Ab v2.26.1 bleibt er nach 22:00 bei Bedarf bis zur
+# 05:00-Ablesung wach (Nachtwache, server.js). Diese Aufgabe weckt ihn; danach hält er sich
 # in diesen Zeiten selbst wach. Je Zeitfenster mehrere Versuche, weil GitHub-Zeitpläne oft verspätet oder gar nicht
 # laufen, und je zwei UTC-Stunden für Sommer- und Winterzeit (MESZ = UTC+2, MEZ = UTC+1).
 name: Server wecken
@@ -14,6 +15,7 @@ on:
     - cron: '55 15,16 * * *'     # 17:55
     - cron: '0 17,18 * * *'      # 19:00
     - cron: '30 18,19 * * *'     # 20:30
+    - cron: '45 19,20 * * *'     # ab v2.26.1: 21:45 – wer um 22:00 wach ist, kann die Nachtwache bis 05:00 halten
     - cron: '20,40 9,10 * * 0'   # sonntags 11:20/11:40
   workflow_dispatch:
 jobs:
