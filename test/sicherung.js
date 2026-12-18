@@ -21,9 +21,9 @@ const still = { log() {}, warn() {}, error() {} };
   ok('Sommerzeit: So 14.06. 12:00 MESZ = 10:00 UTC', zeit.sonntagSchluessel(new Date('2026-06-14T10:00:00Z')) === '2026-06-14' && zeit.sonntagSchluessel(new Date('2026-06-14T09:59:00Z')) === '2026-06-07');
   ok('Sonntag 12:00 als Zeitpunkt (Winter/Sommer)', zeit.sonntagMittag('2026-12-20') === Date.parse('2026-12-20T11:00:00Z') && zeit.sonntagMittag('2026-06-14') === Date.parse('2026-06-14T10:00:00Z'));
   { const w = (t) => zeit.wachJetzt(new Date(t)); // Winter: UTC+1, Sommer: UTC+2
-    ok('wach 04:45–07:30 und 18:00–22:00', w('2026-12-16T03:45:00Z') && w('2026-12-16T06:29:00Z') && !w('2026-12-16T03:44:00Z') && !w('2026-12-16T06:30:00Z')
+    ok('wach 03:00–07:30 und 18:00–22:00', w('2026-12-16T02:00:00Z') && w('2026-12-16T06:29:00Z') && !w('2026-12-16T01:59:00Z') && !w('2026-12-16T06:30:00Z')
       && w('2026-12-16T17:00:00Z') && w('2026-12-16T20:59:00Z') && !w('2026-12-16T16:59:00Z') && !w('2026-12-16T21:00:00Z') && !w('2026-12-16T12:00:00Z')
-      && w('2026-07-15T02:45:00Z') && !w('2026-07-15T02:44:00Z') && w('2026-07-15T19:59:00Z') && !w('2026-07-15T20:00:00Z')); }
+      && w('2026-07-15T01:00:00Z') && !w('2026-07-15T00:59:00Z') && w('2026-07-15T19:59:00Z') && !w('2026-07-15T20:00:00Z')); }
   ok('sonntags 11–13 Uhr wach', zeit.wachJetzt(new Date('2026-12-20T10:30:00Z')) && !zeit.wachJetzt(new Date('2026-12-19T10:30:00Z')) && !zeit.wachJetzt(new Date('2026-12-20T12:30:00Z')));
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bt-sicherung-'));

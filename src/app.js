@@ -3142,7 +3142,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (btn) { btn.disabled = true; if (btn.classList.contains('tact')) btn.innerHTML = '<span class="ti">⟳</span><span class="ts">frage …</span>'; else btn.textContent = '⟳ frage Renault …'; btn.classList.add('busy'); }
     try {
       const r = await window.BT_SHIM.kmJetzt();
-      toast(r && r.msg ? r.msg : 'km-Stand geholt.', !(r && r.ok));
+      toast(r && r.msg ? r.msg : 'km-Stand geholt.', !(r && r.ok) || !!(r && r.pruefen)); // pruefen: Morgenstand fehlte, per Knopf übernommen
     } catch (e) { toast('km-Stand nicht abrufbar: ' + (e.message || e) + (navigator.onLine === false ? ' (offline)' : ''), true); }
     finally { kmLaeuft = false; if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = alt; btn.classList.remove('busy'); } }
   }

@@ -250,6 +250,9 @@ async function tippe(p, ref, text) { await p.click(`.in[data-ref="${ref}"]`); aw
     await A.p.reload(); await A.p.waitForSelector('#app');
     const h = await bis(async () => A.p.evaluate(() => { for (const m of Object.values(RKApp.state.years['2026'].months || {})) for (const [k, v] of Object.entries(m)) if (/^W\d+$/.test(k) && v && v.src === 'odo' && v.v === 40000) return k; return null; }), 15000);
     ok('heute: Tacho Anfang steht schon vor der ersten Fahrt drin', !!h, h);
+    // wieder entfernen (sonst stört der Teststand die folgenden Tage, wenn heute zufällig einer davon ist)
+    await A.p.evaluate(async (iso) => { const db = await window.claude.use('db'); await db.collection('data/users/owner').doc('odo-' + iso.slice(0, 7)).update({ d: { [iso.slice(8, 10)]: { s: null } } }); }, heuteIso);
+    await bis(() => { const d = dbDatei('odo'), doc = d && d['odo-' + heuteIso.slice(0, 7)], t = doc && doc.d && doc.d[heuteIso.slice(8, 10)]; return !t || !t.s; }, 10000);
   }
   // eigene Eingabe von Hand wird nicht überschrieben (17.12. morgens)
   await A.p.evaluate(async () => { const db = await window.claude.use('db'); await db.collection('data/users/owner').doc('odo-2026-12').update({ d: { 17: { s: { km: 12470, at: new Date().toISOString(), src: 'hand' } } } }); });
@@ -284,6 +287,52 @@ async function tippe(p, ref, text) { await p.click(`.in[data-ref="${ref}"]`); aw
   const s18 = await bis(() => { const d = (dbDatei('odo')['odo-2026-12'].d['18'] || {}).s; return d && d.km === 13200 ? d : null; }, 15000);
   ok('05:00 → Tacho Anfang 18.12.', !!s18, s18);
   ok('Tacho Ende 17.12. von Hand bleibt beim Morgenstand', (odoE('17') || {}).km === 13100 && odoE('17').src === 'hand', odoE('17'));
+  // ab v2.25: Morgenstand verpasst (Server schlief um 05:00) → nachholen, nur wenn das Auto seit vor 05:00 steht
+  const odoT = (dd, w) => { const d = dbDatei('odo'); return d && d['odo-2026-12'] && d['odo-2026-12'].d[dd] && d['odo-2026-12'].d[dd][w]; };
+  const status = () => ((dbDatei('odo') || {})['odo-status'] || {});
+  await serverStop(); R.st.km = 13200; R.st.parkedAt = null;
+  await serverStart({ BT_JETZT: '2026-12-19T07:10:00Z' }); // 08:10, seit gestern 05:00 nicht gefahren
+  let n19 = await bis(() => odoT('19', 's'), 15000);
+  ok('nachgeholt: gleicher Stand wie zuletzt → Tacho Anfang 19.12.', n19 && n19.km === 13200 && n19.src === 'renault' && !n19.vorl, n19);
+  ok('nachgeholt: Tacho Ende 18.12.', (odoT('18', 'e') || {}).km === 13200, odoT('18', 'e'));
+  ok('nachgeholt: Meldung', /nachgeholt – seitdem nicht gefahren/.test(status().msg || ''), status().msg);
+  await serverStop(); R.st.km = 13300;
+  await serverStart({ BT_JETZT: '2026-12-20T09:00:00Z' }); // gefahren, keine Parkzeit → nichts eintragen
+  await bis(() => /verpasst.*20\.12\./.test(status().msg || ''), 15000);
+  ok('nicht nachgeholt, wenn das Auto gefahren ist', !odoT('20', 's') && !odoT('19', 'e') && status().ok === false && /verpasst.*von Hand/.test(status().msg || ''), status().msg);
+  const ck20 = R.st.cockpit; await warte(1500);
+  ok('verworfen: kein weiterer Abruf am selben Tag', R.st.cockpit === ck20, R.st.cockpit - ck20);
+  await serverStop(); R.st.km = 13400; R.st.parkedAt = '2026-12-20T17:30:00Z';
+  await serverStart({ BT_JETZT: '2026-12-21T09:00:00Z' }); // gefahren, aber Auto steht seit gestern 18:30
+  const n21 = await bis(() => odoT('21', 's'), 15000);
+  ok('nachgeholt: Parkzeit vor 05:00 → Tacho Anfang 21.12.', n21 && n21.km === 13400, n21);
+  ok('nachgeholt: Meldung nennt Parkzeit', /Auto steht seit 18:30/.test(status().msg || ''), status().msg);
+  await serverStop(); R.st.km = 13450; R.st.parkedAt = null;
+  await serverStart({ BT_JETZT: '2026-12-21T20:30:00Z' }); // 21:30 Abendstand
+  const ck21 = R.st.cockpit;
+  await bis(() => R.st.cockpit > ck21, 15000);
+  await warte(1500);
+  ok('Abendstand gelesen, aber keine Zelle eingetragen', R.st.cockpit === ck21 + 1 && !odoT('21', 'e'), { abrufe: R.st.cockpit - ck21, e21: odoT('21', 'e') });
+  await serverStop();
+  await serverStart({ BT_JETZT: '2026-12-22T08:00:00Z' }); // gleicher Stand wie am Abend → nachholen
+  const n22 = await bis(() => odoT('22', 's'), 15000);
+  ok('nachgeholt: gleicher Stand wie der Abendstand', n22 && n22.km === 13450 && (odoT('21', 'e') || {}).km === 13450, n22);
+  // Knopf „km-Stand“, wenn der Morgenstand fehlt (Wunsch des Nutzers: spätestens dann übernehmen)
+  await serverStop(); R.st.km = 13500; R.st.parkedAt = null;
+  await serverStart({ BT_JETZT: '2026-12-23T21:30:00Z' }); // 22:30: nicht mehr nachholbar, nur noch per Knopf
+  await anmelden(A.p);
+  kr = await A.p.evaluate(() => window.BT_SHIM.kmJetzt());
+  ok('Knopf: fehlender Morgenstand wird übernommen (bitte prüfen)', kr && kr.ok && kr.morgen && kr.pruefen && /Tacho Ende vom 22\.12\. und Tacho Anfang vom 23\.12\. übernommen.*Bitte prüfen/.test(kr.msg), kr);
+  await bis(() => (odoT('23', 's') || {}).km === 13500 && (odoT('22', 'e') || {}).km === 13500, 10000);
+  ok('Knopf: Tacho Anfang 23.12. / Ende 22.12. eingetragen', (odoT('23', 's') || {}).km === 13500 && (odoT('22', 'e') || {}).km === 13500 && !odoT('23', 'e'), { s: odoT('23', 's'), e: odoT('22', 'e') });
+  await serverStop();
+  await serverStart({ BT_JETZT: '2026-12-24T21:30:00Z' });
+  await anmelden(A.p);
+  kr = await A.p.evaluate(() => window.BT_SHIM.kmJetzt());
+  ok('Knopf: Auto stand seitdem → übernommen ohne Warnung', kr && kr.ok && kr.morgen && !kr.pruefen && /seitdem nicht gefahren/.test(kr.msg), kr);
+  kr = await A.p.evaluate(() => window.BT_SHIM.kmJetzt());
+  ok('Knopf erneut: jetzt wieder vorläufiges Tacho Ende', kr && kr.ok && !kr.morgen && /vorläufiges Tacho Ende vom 24\.12\./.test(kr.msg), kr);
+  R.st.parkedAt = null;
 
   // ---------- 6. Abmelden ----------
   console.log('6. Sonstiges');
