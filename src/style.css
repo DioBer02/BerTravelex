@@ -1374,3 +1374,13 @@ textarea.in2.mz{width:100%}
 :root[data-theme=dark] .mlst.err{color:#f87171}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .mlst.ok{color:#4ade80}:root:not([data-theme=light]) .mlst.err{color:#f87171}}
 #mlMail:empty{display:none}
+/* feste E-Mail-Empfänger mit An/Cc/Bcc (ab v2.35) */
+.mlliste{display:flex;flex-direction:column;gap:6px;margin:4px 0 8px}
+.mlrow{display:flex;align-items:center;gap:8px;min-width:0;background:var(--acc2);border-radius:10px;padding:4px 4px 4px 6px}
+.mlrow .ma{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--acc);font-size:14px}
+.mlrow .mlart{font:inherit;font-size:13px;padding:4px 6px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);flex:none}
+.mlrow .mx{border:0;background:transparent;color:var(--acc);cursor:pointer;width:28px;height:28px;border-radius:50%;font-size:13px;flex:none}
+.mlrow .mx:hover,.mlrow .mx:focus-visible{background:rgba(220,38,38,.14);color:#dc2626}
+.mlkarte .mlfeld{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);width:100%;box-sizing:border-box;resize:vertical}
+.mlschnell .mlziel{margin:2px 0 4px;overflow-wrap:anywhere}
+.mlschnell .mact .link+.link{margin-left:12px}

@@ -132,7 +132,7 @@
   const docIds = y => { const ys = state.years[y]; return [`y${y}-i`, ...MONTHS.map((m, i) => `y${y}-m${pad2(i + 1)}`), ...Object.keys((ys && ys.receipts) || {}).map(r => `y${y}-b-${r}`)]; };
   // Kilometerstände (Renault oder von Hand): ein Dokument je Kalendermonat odo-2026-12 = { v, d: { '15': { s:{km,at,src}, e:{km,at,src}, off } } }
   const odoIds = () => Object.keys(state.odo || {}).filter(ym => /^\d{4}-\d{2}$/.test(ym)).map(ym => 'odo-' + ym);
-  // Einstellungen für alle Geräte (ab v2.24): ein Dokument „einst“ = { v, d: { 'an_<hash>': { a: Adresse, i: Reihenfolge }, …, text } }
+  // Einstellungen für alle Geräte (ab v2.24): ein Dokument „einst“ = { v, d: { 'an_<hash>': { a: Adresse, i: Reihenfolge }, …, text } }; ab v2.35 Cc/Bcc unter 'cc_<hash>'/'bcc_<hash>' (alte Fassungen lesen nur an_*)
   // (jede Adresse eine eigene Zelle, damit zwei Geräte gleichzeitig Empfänger hinzufügen/entfernen können, ohne dass eine Änderung verloren geht)
   const allDocIds = () => [...Object.keys(state.years).flatMap(docIds), ...odoIds(), 'einst'];
   function parseId(id) {
@@ -377,7 +377,7 @@
     if (state.current && !MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+state.current);
     if (touched.has(state.current) || !wb) rebuild();
     const a = document.activeElement;
-    if (a && a.classList && (a.classList.contains('in') || a.classList.contains('in2') || a.classList.contains('cein') || a.classList.contains('ulin'))) { refreshMonth(); renderSide(); }
+    if (a && a.classList && (a.classList.contains('in') || a.classList.contains('in2') || a.classList.contains('cein') || a.classList.contains('ulin') || (a.closest && a.closest('#mlEmpf')))) { refreshMonth(); renderSide(); }
     else if (!$('#scan.open')) render(); else renderSide();
   }
   function cloudFlush() {
@@ -2036,15 +2036,69 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   const MAIL_RE = /^[^\s@,;<>"'()\[\]\\]+@[^\s@,;<>"'()\[\]\\]+\.[^\s@,;<>"'()\[\]\\]{2,}$/;
   const MAIL_MAX = 20;
   const MAIL_TEXT0 = 'Hallo,\n\nanbei die Reisekostenabrechnung.\n\nViele Grüße';
-  const mailSchl = a => { let h = 0x811c9dc5; for (const ch of a.toLowerCase()) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return 'an_' + h.toString(16).padStart(8, '0'); };
+  const mailSchl = (a, t) => (t === 'cc' || t === 'bcc' ? t : 'an') + mailHash(a);
+  const mailHash = a => { let h = 0x811c9dc5; for (const ch of a.toLowerCase()) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return '_' + h.toString(16).padStart(8, '0'); };
   const mailEintraege = () => {
     const e = state.einst || {}, l = [];
-    for (const [k, v] of Object.entries(e)) if (/^an_[0-9a-f]{8}$/.test(k) && v && typeof v.a === 'string' && MAIL_RE.test(v.a)) l.push({ k, a: v.a, i: +v.i || 0 });
-    if (Array.isArray(e.an)) e.an.forEach((a, i) => { if (typeof a === 'string' && MAIL_RE.test(a)) l.push({ k: null, a, i: -1e15 + i }); }); // nur zur Sicherheit (Testfassung)
-    const seen = new Set();
-    return l.sort((x, y) => x.i - y.i || (x.a < y.a ? -1 : 1)).filter(x => { const lc = x.a.toLowerCase(); if (seen.has(lc)) return false; seen.add(lc); return true; });
+    for (const [k, v] of Object.entries(e)) { const m = /^(an|cc|bcc)_[0-9a-f]{8}$/.exec(k); if (m && v && typeof v.a === 'string' && MAIL_RE.test(v.a)) l.push({ k, a: v.a, i: +v.i || 0, t: m[1] }); }
+    if (Array.isArray(e.an)) e.an.forEach((a, i) => { if (typeof a === 'string' && MAIL_RE.test(a)) l.push({ k: null, a, i: -1e15 + i, t: 'an' }); }); // nur zur Sicherheit (Testfassung)
+    const RANG = { bcc: 0, cc: 1, an: 2 }, best = new Map();
+    for (const x of l) { const lc = x.a.toLowerCase(), b = best.get(lc); if (!b || RANG[x.t] < RANG[b.t] || (RANG[x.t] === RANG[b.t] && x.i < b.i)) best.set(lc, x); }
+    return [...best.values()].sort((x, y) => x.i - y.i || (x.a < y.a ? -1 : x.a > y.a ? 1 : 0));
   };
   const mailAn = () => mailEintraege().map(x => x.a);
+  // feste Empfänger nach Art (ab v2.35, Wunsch des Nutzers: „immer an die gleichen Empfänger – fest einstellen“)
+  const MAIL_ARTEN = [['an', 'An'], ['cc', 'Cc'], ['bcc', 'Bcc']];
+  const mailZiel = () => { const z = { an: [], cc: [], bcc: [] }; for (const x of mailEintraege()) z[x.t].push(x.a); return z; };
+  const mailKopie = z => (z.an.length ? z.an : z.cc.length ? z.cc : z.bcc).join(', ');
+  const mailRest = z => [z.an.length && z.cc.length ? 'Cc: ' + z.cc.join(', ') : '', z.bcc.length && (z.an.length || z.cc.length) ? 'Bcc: ' + z.bcc.join(', ') : ''].filter(Boolean).join(' · ');
+  const mailFeld = z => z.an.length ? '„An“' : z.cc.length ? '„Cc“' : '„Bcc“';
+  const mailZielText = z => MAIL_ARTEN.filter(([t]) => z[t].length).map(([t, n]) => n + ': ' + z[t].join(', ')).join(' · ');
+  function mailArtSetzen(a, t) {
+    const e = Object.assign({}, state.einst || {}), lc = a.toLowerCase();
+    let alt = null;
+    for (const [k, v] of Object.entries(e)) if (/^(an|cc|bcc)_/.test(k) && v && typeof v.a === 'string' && v.a.toLowerCase() === lc) { if (!alt) alt = v; delete e[k]; }
+    if (!alt) return mailNeu();
+    e[mailSchl(alt.a, t)] = { a: alt.a, i: alt.i };
+    state.einst = e; save(); mailNeu();
+  }
+  // Liste der festen Empfänger mit Art (An/Cc/Bcc), ✕ und Hinzufügen – im Mail-Dialog und in den Stammdaten (`.mled`)
+  const MLED_HTML = (id) => `<div class="mled" id="${id}"><div class="mlliste" role="list" aria-label="Empfänger"></div>
+<div class="mladd"><input type="email" class="mlneu" id="${id}Neu" placeholder="name@beispiel.de" autocomplete="email" inputmode="email" spellcheck="false" aria-label="E-Mail-Adresse hinzufügen" maxlength="1000"><button class="btn mlplus" id="${id}Plus" type="button">＋ Hinzufügen</button></div></div>`;
+  function mailEditor(root) {
+    const liste = $('.mlliste', root), neu = $('.mlneu', root);
+    const zeigen = () => {
+      const l = mailEintraege(), ae = document.activeElement, fokus = ae && liste.contains(ae) && ae.dataset.art !== undefined ? '[data-art="' + ae.dataset.art + '"]' : null;
+      liste.innerHTML = l.length ? l.map((x, i) => `<div class="mlrow" role="listitem"><select class="mlart" data-art="${i}" aria-label="Art für ${esc(x.a)}">${MAIL_ARTEN.map(([t, n]) => `<option value="${t}" ${x.t === t ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="ma" title="${esc(x.a)}">${esc(x.a)}</span><button type="button" class="mx" data-weg="${i}" title="${esc(x.a)} entfernen" aria-label="${esc(x.a)} entfernen">✕</button></div>`).join('')
+        : '<span class="muted small">Noch keine Empfänger – Adresse unten eintragen.</span>';
+      $$('[data-weg]', liste).forEach(b => b.onclick = () => { const x = l[+b.dataset.weg]; if (!x) return; mailWeg(x.a); toast(`${x.a} entfernt.`); neu.focus(); });
+      $$('[data-art]', liste).forEach(sel => sel.onchange = () => { const x = l[+sel.dataset.art]; if (x) mailArtSetzen(x.a, sel.value); });
+      if (fokus) { const f = $(fokus, liste); if (f) f.focus(); }
+    };
+    const hinzu = () => {
+      const { out, bad } = mailAdressen(neu.value);
+      if (!out.length) { if (neu.value.trim()) toast('Keine gültige E-Mail-Adresse.', true); neu.focus(); return false; }
+      const l = mailAn(), klein = new Set(l.map(a => a.toLowerCase())), dazu = [], voll = [];
+      for (const a of out) { if (klein.has(a.toLowerCase())) continue; if (l.length + dazu.length >= MAIL_MAX) { voll.push(a); continue; } dazu.push(a); klein.add(a.toLowerCase()); }
+      if (dazu.length) mailDazu(dazu);
+      neu.value = [...voll, ...bad].join(' '); // nicht Übernommenes bleibt im Feld
+      toast(voll.length ? `Höchstens ${MAIL_MAX} Empfänger – nicht übernommen: ${voll.join(', ')}` : bad.length ? `Nicht übernommen (ungültig): ${bad.join(', ')}` : dazu.length ? (dazu.length === 1 ? 'Empfänger gespeichert.' : `${dazu.length} Empfänger gespeichert.`) : 'Schon in der Liste.', !!(voll.length || bad.length));
+      return !voll.length;
+    };
+    $('.mlplus', root).onclick = () => { hinzu(); neu.focus(); };
+    neu.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); hinzu(); } };
+    root.mailZeigen = zeigen; zeigen();
+    return { hinzu, neu };
+  }
+  // „Feste Empfänger einstellen“: Stammdaten öffnen und zur Karte springen
+  function mailEinstellungen() {
+    if (!Y()) return;
+    state.ui.view = 'info'; save(); render();
+    const k = $('#mlEmpf'); if (!k) return;
+    try { k.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { k.scrollIntoView(); }
+    k.classList.add('fund'); setTimeout(() => k.classList.remove('fund'), 1800);
+    const n = $('.mlneu', k); if (n && !mailAn().length) n.focus({ preventScroll: true });
+  }
   const mailText = () => (state.einst && typeof state.einst.text === 'string') ? state.einst.text : MAIL_TEXT0;
   function mailDazu(liste) {
     const e = Object.assign({}, state.einst || {}); let i = Date.now();
@@ -2053,7 +2107,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   }
   function mailWeg(a) {
     const e = Object.assign({}, state.einst || {}), lc = a.toLowerCase();
-    for (const [k, v] of Object.entries(e)) if (/^an_/.test(k) && v && typeof v.a === 'string' && v.a.toLowerCase() === lc) delete e[k];
+    for (const [k, v] of Object.entries(e)) if (/^(an|cc|bcc)_/.test(k) && v && typeof v.a === 'string' && v.a.toLowerCase() === lc) delete e[k];
     if (Array.isArray(e.an)) { const r = e.an.filter(x => typeof x !== 'string' || x.toLowerCase() !== lc); if (r.length) e.an = r; else delete e.an; }
     state.einst = e; save(); mailNeu();
   }
@@ -2072,7 +2126,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   function mailNeu() {
     const n = mailAn().length;
     $$('#btnMail').forEach(b => { b.classList.toggle('hat', n > 0); b.title = n ? `Ausdruck per E-Mail an ${n === 1 ? mailAn()[0] : n + ' Empfänger'} senden` : 'Ausdruck per E-Mail senden – Empfänger hinterlegen'; });
-    const m = $('#modal'); if (m && !m.classList.contains('hidden') && modalArt() === 'mail' && m.mailChips) m.mailChips();
+    $$('.mled').forEach(r => r.mailZeigen && r.mailZeigen());
+    { const t = $('#mlStText'); if (t && document.activeElement !== t && t.value !== mailText()) t.value = mailText(); }
     if (Y() && state.ui.month && $('#kpis .kurl')) renderKpis(state.ui.month); // Urlaubskonto (ab v2.29) liegt ebenfalls in „einst“
   }
   function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
@@ -2086,11 +2141,12 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     return teile.map(t => '=?UTF-8?B?' + b64(te.encode(t)) + '?=').join('\r\n ');
   }
   // E-Mail-Entwurf (.eml): X-Unsent: 1 → Outlook öffnet ihn als neue, sendebereite Nachricht mit Anhang
-  function emlBauen(an, betreff, text, name, bytes) {
+  function emlBauen(z, betreff, text, name, bytes) {
+    if (Array.isArray(z)) z = { an: z, cc: [], bcc: [] };
     const te = new TextEncoder(), g = '----=_BT' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     const fn = name.replace(/["\\\r\n]/g, '');
     return [
-      'To: ' + an.join(',\r\n '), 'Subject: ' + kopfText(betreff), 'X-Unsent: 1', 'MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${g}"`, '',
+      ...(z.an.length ? ['To: ' + z.an.join(',\r\n ')] : []), ...(z.cc.length ? ['Cc: ' + z.cc.join(',\r\n ')] : []), ...(z.bcc.length ? ['Bcc: ' + z.bcc.join(',\r\n ')] : []), 'Subject: ' + kopfText(betreff), 'X-Unsent: 1', 'MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${g}"`, '',
       'This is a multi-part message in MIME format.', '--' + g, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
       b64Zeilen(b64(te.encode(text.replace(/\r?\n/g, '\r\n')))), '--' + g,
       `Content-Type: application/pdf; name="${kopfText(fn)}"`, `Content-Disposition: attachment; filename="${kopfText(fn)}"; filename*=UTF-8''${encodeURIComponent(fn)}`,
@@ -2123,7 +2179,11 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if (l.length > 2000) { l = mailtoLink(an, betreff, '').replace(/&body=$/, '').replace('?', '?' + zus); kopieren(text); mailtoMitAnhang.ohneText = true; }
     return l;
   }
-  const mailtoLink = (an, betreff, text) => 'mailto:' + an.map(encodeURIComponent).join(',') + '?subject=' + encodeURIComponent(betreff) + '&body=' + encodeURIComponent(text.replace(/\r?\n/g, '\r\n'));
+  const mailtoLink = (z, betreff, text) => {
+    if (Array.isArray(z)) z = { an: z, cc: [], bcc: [] };
+    const q = ['cc', 'bcc'].filter(t => z[t] && z[t].length).map(t => t + '=' + z[t].map(encodeURIComponent).join(','));
+    return 'mailto:' + z.an.map(encodeURIComponent).join(',') + '?' + q.concat('subject=' + encodeURIComponent(betreff), 'body=' + encodeURIComponent(text.replace(/\r?\n/g, '\r\n'))).join('&');
+  };
   const mailGroesse = n => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   async function kopieren(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } }
   function openMailDialog() {
@@ -2131,9 +2191,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const desk = !grobZeiger(), teilen = !desk && kannTeilen();
     modal.innerHTML = `<div class="mbox mailbox" data-art="mail">
 <h2>✉ Ausdruck per E-Mail senden</h2>
-<div class="grp"><div class="gl">Empfänger <span class="muted small">– bleiben gespeichert (alle Geräte)</span></div>
-<div class="mchips" id="mlAn" role="list" aria-label="Empfänger"></div>
-<div class="mladd"><input type="email" id="mlNeu" placeholder="name@beispiel.de" autocomplete="email" inputmode="email" spellcheck="false" aria-label="E-Mail-Adresse hinzufügen" maxlength="1000"><button class="btn" id="mlPlus" type="button">＋ Hinzufügen</button></div></div>
+<div class="grp"><div class="gl">Empfänger <span class="muted small">– fest eingestellt (alle Geräte), auch unter Stammdaten ⚙</span></div>
+${MLED_HTML('ml')}</div>
 <div class="grp"><div class="gl">Monate</div><div class="mgrid">${MONTHS.map(x => `<label class="chk"><input type="checkbox" value="${esc(x)}" ${x === m ? 'checked' : ''}>${esc(x)}</label>`).join('')}</div>
 <div class="quick"><button class="link" data-q="cur">nur aktueller Monat</button> · <button class="link" data-q="filled">alle mit Einträgen</button> · <button class="link" data-q="all">alle</button></div></div>
 <div class="grp"><div class="gl">Inhalt (wie beim Drucken)</div><label class="chk"><input type="checkbox" id="ml1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="ml2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="mlB" checked>Gescannte Belege anhängen <span class="muted" id="mlBn"></span></label><label class="chk"><input type="checkbox" id="mlKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label></div>
@@ -2147,24 +2206,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const monate = () => $$('.mgrid input', modal).filter(c => c.checked).map(c => c.value);
     const betreff0 = () => { const ms = monate(); const t = pdfName(ms.length ? ms : [m]).replace(/^RK - \d{4}/, '').replace(/\.pdf$/, '').replace(/^ - /, ''); return `Reisekostenabrechnung ${t ? t + ' ' : ''}${state.current}`; };
     const verwerfen = () => { pdf = null; res.classList.add('hidden'); res.innerHTML = ''; };
-    modal.mailChips = () => {
-      const an = mailAn(), box = $('#mlAn', modal); if (!box) return;
-      box.innerHTML = an.length ? an.map((a, i) => `<span class="mchip" role="listitem"><span class="ma">${esc(a)}</span><button type="button" class="mx" data-weg="${i}" title="${esc(a)} entfernen" aria-label="${esc(a)} entfernen">✕</button></span>`).join('') : '<span class="muted small">Noch keine Empfänger – Adresse unten eintragen.</span>';
-      $$('[data-weg]', box).forEach(b => b.onclick = () => { const a = an[+b.dataset.weg]; if (!a) return; mailWeg(a); toast(`${a} entfernt.`); neu.focus(); });
-    };
-    modal.mailChips();
-    const hinzu = () => {
-      const { out, bad } = mailAdressen(neu.value);
-      if (!out.length) { if (neu.value.trim()) toast('Keine gültige E-Mail-Adresse.', true); neu.focus(); return false; }
-      const l = mailAn(), klein = new Set(l.map(a => a.toLowerCase())), dazu = [], voll = [];
-      for (const a of out) { if (klein.has(a.toLowerCase())) continue; if (l.length + dazu.length >= MAIL_MAX) { voll.push(a); continue; } dazu.push(a); klein.add(a.toLowerCase()); }
-      if (dazu.length) mailDazu(dazu);
-      neu.value = [...voll, ...bad].join(' '); // nicht Übernommenes bleibt im Feld
-      toast(voll.length ? `Höchstens ${MAIL_MAX} Empfänger – nicht übernommen: ${voll.join(', ')}` : bad.length ? `Nicht übernommen (ungültig): ${bad.join(', ')}` : dazu.length ? (dazu.length === 1 ? 'Empfänger gespeichert.' : `${dazu.length} Empfänger gespeichert.`) : 'Schon in der Liste.', !!(voll.length || bad.length));
-      return !voll.length;
-    };
-    $('#mlPlus').onclick = () => { hinzu(); neu.focus(); };
-    neu.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); hinzu(); } };
+    const { hinzu } = mailEditor($('#ml', modal));
     $('#mlBetr').value = betreff0();
     $('#mlBetr').oninput = () => { betrGetippt = true; };
     $('#mlText').value = mailText();
@@ -2204,23 +2246,23 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         b.onmouseenter = b.onfocus = () => { const w = wege.find(x => x[0] === b.dataset.w); if (w) $('#mlHint').textContent = w[2]; if (b.dataset.w === 'mailto') anhangVorbereiten(pdf); };
         b.onclick = async () => {
           // Empfänger, Betreff und Text erst beim Klick lesen (können nach dem Erstellen des PDFs noch geändert worden sein)
-          const w = b.dataset.w, an = mailAn(), adr = an.join(', '), betr = ($('#mlBetr').value || betreff0()).trim(), text = $('#mlText').value;
+          const w = b.dataset.w, an = mailAn(), z = mailZiel(), adr = mailKopie(z), rest = mailRest(z), betr = ($('#mlBetr').value || betreff0()).trim(), text = $('#mlText').value;
           if (w !== 'pdf' && !an.length) { toast('Bitte zuerst eine E-Mail-Adresse hinterlegen.', true); neu.focus(); return; }
           if (['teilen', 'eml', 'mailto'].includes(w)) { state.ui.mailWeg = w; save(); }
-          if (w === 'kopie') { toast(await kopieren(adr) ? 'Empfänger kopiert.' : 'Kopieren nicht möglich: ' + adr, false); return; }
+          if (w === 'kopie') { toast((await kopieren(adr) ? `Kopiert (für ${mailFeld(z)}): ${adr}` : 'Kopieren nicht möglich: ' + adr) + (rest ? ' – zusätzlich eintragen: ' + rest : ''), false); return; }
           if (w === 'pdf') { const r = await pdfSichern(pdf, { download: true }); if (r === true) toast('PDF gespeichert.'); else if (r === 'teilen') toast('Im Teilen-Menü „In Dateien sichern“ wählen.'); return; }
           if (w === 'teilen') {
             const kp = kopieren(adr); // im selben Klick wie das Teilen (iPhone)
             try {
               await navigator.share({ files: [new File([pdf.blob], pdf.name, { type: 'application/pdf' })], title: betr, text });
-              modal.classList.add('hidden'); toast((await kp) ? 'Empfänger waren kopiert – im Feld „An“ einfügen.' : 'Übergeben.');
+              modal.classList.add('hidden'); toast(((await kp) ? `Empfänger waren kopiert – im Feld ${mailFeld(z)} einfügen.` : 'Übergeben.') + (rest ? ' Zusätzlich eintragen: ' + rest : ''), !!rest);
             } catch (err) { if (err && err.name !== 'AbortError') toast('Teilen nicht möglich – bitte „Mail-Programm öffnen“ verwenden.', true); }
             return;
           }
           if (w === 'eml') {
             await busy(b, 'Erstelle Entwurf …', async () => {
               const bytes = new Uint8Array(await pdf.blob.arrayBuffer());
-              const eml = new Blob([emlBauen(an, betr, text, pdf.name, bytes)], { type: 'message/rfc822' });
+              const eml = new Blob([emlBauen(z, betr, text, pdf.name, bytes)], { type: 'message/rfc822' });
               if (await saveFile(pdf.name.replace(/\.pdf$/i, '') + '.eml', eml)) toast('Entwurf gespeichert – Datei öffnen (Outlook), dann „Senden“.');
             });
             return;
@@ -2228,7 +2270,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
           if (w === 'mailto') {
             if (b.dataset.mt) return; b.dataset.mt = '1'; // Doppelklick: nicht zweimal öffnen
             try {
-            const link = mailtoLink(an, betr, text);
+            const link = mailtoLink(z, betr, text);
             if (link.length > 1900) kopieren(text); // sehr lange Links schneiden manche Programme ab
             // im Artefakt die neue E-Mail noch im selben Klick öffnen (nach dem Speichern blockiert der Browser das Fenster)
             // nur im claude.ai-Artefakt vorher (die eigene App stellt window.claude ebenfalls bereit; window.open verbraucht dort den Klick für den Speichern-Dialog)
@@ -2239,7 +2281,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
             const gesp = await pdfSichern(pdf, { download: true }); // Abbrechen verhindert die E-Mail nicht
             if (!echtArt) {
               const alt = b.textContent; if (anhangMoeglich()) b.textContent = 'E-Mail wird geöffnet …';
-              try { url = await anhangVorbereiten(pdf, true); location.href = mailtoMitAnhang(link, url, an, betr, text); } catch (e) { offen = false; }
+              try { url = await anhangVorbereiten(pdf, true); location.href = mailtoMitAnhang(link, url, z, betr, text); } catch (e) { offen = false; }
               finally { b.textContent = alt; }
             }
             const ok = gesp === true || gesp === 'teilen';
@@ -2302,14 +2344,16 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const echtArt = ARTIFACT && !window.BT_SHIM; // claude.ai-Artefakt (die eigene App stellt window.claude ebenfalls bereit)
     modal.innerHTML = `<div class="mbox mailbox mlschnell" data-art="mailschnell">
 <h2>✉ E-Mail an ${esc(wer)}</h2>
+<div class="muted small mlziel">${esc(mailZielText(mailZiel()))}</div>
 <div class="muted small">${esc(m)} ${esc(state.current)} · Seite 1 + 2 mit Belegen</div>
 <div class="mlres" id="mlRes" aria-live="polite"><button type="button" class="btn" disabled data-busy="1">Erstelle PDF …</button></div>
-<div class="mact"><button type="button" class="link" data-dlg>Empfänger/Monate ändern</button><button class="btn ghost" data-x>Schließen</button></div></div>`;
+<div class="mact"><button type="button" class="link" data-stamm>Feste Empfänger einstellen</button><button type="button" class="link" data-dlg>Monate/Text ändern</button><button class="btn ghost" data-x>Schließen</button></div></div>`;
     modal.classList.remove('hidden');
     const box = $('.mlschnell', modal), res = $('#mlRes', modal);
     const offen = () => box.isConnected && !modal.classList.contains('hidden');
     $('[data-x]', box).onclick = () => { if (box.isConnected && !modalBusy(box)) modal.classList.add('hidden'); };
     $('[data-dlg]', box).onclick = () => { if (!modalBusy(box)) openMailDialog(); };
+    $('[data-stamm]', box).onclick = () => { if (modalBusy(box)) return; modal.classList.add('hidden'); mailEinstellungen(); };
     (async () => {
       let pdf = null;
       try { pdf = await makePdf([m], [0, 1], true); }
@@ -2362,13 +2406,14 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       const oeffnen = async (imKlick) => { if (laeuft) return; laeuft = true; try { await oeffnen1(imKlick); } catch (e) { console.error(e); meld(false, '⚠ E-Mail konnte nicht vorbereitet werden – bitte einen anderen Weg wählen.'); } finally { laeuft = false; } };
       const klick = desk ? 'klicken' : 'tippen';
       const oeffnen1 = async (imKlick) => {
-        const an = mailAn(), text = mailText();
+        const an = mailAn(), z = mailZiel(), text = mailText();
         if (!an.length) { meld(false, '⚠ Keine Empfänger mehr hinterlegt.'); return; }
         if (weg === 'teilen') {
-          const kp = kopieren(an.join(', ')); // im selben Klick bzw. solange die Benutzeraktion gilt (Teilen kann keine Empfänger vorbelegen)
+          const adr = mailKopie(z), rest = mailRest(z), feld = mailFeld(z), plus = rest ? ` Zusätzlich eintragen: ${rest}.` : '';
+          const kp = kopieren(adr); // im selben Klick bzw. solange die Benutzeraktion gilt (Teilen kann keine Empfänger vorbelegen)
           try {
             await navigator.share({ files: [new File([pdf.blob], pdf.name, { type: 'application/pdf' })], title: betr, text });
-            meld(true, (await kp) ? `✓ Übergeben – in der Mail die Empfänger (${an.join(', ')}) im Feld „An“ einfügen (sind kopiert), dann „Senden“. Keine Mail-App in der Liste? „Anderer Weg“ wählen.` : `✓ Übergeben – in der Mail als Empfänger eintragen: ${an.join(', ')}. Keine Mail-App in der Liste? „Anderer Weg“ wählen.`);
+            meld(true, (await kp) ? `✓ Übergeben – in der Mail ${adr} im Feld ${feld} einfügen (ist kopiert).${plus} Dann „Senden“. Keine Mail-App in der Liste? „Anderer Weg“ wählen.` : `✓ Übergeben – in der Mail im Feld ${feld} eintragen: ${adr}.${plus} Keine Mail-App in der Liste? „Anderer Weg“ wählen.`);
           } catch (err) {
             if (err && err.name === 'AbortError') meld(null, `Abgebrochen – „Mit Mail-App senden“ erneut ${klick} oder einen anderen Weg wählen.`);
             else if (err && err.name === 'NotAllowedError' && !imKlick) { meld(null, `👉 Jetzt auf „Mit Mail-App senden“ ${klick}.`); go.focus({ preventScroll: true }); }
@@ -2378,17 +2423,17 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         }
         if (weg === 'eml') {
           const bytes = new Uint8Array(await pdf.blob.arrayBuffer());
-          const eml = new Blob([emlBauen(an, betr, text, pdf.name, bytes)], { type: 'message/rfc822' });
+          const eml = new Blob([emlBauen(z, betr, text, pdf.name, bytes)], { type: 'message/rfc822' });
           if (await saveFile(pdf.name.replace(/\.pdf$/i, '') + '.eml', eml)) meld(true, '✓ Entwurf heruntergeladen – die Datei „' + pdf.name.replace(/\.pdf$/i, '') + '.eml“ in der Download-Leiste öffnen (Outlook), dann „Senden“.');
           else meld(false, '⚠ Entwurf nicht gespeichert.');
           return;
         }
-        const link = mailtoLink(an, betr, text);
+        const link = mailtoLink(z, betr, text);
         if (link.length > 1900) kopieren(text);
         let auf = true;
         let url = null;
         if (!echtArt && anhangMoeglich()) { meld(null, 'E-Mail wird geöffnet …'); url = await anhangVorbereiten(pdf, true); }
-        try { if (echtArt) auf = !!window.open(link, '_blank'); else location.href = mailtoMitAnhang(link, url, an, betr, text); } catch (e) { auf = false; }
+        try { if (echtArt) auf = !!window.open(link, '_blank'); else location.href = mailtoMitAnhang(link, url, z, betr, text); } catch (e) { auf = false; }
         // Ob sich wirklich ein Programm öffnet, meldet der Browser nicht – deshalb kein ✓, sondern Hinweis mit Ausweg
         meld(auf ? null : false, !auf ? '⚠ Mail-Programm ließ sich nicht öffnen – bitte einen anderen Weg wählen.'
           : url ? (mailtoMitAnhang.ohneText ? 'Die neue E-Mail öffnet sich mit Empfängern – der Text war zu lang für den Link und ist kopiert (in der E-Mail Strg+V). leoBerMail hängt das PDF selbst an, dann „Senden“. Öffnet sich nichts? „Anderer Weg“ wählen.'
@@ -2538,12 +2583,20 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     <div class="row"><label class="btn sm ghost filebtn">Bild wählen…<input type="file" accept="image/*" id="sigFile" hidden></label><button class="btn sm ghost" id="sigNone">Entfernen</button>${TPL.signature ? '<button class="btn sm ghost" id="sigDef">Original</button>' : ''}</div>
   </div>
 </div>
+<div class="card form mlkarte" id="mlEmpf">
+  <h3>✉ E-Mail-Empfänger <span class="muted">– fest eingestellt, gilt für alle Jahre und Geräte</span></h3>
+  <p class="muted small">Der Knopf „E-Mail“ schickt den Ausdruck immer an diese Adressen – ohne Rückfrage. An = Empfänger, Cc = Kopie, Bcc = Blindkopie (die anderen sehen sie nicht).</p>
+  ${MLED_HTML('mlSt')}
+  <label style="margin-top:12px">Nachricht<textarea id="mlStText" class="mlfeld" rows="4" maxlength="2000" aria-label="Nachricht"></textarea></label>
+</div>
 <div class="card">
   <h3>Feiertage <span class="muted">– mit Schalter bestätigen (entspricht „x“)</span></h3>
   <table class="hol"><thead><tr><th>Datum</th><th>Feiertag</th><th>Eintrag in der Abrechnung</th><th class="c">aktiv</th></tr></thead><tbody>${hol}</tbody></table>
 </div>
 <div class="card danger"><h3>Jahr ${esc(state.current)} löschen</h3><p class="muted">Entfernt alle Einträge, Stammdaten und Belege dieses Jahres – auch auf allen verbundenen Geräten. Vorher am besten eine Datensicherung speichern.</p><button class="btn sm" id="delYear">🗑 Jahr ${esc(state.current)} löschen …</button></div>`;
     $('#delYear').onclick = () => deleteYear(state.current);
+    mailEditor($('#mlSt', main));
+    { const t = $('#mlStText', main); t.value = mailText(); t.onchange = () => { const v = t.value.slice(0, 2000); state.einst = Object.assign({}, state.einst || {}); if (v === MAIL_TEXT0) delete state.einst.text; else state.einst.text = v; save(); }; }
     $$('.in2[data-iref]', main).forEach(inp => inp.addEventListener('change', () => {
       const ref = inp.dataset.iref; let v = inp.value.replace(/[\r\n]+/g, ' ').trim();
       let entry;
@@ -3209,7 +3262,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       }
       if (s.images && typeof s.images === 'object') for (const [rid, url] of Object.entries(s.images)) { if (/^[a-z0-9]{4,40}$/.test(rid) && typeof url === 'string' && IMG_RE.test(url)) { try { await putImage(rid, url); } catch (e) { /* Bild fehlt dann */ } } }
       if (s.odo && typeof s.odo === 'object') { state.odo = state.odo || {}; for (const [ym, d] of Object.entries(s.odo)) if (/^\d{4}-\d{2}$/.test(ym) && d && typeof d === 'object') state.odo[ym] = Object.assign({}, state.odo[ym] || {}, d); }
-      if (s.einst && typeof s.einst === 'object' && !Array.isArray(s.einst)) { state.einst = state.einst || {}; for (const [k, v] of Object.entries(s.einst)) if (state.einst[k] === undefined) state.einst[k] = v; } // eigene Einstellungen haben Vorrang
+      if (s.einst && typeof s.einst === 'object' && !Array.isArray(s.einst)) { state.einst = state.einst || {}; const da = new Set(mailEintraege().map(x => x.a.toLowerCase())); for (const [k, v] of Object.entries(s.einst)) { if (state.einst[k] !== undefined) continue; if (/^(an|cc|bcc)_/.test(k)) { const lc = v && typeof v.a === 'string' ? v.a.toLowerCase() : ''; if (!lc || da.has(lc)) continue; da.add(lc); } state.einst[k] = v; } } // eigene Einstellungen haben Vorrang (auch die Art An/Cc/Bcc einer schon vorhandenen Adresse)
       applyOdo();
       state.current = s.years[s.current] ? String(s.current) : ys[ys.length - 1];
       state.ui = Object.assign({ tab: 'reise' }, state.ui, { view: 'month' });
