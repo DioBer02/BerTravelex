@@ -490,7 +490,7 @@
   // 0 km aus der Excel-Datei (nicht selbst eingetippt – eigene 0 trägt own) – darf aus dem Tacho ersetzt werden
   const isImport0 = c => !!(c && typeof c === 'object' && !c.src && !c.f && !c.own && c.v === 0);
   // Gefahrene km an allen Tagen (ab v2.21, Wunsch des Nutzers – vorher ab v2.13 an arbeitsfreien Tagen leer): auf dem Bildschirm
-  // steht jeder Tag, im Ausdruck/PDF bleiben die Tageszellen der Spalte leer (KM_DRUCK_LEER), gedruckt wird nur die Summe (alle Tage).
+  // steht jeder Tag, im Ausdruck/PDF ab v2.28.3 nur an freien Tagen leer (kmDruckLeer), die Summe enthält alle Tage.
   function syncTachoKm() {
     const ys = Y(); if (!ys || !wb) return false;
     ys.months = ys.months || {}; let changed = false;
@@ -679,15 +679,17 @@
     { key: 'bem', col: 'AH', off: 0, kind: 'text', label: 'Bemerkung', w: 200 },
   ];
   const DAY_ROWS = []; for (let r = 5; r <= 65; r += 2) DAY_ROWS.push(r);
-  const KM_DRUCK_LEER = new Set(DAY_ROWS.map(r => 'X' + r)); // im Ausdruck nur die Summe der gefahrenen km (ab v2.21)
+  // Gefahrene km pro Tag (X r) im Ausdruck: v2.21–v2.28.2 nie gedruckt (nur die Summe). Ab v2.28.3 (Wunsch des Nutzers: „über die
+  // km-Ausblendfunktion sollen auch die gefahrenen km pro Tag ein- oder ausgeblendet werden“) wie Tacho Anfang/Ende: an freien Tagen
+  // mit dem Haken leer, an Arbeitstagen gedruckt; ohne Haken alles gedruckt. Die Summe X68 steht immer.
   // Ab v2.28 (Wunsch des Nutzers: „beim Druck die km an Feiertagen, Urlaub, Krank und Wochenenden ausblenden“): an diesen Tagen
   // bleiben im Ausdruck auch Tacho Anfang (W r) und Tacho Ende (W r+1) leer. Nur der Ausdruck – Werte und Formeln bleiben.
   // Optional (Wunsch des Nutzers): Haken in Drucken/PDF, E-Mail und Druckansicht, je Gerät state.ui.kmFrei ('zeigen' = mitdrucken).
   const kmFreiAus = () => !(state.ui && state.ui.kmFrei === 'zeigen');
-  const KM_FREI_TXT = 'Tacho Anfang/Ende an Wochenenden, Feiertagen, Urlaub und Krank nicht drucken';
+  const KM_FREI_TXT = 'Tacho Anfang/Ende und gefahrene km an Wochenenden, Feiertagen, Urlaub und Krank nicht drucken';
   function kmFreiSetzen(an) { state.ui.kmFrei = an ? '' : 'zeigen'; if (!state.ui.kmFrei) delete state.ui.kmFrei; save(); }
   function kmDruckLeer(m) {
-    const leer = new Set(KM_DRUCK_LEER);
+    const leer = new Set();
     if (!wb || !kmFreiAus()) return leer;
     let fills = {}; try { fills = layout.cfFills(wb, m) || {}; } catch (e) { /* ohne Füllfarben: Wochentag und Reiseanlass genügen */ }
     try { for (const r of DAY_ROWS) {
@@ -698,8 +700,8 @@
       const frei = wd === 'Sa' || wd === 'So' || fill === '#D9D9D9' || fill === '#FFFF99' || !!String(disp(m, 'E' + (r + 1)) || '').trim()
         || c1.startsWith('urlaub') || c1.startsWith('krank');
       // Bereitschaft (z. B. Samstag) ist Arbeit: Tacho wird gedruckt (ab v2.28.2, Wunsch des Nutzers)
-      if (frei && !c1.includes('bereitschaft')) { leer.add('W' + r); leer.add('W' + (r + 1)); }
-    } } catch (e) { /* Monat nicht lesbar: nur die Tages-km bleiben leer */ }
+      if (frei && !c1.includes('bereitschaft')) { leer.add('W' + r); leer.add('W' + (r + 1)); leer.add('X' + r); }
+    } } catch (e) { /* Monat nicht lesbar: nichts zusätzlich leer */ }
     return leer;
   }
   // Spaltengruppen der Tabelle (nur Anzeige)
@@ -1072,7 +1074,7 @@ ${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
     <div class="period" id="period"></div>
   </div>
   <div class="actions">
-    ${tab === 'druck' ? `<label class="mhkm" title="${KM_FREI_TXT} – nur im Ausdruck, Werte und km-Summe bleiben"><input type="checkbox" id="pvKm" ${kmFreiAus() ? 'checked' : ''}><span>Tacho an freien Tagen nicht drucken</span></label>` : ''}
+    ${tab === 'druck' ? `<label class="mhkm" title="${KM_FREI_TXT} – nur im Ausdruck, Werte und km-Summe bleiben"><input type="checkbox" id="pvKm" ${kmFreiAus() ? 'checked' : ''}><span>Tacho/km an freien Tagen nicht drucken</span></label>` : ''}
     ${kmHier ? `<button class="btn ghost kmjetzt" id="btnKm" title="${kmTip}">⟳ km-Stand</button>` : ''}
     <button class="btn ghost heute" id="btnHeute" title="Zum heutigen Tag springen">Heute</button>
     <button class="btn ghost" id="prevM" title="Vormonat">‹</button>
