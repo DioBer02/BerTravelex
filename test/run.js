@@ -325,9 +325,14 @@ async function tippe(p, ref, text) { await p.click(`.in[data-ref="${ref}"]`); aw
   ok('Knopf: fehlender Morgenstand wird übernommen (bitte prüfen)', kr && kr.ok && kr.morgen && kr.pruefen && /Tacho Anfang vom 23\.12\. übernommen.*Bitte prüfen/.test(kr.msg), kr);
   await bis(() => (odoT('23', 's') || {}).km === 13500, 10000);
   ok('Knopf unsicher: Tacho Anfang 23.12., leeres Tacho Ende 22.12. nur vorläufig', (odoT('23', 's') || {}).km === 13500 && (odoT('22', 'e') || {}).km === 13500 && odoT('22', 'e').vorl === true && !odoT('23', 'e'), { s: odoT('23', 's'), e: odoT('22', 'e') });
+  // Nachtwache bei Bedarf (ab v2.26.1): 22:30 → wartet auf den Morgenstand vom 24.12.
+  r = await A.p.evaluate(async () => (await fetch('/api/me')).json());
+  ok('Nachtwache: nachts aktiv bis zum Morgenstand', r.wach && r.wach.nacht === true && /24\.12\./.test(r.wach.grund) && r.wach.max === 450, r.wach);
   await serverStop();
-  await serverStart({ BT_JETZT: '2026-12-24T21:30:00Z' });
+  await serverStart({ BT_JETZT: '2026-12-24T21:30:00Z', WACH_MAX_STD: '0' });
   await anmelden(A.p);
+  r = await A.p.evaluate(async () => (await fetch('/api/me')).json());
+  ok('Nachtwache: aus, wenn die Monatsgrenze erreicht ist', r.wach && r.wach.nacht === false && /Monatsgrenze/.test(r.wach.grund), r.wach);
   kr = await A.p.evaluate(() => window.BT_SHIM.kmJetzt());
   ok('Knopf: Auto stand seitdem → übernommen ohne Warnung', kr && kr.ok && kr.morgen && !kr.pruefen && /seitdem nicht gefahren/.test(kr.msg), kr);
   kr = await A.p.evaluate(() => window.BT_SHIM.kmJetzt());
@@ -336,6 +341,8 @@ async function tippe(p, ref, text) { await p.click(`.in[data-ref="${ref}"]`); aw
   await serverStop(); R.st.km = 13600; R.st.parkedAt = '2026-12-24T10:00:00Z';
   await serverStart({ BT_JETZT: '2026-12-25T09:00:00Z' });
   await bis(() => /verpasst.*25\.12\./.test(status().msg || ''), 15000);
+  r = await A.p.evaluate(async () => (await fetch('/api/me')).json()).catch(() => null);
+  if (r) ok('Nachtwache: tagsüber aus', r.wach && r.wach.nacht === false && r.wach.grund === 'tags', r.wach);
   ok('veraltete Parkzeit: nicht nachgeholt', !odoT('25', 's') && /verpasst/.test(status().msg || ''), status().msg);
   ok('veraltete Parkzeit: höchstens ein Abruf, Ende 24.12. unverändert', (odoT('24', 'e') || {}).km === 13500, odoT('24', 'e'));
   R.st.parkedAt = null;
