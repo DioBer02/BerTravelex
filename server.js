@@ -195,7 +195,7 @@ function letzterStand(iso) {
   for (let k = 0; k < 3; k++) {
     const doc = store.get('odo/odo-' + ym), d = (doc && doc.d) || {};
     const tage = Object.keys(d).filter((dd) => /^\d\d$/.test(dd) && ym + '-' + dd < iso).sort().reverse();
-    for (const dd of tage) for (const w of ['e', 's']) { const r = d[dd] && d[dd][w]; if (r && typeof r.km === 'number' && isFinite(r.km)) return { km: r.km, iso: ym + '-' + dd }; }
+    for (const dd of tage) for (const w of ['e', 's']) { const r = d[dd] && d[dd][w]; if (r && typeof r.km === 'number' && isFinite(r.km)) return { km: r.km, iso: ym + '-' + dd, at: r.at || null }; }
     const [y, m] = ym.split('-').map(Number); ym = m === 1 ? (y - 1) + '-12' : y + '-' + String(m - 1).padStart(2, '0');
   }
   return null;
@@ -206,7 +206,11 @@ function stehtSeitFrueh(iso, r) {
   const ab = secrets.renault && secrets.renault.abend;
   const abT = ab ? Date.parse(ab.at) : NaN;
   const gleich = !!((vorher && vorher.km === r.km) || (ab && ab.km === r.km && abT < frueh && frueh - abT < 12 * 3600000));
-  const geparkt = !!(r.parkedAt && Date.parse(r.parkedAt) <= frueh);
+  // Parkzeit nur glauben, wenn sie zu den bekannten Ständen passt: ein bekannter Stand mit anderem km, der NACH der Parkzeit
+  // gelesen wurde, beweist eine Fahrt danach (veraltete Standortmeldung, z. B. Tiefgarage ohne GPS)
+  const pT = r.parkedAt ? Date.parse(r.parkedAt) : NaN;
+  const widerspruch = [vorher, ab].some((x) => x && x.km !== r.km && x.at && isFinite(Date.parse(x.at)) && Date.parse(x.at) >= pT);
+  const geparkt = !!(isFinite(pT) && pT <= frueh && !widerspruch);
   return { vorher, gleich, geparkt, sicher: gleich || geparkt };
 }
 async function rnTick(now = jetzt()) {
@@ -248,10 +252,14 @@ async function rnTick(now = jetzt()) {
     RN.nextTry = 0; RN.fails = 0;
     console.log('km-Stand', due.iso, 's' + (mitEnde ? ' + ' + gestern + ' e' : '') + (nach ? ' (nachgeholt)' : ''), r.km);
   } catch (e) {
-    if (nach) RN.nachTag = null; // vorübergehender Fehler: später erneut versuchen
     RN.fails = (RN.fails || 0) + 1;
+    if (nach) {
+      // höchstens 3 Versuche je Tag, Abstand wächst (6, 12 min) – Dauerabrufe können das Renault-Konto sperren
+      RN.nachFehler = RN.nachFehlerTag === due.iso ? (RN.nachFehler || 0) + 1 : 1; RN.nachFehlerTag = due.iso;
+      RN.nachTag = RN.nachFehler >= 3 ? due.iso : null;
+    }
     if (e.badLogin) RN.badKey = credKey();
-    RN.nextTry = Date.now() + (e.temporary ? 3 : 6) * 60000;
+    RN.nextTry = Date.now() + (nach ? 6 * Math.pow(2, (RN.nachFehler || 1) - 1) : (e.temporary ? 3 : 6)) * 60000;
     setStatus(false, e.message || 'Renault-Abruf fehlgeschlagen');
     console.warn('km-Stand fehlgeschlagen:', e.message);
   } finally { RN.busy = false; }
@@ -386,14 +394,17 @@ async function handle(req, res) {
       // fehlt der Morgenstand von heute, wird der Stand jetzt Tacho Anfang heute und Tacho Ende gestern (eigene Eingaben bleiben).
       if (morgenFehlt && !readingOf(iso, 's')) {
         const gestern = zeit.isoAdd(iso, -1), st = stehtSeitFrueh(iso, r);
-        const mitEnde = ersetzbar(readingOf(gestern, 'e'));
+        // unsicher (Auto evtl. heute schon gefahren): Tacho Ende gestern nur, wenn dort noch gar nichts steht, und nur vorläufig –
+        // ein vorhandener (auch vorläufiger) Stand von gestern bleibt
+        const altEnde = readingOf(gestern, 'e');
+        const mitEnde = st.sicher ? ersetzbar(altEnde) : !altEnde;
         writeReading(iso, 's', r.km, now.toISOString());
-        if (mitEnde) writeReading(gestern, 'e', r.km, now.toISOString());
+        if (mitEnde) writeReading(gestern, 'e', r.km, now.toISOString(), !st.sicher);
         RN.nachTag = iso;
         const was = `${mitEnde ? `Tacho Ende vom ${ddmm(gestern)} und ` : ''}Tacho Anfang vom ${ddmm(iso)}`;
         const msg = st.sicher
           ? `Renault: ${deKm(r.km)} km um ${hhmm(now)} als ${was} übernommen (Morgenstand nachgeholt – ${st.geparkt && !st.gleich ? 'Auto steht seit ' + hhmm(new Date(r.parkedAt)) : 'seitdem nicht gefahren'})`
-          : `Renault: ${deKm(r.km)} km um ${hhmm(now)} als ${was} übernommen – der Morgenstand um 05:00 fehlte. Bitte prüfen: falls heute schon gefahren, Tacho Anfang von Hand korrigieren.`;
+          : `Renault: ${deKm(r.km)} km um ${hhmm(now)} als ${mitEnde ? `vorläufiges Tacho Ende vom ${ddmm(gestern)} und ` : ''}Tacho Anfang vom ${ddmm(iso)} übernommen – der Morgenstand um 05:00 fehlte. Bitte prüfen: falls heute schon gefahren, Tacho Anfang${mitEnde ? ' und Tacho Ende gestern' : ''} von Hand korrigieren.`;
         setStatus(st.sicher, msg, { km: r.km });
         console.log('km-Stand per Knopf als Morgenstand', iso, r.km, st.sicher ? 'sicher' : 'bitte prüfen');
         return json(res, 200, { ok: true, km: r.km, iso, morgen: true, pruefen: !st.sicher, msg });
