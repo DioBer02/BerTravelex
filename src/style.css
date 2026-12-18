@@ -1363,3 +1363,14 @@ textarea.in2.mz{width:100%}
 @media (min-width:761px) and (max-width:1100px){ #kpis .kpirow.ulvoll>.kpi.kurl{grid-column:1/-1;order:99} #kpis .kpirow.ulvoll>.kpi:last-child:nth-child(4n+3){grid-column:auto} }
 @media (min-width:761px) and (max-width:1200px){ .d1 #kpis .kpirow.ulvoll>.kpi.kurl{grid-column:1/-1;order:99} .d1 #kpis .kpirow.ulvoll>.kpi:last-child:nth-child(4n+3){grid-column:auto} }
 @media (max-width:760px){ #kpis .kpirow:has(>.kurl)>.kpi.kpi:nth-child(n){grid-column:auto} #kpis .kpirow:has(>.kurl)>.kpi.kpi.kurl:nth-child(n){grid-column:1/-1;order:99} #kpis .kpirow.ungerade:has(>.kurl)>.kpi:not(.kurl):nth-last-child(1 of :not(.kurl)){grid-column:1/-1} #kpis .kpi .kv.ulk{justify-content:flex-start;flex-wrap:wrap;margin-top:6px} #kpis .kpi.kurl .ks{display:none} }
+/* Ein-Klick-E-Mail mit Ablage (ab v2.30) */
+.mlschnell{width:min(520px,94vw)}
+.mlschnell .mact{justify-content:space-between;align-items:center}
+.mlablage{margin:6px 0 8px}
+.mlst{font-size:13px;line-height:1.45;margin:2px 0;overflow-wrap:anywhere}
+.mlst.ok{color:#15803d}
+.mlst.err{color:#b91c1c}
+:root[data-theme=dark] .mlst.ok{color:#4ade80}
+:root[data-theme=dark] .mlst.err{color:#f87171}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .mlst.ok{color:#4ade80}:root:not([data-theme=light]) .mlst.err{color:#f87171}}
+#mlMail:empty{display:none}
