@@ -2284,11 +2284,15 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       // im Download-Ordner, Apple Mail öffnet ihn nicht als Entwurf): Teilen (Mail/Outlook mit PDF-Anhang, Empfänger in der Zwischenablage),
       // Mail-Programm (mailto: Empfänger/Betreff/Text, PDF von Hand anhängen), Outlook-Entwurf (.eml, nur PC). Zuletzt gewählter Weg je Gerät: state.ui.mailWeg2.
       const WEGE = {
-        teilen: ['✉ Mit Mail-App senden', 'öffnet die Mail-App mit dem PDF als Anhang – Empfänger sind kopiert, im Feld „An“ einfügen'],
-        mailto: ['✉ Mail-Programm öffnen', 'neue E-Mail mit Empfängern, Betreff und Text – das gespeicherte PDF bitte anhängen'],
-        eml: ['📧 Outlook-Entwurf (.eml)', 'lädt einen Entwurf mit Empfängern und PDF – Datei öffnen (Outlook), dann „Senden“'],
+        teilen: ['✉ Mit Mail-App senden', 'öffnet das Teilen-Menü – dort Mail/Outlook wählen: PDF ist angehängt, die Empfänger werden beim Klick kopiert (im Feld „An“ einfügen)'],
+        mailto: ['✉ Mail-Programm öffnen', 'neue E-Mail mit Empfängern, Betreff und Text – das gespeicherte PDF bitte anhängen (Büroklammer bzw. hineinziehen)'],
+        eml: ['📧 Outlook-Entwurf mit Anhang', 'lädt einen fertigen Entwurf mit Empfängern und PDF (.eml) – Datei im Download-Bereich öffnen (Outlook), dann „Senden“'],
       };
-      const wege = [...(teilenDa && !echtArt ? ['teilen'] : []), 'mailto', ...(desk ? ['eml'] : [])];
+      // Standard je System: Handy/Tablet und Mac → Teilen (Mail ist dort Ziel), Windows → Mail-Programm (im Teilen-Menü von Windows fehlt
+      // das klassische Outlook meist), ohne Teilen → Mail-Programm
+      const mac = /Macintosh|Mac OS X/.test(navigator.userAgent) && !grobZeiger();
+      const teilenOk = teilenDa && !echtArt;
+      const wege = desk && !mac ? ['mailto', 'eml', ...(teilenOk ? ['teilen'] : [])] : [...(teilenOk ? ['teilen'] : []), 'mailto', ...(desk ? ['eml'] : [])];
       let weg = wege.includes(state.ui.mailWeg2) ? state.ui.mailWeg2 : wege[0];
       const gross = pdf.blob.size > 15 * 1048576;
       res.innerHTML = `<div class="mlpdf">📄 <b>${esc(pdf.name)}</b> · ${mailGroesse(pdf.blob.size)}${gross ? ' <span class="mlwarn">– sehr groß: viele Mail-Dienste nehmen höchstens 20–25 MB an</span>' : ''}</div>
@@ -2302,7 +2306,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         go.textContent = WEGE[weg][0]; go.dataset.weg = weg; hint.textContent = WEGE[weg][1];
         const rest = wege.filter(w => w !== weg);
         andere.innerHTML = rest.length ? 'Anderer Weg: ' + rest.map(w => `<button type="button" class="link" data-w="${w}">${esc(WEGE[w][0].replace(/^\S+\s/, ''))}</button>`).join(' · ') : '';
-        $$('[data-w]', andere).forEach(b => b.onclick = () => { weg = b.dataset.w; state.ui.mailWeg2 = weg; save(); wegZeig(); oeffnen(true); });
+        $$('[data-w]', andere).forEach(b => b.onclick = () => { if (laeuft) return; weg = b.dataset.w; state.ui.mailWeg2 = weg; save(); wegZeig(); oeffnen(true); });
       };
       wegZeig();
       const spZeig = r => {
@@ -2315,7 +2319,9 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       const sichern = async (opts) => { if (spLaeuft) return; spLaeuft = true; try { spZeig(await pdfSichern(pdf, opts)); } catch (e) { console.error(e); sp.className = 'mlst err'; sp.textContent = '⚠ PDF konnte nicht gespeichert werden.'; } finally { spLaeuft = false; } };
       spK.onclick = () => sichern({ download: true });
       const meld = (ok, t) => { info.className = 'mlst mlinfo' + (ok === true ? ' ok' : ok === false ? ' err' : ''); info.textContent = t; };
-      const oeffnen = async (imKlick) => { try { await oeffnen1(imKlick); } catch (e) { console.error(e); meld(false, '⚠ E-Mail konnte nicht vorbereitet werden – bitte einen anderen Weg wählen.'); } };
+      let laeuft = false; // kein zweiter Weg, solange einer läuft (zweites Teilen → InvalidStateError, doppelte .eml)
+      const oeffnen = async (imKlick) => { if (laeuft) return; laeuft = true; try { await oeffnen1(imKlick); } catch (e) { console.error(e); meld(false, '⚠ E-Mail konnte nicht vorbereitet werden – bitte einen anderen Weg wählen.'); } finally { laeuft = false; } };
+      const klick = desk ? 'klicken' : 'tippen';
       const oeffnen1 = async (imKlick) => {
         const an = mailAn(), text = mailText();
         if (!an.length) { meld(false, '⚠ Keine Empfänger mehr hinterlegt.'); return; }
@@ -2323,10 +2329,10 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
           const kp = kopieren(an.join(', ')); // im selben Klick bzw. solange die Benutzeraktion gilt (Teilen kann keine Empfänger vorbelegen)
           try {
             await navigator.share({ files: [new File([pdf.blob], pdf.name, { type: 'application/pdf' })], title: betr, text });
-            meld(true, (await kp) ? `✓ An die Mail-App übergeben – Empfänger (${an.join(', ')}) sind kopiert: im Feld „An“ einfügen, dann „Senden“.` : `✓ An die Mail-App übergeben – Empfänger eintragen: ${an.join(', ')}`);
+            meld(true, (await kp) ? `✓ Übergeben – in der Mail die Empfänger (${an.join(', ')}) im Feld „An“ einfügen (sind kopiert), dann „Senden“. Keine Mail-App in der Liste? „Anderer Weg“ wählen.` : `✓ Übergeben – in der Mail als Empfänger eintragen: ${an.join(', ')}. Keine Mail-App in der Liste? „Anderer Weg“ wählen.`);
           } catch (err) {
-            if (err && err.name === 'AbortError') meld(null, 'Abgebrochen – „Mit Mail-App senden“ erneut klicken oder einen anderen Weg wählen.');
-            else if (err && err.name === 'NotAllowedError' && !imKlick) { meld(null, '👉 Jetzt auf „Mit Mail-App senden“ klicken.'); go.focus({ preventScroll: true }); }
+            if (err && err.name === 'AbortError') meld(null, `Abgebrochen – „Mit Mail-App senden“ erneut ${klick} oder einen anderen Weg wählen.`);
+            else if (err && err.name === 'NotAllowedError' && !imKlick) { meld(null, `👉 Jetzt auf „Mit Mail-App senden“ ${klick}.`); go.focus({ preventScroll: true }); }
             else meld(false, '⚠ Teilen nicht möglich – bitte „Mail-Programm öffnen“ wählen.');
           }
           return;
@@ -2342,7 +2348,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         if (link.length > 1900) kopieren(text);
         let auf = true;
         try { if (echtArt) auf = !!window.open(link, '_blank'); else location.href = link; } catch (e) { auf = false; }
-        meld(auf ? true : false, auf ? '✓ Neue E-Mail im Mail-Programm geöffnet – das PDF bitte anhängen (z. B. aus dem Speicherort hineinziehen), dann „Senden“.' : '⚠ Mail-Programm ließ sich nicht öffnen – Knopf erneut drücken.');
+        // Ob sich wirklich ein Programm öffnet, meldet der Browser nicht – deshalb kein ✓, sondern Hinweis mit Ausweg
+        meld(auf ? null : false, auf ? 'Das Mail-Programm öffnet eine neue E-Mail mit Empfängern und Text – das PDF bitte anhängen, dann „Senden“. Öffnet sich nichts? „Anderer Weg“ wählen.' : '⚠ Mail-Programm ließ sich nicht öffnen – bitte einen anderen Weg wählen.');
       };
       go.onclick = () => { state.ui.mailWeg2 = weg; save(); oeffnen(true); };
       const aktiv = () => !navigator.userActivation || navigator.userActivation.isActive;
@@ -2350,7 +2357,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       const auto = async () => {
         if (!offen()) return;
         if (weg === 'teilen' ? aktiv() : weg === 'eml' || !echtArt) await oeffnen(false);
-        else meld(null, `👉 Jetzt auf „${WEGE[weg][0].replace(/^\S+\s/, '')}“ ${desk ? 'klicken' : 'tippen'}.`);
+        else meld(null, `👉 Jetzt auf „${WEGE[weg][0].replace(/^\S+\s/, '')}“ ${klick}.`);
       };
       if (desk) {
         // PC: erst der Speichern-Dialog (braucht die noch gültige Benutzeraktion des Klicks), dann die Mail.
@@ -2364,7 +2371,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         if (weg === 'teilen') await auto();
         else meld(null, 'Erst „PDF speichern …“, dann „Mail-Programm öffnen“ tippen (PDF in der E-Mail anhängen).');
       }
-      if (box.isConnected && offen() && !/^✓/.test(info.textContent)) go.focus({ preventScroll: true });
+      if (box.isConnected && offen() && /^👉/.test(info.textContent)) go.focus({ preventScroll: true });
     })();
   }
   function pdfName(months) {
