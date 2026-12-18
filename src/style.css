@@ -1311,3 +1311,7 @@ textarea.in2.mz{width:100%}
 }
 :root[data-theme=dark] .mlwarn{color:#fbbf24}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .mlwarn{color:#fbbf24}}
+
+/* Tacho an freien Tagen nicht drucken (ab v2.28, Schalter in der Druckansicht) */
+.prevbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
+.prevbar .pvkm{margin-left:auto;font-size:12.5px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
