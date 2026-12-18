@@ -1323,6 +1323,10 @@ textarea.in2.mz{width:100%}
 }
 :root[data-theme=dark] .mlwarn{color:#fbbf24}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .mlwarn{color:#fbbf24}}
+
+/* Tacho an freien Tagen nicht drucken (ab v2.28, Schalter in der Druckansicht) */
+.prevbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
+.prevbar .pvkm{margin-left:auto;font-size:12.5px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 </style>
 <script>try{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}catch(e){}</script>
 <script>window.RK_SERVER=true</script>
@@ -5097,6 +5101,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   ];
   const DAY_ROWS = []; for (let r = 5; r <= 65; r += 2) DAY_ROWS.push(r);
   const KM_DRUCK_LEER = new Set(DAY_ROWS.map(r => 'X' + r)); // im Ausdruck nur die Summe der gefahrenen km (ab v2.21)
+  // Ab v2.28 (Wunsch des Nutzers: „beim Druck die km an Feiertagen, Urlaub, Krank und Wochenenden ausblenden“): an diesen Tagen
+  // bleiben im Ausdruck auch Tacho Anfang (W r) und Tacho Ende (W r+1) leer. Nur der Ausdruck – Werte und Formeln bleiben.
+  // Optional (Wunsch des Nutzers): Haken in Drucken/PDF, E-Mail und Druckansicht, je Gerät state.ui.kmFrei ('zeigen' = mitdrucken).
+  const kmFreiAus = () => !(state.ui && state.ui.kmFrei === 'zeigen');
+  const KM_FREI_TXT = 'Tacho Anfang/Ende an Wochenenden, Feiertagen, Urlaub und Krank nicht drucken';
+  function kmFreiSetzen(an) { state.ui.kmFrei = an ? '' : 'zeigen'; if (!state.ui.kmFrei) delete state.ui.kmFrei; save(); }
+  function kmDruckLeer(m) {
+    const leer = new Set(KM_DRUCK_LEER);
+    if (!wb || !kmFreiAus()) return leer;
+    let fills = {}; try { fills = layout.cfFills(wb, m) || {}; } catch (e) { /* ohne Füllfarben: Wochentag und Reiseanlass genügen */ }
+    try { for (const r of DAY_ROWS) {
+      const d = val(m, 'A' + r); if (typeof d !== 'number') continue;
+      const wd = E.formatValue(d, 'ddd').text.slice(0, 2);
+      const fill = String(fills[r + ',1'] || '').toUpperCase();
+      const c1 = String(val(m, 'C' + r) || '').trim().toLowerCase();
+      const frei = wd === 'Sa' || wd === 'So' || fill === '#D9D9D9' || fill === '#FFFF99' || !!String(disp(m, 'E' + (r + 1)) || '').trim()
+        || c1.startsWith('urlaub') || c1.startsWith('krank');
+      if (frei) { leer.add('W' + r); leer.add('W' + (r + 1)); }
+    } } catch (e) { /* Monat nicht lesbar: nur die Tages-km bleiben leer */ }
+    return leer;
+  }
   // Spaltengruppen der Tabelle (nur Anzeige)
   const GROUPS = {
     begin: 'Arbeitszeit', end: 'Arbeitszeit', anlass: 'Reise', zusatz: 'Reise', std: 'Stunden', pause: 'Stunden', reinraum: 'Stunden', fahrzeit: 'Stunden',
@@ -5222,7 +5247,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.27';
+  const APP_VERSION = 'v2.28';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -6204,9 +6229,10 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   function renderPreview() {
     const m = state.ui.month; const body = $('#tabbody');
     const sig = sigSrc();
-    body.innerHTML = `<div class="prevbar"><span>Exakte Druckausgabe (A4, 100 %). Klick auf eine Zelle bearbeitet sie direkt – wie in Excel.</span></div>
-<div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig, leer: KM_DRUCK_LEER })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig, leer: KM_DRUCK_LEER })}<div class="pvbel" hidden></div></div>`;
+    body.innerHTML = `<div class="prevbar"><span>Exakte Druckausgabe (A4, 100 %). Klick auf eine Zelle bearbeitet sie direkt – wie in Excel.</span><label class="chk pvkm"><input type="checkbox" id="pvKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label></div>
+<div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig, leer: kmDruckLeer(m) })}<div class="pvbel" hidden></div></div>`;
     fitPreview();
+    $('#pvKm').onchange = e => { kmFreiSetzen(e.target.checked); renderPreview(); const k = $('#pvKm'); if (k) k.focus(); };
     $$('.hit', body).forEach(h => h.onclick = e => cellEditor(m, h.dataset.ref, h));
     // gescannte Belege des Monats: so wie sie beim Drucken / im PDF angehängt werden
     const tok = renderPreview.tok = (renderPreview.tok || 0) + 1; const y0 = state.current;
@@ -6277,7 +6303,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 <h2>${CAN_PRINT ? 'Drucken / PDF' : 'PDF erstellen'}</h2>
 <div class="grp"><div class="gl">Monate</div><div class="mgrid">${MONTHS.map(x => `<label class="chk"><input type="checkbox" value="${esc(x)}" ${x === m ? 'checked' : ''}>${esc(x)}</label>`).join('')}</div>
 <div class="quick"><button class="link" data-q="cur">nur aktueller Monat</button> · <button class="link" data-q="filled">alle mit Einträgen</button> · <button class="link" data-q="all">alle</button></div></div>
-<div class="grp"><div class="gl">Seiten</div><label class="chk"><input type="checkbox" id="pg1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="pg2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="pgB" checked>Gescannte Belege anhängen (Originalgröße) <span class="muted" id="pgBn"></span></label></div>
+<div class="grp"><div class="gl">Seiten</div><label class="chk"><input type="checkbox" id="pg1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="pg2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="pgB" checked>Gescannte Belege anhängen (Originalgröße) <span class="muted" id="pgBn"></span></label><label class="chk"><input type="checkbox" id="pgKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label></div>
 <div class="note">${CAN_PRINT ? '<b>Drucken:</b> Im Druckdialog Papierformat <b>A4</b>, Skalierung <b>100 % / Standard</b>, Ränder <b>Standard</b>, <b>Hintergrundgrafiken an</b>.<br>' : ''}<b>PDF:</b> Seitenbild identisch zum Excel-Ausdruck (A4 hoch). Beim Drucken der PDF <b>„Tatsächliche Größe“ bzw. 100 %</b> wählen – nicht „An Seite anpassen“.</div>
 <div class="mact"><button class="btn ghost" data-x>Abbrechen</button>${canShare ? '<button class="btn" data-share>⇪ Teilen</button>' : ''}<button class="btn ${CAN_PRINT ? '' : 'primary'}" data-pdf>⤓ PDF speichern</button>${CAN_PRINT ? '<button class="btn primary" data-go>🖨 Drucken</button>' : ''}</div></div>`;
     modal.classList.remove('hidden');
@@ -6289,6 +6315,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     };
     $$('.mgrid input', modal).forEach(c => c.addEventListener('change', belN));
     belN();
+    $('#pgKm').onchange = e => { kmFreiSetzen(e.target.checked); $('#print-root').innerHTML = ''; };
     $$('[data-q]', modal).forEach(b => b.onclick = () => {
       const filled = x => Object.entries(Y().months[x] || {}).some(([k, c]) => !(c && c.src === 'vj')) || monthReceipts(state.current, x).length > 0;
       $$('.mgrid input', modal).forEach(c => { c.checked = b.dataset.q === 'all' ? true : b.dataset.q === 'cur' ? c.value === m : filled(c.value); });
@@ -6390,7 +6417,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 <div class="mladd"><input type="email" id="mlNeu" placeholder="name@beispiel.de" autocomplete="email" inputmode="email" spellcheck="false" aria-label="E-Mail-Adresse hinzufügen" maxlength="1000"><button class="btn" id="mlPlus" type="button">＋ Hinzufügen</button></div></div>
 <div class="grp"><div class="gl">Monate</div><div class="mgrid">${MONTHS.map(x => `<label class="chk"><input type="checkbox" value="${esc(x)}" ${x === m ? 'checked' : ''}>${esc(x)}</label>`).join('')}</div>
 <div class="quick"><button class="link" data-q="cur">nur aktueller Monat</button> · <button class="link" data-q="filled">alle mit Einträgen</button> · <button class="link" data-q="all">alle</button></div></div>
-<div class="grp"><div class="gl">Inhalt (wie beim Drucken)</div><label class="chk"><input type="checkbox" id="ml1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="ml2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="mlB" checked>Gescannte Belege anhängen <span class="muted" id="mlBn"></span></label></div>
+<div class="grp"><div class="gl">Inhalt (wie beim Drucken)</div><label class="chk"><input type="checkbox" id="ml1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="ml2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="mlB" checked>Gescannte Belege anhängen <span class="muted" id="mlBn"></span></label><label class="chk"><input type="checkbox" id="mlKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label></div>
 <div class="grp"><div class="gl">Betreff</div><input type="text" id="mlBetr" class="mlfeld" maxlength="200" aria-label="Betreff"></div>
 <div class="grp"><div class="gl">Nachricht</div><textarea id="mlText" class="mlfeld" rows="4" maxlength="2000" aria-label="Nachricht"></textarea></div>
 <div class="mlres hidden" id="mlRes" aria-live="polite"></div>
@@ -6432,6 +6459,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     };
     $$('.mgrid input', modal).forEach(c => c.addEventListener('change', belN));
     $$('#ml1,#ml2,#mlB', modal).forEach(c => c.addEventListener('change', verwerfen));
+    $('#mlKm').addEventListener('change', e => { kmFreiSetzen(e.target.checked); $('#print-root').innerHTML = ''; verwerfen(); });
     belN();
     $$('[data-q]', modal).forEach(b => b.onclick = () => {
       const filled = x => Object.entries(Y().months[x] || {}).some(([k, c]) => !(c && c.src === 'vj')) || monthReceipts(state.current, x).length > 0;
@@ -6511,7 +6539,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   }
   async function makePdf(months, pages, withReceipts) {
     const sig = sigSrc();
-    const dls = []; for (const m of months) for (const p of pages) dls.push(R.buildPage(layout, wb, m, p, { signature: sig, leer: KM_DRUCK_LEER }));
+    const dls = []; for (const m of months) for (const p of pages) dls.push(R.buildPage(layout, wb, m, p, { signature: sig, leer: kmDruckLeer(m) }));
     if (withReceipts) {
       const items = await receiptItems(months);
       const n = months.reduce((s, m) => s + monthReceipts(state.current, m).reduce((k, r) => k + bildZahl(r), 0), 0);
@@ -6546,7 +6574,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   async function doPrint(months, pages, withReceipts) {
     suchZu(); ddClose(); // offene Jahres-/Monatsauswahl nicht mitdrucken
     const root = $('#print-root'); const sig = sigSrc();
-    let h = months.map(m => pages.map(p => R.renderPage(layout, wb, m, p, { signature: sig, leer: KM_DRUCK_LEER })).join('')).join('');
+    let h = months.map(m => pages.map(p => R.renderPage(layout, wb, m, p, { signature: sig, leer: kmDruckLeer(m) })).join('')).join('');
     if (withReceipts) {
       const items = await receiptItems(months); const cnt = months.reduce((n, m) => n + monthReceipts(state.current, m).reduce((k, r) => k + bildZahl(r), 0), 0);
       if (!pages.length && !items.length) { const nn = months.reduce((n, m) => n + monthReceipts(state.current, m).filter(r => r.noimg).length, 0); toast(cnt ? `${cnt} Belegbild(er) nicht verfügbar – nichts zu drucken.` : nn ? 'Nur Belege ohne Foto vorhanden – Belege ohne Foto werden nicht angehängt.' : 'Keine Belege in den gewählten Monaten.', true); return; }
@@ -6580,7 +6608,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       const items = Y() ? belegSeiten(monthReceipts(state.current, m), id => imgCache.get(id) || null) : [];
       const soll = Y() ? monthReceipts(state.current, m).reduce((n, r) => n + bildZahl(r), 0) : 0;
       druckFehlt = soll - items.length; if (druckFehlt > 0) receiptItems([m]).catch(() => {}); // fürs nächste Mal nachladen
-      root.innerHTML = [0, 1].map(p => R.renderPage(layout, wb, m, p, { signature: sigSrc(), leer: KM_DRUCK_LEER })).join('') + planReceiptPages(items).map(receiptPageHtml).join('');
+      root.innerHTML = [0, 1].map(p => R.renderPage(layout, wb, m, p, { signature: sigSrc(), leer: kmDruckLeer(m) })).join('') + planReceiptPages(items).map(receiptPageHtml).join('');
     }
   });
   window.addEventListener('afterprint', () => {
@@ -9664,7 +9692,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { bsVorschau, bsPlan, rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { kmDruckLeer, bsVorschau, bsPlan, rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();
 </script>
 </body></html>
