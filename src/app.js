@@ -2284,7 +2284,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       // im Download-Ordner, Apple Mail öffnet ihn nicht als Entwurf): Teilen (Mail/Outlook mit PDF-Anhang, Empfänger in der Zwischenablage),
       // Mail-Programm (mailto: Empfänger/Betreff/Text, PDF von Hand anhängen), Outlook-Entwurf (.eml, nur PC). Zuletzt gewählter Weg je Gerät: state.ui.mailWeg2.
       const WEGE = {
-        teilen: ['✉ Mit Mail-App senden', 'öffnet das Teilen-Menü – dort Mail/Outlook wählen: PDF ist angehängt, die Empfänger werden beim Klick kopiert (im Feld „An“ einfügen)'],
+        teilen: ['✉ Mit Mail-App senden', 'öffnet das Teilen-Menü – dort Mail/Outlook wählen: PDF ist angehängt, die Empfänger werden dabei kopiert (im Feld „An“ einfügen)'],
         mailto: ['✉ Mail-Programm öffnen', 'neue E-Mail mit Empfängern, Betreff und Text – das gespeicherte PDF bitte anhängen (Büroklammer bzw. hineinziehen)'],
         eml: ['📧 Outlook-Entwurf mit Anhang', 'lädt einen fertigen Entwurf mit Empfängern und PDF (.eml) – Datei im Download-Bereich öffnen (Outlook), dann „Senden“'],
       };
