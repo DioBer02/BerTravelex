@@ -399,6 +399,24 @@ async function handle(req, res) {
       return json(res, 200, { ok: true });
     }
   }
+  // Ausdruck (PDF der E-Mail) in der Cloud ablegen: ausdrucke/<Jahr>/<JJJJ-MM-TT SS-MM> <Name>.pdf (ab v2.30)
+  if (p === '/api/ausdruck' && m === 'POST') {
+    const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (type !== 'application/pdf') return json(res, 415, { error: 'Nur PDF', code: 'invalid_argument' });
+    const jahr = String(u.searchParams.get('jahr') || '');
+    if (!/^20\d\d$/.test(jahr)) return json(res, 400, { error: 'Jahr fehlt', code: 'invalid_argument' });
+    const buf = await readBody(req, 40 * 1024 * 1024);
+    if (buf.length < 5 || buf.subarray(0, 5).toString('latin1') !== '%PDF-') return json(res, 400, { error: 'Keine PDF-Datei', code: 'invalid_argument' });
+    let name = String(u.searchParams.get('name') || '').normalize('NFC').replace(/\.pdf$/i, '').replace(/[^\p{L}\p{N} ._,()-]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '');
+    name = Array.from(name).slice(0, 120).join('').trim(); // nach Zeichen kürzen (keine halben Surrogatpaare)
+    if (!name) name = 'Ausdruck';
+    const b = zeit.berlin(new Date());
+    const stempel = b.iso + ' ' + String(Math.floor(b.min / 60)).padStart(2, '0') + '-' + String(b.min % 60).padStart(2, '0');
+    let pfad = 'ausdrucke/' + jahr + '/' + stempel + ' ' + name + '.pdf';
+    if (await backend.stat(pfad).catch(() => null)) pfad = pfad.replace(/\.pdf$/, ' (' + crypto.randomBytes(2).toString('hex') + ').pdf');
+    await backend.put(pfad, buf, { type: 'application/pdf' });
+    return json(res, 200, { ok: true, pfad, speicher: backend.kind });
+  }
   if (p === '/api/sample/limits') return json(res, 200, aiOn() ? { images: { mediaTypes: AI_TYPES, maxCount: AI_MAX } } : { images: null });
   if (p === '/api/sample' && m === 'POST') {
     const body = await readJson(req, 40 * 1024 * 1024);

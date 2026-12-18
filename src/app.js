@@ -1092,7 +1092,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     $('#nextM').onclick = () => stepMonth(1);
     kopfBeobachten();
     $('#btnPrint').onclick = () => openPrintDialog();
-    $('#btnMail').onclick = () => openMailDialog(); mailNeu();
+    $('#btnMail').onclick = () => mailSchnell(); mailNeu();
     $('#btnHeute').onclick = goToday;
     if ($('#btnKm')) $('#btnKm').onclick = e => kmHolen(e.currentTarget);
     $('#btnScan').onclick = startScan; $('#fabScan').onclick = startScan;
@@ -2172,6 +2172,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       res.innerHTML = `<div class="mlpdf">📄 <b>${esc(pdf.name)}</b> · ${mailGroesse(pdf.blob.size)}${gross ? ' <span class="mlwarn">– sehr groß: viele Mail-Dienste nehmen höchstens 20–25 MB an</span>' : ''}</div>
 <div class="mlwege">${wege.map(w => `<button type="button" class="btn ${w[0] === fav ? 'primary' : ''}" data-w="${w[0]}" title="${esc(w[2])}">${w[1]}</button>`).join('')}</div>
 <div class="muted small mlhint" id="mlHint">${esc((wege.find(w => w[0] === fav) || wege[0])[2])}</div>
+<div class="mlablage" id="mlAblage" aria-live="polite"></div>
 <div class="mlmehr"><button type="button" class="link" data-w="pdf">PDF speichern</button> · <button type="button" class="link" data-w="kopie">Empfänger kopieren</button></div>`;
       res.classList.remove('hidden');
       $$('[data-w]', res).forEach(b => {
@@ -2205,7 +2206,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
             // im Artefakt die neue E-Mail noch im selben Klick öffnen (nach dem Speichern blockiert der Browser das Fenster)
             let offen = true;
             if (ARTIFACT) { try { offen = !!window.open(link, '_blank'); } catch (e) { offen = false; } }
-            if (!(await saveFile(pdf.name, pdf.blob))) { if (ARTIFACT && !offen) toast('Mail-Programm ließ sich nicht öffnen – „Empfänger kopieren“ und E-Mail selbst anlegen.', true); return; }
+            const schonDa = !!(pdf.ablage && pdf.ablage.geraetP && (await pdf.ablage.geraetP) === true);
+            if (!schonDa && !(await saveFile(pdf.name, pdf.blob))) { if (ARTIFACT && !offen) toast('Mail-Programm ließ sich nicht öffnen – „Empfänger kopieren“ und E-Mail selbst anlegen.', true); return; }
             if (!ARTIFACT) { try { location.href = link; } catch (e) { offen = false; } }
             toast(offen ? 'PDF gespeichert – in der neuen E-Mail anhängen.' : 'PDF gespeichert. Mail-Programm ließ sich nicht öffnen – „Empfänger kopieren“ und E-Mail selbst anlegen.', !offen);
           }
@@ -2220,8 +2222,131 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       const months = monate(), pages = [$('#ml1').checked ? 0 : null, $('#ml2').checked ? 1 : null].filter(x => x !== null), rec = $('#mlB').checked;
       if (!months.length || (!pages.length && !rec)) { toast('Bitte mindestens einen Monat und eine Seite wählen.', true); return; }
       { const ae = document.activeElement; if (ae && ae.id === 'mlText') ae.dispatchEvent(new Event('change')); }
-      busy(e.currentTarget, 'Erstelle PDF …', async () => { const r = await makePdf(months, pages, rec); if (!r) return; pdf = r; zeigeWege(); });
+      busy(e.currentTarget, 'Erstelle PDF …', async () => { const r = await makePdf(months, pages, rec); if (!r) return; pdf = r; zeigeWege(); pdf.ablage = ausdruckAblegen(pdf, months, $('#mlAblage', res)); });
     };
+  }
+  // ---------------- Ein-Klick-E-Mail mit Ablage (ab v2.30, Wunsch des Nutzers: „bei E-Mail soll eine Mail an die eingefügten Empfänger mit dem
+  // Druck als PDF-Anhang erfolgen. Gleichzeitig soll der Anhang gespeichert werden“; gewählt: ein Klick, dann Mail-App; Ablage MagentaCLOUD + Gerät) ----------------
+  const istIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // PDF ablegen: eigener Server → ausdrucke/<Jahr>/… in der Cloud, dazu auf dem Gerät (iPhone/iPad: nur per Knopf – ein Download öffnet dort eine Vorschau
+  // über der App). Ergebnis-Objekt wird laufend ergänzt ({cloud, geraet}), die Anzeige in `box` (falls noch im Dokument).
+  function ausdruckAblegen(pdf, months, box, { geraetSpaeter = false } = {}) {
+    const st = { cloud: null, geraet: null, pfad: '' };
+    const sichtbar = () => !!(box && box.isConnected && !box.closest('.hidden')); // Fenster zu = #modal.hidden (Inhalt bleibt im Dokument)
+    const zeile = (ok, txt) => `<div class="mlst ${ok === true ? 'ok' : ok === false ? 'err' : ''}">${ok === true ? '✓' : ok === false ? '⚠' : '…'} ${txt}</div>`;
+    const zeig = () => {
+      if (!box || !box.isConnected) return;
+      const c = st.cloud === 'nein' ? zeile(null, 'Cloud-Ablage nur in der eigenen App (hier nur auf dem Gerät)')
+        : st.cloud === null ? zeile(null, 'wird in der Cloud abgelegt …')
+        : st.cloud === true ? zeile(true, `in ${esc(st.wo)} gespeichert <span class="muted">(${esc(st.pfad)})</span>`)
+        : zeile(false, `nicht in der Cloud gespeichert: ${esc(st.fehler || 'Fehler')} <button type="button" class="link" data-ab="cloud">erneut versuchen</button>`);
+      const g = st.geraet === true ? zeile(true, 'auf dem Gerät gespeichert')
+        : st.geraet === 'knopf' ? zeile(null, `auf dem Gerät: <button type="button" class="link" data-ab="geraet">📥 PDF speichern</button>`)
+        : st.geraet === false ? zeile(false, `nicht auf dem Gerät gespeichert <button type="button" class="link" data-ab="geraet">erneut versuchen</button>`)
+        : zeile(null, st.geraet === 'warte' ? 'wird nach dem Entwurf auf dem Gerät gespeichert …' : 'wird auf dem Gerät gespeichert …');
+      box.innerHTML = c + g;
+      $$('[data-ab]', box).forEach(b => b.onclick = () => (b.dataset.ab === 'cloud' ? cloud() : geraet()));
+    };
+    const cloud = async () => {
+      const shim = window.BT_SHIM;
+      if (!shim || !shim.ausdruck) { st.cloud = 'nein'; zeig(); return; }
+      st.cloud = null; zeig();
+      try { const r = await shim.ausdruck(state.current, pdf.name, pdf.blob); st.cloud = true; st.pfad = r.pfad || ''; st.wo = r.speicher === 'local' ? 'Server-Ordner' : 'MagentaCLOUD'; }
+      catch (e) { st.cloud = false; st.fehler = e && e.code === 'offline' ? 'keine Verbindung' : e && e.code === 'unauthenticated' ? 'bitte neu anmelden' : (e && e.message) || 'Fehler'; }
+      zeig();
+      if (st.cloud === false && !sichtbar()) toast(`PDF nicht in der Cloud gespeichert: ${st.fehler}`, true); // Fenster schon zu
+    };
+    const geraet = () => (st.geraetP = (async () => {
+      st.geraet = null; zeig();
+      try { st.geraet = !!(await saveFile(pdf.name, pdf.blob)); } catch (e) { console.error(e); st.geraet = false; }
+      zeig(); return st.geraet;
+    })());
+    st.speichern = geraet;
+    cloud();
+    if (istIOS()) { st.geraet = 'knopf'; st.geraetP = Promise.resolve('knopf'); zeig(); }
+    else if (geraetSpaeter) { st.geraet = 'warte'; st.geraetP = null; zeig(); }
+    else geraet();
+    return st;
+  }
+  // Klick auf „E-Mail“: mit hinterlegten Empfängern sofort PDF (offener Monat, Seite 1+2, Belege) → ablegen → Mail-App; sonst der Dialog
+  function mailSchnell() {
+    if (!wb || !Y()) return;
+    const an0 = mailAn();
+    if (!an0.length) { openMailDialog(); return; }
+    { const ae = document.activeElement; if (ae && ae.classList && (ae.classList.contains('in') || (ae.classList.contains('in2') && ae.dataset.iref))) ae.blur(); }
+    const m = state.ui.month || MONTHS[0], modal = $('#modal'), desk = !isMobile(), teilen = !desk && kannTeilen();
+    const wer = an0.length === 1 ? an0[0] : an0.length + ' Empfänger';
+    modal.innerHTML = `<div class="mbox mailbox mlschnell" data-art="mailschnell">
+<h2>✉ E-Mail an ${esc(wer)}</h2>
+<div class="muted small">${esc(m)} ${esc(state.current)} · Seite 1 + 2 mit Belegen</div>
+<div class="mlres" id="mlRes" aria-live="polite"><button type="button" class="btn" disabled data-busy="1">Erstelle PDF …</button></div>
+<div class="mact"><button type="button" class="link" data-dlg>Empfänger/Monate ändern</button><button class="btn ghost" data-x>Schließen</button></div></div>`;
+    modal.classList.remove('hidden');
+    const box = $('.mlschnell', modal), res = $('#mlRes', modal);
+    const offen = () => box.isConnected && !modal.classList.contains('hidden');
+    const zu = () => { if (box.isConnected && !modalBusy(box)) modal.classList.add('hidden'); };
+    $('[data-x]', box).onclick = zu;
+    $('[data-dlg]', box).onclick = () => { if (!modalBusy(box)) openMailDialog(); };
+    (async () => {
+      let pdf = null;
+      try { pdf = await makePdf([m], [0, 1], true); }
+      catch (e) { console.error(e); if (box.isConnected) res.innerHTML = `<div class="mlst err">⚠ PDF konnte nicht erstellt werden.</div>`; return; }
+      if (!box.isConnected) return; // Fenster inzwischen gewechselt
+      if (!pdf) { res.innerHTML = `<div class="mlst err">⚠ Kein PDF erstellt.</div>`; return; }
+      const betr = `Reisekostenabrechnung ${m} ${state.current}`;
+      const weg = teilen ? 'teilen' : desk && state.ui.mailWeg !== 'mailto' ? 'eml' : 'mailto';
+      const gross = pdf.blob.size > 15 * 1048576;
+      const knopf = { teilen: '⇪ An Mail-App übergeben', eml: '📧 Entwurf erneut öffnen', mailto: '✉ Mail-Programm öffnen' }[weg];
+      res.innerHTML = `<div class="mlpdf">📄 <b>${esc(pdf.name)}</b> · ${mailGroesse(pdf.blob.size)}${gross ? ' <span class="mlwarn">– sehr groß: viele Mail-Dienste nehmen höchstens 20–25 MB an</span>' : ''}</div>
+<div class="mlablage" id="mlAblage"></div>
+<div class="mlst" id="mlMail" aria-live="polite"></div>
+<div class="mlwege"><button type="button" class="btn ${weg === 'teilen' ? 'primary' : ''}" data-go>${knopf}</button></div>`;
+      // Desktop-Entwurf: erst die .eml (das Wichtigste), dann das PDF – zwei Downloads ohne neuen Klick kann der Browser nachfragen/sperren
+      const st = ausdruckAblegen(pdf, [m], $('#mlAblage', res), { geraetSpaeter: weg === 'eml' });
+      const info = $('#mlMail', res), go = $('[data-go]', res);
+      const oeffnen = async (imKlick) => { try { await oeffnen1(imKlick); } catch (e) { console.error(e); info.textContent = '⚠ E-Mail konnte nicht vorbereitet werden – „Empfänger/Monate ändern“ → anderen Weg wählen.'; } };
+      const oeffnen1 = async (imKlick) => {
+        const an = mailAn(), text = mailText();
+        if (!an.length) { info.textContent = '⚠ Keine Empfänger mehr hinterlegt.'; return; }
+        if (weg === 'teilen') {
+          const kp = kopieren(an.join(', ')); // im selben Klick bzw. solange die Benutzeraktion gilt (Teilen kann keine Empfänger vorbelegen)
+          try {
+            await navigator.share({ files: [new File([pdf.blob], pdf.name, { type: 'application/pdf' })], title: betr, text });
+            info.innerHTML = (await kp) ? '✓ Übergeben – Empfänger waren kopiert, im Feld „An“ einfügen.' : '✓ Übergeben.';
+          } catch (err) {
+            if (err && err.name === 'AbortError') info.textContent = 'Teilen abgebrochen.';
+            else if (err && err.name === 'NotAllowedError' && !imKlick) info.textContent = 'Bitte „An Mail-App übergeben“ tippen.';
+            else info.textContent = '⚠ Teilen nicht möglich – „Empfänger/Monate ändern“ → anderen Weg wählen.';
+          }
+          return;
+        }
+        if (weg === 'eml') {
+          const bytes = new Uint8Array(await pdf.blob.arrayBuffer());
+          const eml = new Blob([emlBauen(an, betr, text, pdf.name, bytes)], { type: 'message/rfc822' });
+          info.textContent = (await saveFile(pdf.name.replace(/\.pdf$/i, '') + '.eml', eml)) ? '✓ Entwurf gespeichert – Datei öffnen (Outlook), dann „Senden“.' : '⚠ Entwurf nicht gespeichert.';
+          return;
+        }
+        const link = mailtoLink(an, betr, text);
+        if (link.length > 1900) kopieren(text);
+        let offen = true;
+        try { if (ARTIFACT) offen = !!window.open(link, '_blank'); else location.href = link; } catch (e) { offen = false; }
+        info.textContent = offen ? '✓ Neue E-Mail geöffnet – PDF bitte anhängen (liegt auf dem Gerät).' : '⚠ Mail-Programm ließ sich nicht öffnen – Knopf erneut drücken.';
+      };
+      go.onclick = () => oeffnen(true);
+      go.focus({ preventScroll: true });
+      // ohne frische Benutzeraktion (iPhone nach dem Erstellen) bleibt nur der Knopf; im Artefakt öffnet mailto nur im Klick
+      const aktiv = !navigator.userActivation || navigator.userActivation.isActive;
+      if (weg === 'teilen' ? aktiv : weg === 'eml' || !ARTIFACT) {
+        if (offen()) await oeffnen(false);
+        if (weg === 'eml') {
+          if (st.geraet === 'warte') await st.speichern(); // PDF aufs Gerät erst nach dem Entwurf (im Artefakt nicht zwei Speichern-Abfragen zugleich); iPad: nur per Knopf
+          if (st.geraet === true && !(ARTIFACT && !window.BT_SHIM) && box.isConnected) info.insertAdjacentHTML('beforeend', '<div class="muted small">Fehlt eine Datei im Download-Ordner? Fragt der Browser nach „mehrere Dateien herunterladen“, bitte „Zulassen“.</div>');
+        }
+      } else {
+        info.textContent = weg === 'teilen' ? 'Bitte „An Mail-App übergeben“ tippen.' : 'Bitte „Mail-Programm öffnen“ klicken.';
+        if (st.geraet === 'warte') st.speichern();
+      }
+    })();
   }
   function pdfName(months) {
     const ix = months.map(x => MONTHS.indexOf(x)).sort((a, b) => a - b);
