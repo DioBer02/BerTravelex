@@ -2232,7 +2232,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   // PDF über einen Speichern-Dialog sichern: PC (Chrome/Edge) „Speichern unter“ (showSaveFilePicker), Handy/Tablet Teilen-Menü („In Dateien sichern“),
   // sonst Download (Firefox/Safari fragen je nach Einstellung nach dem Ort) bzw. im claude.ai-Artefakt dessen Speichern-Abfrage.
   // Ergebnis: true (gespeichert) | 'teilen' (Teilen-Menü übergeben) | 'abbruch' | 'klick' (braucht einen frischen Klick, nur ohne download:true)
-  const grobZeiger = () => { try { return matchMedia('(pointer: coarse)').matches; } catch (e) { return isMobile(); } }; // Handy/Tablet (auch iPad, quer)
+  // Handy/Tablet = iOS/Android (auch iPad, quer) – nicht nach Fensterbreite oder Touch: Windows-Tablets haben „Speichern unter“ und Outlook, aber kein „In Dateien sichern“
+  const grobZeiger = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   async function pdfSichern(pdf, { download = false } = {}) {
     const artefakt = ARTIFACT && !window.BT_SHIM; // eigene App stellt window.claude ebenfalls bereit
     const file = () => new File([pdf.blob], pdf.name, { type: 'application/pdf' });
