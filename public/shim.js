@@ -506,9 +506,7 @@ ${me && !me.local ? `<a href="/logout" style="${BTN};text-decoration:none">Abmel
   async function info() { return api('GET', '/api/me', undefined, { timeout: 8000 }); }
   // Zugangscode für die Desktop-Datei: neu = erzeugen (ersetzt den alten), sonst löschen
   async function kalSchluessel(neu) { return api(neu ? 'POST' : 'DELETE', '/api/kalender/schluessel', neu ? {} : undefined, { timeout: 20000 }); }
-  // PDF der E-Mail in der Cloud ablegen (ausdrucke/<Jahr>/…), ab v2.30
-  async function ausdruck(jahr, name, blob) { return api('POST', '/api/ausdruck?jahr=' + encodeURIComponent(jahr) + '&name=' + encodeURIComponent(name), blob, { type: 'application/pdf', timeout: 900000 }); } // Server braucht bei 40 MB und Wiederholung bis ~11 min
-  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt, kalender, info, kalSchluessel, ausdruck };
+  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt, kalender, info, kalSchluessel };
 
   // Zugang zum Verbindungs-Fenster auch über die Fußzeile der App („Automatisch … gespeichert“)
   document.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('#saved'); if (t) openPanel(); });
