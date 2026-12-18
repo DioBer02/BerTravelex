@@ -1313,5 +1313,11 @@ textarea.in2.mz{width:100%}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .mlwarn{color:#fbbf24}}
 
 /* Tacho an freien Tagen nicht drucken (ab v2.28, Schalter in der Druckansicht) */
-.prevbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
-.prevbar .pvkm{margin-left:auto;font-size:12.5px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+/* ab v2.28.1 (Wunsch des Nutzers): Schalter rechts im Monatskopf, gut lesbar */
+.mhead .mhkm{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;font-size:13px;font-weight:600;line-height:1.3;color:var(--ink);cursor:pointer;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.mhead .mhkm:hover{border-color:var(--acc)}
+.mhead .mhkm input{accent-color:var(--acc);width:17px;height:17px;flex:0 0 auto;margin:0}
+.mhead .actions:has(.mhkm){align-items:center}
+:root[data-kraeftig] .prevbar{color:rgba(255,255,255,.88)}
+@media (max-width:760px){ .mhead .actions:has(.mhkm){flex-wrap:wrap} .mhead .mhkm{flex:1 1 100%;white-space:normal;justify-content:flex-start} }
+@media (min-width:761px){ .mhead .actions:has(.mhkm){flex-wrap:wrap;justify-content:flex-end;row-gap:6px} .mhead .actions:has(.mhkm) .btn{white-space:nowrap} .mhead:has(.mhkm)>div:first-child{flex-shrink:0} }
