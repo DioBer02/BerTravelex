@@ -677,6 +677,13 @@ tfoot td,.days tfoot td.dcol{background:#f3f0ff}
 .tblbox.max .maxbar{display:flex;align-items:center;gap:10px;font-size:15px}
 .tblbox.max .maxbar .sp{flex:1}
 .tblbox.max .maxbar .muted{font-size:13px}
+.tblbox.max .maxbar{position:relative}
+.tblbox.max .maxbar .mxseg{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:2px;padding:3px;border-radius:10px;background:var(--card);border:1px solid var(--line);box-shadow:var(--sh)}
+.mxseg button{border:0;background:transparent;color:var(--ink2);font:inherit;font-size:14px;font-weight:600;padding:6px 16px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.mxseg button:hover{color:var(--acc)}
+.mxseg button.act{background:var(--acc);color:#fff}
+.mxseg button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+@media (max-width:900px){.tblbox.max .maxbar .muted{display:none}}
 .tblbox.max .maxbtn{display:none}
 .tblbox.max .tablewrap{max-height:none;min-height:0;flex:1;margin:0}
 html.tblmax,html.tblmax body{overflow:hidden}
