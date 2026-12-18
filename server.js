@@ -407,7 +407,8 @@ async function handle(req, res) {
     if (!/^20\d\d$/.test(jahr)) return json(res, 400, { error: 'Jahr fehlt', code: 'invalid_argument' });
     const buf = await readBody(req, 40 * 1024 * 1024);
     if (buf.length < 5 || buf.subarray(0, 5).toString('latin1') !== '%PDF-') return json(res, 400, { error: 'Keine PDF-Datei', code: 'invalid_argument' });
-    let name = String(u.searchParams.get('name') || '').normalize('NFC').replace(/\.pdf$/i, '').replace(/[^\p{L}\p{N} ._,()-]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '').slice(0, 120);
+    let name = String(u.searchParams.get('name') || '').normalize('NFC').replace(/\.pdf$/i, '').replace(/[^\p{L}\p{N} ._,()-]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '');
+    name = Array.from(name).slice(0, 120).join('').replace(/[\ud800-\udfff]/g, '').trim(); // nach Zeichen kürzen (keine halben Surrogatpaare)
     if (!name) name = 'Ausdruck';
     const b = zeit.berlin(new Date());
     const stempel = b.iso + ' ' + String(Math.floor(b.min / 60)).padStart(2, '0') + '-' + String(b.min % 60).padStart(2, '0');
