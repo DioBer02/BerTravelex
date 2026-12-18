@@ -2099,6 +2099,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     k.classList.add('fund'); setTimeout(() => k.classList.remove('fund'), 1800);
     const n = $('.mlneu', k); if (n && !mailAn().length) n.focus({ preventScroll: true });
   }
+  const mailVon = () => { const v = state.einst && typeof state.einst.von === 'string' ? state.einst.von.trim() : ''; return MAIL_RE.test(v) ? v : ''; };
   const mailText = () => (state.einst && typeof state.einst.text === 'string') ? state.einst.text : MAIL_TEXT0;
   function mailDazu(liste) {
     const e = Object.assign({}, state.einst || {}); let i = Date.now();
@@ -2128,6 +2129,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     $$('#btnMail').forEach(b => { b.classList.toggle('hat', n > 0); b.title = n ? `Ausdruck per E-Mail an ${n === 1 ? mailAn()[0] : n + ' Empfänger'} senden` : 'Ausdruck per E-Mail senden – Empfänger hinterlegen'; });
     $$('.mled').forEach(r => r.mailZeigen && r.mailZeigen());
     { const t = $('#mlStText'); if (t && document.activeElement !== t && t.value !== mailText()) t.value = mailText(); }
+    { const t = $('#mlStVon'); if (t && document.activeElement !== t && t.value !== mailVon()) t.value = mailVon(); }
     if (Y() && state.ui.month && $('#kpis .kurl')) renderKpis(state.ui.month); // Urlaubskonto (ab v2.29) liegt ebenfalls in „einst“
   }
   function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
@@ -2146,7 +2148,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const te = new TextEncoder(), g = '----=_BT' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     const fn = name.replace(/["\\\r\n]/g, '');
     return [
-      ...(z.an.length ? ['To: ' + z.an.join(',\r\n ')] : []), ...(z.cc.length ? ['Cc: ' + z.cc.join(',\r\n ')] : []), ...(z.bcc.length ? ['Bcc: ' + z.bcc.join(',\r\n ')] : []), 'Subject: ' + kopfText(betreff), 'X-Unsent: 1', 'MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${g}"`, '',
+      ...(mailVon() ? ['From: ' + mailVon()] : []), ...(z.an.length ? ['To: ' + z.an.join(',\r\n ')] : []), ...(z.cc.length ? ['Cc: ' + z.cc.join(',\r\n ')] : []), ...(z.bcc.length ? ['Bcc: ' + z.bcc.join(',\r\n ')] : []), 'Subject: ' + kopfText(betreff), 'X-Unsent: 1', 'MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${g}"`, '',
       'This is a multi-part message in MIME format.', '--' + g, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
       b64Zeilen(b64(te.encode(text.replace(/\r?\n/g, '\r\n')))), '--' + g,
       `Content-Type: application/pdf; name="${kopfText(fn)}"`, `Content-Disposition: attachment; filename="${kopfText(fn)}"; filename*=UTF-8''${encodeURIComponent(fn)}`,
@@ -2182,6 +2184,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   const mailtoLink = (z, betreff, text) => {
     if (Array.isArray(z)) z = { an: z, cc: [], bcc: [] };
     const q = ['cc', 'bcc'].filter(t => z[t] && z[t].length).map(t => t + '=' + z[t].map(encodeURIComponent).join(','));
+    const von = mailVon(); if (von) q.push('x-absender=' + encodeURIComponent(von)); // leoBerMail wählt dieses Konto; andere Programme ignorieren es
     return 'mailto:' + z.an.map(encodeURIComponent).join(',') + '?' + q.concat('subject=' + encodeURIComponent(betreff), 'body=' + encodeURIComponent(text.replace(/\r?\n/g, '\r\n'))).join('&');
   };
   const mailGroesse = n => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
@@ -2344,7 +2347,7 @@ ${MLED_HTML('ml')}</div>
     const echtArt = ARTIFACT && !window.BT_SHIM; // claude.ai-Artefakt (die eigene App stellt window.claude ebenfalls bereit)
     modal.innerHTML = `<div class="mbox mailbox mlschnell" data-art="mailschnell">
 <h2>✉ E-Mail an ${esc(wer)}</h2>
-<div class="muted small mlziel">${esc(mailZielText(mailZiel()))}</div>
+<div class="muted small mlziel">${esc((mailVon() ? 'Von: ' + mailVon() + ' · ' : '') + mailZielText(mailZiel()))}</div>
 <div class="muted small">${esc(m)} ${esc(state.current)} · Seite 1 + 2 mit Belegen</div>
 <div class="mlres" id="mlRes" aria-live="polite"><button type="button" class="btn" disabled data-busy="1">Erstelle PDF …</button></div>
 <div class="mact"><button type="button" class="link" data-stamm>Feste Empfänger einstellen</button><button type="button" class="link" data-dlg>Monate/Text ändern</button><button class="btn ghost" data-x>Schließen</button></div></div>`;
@@ -2587,6 +2590,7 @@ ${MLED_HTML('ml')}</div>
   <h3>✉ E-Mail-Empfänger <span class="muted">– fest eingestellt, gilt für alle Jahre und Geräte</span></h3>
   <p class="muted small">Der Knopf „E-Mail“ schickt den Ausdruck immer an diese Adressen – ohne Rückfrage. An = Empfänger, Cc = Kopie, Bcc = Blindkopie (die anderen sehen sie nicht).</p>
   ${MLED_HTML('mlSt')}
+  <label style="margin-top:12px">Absender <span class="muted small">– Konto, über das leoBerMail sendet (leer = wie in leoBerMail eingestellt)</span><input type="email" id="mlStVon" class="mlfeld" placeholder="name@firma.de" autocomplete="email" inputmode="email" spellcheck="false" maxlength="254"></label>
   <label style="margin-top:12px">Nachricht<textarea id="mlStText" class="mlfeld" rows="4" maxlength="2000" aria-label="Nachricht"></textarea></label>
 </div>
 <div class="card">
@@ -2596,6 +2600,12 @@ ${MLED_HTML('ml')}</div>
 <div class="card danger"><h3>Jahr ${esc(state.current)} löschen</h3><p class="muted">Entfernt alle Einträge, Stammdaten und Belege dieses Jahres – auch auf allen verbundenen Geräten. Vorher am besten eine Datensicherung speichern.</p><button class="btn sm" id="delYear">🗑 Jahr ${esc(state.current)} löschen …</button></div>`;
     $('#delYear').onclick = () => deleteYear(state.current);
     mailEditor($('#mlSt', main));
+    { const vf = $('#mlStVon', main); vf.value = mailVon(); vf.onchange = () => {
+        const v = vf.value.trim();
+        if (v && !MAIL_RE.test(v)) { toast('Keine gültige E-Mail-Adresse.', true); vf.value = mailVon(); return; }
+        state.einst = Object.assign({}, state.einst || {}); if (v) state.einst.von = v; else delete state.einst.von; save(); mailNeu();
+        toast(v ? `Absender: ${v}` : 'Absender: wie in leoBerMail eingestellt.');
+      }; vf.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); vf.blur(); } }; }
     { const t = $('#mlStText', main); t.value = mailText(); t.onchange = () => { const v = t.value.slice(0, 2000); state.einst = Object.assign({}, state.einst || {}); if (v === MAIL_TEXT0) delete state.einst.text; else state.einst.text = v; save(); }; }
     $$('.in2[data-iref]', main).forEach(inp => inp.addEventListener('change', () => {
       const ref = inp.dataset.iref; let v = inp.value.replace(/[\r\n]+/g, ' ').trim();
