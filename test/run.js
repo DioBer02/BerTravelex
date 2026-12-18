@@ -322,9 +322,9 @@ async function tippe(p, ref, text) { await p.click(`.in[data-ref="${ref}"]`); aw
   await serverStart({ BT_JETZT: '2026-12-23T21:30:00Z' }); // 22:30: nicht mehr nachholbar, nur noch per Knopf
   await anmelden(A.p);
   kr = await A.p.evaluate(() => window.BT_SHIM.kmJetzt());
-  ok('Knopf: fehlender Morgenstand wird übernommen (bitte prüfen)', kr && kr.ok && kr.morgen && kr.pruefen && /Tacho Ende vom 22\.12\. und Tacho Anfang vom 23\.12\. übernommen.*Bitte prüfen/.test(kr.msg), kr);
-  await bis(() => (odoT('23', 's') || {}).km === 13500 && (odoT('22', 'e') || {}).km === 13500, 10000);
-  ok('Knopf: Tacho Anfang 23.12. / Ende 22.12. eingetragen', (odoT('23', 's') || {}).km === 13500 && (odoT('22', 'e') || {}).km === 13500 && !odoT('23', 'e'), { s: odoT('23', 's'), e: odoT('22', 'e') });
+  ok('Knopf: fehlender Morgenstand wird übernommen (bitte prüfen)', kr && kr.ok && kr.morgen && kr.pruefen && /Tacho Anfang vom 23\.12\. übernommen.*Bitte prüfen/.test(kr.msg), kr);
+  await bis(() => (odoT('23', 's') || {}).km === 13500, 10000);
+  ok('Knopf unsicher: Tacho Anfang 23.12., leeres Tacho Ende 22.12. nur vorläufig', (odoT('23', 's') || {}).km === 13500 && (odoT('22', 'e') || {}).km === 13500 && odoT('22', 'e').vorl === true && !odoT('23', 'e'), { s: odoT('23', 's'), e: odoT('22', 'e') });
   await serverStop();
   await serverStart({ BT_JETZT: '2026-12-24T21:30:00Z' });
   await anmelden(A.p);
@@ -332,6 +332,13 @@ async function tippe(p, ref, text) { await p.click(`.in[data-ref="${ref}"]`); aw
   ok('Knopf: Auto stand seitdem → übernommen ohne Warnung', kr && kr.ok && kr.morgen && !kr.pruefen && /seitdem nicht gefahren/.test(kr.msg), kr);
   kr = await A.p.evaluate(() => window.BT_SHIM.kmJetzt());
   ok('Knopf erneut: jetzt wieder vorläufiges Tacho Ende', kr && kr.ok && !kr.morgen && /vorläufiges Tacho Ende vom 24\.12\./.test(kr.msg), kr);
+  // veraltete Parkzeit (vor dem letzten bekannten Stand mit anderem km) zählt nicht als „steht seit vor 05:00“
+  await serverStop(); R.st.km = 13600; R.st.parkedAt = '2026-12-24T10:00:00Z';
+  await serverStart({ BT_JETZT: '2026-12-25T09:00:00Z' });
+  await bis(() => /verpasst.*25\.12\./.test(status().msg || ''), 15000);
+  ok('veraltete Parkzeit: nicht nachgeholt', !odoT('25', 's') && /verpasst/.test(status().msg || ''), status().msg);
+  ok('veraltete Parkzeit: höchstens ein Abruf, Ende 24.12. unverändert', (odoT('24', 'e') || {}).km === 13500, odoT('24', 'e'));
+  R.st.parkedAt = null;
   R.st.parkedAt = null;
 
   // ---------- 6. Abmelden ----------
