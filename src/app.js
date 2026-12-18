@@ -1068,6 +1068,7 @@ ${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
     <div class="period" id="period"></div>
   </div>
   <div class="actions">
+    ${tab === 'druck' ? `<label class="mhkm" title="${KM_FREI_TXT} – nur im Ausdruck, Werte und km-Summe bleiben"><input type="checkbox" id="pvKm" ${kmFreiAus() ? 'checked' : ''}><span>Tacho an freien Tagen nicht drucken</span></label>` : ''}
     ${kmHier ? `<button class="btn ghost kmjetzt" id="btnKm" title="${kmTip}">⟳ km-Stand</button>` : ''}
     <button class="btn ghost heute" id="btnHeute" title="Zum heutigen Tag springen">Heute</button>
     <button class="btn ghost" id="prevM" title="Vormonat">‹</button>
@@ -1808,10 +1809,10 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   function renderPreview() {
     const m = state.ui.month; const body = $('#tabbody');
     const sig = sigSrc();
-    body.innerHTML = `<div class="prevbar"><span>Exakte Druckausgabe (A4, 100 %). Klick auf eine Zelle bearbeitet sie direkt – wie in Excel.</span><label class="chk pvkm"><input type="checkbox" id="pvKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label></div>
+    body.innerHTML = `<div class="prevbar"><span>Exakte Druckausgabe (A4, 100 %). Klick auf eine Zelle bearbeitet sie direkt – wie in Excel.</span></div>
 <div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig, leer: kmDruckLeer(m) })}<div class="pvbel" hidden></div></div>`;
     fitPreview();
-    $('#pvKm').onchange = e => { kmFreiSetzen(e.target.checked); renderPreview(); const k = $('#pvKm'); if (k) k.focus(); };
+    const pk = $('#pvKm'); if (pk) pk.onchange = e => { kmFreiSetzen(e.target.checked); renderPreview(); }; // Schalter im Monatskopf (ab v2.28.1)
     $$('.hit', body).forEach(h => h.onclick = e => cellEditor(m, h.dataset.ref, h));
     // gescannte Belege des Monats: so wie sie beim Drucken / im PDF angehängt werden
     const tok = renderPreview.tok = (renderPreview.tok || 0) + 1; const y0 = state.current;
