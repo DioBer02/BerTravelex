@@ -290,6 +290,7 @@
       await loadP;
       await push();
       await pull();
+      S.zuletztOk = Date.now(); // letzter vollständiger Abgleich (App: Aufräumen per set nur direkt danach, Fund der Prüfung v2.38)
       setOnline(true);
     } catch (e) {
       if (e.code === 'unauthenticated') { setOnline(false, 'Abgemeldet'); goLogin(); }

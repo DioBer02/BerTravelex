@@ -4910,7 +4910,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     delete cloud.deleted[id]; if (cloud.failed[id] === 'delete') delete cloud.failed[id];
     return true;
   }
-  const shimFrei = id => !window.BT_SHIM || (window.BT_SHIM.state.online === true && !window.BT_SHIM.state.queue.some(o => o.id === id));
+  // set ersetzt das ganze Dokument: nur, wenn das Gerät nachweislich gerade verbunden ist (Netz da, letzter Abgleich < 10 s, nichts für das Dokument
+  // in der Warteschlange) – S.online allein bleibt im Funkloch bis zum nächsten gescheiterten Abgleich wahr (Fund der Prüfung v2.38)
+  const shimFrei = id => { const S = window.BT_SHIM && window.BT_SHIM.state; return !S || (S.online === true && navigator.onLine !== false && Date.now() - (S.zuletztOk || 0) < 10000 && !S.queue.some(o => o.id === id)); };
   async function cloudWrite(id, body, js, retry) {
     if (cloud.deleted[id] && !revived(id)) return;
     if (cloud.inflight[id]) { cloud.queued[id] = true; return; } // höchstens ein Schreibvorgang je Dokument
@@ -6723,11 +6725,11 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     mailtoMitAnhang.ohneText = false; mailtoMitAnhang.kp = null;
     const zus = url ? 'x-bertravelex-anhang=' + encodeURIComponent(url) + '&' : '';
     let l = link.replace('?', '?' + zus);
-    if (l.length > 2000) { l = mailtoLink(an, betreff, '').replace(/&body=$/, '').replace('?', '?' + zus); mailtoMitAnhang.kp = kp || kopieren(text); mailtoMitAnhang.ohneText = true; }
+    if (l.length > 2000 && (url || !grobZeiger())) { l = mailtoLink(an, betreff, '').replace(/&body=$/, '').replace('?', '?' + zus); mailtoMitAnhang.kp = kp || kopieren(text); mailtoMitAnhang.ohneText = true; }
     return l;
   }
-  // wird der Link (mit Abholadresse: id 43 Zeichen) zu lang? → Text noch im Klick kopieren, solange die Benutzeraktion gilt (Fund der Prüfung v2.38)
-  const mailtoZuLang = link => link.length + (anhangMoeglich() ? ('x-bertravelex-anhang=' + encodeURIComponent(location.origin + '/api/anhang/' + 'x'.repeat(43)) + '&').length : 0) > 2000;
+  // wird der Link (mit Abholadresse: id 43 Zeichen) zu lang? (nur PC – iOS/Android-Mail nehmen lange Links) → Text noch im Klick kopieren, solange die Benutzeraktion gilt (Fund der Prüfung v2.38)
+  const mailtoZuLang = link => !grobZeiger() && link.length + (anhangMoeglich() ? ('x-bertravelex-anhang=' + encodeURIComponent(location.origin + '/api/anhang/' + 'x'.repeat(43)) + '&').length : 0) > 2000;
   // Hinweis, wenn der Text nicht in den Link passte (mailtoMitAnhang.ohneText)
   const mailtoTextHinweis = async wo => !mailtoMitAnhang.ohneText ? '' : (await mailtoMitAnhang.kp)
     ? ' Der Text war zu lang für den Link – er ist kopiert: in der E-Mail einfügen (Strg+V).'
@@ -6823,6 +6825,7 @@ ${MLED_HTML('ml')}</div>
           }
           if (w === 'mailto') {
             if (b.dataset.mt) return; b.dataset.mt = '1'; // Doppelklick: nicht zweimal öffnen
+            const g0 = gen; // Auswahl während des Hochladens geändert → altes PDF nicht mehr verschicken
             try {
             const link = mailtoLink(z, betr, text);
             const kp = mailtoZuLang(link) ? kopieren(text) : null; // sehr lange Links schneiden manche Programme ab – im Klick kopieren
@@ -6835,8 +6838,13 @@ ${MLED_HTML('ml')}</div>
             const gesp = await pdfSichern(pdf, { download: true }); // Abbrechen verhindert die E-Mail nicht
             if (!echtArt) {
               const alt = b.textContent; if (anhangMoeglich()) b.textContent = 'E-Mail wird geöffnet …';
-              try { url = await anhangVorbereiten(pdf, true); location.href = mailtoMitAnhang(link, url, z, betr, text, kp); } catch (e) { offen = false; }
-              finally { b.textContent = alt; }
+              b.dataset.busy = '1'; // Schließen/Monate ändern gesperrt, solange das PDF hochgeladen wird (Fund der Prüfung v2.38)
+              try {
+                url = await anhangVorbereiten(pdf, true);
+                if (!res.isConnected || modal.classList.contains('hidden') || g0 !== gen) return; // Dialog zu oder Auswahl geändert: keine Mail mehr öffnen
+                location.href = mailtoMitAnhang(link, url, z, betr, text, kp);
+              } catch (e) { offen = false; }
+              finally { b.textContent = alt; delete b.dataset.busy; }
             }
             const ok = gesp === true || gesp === 'teilen';
             const ohneText = await mailtoTextHinweis('aus dem Feld „Nachricht“');
