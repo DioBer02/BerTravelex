@@ -521,15 +521,15 @@ tfoot td,.days tfoot td.dcol{background:linear-gradient(90deg,#eef2ff,#fdf2f8)}
   .d2 .mchip.act{background:#fff;color:#0369a1}
   .d2 #main{padding:14px 12px calc(96px + env(safe-area-inset-bottom))}
   .d2 .mhead{padding:12px 14px}
-  .d2 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;gap:0;margin:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(15,23,42,.1)}
+  .d2 .tabs{position:fixed;left:0;right:0;bottom:var(--vvunten,0px);z-index:30;gap:0;margin:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(15,23,42,.1)}
   .d2 .tabs button{flex-direction:column;gap:2px;padding:6px 2px;box-shadow:none;border:0;background:transparent;border-radius:12px;font-size:12px}
   .d2 .tabs .ti{font-size:20px}
   .d2 .tabs .cnt{position:absolute;margin-left:22px;margin-top:-4px}
   .d2 .tabs button{position:relative}
-  .d2 .fab{bottom:calc(84px + env(safe-area-inset-bottom))}
+  .d2 .fab{bottom:calc(84px + env(safe-area-inset-bottom) + var(--vvunten,0px))}
   .d2 .kpis{position:static;margin:16px 0 0;padding:0;background:none;border:0;box-shadow:none;backdrop-filter:none;grid-template-columns:1fr 1fr}
   .d2 .kpi .ks{display:block}
-  .d2 .toast{bottom:calc(90px + env(safe-area-inset-bottom))}
+  .d2 .toast{bottom:calc(90px + env(safe-area-inset-bottom) + var(--vvunten,0px))}
 }
 .d2 #main{display:flex;flex-direction:column}
 .d2 #main>*{flex-shrink:0}
