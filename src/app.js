@@ -1130,7 +1130,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const body = $('#tabbody');
     const opts = [6, 7, 8].map(r => val('Info', 'G' + r)).filter(v => typeof v === 'number' && v > 0);
     const tl = tab === 'reise' ? 'Reise &amp; Arbeitszeit' : 'Fahrzeug &amp; Kosten';
-    let h = `<div class="tblbox${tblMax ? ' max' : ''}" id="tblBox"><div class="maxbar"><b>${esc(m)} ${esc(state.current)}</b><span class="muted">${tl}</span><span class="sp"></span><button class="btn sm ghost" id="mxPrev" title="Vormonat" aria-label="Vormonat">‹</button><button class="btn sm ghost" id="mxNext" title="Folgemonat" aria-label="Folgemonat">›</button><button class="btn sm" id="tblMin" title="Zurück zur normalen Ansicht (Esc)">⤡ Verkleinern</button></div>
+    let h = `<div class="tblbox${tblMax ? ' max' : ''}" id="tblBox"><div class="maxbar"><b>${esc(m)} ${esc(state.current)}</b><span class="muted">${tl}</span><span class="sp"></span><div class="mxseg" role="group" aria-label="Tabelle wählen">${[['reise', '🗓', 'Reise'], ['kfz', '🚗', 'Kfz']].map(([k, i, l]) => `<button type="button" data-mxtab="${k}" aria-pressed="${tab === k}" class="${tab === k ? 'act' : ''}" title="${k === 'reise' ? 'Reise &amp; Arbeitszeit' : 'Fahrzeug &amp; Kosten'}"><span aria-hidden="true">${i}</span> ${l}</button>`).join('')}</div><span class="sp"></span><button class="btn sm ghost" id="mxPrev" title="Vormonat" aria-label="Vormonat">‹</button><button class="btn sm ghost" id="mxNext" title="Folgemonat" aria-label="Folgemonat">›</button><button class="btn sm" id="tblMin" title="Zurück zur normalen Ansicht (Esc)">⤡ Verkleinern</button></div>
 <button class="maxbtn" id="tblMax" title="Tabelle maximieren – nur die Tabelle im Fenster (Esc beendet)" aria-label="Tabelle maximieren">⤢</button>
 <button class="tipbtn" id="tblTipps" title="Tipps zur Eingabe" aria-label="Tipps zur Eingabe" aria-expanded="false" aria-controls="tippPop">💡</button>
 <div class="tippop hidden" id="tippPop" role="note"><b>Tipps</b> ${tippsDesktop()}</div>
@@ -1173,6 +1173,20 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     tp.onclick = (e) => e.stopPropagation();
     tb.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !tp.classList.contains('hidden')) { e.stopPropagation(); tipp(false); } });
     $('#tblMin').onclick = () => setTblMax(false);
+    // ab v2.27 (Wunsch des Nutzers): in der maximierten Tabelle zwischen Reise und Kfz umschalten – gleiche Tage bleiben im Blick
+    $$('[data-mxtab]', body).forEach(b => b.onclick = () => {
+      const k = b.dataset.mxtab; if (k === state.ui.tab) return;
+      const ae = document.activeElement; if (ae && ae.classList && ae.classList.contains('in')) ae.blur(); // offene Eingabe übernehmen
+      // obersten sichtbaren Tag merken und danach wieder an dieselbe Stelle setzen (Zeilen sind in Reise/Kfz verschieden hoch)
+      const anker = () => { const tw = $('#tblBox .tablewrap'); if (!tw) return null; const th = $('thead', tw), oben = tw.getBoundingClientRect().top + (th ? th.offsetHeight : 0);
+        const tr = $$('tbody tr[data-r]', tw).find(t => t.getBoundingClientRect().bottom > oben + 2); return tr ? { r: tr.dataset.r, d: tr.getBoundingClientRect().top - oben } : null; };
+      const a = anker();
+      state.ui.tab = k; save(); renderMonth();
+      const setzen = () => { const tw = $('#tblBox .tablewrap'), tr = a && tw && $('tbody tr[data-r="' + a.r + '"]', tw); if (!tr) return;
+        const th = $('thead', tw), oben = tw.getBoundingClientRect().top + (th ? th.offsetHeight : 0); tw.scrollTop += tr.getBoundingClientRect().top - oben - a.d; };
+      setzen(); requestAnimationFrame(setzen);
+      const nb = $('[data-mxtab="' + k + '"]'); if (nb) nb.focus({ preventScroll: true });
+    });
     const mi = MONTHS.indexOf(m), vj = !!state.years[String(+state.current - 1)], fj = !!state.years[String(+state.current + 1)];
     $('#mxPrev').onclick = () => stepMonth(-1); $('#mxNext').onclick = () => stepMonth(1);
     $('#mxPrev').disabled = mi === 0 && !vj; $('#mxNext').disabled = mi === 11 && !fj; // über den Jahreswechsel nur in angelegte Jahre
