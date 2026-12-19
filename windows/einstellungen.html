@@ -171,7 +171,7 @@
     try { const r = await f(); msg(el, r.ok ? 'ok' : 'no', (r.ok ? '✓ ' : '✗ ') + r.text); } catch (e) { msg(el, 'no', '✗ ' + (e.message || e)); }
     b.disabled = false;
   }
-  $('sTest').onclick = () => knopf($('sTest'), $('sMsg'), () => window.einst.speicherTesten(eingabe()));
+  $('sTest').onclick = () => knopf($('sTest'), $('sMsg'), async () => { const r = await window.einst.speicherTesten(eingabe()); if (r.ok && r.url) $('url').value = r.url; return r; });
   $('rTest').onclick = () => knopf($('rTest'), $('rMsg'), () => window.einst.renaultTesten(eingabe()));
   $('rWeg').onclick = () => { $('rmail').value = ''; $('rpw').value = ''; $('vin').value = ''; weg.renault = true; gesetzt(); msg($('rMsg'), 'lauf', 'Wird beim Speichern entfernt.'); };
   $('rpw').oninput = () => { weg.renault = false; };
