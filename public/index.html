@@ -5371,7 +5371,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.42';
+  const APP_VERSION = 'v2.43';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -7266,6 +7266,11 @@ ${window.btDesktop ? `<div class="card form mlkarte" id="pcEinst">
   <h3>🖥 Windows-Programm <span class="muted">– nur dieser PC</span></h3>
   <p class="muted small">Speicherort der Daten (Ordner z. B. von Google Drive, OneDrive, Dropbox oder WebDAV), Fahrzeughersteller für den km-Stand, Kalender und Belegleser werden im Programm eingestellt.</p>
   <div class="row"><button type="button" class="btn sm" id="pcEinstAuf">⚙ Programm-Einstellungen …</button></div>
+</div>` : ''}
+${window.BT_SERVER && !window.btDesktop ? `<div class="card form mlkarte" id="srvEinst">
+  <h3>⚙ Server-Einstellungen <span class="muted">– für alle Geräte</span></h3>
+  <p class="muted small">Speicherort der Daten (WebDAV, z. B. MagentaCLOUD oder Nextcloud) und Fahrzeughersteller für den automatischen km-Stand. Nach dem Speichern startet der Server neu (1–3 Minuten).</p>
+  <div class="row"><a class="btn sm" id="srvEinstAuf" href="/einstellungen" style="text-decoration:none">⚙ Einstellungen öffnen …</a></div>
 </div>` : ''}
 <div class="card">
   <h3>Feiertage <span class="muted">– mit Schalter bestätigen (entspricht „x“)</span></h3>

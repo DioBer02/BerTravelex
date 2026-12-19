@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>leoBerTravelex – Server-Einstellungen</title>
+<link rel="icon" href="/icon.svg">
+<style>
+  *{box-sizing:border-box}
+  body{font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:#f4f5f9;color:#1f2937;margin:0;padding:16px 14px calc(96px + env(safe-area-inset-bottom))}
+  main{max-width:640px;margin:auto}
+  h1{font-size:19px;margin:0 0 2px;font-weight:600}
+  h1 .l{color:#0f8a7a}h1 .b{color:#4338ca}h1 .t{color:#ea580c}
+  .v{color:#6b7280;font-size:12px}
+  a.zur{display:inline-block;margin:0 0 10px;color:#4338ca;text-decoration:none;font-weight:500}
+  .hinw{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 14px;margin:12px 0;font-size:14px}
+  .hinw ol{margin:6px 0 0;padding-left:20px}
+  section{background:#fff;border-radius:12px;padding:14px 16px;margin:14px 0;box-shadow:0 2px 10px rgba(30,41,59,.07)}
+  h2{font-size:16px;margin:0 0 8px;font-weight:600}
+  label{display:block;margin:10px 0 3px;font-weight:500}
+  .klein{font-size:13px;color:#6b7280;margin:4px 0}
+  input,select{width:100%;font:inherit;font-size:16px;padding:9px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:inherit}
+  input:focus,select:focus{outline:2px solid #818cf8;outline-offset:0;border-color:#818cf8}
+  .zeile{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+  .zeile>input{flex:1;min-width:0}
+  button{font:inherit;padding:9px 14px;border-radius:9px;border:1px solid #c7d2fe;background:#fff;color:#3730a3;cursor:pointer}
+  button:disabled{opacity:.55;cursor:default}
+  button.haupt{background:#4338ca;border-color:#4338ca;color:#fff}
+  button.weg{border-color:#fecaca;color:#b91c1c}
+  .msg{margin-top:10px;padding:8px 10px;border-radius:8px;font-size:14px;word-break:break-word}
+  .msg:empty{display:none}
+  .msg.ok{background:#ecfdf5;color:#065f46}.msg.no{background:#fef2f2;color:#991b1b}.msg.lauf{background:#eef2ff;color:#3730a3}
+  .gesetzt{font-size:12.5px;color:#047857;font-weight:400;margin-left:6px}
+  .code{font:600 22px/1.2 ui-monospace,Consolas,monospace;letter-spacing:2px;background:#eef2ff;border-radius:8px;padding:8px 12px;display:inline-block;margin:6px 0}
+  .url{font:13px ui-monospace,Consolas,monospace;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:7px;padding:7px 9px;word-break:break-all;flex:1}
+  .fuss{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #e2e8f0;padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+  .fuss>div{max-width:640px;margin:auto;display:flex;gap:10px;align-items:center}
+  .fuss .msg{margin:0;flex:1}
+  .fuss button{flex:0 0 auto}
+  [hidden]{display:none!important}
+  @media (prefers-color-scheme:dark){
+    body{background:#0f172a;color:#e5e7eb}section,.fuss{background:#1e293b;box-shadow:none;border-color:#334155}
+    input,select{background:#0f172a;border-color:#475569}.url{background:#0f172a;border-color:#475569}
+    button{background:#1e293b;color:#c7d2fe;border-color:#4338ca}button.haupt{background:#4338ca;color:#fff}
+    .hinw{background:#422006;border-color:#854d0e}.code{background:#312e81}a.zur{color:#a5b4fc}
+    .msg.ok{background:#064e3b;color:#a7f3d0}.msg.no{background:#450a0a;color:#fecaca}.msg.lauf{background:#312e81;color:#c7d2fe}.klein,.v{color:#94a3b8}
+  }
+</style>
+</head>
+<body>
+<main>
+<a class="zur" href="/">‹ Zurück zur App</a>
+<h1><span class="l">leo</span><span class="b">Ber</span><span class="t">TravelEx</span> – Server-Einstellungen</h1>
+<div class="v" id="ver">wird geladen …</div>
+
+<div class="hinw" id="ohneApi" hidden>
+  <b>Einmalig einrichten, damit hier gespeichert werden kann:</b>
+  <ol>
+    <li>Bei Render oben rechts auf das Konto → <b>Account Settings</b> → <b>API Keys</b> → <b>Create API Key</b>, Schlüssel kopieren.</li>
+    <li>Im Dienst dieser App → <b>Environment</b> → <b>Add Environment Variable</b>: Name <code>RENDER_API_KEY</code>, Wert = der Schlüssel → <b>Save, rebuild and deploy</b>.</li>
+  </ol>
+  <div class="klein">Danach speichert diese Seite die Einstellungen selbst bei Render und startet den Server neu. Prüfen geht auch ohne.</div>
+</div>
+
+<section>
+  <h2>💾 Speicherort der Daten</h2>
+  <div class="klein" id="sArt"></div>
+  <label for="sUrl">WebDAV-Adresse</label>
+  <input id="sUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://magentacloud.de/remote.php/webdav">
+  <div class="klein">MagentaCLOUD, Nextcloud, ownCloud, GMX/WEB.DE … – bei Nextcloud genügt die Startadresse.</div>
+  <label for="sUser">Benutzername</label>
+  <input id="sUser" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <label for="sPw">Passwort <span class="gesetzt" id="sPwG" hidden>✓ gespeichert</span></label>
+  <input id="sPw" type="password" autocomplete="new-password" placeholder="">
+  <label for="sDir">Unterordner</label>
+  <input id="sDir" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="BerTravelex">
+  <div class="zeile"><button id="sTest">Speicher prüfen</button></div>
+  <div class="msg" id="sMsg"></div>
+</section>
+
+<section>
+  <h2>🚗 Fahrzeug (km-Stand automatisch)</h2>
+  <label for="fMarke">Fahrzeughersteller</label>
+  <select id="fMarke"></select>
+  <div class="klein" id="fHinweis"></div>
+  <div id="fFelder"></div>
+  <div id="fBrowser" hidden>
+    <div id="fRueck" hidden>
+      <label>Redirect-URL (beim Hersteller eintragen)</label>
+      <div class="zeile" style="margin-top:0"><span class="url" id="fRueckUrl"></span><button id="fKopie">Kopieren</button></div>
+    </div>
+    <div class="klein" id="fAnmStand"></div>
+    <div class="zeile">
+      <button id="fAnm" class="haupt">Im Browser anmelden</button>
+      <button id="fAbbr" hidden>Abbrechen</button>
+      <button id="fAbm" class="weg" hidden>Anmeldung entfernen</button>
+    </div>
+    <div id="fCode" hidden><div class="klein">Diesen Code auf der Seite des Herstellers bestätigen:</div><span class="code" id="fCodeTxt"></span><div><a id="fCodeLink" target="_blank" rel="noopener">Seite des Herstellers öffnen</a></div></div>
+    <div id="fLink" hidden><a id="fLinkA" target="_blank" rel="noopener">Anmeldeseite öffnen</a></div>
+  </div>
+  <div class="zeile"><button id="fTest">Verbindung prüfen</button></div>
+  <div class="msg" id="fMsg"></div>
+</section>
+</main>
+
+<div class="fuss"><div>
+  <div class="msg" id="gMsg"></div>
+  <span style="flex:1" id="gLuecke"></span>
+  <button id="gSpeichern" class="haupt">Speichern und neu starten</button>
+</div></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+let anmGen = 0, E = null, marken = [], login = null, abmelden = false, sGeaendert = false, laeuft = false, pollT = 0;
+const FELDER = {
+  email: { t: 'E-Mail', typ: 'email', ac: 'username' },
+  passwort: { t: 'Passwort', typ: 'password', geheim: 'passwort', gs: 'passwort' },
+  vin: { t: 'Fahrgestellnummer (VIN)', typ: 'text' },
+  schluessel: { t: 'API-Schlüssel', typ: 'password', geheim: 'schluessel', gs: 'schluessel' },
+  clientId: { t: 'Client-ID', typ: 'text' },
+  clientSecret: { t: 'Client-Secret', typ: 'password', geheim: 'secret', gs: 'secret' },
+};
+const LAENDER = ['DE', 'AT', 'CH', 'FR', 'IT', 'ES', 'NL', 'BE', 'LU', 'PL', 'CZ', 'GB'];
+function meld(id, text, art) { const m = $(id); m.textContent = text || ''; m.className = 'msg' + (text ? ' ' + (art || 'lauf') : ''); }
+async function api(pfad, daten, opt = {}) {
+  const r = await fetch(pfad, daten === undefined ? { cache: 'no-store', signal: opt.signal } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(daten), cache: 'no-store', signal: opt.signal });
+  if (r.status === 401) { location.href = '/login'; throw new Error('Bitte neu anmelden.'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok && j.ok === undefined) throw new Error(j.error || j.text || ('HTTP ' + r.status));
+  return j;
+}
+const mk = () => marken.find((m) => m.k === $('fMarke').value) || null;
+const gleicheMarke = () => E && $('fMarke').value === E.fahrzeug.marke;
+
+function felderBauen() {
+  const m = mk(), box = $('fFelder'), alt = {};
+  box.querySelectorAll('input,select').forEach((x) => { alt[x.dataset.f] = x.value; });
+  box.textContent = '';
+  if (!m) return;
+  $('fHinweis').textContent = (m.beta ? 'Beta – ' : '') + m.hinweis;
+  const f0 = E.fahrzeug;
+  const liste = m.felder.filter((k) => FELDER[k]);
+  if (!liste.includes('vin')) liste.push('vin'); // optional: nur bei mehreren Autos im Konto (wie im Windows-Programm)
+  for (const k of liste) {
+    const d = FELDER[k];
+    const lab = document.createElement('label'); lab.textContent = k === 'vin' && !m.felder.includes('vin') ? 'Fahrgestellnummer (VIN, nur bei mehreren Autos im Konto)' : d.t; lab.htmlFor = 'f_' + k;
+    const inp = document.createElement('input'); inp.id = 'f_' + k; inp.dataset.f = k; inp.type = d.typ; inp.autocomplete = d.typ === 'password' ? 'new-password' : (d.ac || 'off');
+    inp.autocapitalize = 'off'; inp.spellcheck = false;
+    if (d.geheim) {
+      const s = document.createElement('span'); s.className = 'gesetzt'; s.textContent = '✓ gespeichert'; s.dataset.g = d.gs; lab.appendChild(s);
+      inp.value = alt[k] || '';
+    } else inp.value = k in alt ? alt[k] : (gleicheMarke() ? (k === 'email' ? f0.email : k === 'vin' ? f0.vin : k === 'clientId' ? f0.clientId : '') : '');
+    if (k === 'vin') { inp.maxLength = 17; inp.autocapitalize = 'characters'; }
+    inp.addEventListener('input', () => { if (k === 'clientId' && login) loginWeg(); if (k === 'email' || k === 'clientId' || k === 'vin') { gesetztZeigen(); anmStand(); } });
+    box.append(lab, inp);
+  }
+  gesetztZeigen();
+  if (m.land) {
+    const lab = document.createElement('label'); lab.textContent = 'Land des Kontos'; lab.htmlFor = 'f_land';
+    const sel = document.createElement('select'); sel.id = 'f_land'; sel.dataset.f = 'land';
+    for (const l of LAENDER) { const o = document.createElement('option'); o.value = o.textContent = l; sel.appendChild(o); }
+    const land = alt.land || (gleicheMarke() ? f0.land : 'DE') || 'DE';
+    if (!LAENDER.includes(land) && /^[A-Z]{2}$/.test(land)) { const o = document.createElement('option'); o.value = o.textContent = land; sel.appendChild(o); }
+    sel.value = land;
+    box.append(lab, sel);
+  }
+  // Browser-Anmeldung
+  $('fBrowser').hidden = !m.browser;
+  $('fRueck').hidden = m.browser !== 'code' || m.nurProgramm;
+  $('fRueckUrl').textContent = E.rueckruf;
+  $('fAnm').hidden = !!m.nurProgramm;
+  anmStand();
+}
+const feld = (k) => { const x = $('f_' + k); return x ? x.value.trim() : ''; };
+// gespeichertes Geheimnis gilt nur für seine Kennung (E-Mail, Client-ID, VIN) – wie der Server (neuerZugang)
+function geheimGilt(gs) {
+  const m = mk(); if (!m || !gleicheMarke() || !E.gesetzt[gs]) return false;
+  const f0 = E.fahrzeug;
+  if (gs === 'passwort') return feld('email').toLowerCase() === String(f0.email || '').toLowerCase();
+  if (gs === 'secret') return feld('clientId') === (f0.clientId || '');
+  return feld('clientId') === (f0.clientId || '') && (!m.felder.includes('vin') || feld('vin').toUpperCase() === (f0.vin || ''));
+}
+function gesetztZeigen() {
+  $('fFelder').querySelectorAll('.gesetzt[data-g]').forEach((s) => {
+    const g = geheimGilt(s.dataset.g), inp = $('f_' + Object.keys(FELDER).find((k) => FELDER[k].gs === s.dataset.g));
+    s.hidden = !g; if (inp) inp.placeholder = g ? 'leer lassen = unverändert' : (E.gesetzt[s.dataset.g] && gleicheMarke() ? 'neu eintragen (Kennung geändert)' : '');
+  });
+}
+function anmStand() {
+  const m = mk(); if (!m || !m.browser) return;
+  let t;
+  if (m.nurProgramm) t = 'Die Anmeldung bei ' + m.name + ' geht nur im Windows-Programm – die Hersteller-App leitet auf eine App-Adresse um, die ein Browser nicht öffnen kann.';
+  else if (login && login.status === 'ok') t = '✓ ' + login.text;
+  else if (abmelden) t = 'Die Anmeldung wird beim Speichern entfernt.';
+  else if (gleicheMarke() && E.gesetzt.token && feld('clientId') === (E.fahrzeug.clientId || '')) t = '✓ Angemeldet (gespeichert).';
+  else if (gleicheMarke() && E.gesetzt.token) t = 'Client-ID geändert – bitte neu „Im Browser anmelden“ (die gespeicherte Anmeldung gilt nur für die alte Client-ID).';
+  else t = 'Noch nicht angemeldet.';
+  $('fAnmStand').textContent = t;
+  $('fAbm').hidden = !(gleicheMarke() && E.gesetzt.token && feld('clientId') === (E.fahrzeug.clientId || '')) || abmelden || !!(login && login.status === 'ok');
+}
+function werte() {
+  const f = { marke: $('fMarke').value }, geheim = {};
+  $('fFelder').querySelectorAll('input,select').forEach((x) => {
+    const d = FELDER[x.dataset.f];
+    if (d && d.geheim) { if (x.value.trim()) geheim[d.geheim] = x.value; } else f[x.dataset.f] = x.value.trim();
+  });
+  const o = { fahrzeug: f, geheim, login: login && login.status === 'ok' ? login.id : null, fzAbmelden: abmelden };
+  if (sGeaendert) o.speicher = { url: $('sUrl').value.trim(), benutzer: $('sUser').value.trim(), passwort: $('sPw').value, unterordner: $('sDir').value.trim() };
+  return o;
+}
+function loginWeg(still) {
+  if (!still && login && login.id && login.status !== 'ok') api('/api/einst/anmelden/' + login.id + '/abbrechen', {}).catch(() => {});
+  login = null; clearTimeout(pollT); anmGen++;
+  $('fCode').hidden = $('fLink').hidden = $('fAbbr').hidden = true; $('fAnm').disabled = false;
+  anmStand();
+}
+async function laden() {
+  E = await api('/api/einst');
+  marken = E.marken;
+  $('ver').textContent = 'Version ' + E.version + ' · Speicher: ' + (E.speicher.art === 'webdav' ? 'WebDAV' : 'Ordner auf dem Server');
+  $('ohneApi').hidden = E.api;
+  $('sArt').textContent = E.speicher.art === 'webdav' ? '' : 'Zurzeit speichert der Server in einem Ordner auf dem Server selbst – der ist bei Render nach jedem Neustart leer. Bitte WebDAV einrichten.';
+  $('sUrl').value = E.speicher.url; $('sUser').value = E.speicher.benutzer; $('sDir').value = E.speicher.unterordner; $('sPw').value = '';
+  $('sPwG').hidden = !E.gesetzt.webdav; $('sPw').placeholder = E.gesetzt.webdav ? 'leer lassen = unverändert' : '';
+  sGeaendert = false;
+  const sel = $('fMarke'); sel.textContent = '';
+  for (const m of marken) { const o = document.createElement('option'); o.value = m.k; o.textContent = m.name + (m.beta ? ' (Beta)' : ''); sel.appendChild(o); }
+  sel.value = marken.some((m) => m.k === E.fahrzeug.marke) ? E.fahrzeug.marke : 'renault';
+  $('fFelder').textContent = ''; abmelden = false; loginWeg(true);
+  felderBauen();
+  $('gSpeichern').disabled = !E.api;
+}
+['sUrl', 'sUser', 'sPw', 'sDir'].forEach((id) => $(id).addEventListener('input', () => { sGeaendert = true; }));
+$('fMarke').addEventListener('change', () => { loginWeg(); abmelden = false; $('fFelder').textContent = ''; meld('fMsg'); felderBauen(); });
+$('fKopie').onclick = async () => { try { await navigator.clipboard.writeText(E.rueckruf); $('fKopie').textContent = '✓ Kopiert'; } catch (_) { $('fKopie').textContent = 'Bitte von Hand kopieren'; } setTimeout(() => { $('fKopie').textContent = 'Kopieren'; }, 2500); };
+$('fAbm').onclick = () => { abmelden = true; loginWeg(); meld('fMsg', 'Die Anmeldung wird beim Speichern entfernt.', 'lauf'); };
+
+async function knopf(btn, ziel, fn) {
+  if (laeuft) return; laeuft = true; btn.disabled = true; $('fMarke').disabled = true;
+  try { await fn(); } catch (e) { meld(ziel, '✗ ' + e.message, 'no'); } finally { laeuft = false; $('fMarke').disabled = false; btn.disabled = btn === $('gSpeichern') ? !(E && E.api) : false; }
+}
+$('sTest').onclick = () => knopf($('sTest'), 'sMsg', async () => {
+  meld('sMsg', 'Prüfe den Speicher …');
+  const r = await api('/api/einst/speicherTest', { speicher: { url: $('sUrl').value.trim(), benutzer: $('sUser').value.trim(), passwort: $('sPw').value, unterordner: $('sDir').value.trim() } });
+  if (r.ok && r.url && r.url !== $('sUrl').value.trim()) { $('sUrl').value = r.url; sGeaendert = true; }
+  meld('sMsg', (r.ok ? '✓ ' : '✗ ') + r.text, r.ok ? 'ok' : 'no');
+});
+$('fTest').onclick = () => knopf($('fTest'), 'fMsg', async () => {
+  meld('fMsg', 'Frage den km-Stand ab … (bis zu 90 s)');
+  const r = await api('/api/einst/fahrzeugTest', werte());
+  meld('fMsg', (r.ok ? '✓ ' : '✗ ') + r.text, r.ok ? 'ok' : 'no');
+});
+$('fAnm').onclick = () => {
+  if (laeuft) return;
+  loginWeg(); abmelden = false;
+  // Fenster sofort im Klick öffnen (sonst blockiert der Browser es nach dem Warten auf den Server)
+  let w = null; try { w = window.open('', '_blank'); } catch (_) {}
+  const gen = anmGen, marke = $('fMarke').value, cid = feld('clientId');
+  knopf($('fAnm'), 'fMsg', async () => {
+    meld('fMsg', 'Anmeldung wird vorbereitet …');
+    let r;
+    try { r = await api('/api/einst/anmelden', werte()); } catch (e) { if (w) w.close(); throw e; }
+    if (!r.ok) { if (w) w.close(); meld('fMsg', '✗ ' + r.text, 'no'); return; }
+    if (gen !== anmGen || marke !== $('fMarke').value || cid !== feld('clientId')) { if (w) w.close(); api('/api/einst/anmelden/' + r.id + '/abbrechen', {}).catch(() => {}); return; }
+    login = { id: r.id, status: 'wartet', text: '' };
+    $('fAbbr').hidden = false;
+    if (r.art === 'geraet') {
+      $('fCodeTxt').textContent = r.code; $('fCodeLink').href = r.url; $('fCode').hidden = false;
+      if (w) { try { w.location.href = r.url; } catch (_) {} }
+      meld('fMsg', 'Code auf der Seite des Herstellers bestätigen – danach geht es hier automatisch weiter.');
+    } else {
+      $('fLinkA').href = r.url; $('fLink').hidden = false;
+      if (w) { try { w.location.href = r.url; } catch (_) {} }
+      meld('fMsg', 'Im neuen Fenster anmelden – danach geht es hier automatisch weiter. Kein Fenster? „Anmeldeseite öffnen“.');
+    }
+    abfragen(r.id);
+  });
+};
+$('fAbbr').onclick = () => { loginWeg(); meld('fMsg', 'Anmeldung abgebrochen.', 'no'); };
+async function abfragen(id) {
+  clearTimeout(pollT);
+  if (!login || login.id !== id) return;
+  let r; try { r = await api('/api/einst/anmelden/' + id); } catch (_) { r = null; }
+  if (!login || login.id !== id) return;
+  if (r && r.status === 'ok') { login.status = 'ok'; login.text = r.text; $('fCode').hidden = $('fLink').hidden = $('fAbbr').hidden = true; meld('fMsg', '✓ ' + r.text, 'ok'); anmStand(); return; }
+  if (r && r.status === 'fehler') { meld('fMsg', '✗ ' + r.text, 'no'); loginWeg(); return; }
+  if (r && r.text) meld('fMsg', r.text);
+  pollT = setTimeout(() => abfragen(id), 2500);
+}
+$('gSpeichern').onclick = () => knopf($('gSpeichern'), 'gMsg', async () => {
+  meld('gMsg', 'Speichere …');
+  let daten = werte();
+  let r = await api('/api/einst/speichern', daten);
+  if (!r.ok && r.leer) {
+    if (!confirm(r.text)) { meld('gMsg', 'Nicht gespeichert.', 'no'); return; }
+    daten.leerOk = true; r = await api('/api/einst/speichern', daten);
+  }
+  if (!r.ok) { meld('gMsg', '✗ ' + r.text, 'no'); return; }
+  if (!r.neustart) { meld('gMsg', r.text, 'ok'); return; }
+  meld('gMsg', r.text);
+  const vorher = E.gestartet, ab = Date.now();
+  for (;;) {
+    await new Promise((ok) => setTimeout(ok, 6000));
+    let n = null; try { n = await api('/api/einst'); } catch (_) {}
+    if (n && n.gestartet !== vorher) { login = null; await laden(); meld('gMsg', '✓ Gespeichert, der Server ist neu gestartet.', 'ok'); return; }
+    if (Date.now() - ab > 8 * 60000) { meld('gMsg', 'Der Neustart dauert ungewöhnlich lange – bitte später diese Seite neu laden.', 'no'); return; }
+    meld('gMsg', 'Gespeichert – der Server startet neu … (' + Math.round((Date.now() - ab) / 1000) + ' s)');
+  }
+});
+laden().catch((e) => meld('gMsg', 'Laden fehlgeschlagen: ' + e.message, 'no'));
+</script>
+</body>
+</html>
