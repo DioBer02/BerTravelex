@@ -2269,7 +2269,7 @@ ${MLED_HTML('ml')}</div>
     let pdf = null, betrGetippt = false, gen = 0; // gen: Zähler der PDF-Erstellung, verwerfen() macht eine laufende ungültig (Fund der Prüfung v2.38)
     const res = $('#mlRes'), neu = $('#mlNeu');
     const monate = () => $$('.mgrid input', modal).filter(c => c.checked).map(c => c.value);
-    const betreff0 = () => { const ms = monate(); const t = pdfName(ms.length ? ms : [m]).replace(/^RK - \d{4}/, '').replace(/\.pdf$/, '').replace(/^ - /, ''); return `Reisekostenabrechnung ${t ? t + ' ' : ''}${state.current}`; };
+    const betreff0 = () => { const ms = monate(); const t = monTeil(ms.length ? ms : [m]); return `Reisekostenabrechnung ${t ? t + ' ' : ''}${state.current}`; };
     const verwerfen = () => { gen++; pdf = null; res.classList.add('hidden'); res.innerHTML = ''; };
     const { hinzu } = mailEditor($('#ml', modal));
     $('#mlBetr').value = betreff0();
@@ -2414,8 +2414,8 @@ ${MLED_HTML('ml')}</div>
       return p;
     } catch (e) { return 'denied'; }
   }
-  // Dateiname im Ordner: „RK - Dezember 2026.pdf“ (aus „RK - 2026 - Dezember.pdf“; ganzes Jahr bleibt „RK - 2026.pdf“) – gleicher Monat überschreibt
-  const ordnerName = n => { const m = /^RK - (\d{4}) - (.+)\.pdf$/.exec(n); return (m ? `RK - ${m[2]} ${m[1]}.pdf` : n).replace(/[\\/:*?"<>|]+/g, ' '); };
+  // Dateiname im Ordner = Dateiname des PDFs („RK-Dez.-2026.pdf“; bis v2.39 „RK - Dezember 2026.pdf“) – gleicher Monat überschreibt
+  const ordnerName = n => n.replace(/[\\/:*?"<>|]+/g, ' '); // ab v2.40 wie der Dateiname: „RK-Dez.-2026.pdf“
   // Ergebnis: 'ordner' (gespeichert, Name in pdfSichern.zuletzt) | null (kein Ordner/kein Recht → Speichern-Dialog wie bisher)
   async function ordnerSchreiben(pdf) {
     const h = await ordnerHolen(); if (!h) return null;
@@ -2603,13 +2603,18 @@ ${MLED_HTML('ml')}</div>
       if (box.isConnected && offen() && /^👉/.test(info.textContent)) go.focus({ preventScroll: true });
     })();
   }
-  function pdfName(months) {
-    const ix = months.map(x => MONTHS.indexOf(x)).sort((a, b) => a - b);
-    let s = '';
-    if (ix.length === 1) s = ' - ' + MONTHS[ix[0]];
-    else if (ix.length && ix.length < 12) s = ' - ' + (ix[ix.length - 1] - ix[0] === ix.length - 1 ? MONTHS[ix[0]] + '-' + MONTHS[ix[ix.length - 1]] : ix.map(i => MONTHS[i].slice(0, 3)).join(', '));
-    return `RK - ${state.current}${s}.pdf`;
+  // Monatsteil für Betreff (ausgeschrieben) bzw. Dateiname (abgekürzt)
+  function monTeil(months, kurz) {
+    const ix = months.map(x => MONTHS.indexOf(x)).filter(i => i >= 0).sort((a, b) => a - b), N = kurz ? MON_KURZ : MONTHS;
+    if (!ix.length || ix.length >= 12) return '';
+    if (ix.length === 1) return N[ix[0]];
+    if (ix[ix.length - 1] - ix[0] === ix.length - 1) return N[ix[0]] + '-' + N[ix[ix.length - 1]];
+    return ix.map(i => kurz ? MON_KURZ[i] : MONTHS[i].slice(0, 3)).join(kurz ? ',' : ', ');
   }
+  // Dateiname (ab v2.40, Wunsch des Nutzers: „RK-Jan.-2026“, „RK-Aug.-2026“): mehrere Monate „RK-Jan.-März-2026“ bzw.
+  // „RK-Jan.,Aug.-2026“ (Komma: der Server lässt „+“ im Anhang-Namen nicht zu), ganzes Jahr „RK-2026“ (Abrechnungsjahr)
+  const MON_KURZ = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sep.', 'Okt.', 'Nov.', 'Dez.'];
+  function pdfName(months) { const t = monTeil(months, true); return `RK-${t ? t + '-' : ''}${state.current}.pdf`; }
   async function makePdf(months, pages, withReceipts) {
     const sig = sigSrc();
     const dls = []; for (const m of months) for (const p of pages) dls.push(R.buildPage(layout, wb, m, p, { signature: sig, leer: kmDruckLeer(m) }));
@@ -2657,7 +2662,7 @@ ${MLED_HTML('ml')}</div>
     if (!h) { toast('Nichts zu drucken.', true); return; }
     root.innerHTML = h;
     await Promise.all($$('img', root).map(i => (i.decode ? i.decode() : Promise.resolve()).catch(() => {})));
-    document.title = `RK - ${state.current}` + (months.length === 1 ? ' - ' + months[0] : '');
+    document.title = pdfName(months).replace(/\.pdf$/, ''); // Browser-Druck „Als PDF speichern“ schlägt den Titel als Dateinamen vor
     fontsReady().then(() => setTimeout(() => { try { window.print(); } catch (e) { toast('Drucken ist hier nicht möglich – bitte „PDF speichern“ verwenden.', true); } }, 60));
   }
   // Strg+P: aktuellen Monat wie „Drucken“ mit den gescannten Belegen
@@ -2732,7 +2737,7 @@ ${MLED_HTML('ml')}</div>
 </div>
 ${ARTIFACT && !window.BT_SHIM ? '' : `<div class="card form mlkarte" id="pdfOrt">
   <h3>📁 PDF-Speicherort <span class="muted">– nur dieses Gerät</span></h3>
-  <p class="muted small">Beim Klick auf „E-Mail“ wird das PDF (Seite 1 + 2 mit Belegen) ohne Rückfrage in diesem Ordner gespeichert, z. B. „RK - Dezember 2026.pdf“ (derselbe Monat wird überschrieben). Nach einem Neustart des Browsers fragt er evtl. erneut nach dem Zugriff. Ohne Ordner kommt der Speichern-Dialog.</p>
+  <p class="muted small">Beim Klick auf „E-Mail“ wird das PDF (Seite 1 + 2 mit Belegen) ohne Rückfrage in diesem Ordner gespeichert, z. B. „RK-Dez.-2026.pdf“ (derselbe Monat wird überschrieben). Nach einem Neustart des Browsers fragt er evtl. erneut nach dem Zugriff. Ohne Ordner kommt der Speichern-Dialog.</p>
   <div class="ortzeile"><span id="pdfOrtName" class="muted">…</span></div>
   <div class="row"><button type="button" class="btn sm" id="pdfOrtWahl">Ordner wählen …</button><button type="button" class="btn sm ghost" id="pdfOrtWeg">Entfernen</button></div>
 </div>`}
