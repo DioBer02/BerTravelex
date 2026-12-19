@@ -2741,6 +2741,11 @@ ${ARTIFACT && !window.BT_SHIM ? '' : `<div class="card form mlkarte" id="pdfOrt"
   <div class="ortzeile"><span id="pdfOrtName" class="muted">…</span></div>
   <div class="row"><button type="button" class="btn sm" id="pdfOrtWahl">Ordner wählen …</button><button type="button" class="btn sm ghost" id="pdfOrtWeg">Entfernen</button></div>
 </div>`}
+${window.btDesktop ? `<div class="card form mlkarte" id="pcEinst">
+  <h3>🖥 Windows-Programm <span class="muted">– nur dieser PC</span></h3>
+  <p class="muted small">Speicherort der Daten (Ordner z. B. von Google Drive, OneDrive, Dropbox oder WebDAV), Renault-Zugang für den km-Stand, Kalender und Belegleser werden im Programm eingestellt.</p>
+  <div class="row"><button type="button" class="btn sm" id="pcEinstAuf">⚙ Programm-Einstellungen …</button></div>
+</div>` : ''}
 <div class="card">
   <h3>Feiertage <span class="muted">– mit Schalter bestätigen (entspricht „x“)</span></h3>
   <table class="hol"><thead><tr><th>Datum</th><th>Feiertag</th><th>Eintrag in der Abrechnung</th><th class="c">aktiv</th></tr></thead><tbody>${hol}</tbody></table>
@@ -2749,6 +2754,8 @@ ${ARTIFACT && !window.BT_SHIM ? '' : `<div class="card form mlkarte" id="pdfOrt"
     $('#delYear').onclick = () => deleteYear(state.current);
     mailEditor($('#mlSt', main));
     if ($('#pdfOrt', main)) pdfOrtKarte($('#pdfOrt', main));
+    // Windows-Programm (ab v2.41): Einstellungen (Speicher, Renault …) liegen im Programm, nicht in den Daten
+    if ($('#pcEinstAuf', main)) $('#pcEinstAuf', main).onclick = () => { try { window.btDesktop.einstellungen(); } catch (e) { toast('Einstellungen nicht erreichbar.', true); } };
     { const vf = $('#mlStVon', main); vf.value = mailVon(); vf.onchange = () => {
         const v = vf.value.trim();
         if (v && !MAIL_RE.test(v)) { toast('Keine gültige E-Mail-Adresse.', true); vf.value = mailVon(); return; }

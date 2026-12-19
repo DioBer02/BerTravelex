@@ -37,16 +37,22 @@ const FALSCHE_NAMEN = namenPruefen();
 if (FALSCHE_NAMEN.length) console.error('Umgebungsvariablen falsch geschrieben – bei Render umbenennen: ' + FALSCHE_NAMEN.join(', '));
 const PORT = Number(env.PORT) || 3000;
 const PROD = env.NODE_ENV === 'production';
+// Windows-Programm (ab v2.41): Zugangsdaten stehen in den Programm-Einstellungen statt bei Render
+const DESK = !PROD && env.BT_DESKTOP === '1';
+const BEI_RENDER = DESK ? 'in den Programm-Einstellungen' : 'bei Render';
 const APP_PASSWORD = env.APP_PASSWORD || '';
 const LOCAL_OPEN = !APP_PASSWORD && !PROD; // lokal ohne Passwort: wer den Rechner hat, ist angemeldet
 const VERSION = require('./package.json').version;
 const PUB = path.join(__dirname, 'public');
 if (PROD && !APP_PASSWORD) { console.error('APP_PASSWORD fehlt – ohne Passwort startet leoBerTravelex online nicht.'); process.exit(1); }
+// Windows-Programm: nie auf ./data im Programmordner ausweichen (der Installer ersetzt ihn beim Update)
+if (DESK && !(env.WEBDAV_USER && env.WEBDAV_PASSWORD) && !env.DATA_DIR) { const t = 'Kein Speicherort eingestellt (Ordner bzw. WebDAV-Passwort fehlt) – bitte in den Einstellungen neu eintragen.'; console.error(t); if (process.send) process.send({ fehler: t }); process.exit(1); }
 if (PROD && !(env.WEBDAV_USER && env.WEBDAV_PASSWORD) && !env.DATA_DIR) { console.error('WEBDAV_USER/WEBDAV_PASSWORD fehlen – online würden die Daten beim nächsten Neustart verloren gehen.'); process.exit(1); }
 
 // ---------- Schlüssel ----------
 const COOKIE_KEY = crypto.createHash('sha256').update('bertravelex-cookie:' + (APP_PASSWORD || crypto.randomBytes(16).toString('hex'))).digest();
-const ENC_KEY = crypto.scryptSync(APP_PASSWORD || 'bertravelex-local', 'bertravelex-secrets', 32);
+// SECRETS_PASSWORD (nur Windows-Programm): fester Schlüssel, damit ein zweiter PC mit eigenem Programm-Passwort secrets.enc derselben Daten lesen kann
+const ENC_KEY = crypto.scryptSync(env.SECRETS_PASSWORD || APP_PASSWORD || 'bertravelex-local', 'bertravelex-secrets', 32);
 const b64u = (b) => Buffer.from(b).toString('base64url');
 function sign(obj) { const p = b64u(JSON.stringify(obj)); return p + '.' + b64u(crypto.createHmac('sha256', COOKIE_KEY).update(p).digest()); }
 function unsign(v) {
@@ -162,7 +168,7 @@ function parseJsonText(text) {
   throw Object.assign(new Error('Die Antwort war kein gültiges JSON.'), { code: 'invalid_response' });
 }
 async function sampleJson(prompt, images, tier) {
-  if (!aiOn()) throw Object.assign(new Error('Zum Lesen der Belege fehlt ANTHROPIC_API_KEY (bei Render eintragen).'), { code: 'ai_key_missing', status: 503 });
+  if (!aiOn()) throw Object.assign(new Error((DESK ? 'Zum Lesen der Belege fehlt der Claude-API-Schlüssel (Programm-Einstellungen → Weitere Einstellungen).' : 'Zum Lesen der Belege fehlt ANTHROPIC_API_KEY (bei Render eintragen).')), { code: 'ai_key_missing', status: 503 });
   if (images.length > AI_MAX) throw Object.assign(new Error('Zu viele Bilder'), { code: 'invalid_argument', status: 400 });
   for (const im of images) if (!AI_TYPES.includes(im.media_type) || typeof im.data !== 'string') throw Object.assign(new Error('Bildformat nicht unterstützt'), { code: 'image_rejected', status: 400 });
   const model = tier === 'quick' ? (env.CLAUDE_MODELL_SCHNELL || 'claude-sonnet-5-5') : (env.CLAUDE_MODELL || 'claude-opus-5-5');
@@ -189,7 +195,8 @@ const rnConfigured = () => !!(env.RENAULT_EMAIL && env.RENAULT_PASSWORD);
 // Fund der Prüfung v2.38: bekannt falsches Passwort (403042) auch beim Knopf und „Test“ nicht erneut senden (Kontosperre);
 // die Zwei-Faktor-Bestätigung (403101) darf der Nutzer per Knopf erneut versuchen
 const rnFalsch = () => RN.badKey === credKey() && RN.badCode === 403042;
-const RN_FALSCH = 'Renault: E-Mail oder Passwort falsch – kein weiterer Anmeldeversuch, bis RENAULT_EMAIL / RENAULT_PASSWORD bei Render geändert sind.';
+const RN_FALSCH = DESK ? 'Renault: E-Mail oder Passwort falsch – kein weiterer Anmeldeversuch, bis der Renault-Zugang in den Programm-Einstellungen geändert ist.' : 'Renault: E-Mail oder Passwort falsch – kein weiterer Anmeldeversuch, bis RENAULT_EMAIL / RENAULT_PASSWORD bei Render geändert sind.';
+const RN_FEHLT = DESK ? 'Der Renault-Zugang ist in den Programm-Einstellungen noch nicht eingetragen.' : 'RENAULT_EMAIL und RENAULT_PASSWORD sind bei Render noch nicht eingetragen.';
 const credKey = () => crypto.createHash('sha256').update(String(env.RENAULT_EMAIL) + '\0' + String(env.RENAULT_PASSWORD)).digest('hex').slice(0, 16);
 const deKm = (n) => Math.round(n).toLocaleString('de-DE');
 const hhmm = (d) => d.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
@@ -392,7 +399,7 @@ async function handle(req, res) {
     return json(res, 200, { id, pfad: '/api/anhang/' + id, gueltigMin: ANHANG_MS / 60000 });
   }
   if (p === '/api/me') {
-    return json(res, 200, { version: VERSION, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), wach: (() => { const w = nachtwache(); return { nacht: w.an, grund: w.grund, std: Math.round(LZ.stunden(jetzt())), max: WACH_MAX_STD }; })(), renault: { configured: rnConfigured(), status: store.get('odo/odo-status') || null } });
+    return json(res, 200, { version: VERSION, desktop: DESK, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), wach: (() => { const w = nachtwache(); return { nacht: w.an, grund: w.grund, std: Math.round(LZ.stunden(jetzt())), max: WACH_MAX_STD }; })(), renault: { configured: rnConfigured(), status: store.get('odo/odo-status') || null } });
   }
   if (p === '/api/sync' && m === 'GET') {
     const since = u.searchParams.get('epoch') === store.epoch ? Number(u.searchParams.get('since')) || 0 : 0;
@@ -460,7 +467,7 @@ async function handle(req, res) {
   }
   // Knopf „km-Stand“ in der App: aktuellen Stand holen und als vorläufiges Tacho Ende von heute eintragen
   if (p === '/api/renault/jetzt' && m === 'POST') {
-    if (!rnConfigured()) return json(res, 200, { ok: false, msg: 'RENAULT_EMAIL und RENAULT_PASSWORD sind bei Render noch nicht eingetragen.' });
+    if (!rnConfigured()) return json(res, 200, { ok: false, msg: RN_FEHLT });
     if (RN.busy) return json(res, 200, { ok: false, msg: 'Ein Abruf läuft gerade – bitte gleich nochmal.' });
     if (rnFalsch()) return json(res, 200, { ok: false, msg: RN_FALSCH });
     const now = jetzt(); const iso = zeit.berlin(now).iso;
@@ -525,7 +532,7 @@ async function handle(req, res) {
     return json(res, 200, { ok: true });
   }
   if (p === '/api/renault/test' && m === 'POST') {
-    if (!rnConfigured()) return json(res, 200, { ok: false, msg: 'RENAULT_EMAIL und RENAULT_PASSWORD sind bei Render noch nicht eingetragen.' });
+    if (!rnConfigured()) return json(res, 200, { ok: false, msg: RN_FEHLT });
     if (RN.busy) return json(res, 200, { ok: false, msg: 'Ein Abruf läuft gerade.' });
     if (rnFalsch()) return json(res, 200, { ok: false, msg: RN_FALSCH });
     RN.busy = true;
@@ -542,8 +549,8 @@ async function kalAntwort(von, bis, maxJahre) {
   von = String(von || ''); bis = String(bis || '');
   if (!echtesDatum(von) || !echtesDatum(bis) || von > bis) return { status: 400, body: { ok: false, error: 'Zeitraum fehlt', code: 'bad_request', msg: 'Ungültiger Zeitraum.' } };
   if (maxJahre && !(Date.parse(bis) - Date.parse(von) <= maxJahre * 366 * 864e5)) return { status: 400, body: { ok: false, error: 'Zeitraum zu groß', code: 'bad_request', msg: `Zeitraum zu groß (höchstens ${maxJahre} Jahre).` } };
-  if (!kalRoh()) return { status: 200, body: { ok: false, code: 'nicht_eingerichtet', msg: 'Die geheime iCal-Adresse des Kalenders „Familie“ ist bei Render noch nicht als KALENDER_ICS_URL eingetragen.' } };
-  if (!kalUrl()) return { status: 200, body: { ok: false, code: 'adresse', msg: 'KALENDER_ICS_URL ist bei Render eingetragen, aber keine gültige Adresse – bitte nur die „geheime Adresse im iCal-Format“ (beginnt mit https://) ohne Anführungszeichen eintragen.' } };
+  if (!kalRoh()) return { status: 200, body: { ok: false, code: 'nicht_eingerichtet', msg: DESK ? 'Die Kalender-Adresse (iCal) ist in den Programm-Einstellungen noch nicht eingetragen (Weitere Einstellungen).' : 'Die geheime iCal-Adresse des Kalenders „Familie“ ist bei Render noch nicht als KALENDER_ICS_URL eingetragen.' } };
+  if (!kalUrl()) return { status: 200, body: { ok: false, code: 'adresse', msg: (DESK ? 'Die Kalender-Adresse in den Programm-Einstellungen ist' : 'KALENDER_ICS_URL ist bei Render eingetragen, aber') + ' keine gültige Adresse – bitte nur die „geheime Adresse im iCal-Format“ (beginnt mit https://) ohne Anführungszeichen eintragen.' } };
   try {
     const text = await kalHolen();
     const termine = ical.days(text, von, bis, 'Bereitschaft');
@@ -610,7 +617,7 @@ async function kalHolen() {
     let r;
     try { r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(25000), headers: { Accept: 'text/calendar, */*' } }); }
     catch (e) { throw Object.assign(new Error('Kalender nicht erreichbar (' + (e.name === 'TimeoutError' ? 'Zeitüberschreitung' : 'keine Verbindung') + ').'), { code: 'offline' }); }
-    if (r.status === 404 || r.status === 403 || r.status === 401) throw Object.assign(new Error(`Kalender-Adresse ungültig (HTTP ${r.status}) – bitte die geheime iCal-Adresse von „Familie“ neu bei Render eintragen.`), { code: 'adresse' });
+    if (r.status === 404 || r.status === 403 || r.status === 401) throw Object.assign(new Error(`Kalender-Adresse ungültig (HTTP ${r.status}) – bitte die geheime iCal-Adresse von „Familie“ neu ${BEI_RENDER} eintragen.`), { code: 'adresse' });
     if (!r.ok) throw Object.assign(new Error(`Kalender antwortet nicht (HTTP ${r.status}).`), { code: 'fehler' });
     const MAX = 30 * 1024 * 1024, zuGross = () => Object.assign(new Error('Kalender zu groß.'), { code: 'fehler' });
     if (Number(r.headers.get('content-length')) > MAX) { r.body && r.body.cancel().catch(() => {}); throw zuGross(); }
@@ -663,6 +670,10 @@ async function versionsSicherung() {
   if (n) console.log('Sicherung vor Version ' + VERSION + ': ' + ordner + ' (' + n + ' Datei(en))');
 }
 async function start() {
+  // Windows-Programm: „beenden“ (bzw. getrennte Verbindung) gilt schon während des Starts – dann sofort aufhören
+  // (Schreibvorgänge sind atomar bzw. werden beim nächsten Start wiederholt); danach geordnet über stop()
+  let stopFn = null;
+  if (process.send) { const auf = () => (stopFn ? stopFn() : process.exit(0)); process.on('message', (m) => { if (m === 'beenden') auf(); }); process.on('disconnect', auf); }
   // Beim Umschalten auf eine neue Version schreibt die alte Instanz evtl. gerade – kurze Fehler abwarten statt aufzugeben
   for (let versuch = 1; ; versuch++) {
     try { await store.init(['odo', 'bilder']); await loadSecrets(); await versionsSicherung(); break; }
@@ -676,7 +687,9 @@ async function start() {
   // Wöchentliche Sicherung: Stand laden; war ein Sonntag 12:00 verschlafen, jetzt (vor der ersten Anfrage) den Datenstand sichern
   await Promise.race([woche.vorbereiten(), new Promise((r) => setTimeout(r, 30000))]);
   await Promise.race([LZ.laden(), new Promise((r) => setTimeout(r, 15000))]);
-  await new Promise((r) => server.listen(PORT, r));
+  // Windows-Programm (ab v2.41): BIND_HOST=127.0.0.1 – der Server ist nur auf diesem Rechner erreichbar
+  await new Promise((r) => (env.BIND_HOST ? server.listen(PORT, env.BIND_HOST, r) : server.listen(PORT, r)));
+  if (process.send) process.send({ bereit: true, port: server.address().port });
   console.log('leoBerTravelex ' + VERSION + ' läuft auf http://localhost:' + PORT + ' · Speicher: ' + backend.kind + (LOCAL_OPEN ? ' · lokal ohne Passwort' : '') + (rnConfigured() ? ' · Renault an' : ''));
   timers.push(setInterval(() => rnTick().catch(() => {}), Number(env.RENAULT_TAKT_MS) || 20000));
   setTimeout(() => rnTick().catch(() => {}), 3000);
@@ -707,8 +720,10 @@ async function start() {
     process.exit(0);
   };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
+  // Windows-Programm: geordnet beenden auf Nachricht (unter Windows gibt es kein SIGTERM – kill() würde sofort abbrechen)
+  stopFn = stop;
   process.on('unhandledRejection', (e) => console.error('Unbehandelter Fehler:', e && e.message ? e.message : e));
   return server;
 }
-if (require.main === module) start();
+if (require.main === module) start().catch((e) => { console.error('Start fehlgeschlagen:', e && e.message ? e.message : e); if (process.send) process.send({ fehler: String(e && e.message || e) }); process.exit(1); });
 module.exports = { start, store, rnTick, server, woche };

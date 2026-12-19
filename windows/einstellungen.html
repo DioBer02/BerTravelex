@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>leoBerTravelex – Einstellungen</title>
+<style>
+  *{box-sizing:border-box}
+  body{font:14px/1.45 "Segoe UI",system-ui,sans-serif;background:#f4f5f9;color:#1f2937;margin:0;padding:18px 22px 90px}
+  h1{font-size:20px;margin:0 0 2px;font-weight:600}
+  h1 .l{color:#0f8a7a}h1 .b{color:#4338ca}h1 .t{color:#ea580c}
+  .v{color:#6b7280;font-size:12px}
+  .willk{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:10px 14px;margin:12px 0}
+  section{background:#fff;border-radius:12px;padding:14px 16px;margin:14px 0;box-shadow:0 2px 10px rgba(30,41,59,.07)}
+  h2{font-size:15px;margin:0 0 8px;font-weight:600}
+  label{display:block;margin:8px 0 2px;font-weight:500}
+  .klein{font-size:12.5px;color:#6b7280;margin:4px 0}
+  input[type=text],input[type=email],input[type=password],input[type=url],select{width:100%;font:inherit;padding:7px 9px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:inherit}
+  input:focus,select:focus{outline:2px solid #818cf8;outline-offset:0;border-color:#818cf8}
+  .zeile{display:flex;gap:8px;align-items:center}
+  .zeile>input{flex:1}
+  .wahl{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 8px}
+  .wahl label{display:flex;gap:8px;align-items:flex-start;margin:0;padding:8px 12px;border:1px solid #cbd5e1;border-radius:9px;cursor:pointer;flex:1 1 220px;font-weight:400}
+  .wahl label:has(input:checked){border-color:#4338ca;background:#eef2ff}
+  .wahl b{display:block}
+  button{font:inherit;padding:7px 14px;border-radius:8px;border:1px solid #c7d2fe;background:#fff;color:#3730a3;cursor:pointer;white-space:nowrap}
+  button:hover{filter:brightness(.96)}
+  button:disabled{opacity:.55;cursor:default}
+  button.haupt{background:#4338ca;border-color:#4338ca;color:#fff}
+  button.weg{border-color:#fecaca;color:#b91c1c}
+  .pfad{flex:1;padding:7px 9px;border:1px dashed #cbd5e1;border-radius:7px;background:#f8fafc;word-break:break-all;min-height:34px}
+  .msg{margin-top:8px;padding:7px 10px;border-radius:7px;font-size:13px}
+  .msg.ok{background:#ecfdf5;color:#065f46}.msg.no{background:#fef2f2;color:#991b1b}.msg.lauf{background:#eef2ff;color:#3730a3}
+  .gesetzt{font-size:12px;color:#047857;margin-left:6px}
+  .fuss{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #e2e8f0;padding:10px 22px;display:flex;gap:10px;align-items:center}
+  .fuss .msg{margin:0;flex:1}
+  .fuss .sp{flex:1}
+  [hidden]{display:none!important}
+  details summary{cursor:pointer;font-weight:600;font-size:15px}
+  @media (prefers-color-scheme:dark){
+    body{background:#0f172a;color:#e5e7eb}section,.fuss{background:#1e293b;box-shadow:none;border-color:#334155}
+    input[type=text],input[type=email],input[type=password],input[type=url],select{background:#0f172a;border-color:#475569}
+    .pfad{background:#0f172a;border-color:#475569}.wahl label{border-color:#475569}.wahl label:has(input:checked){background:#312e81;border-color:#818cf8}
+    button{background:#1e293b;color:#c7d2fe;border-color:#4338ca}.willk{background:#064e3b;border-color:#065f46}
+    .msg.ok{background:#064e3b;color:#a7f3d0}.msg.no{background:#450a0a;color:#fecaca}.msg.lauf{background:#312e81;color:#c7d2fe}.klein{color:#94a3b8}
+  }
+</style>
+</head>
+<body>
+<h1><span class="l">leo</span><span class="b">Ber</span><span class="t">TravelEx</span> – Einstellungen</h1>
+<div class="v" id="ver"></div>
+<div class="willk" id="willk" hidden><b>Willkommen!</b> leoBerTravelex läuft ganz auf diesem PC. Wähle zuerst, wo deine Daten liegen sollen – am besten in einem Cloud-Ordner (Google Drive, OneDrive, Dropbox) oder einer WebDAV-Cloud, dann sind sie gesichert und auf einem neuen PC sofort wieder da.</div>
+
+<section>
+  <h2>💾 Speicherort der Daten</h2>
+  <div class="wahl">
+    <label><input type="radio" name="art" value="ordner"><span><b>Ordner</b><span class="klein">z. B. Google Drive für Desktop, OneDrive, Dropbox oder ein Netzlaufwerk</span></span></label>
+    <label><input type="radio" name="art" value="webdav"><span><b>WebDAV</b><span class="klein">z. B. MagentaCLOUD, Nextcloud, ownCloud, GMX/WEB.DE</span></span></label>
+  </div>
+  <div id="sOrdner" hidden>
+    <div class="zeile"><div class="pfad" id="ordner">– noch kein Ordner gewählt –</div><button id="ordnerWahl">Ordner wählen …</button></div>
+    <p class="klein">Die Daten kommen in den Unterordner „leoBerTravelex“. Liegen dort schon Daten (z. B. von einem anderen PC), werden sie übernommen. Bitte nur auf einem PC gleichzeitig damit arbeiten – Cloud-Ordner gleichen verzögert ab.</p>
+  </div>
+  <div id="sWebdav" hidden>
+    <label for="url">WebDAV-Adresse</label>
+    <input type="url" id="url" placeholder="https://…/remote.php/webdav" spellcheck="false">
+    <p class="klein">MagentaCLOUD: https://magentacloud.de/remote.php/webdav · Nextcloud: https://&lt;server&gt;/remote.php/dav/files/&lt;benutzer&gt;</p>
+    <label for="benutzer">Benutzername</label>
+    <input type="text" id="benutzer" autocomplete="off" spellcheck="false">
+    <label for="wdpw">Passwort <span class="gesetzt" id="wdpwG" hidden>✓ gespeichert</span></label>
+    <input type="password" id="wdpw" autocomplete="new-password">
+    <p class="klein">Bei MagentaCLOUD/Nextcloud am besten ein eigenes App-Passwort anlegen.</p>
+    <label for="unter">Unterordner in der Cloud</label>
+    <input type="text" id="unter" spellcheck="false">
+    <p class="klein">Eigener Ordner für dieses Programm – nicht „BerTravelex“ (den benutzt die Webversion).</p>
+  </div>
+  <div class="zeile" style="margin-top:10px"><button id="sTest">Speicher prüfen</button></div>
+  <div class="msg" id="sMsg" hidden></div>
+</section>
+
+<section>
+  <h2>🚗 Fahrzeugdaten (Renault) – km-Stand automatisch</h2>
+  <p class="klein">Mit dem Zugang zur My-Renault-App liest leoBerTravelex jeden Morgen um 05:00 den km-Stand (Tacho Anfang des Tages, Tacho Ende des Vortags). War der PC um 05:00 aus, wird der Stand beim nächsten Start nachgeholt, wenn das Auto seitdem steht. Leer lassen = ohne automatischen km-Stand.</p>
+  <label for="rmail">E-Mail-Adresse (My Renault)</label>
+  <input type="email" id="rmail" autocomplete="off" spellcheck="false">
+  <label for="rpw">Passwort <span class="gesetzt" id="rpwG" hidden>✓ gespeichert</span></label>
+  <input type="password" id="rpw" autocomplete="new-password">
+  <label for="vin">Fahrgestellnummer (VIN) – nur bei mehreren Fahrzeugen im Konto</label>
+  <input type="text" id="vin" maxlength="17" spellcheck="false" placeholder="leer = erstes Fahrzeug im Konto">
+  <label for="land">Land des Kontos</label>
+  <select id="land">
+    <option value="DE">Deutschland</option><option value="AT">Österreich</option><option value="CH">Schweiz</option>
+    <option value="FR">Frankreich</option><option value="IT">Italien</option><option value="NL">Niederlande</option>
+    <option value="BE">Belgien</option><option value="LU">Luxemburg</option><option value="ES">Spanien</option>
+    <option value="GB">Großbritannien</option><option value="PL">Polen</option><option value="CZ">Tschechien</option>
+  </select>
+  <div class="zeile" style="margin-top:10px"><button id="rTest">Verbindung prüfen</button><button class="weg" id="rWeg">Renault-Zugang entfernen</button></div>
+  <div class="msg" id="rMsg" hidden></div>
+</section>
+
+<section>
+  <details id="mehr">
+    <summary>Weitere Einstellungen (freiwillig)</summary>
+    <label for="kal">Kalender-Adresse (iCal) für die Samstag-Bereitschaft <span class="gesetzt" id="kalG" hidden>✓ gespeichert</span></label>
+    <div class="zeile"><input type="password" id="kal" autocomplete="off" spellcheck="false" placeholder="https://… oder webcal://… (geheime Adresse im iCal-Format)"><button class="weg" id="kalWeg" hidden>Entfernen</button></div>
+    <p class="klein">Google Kalender: Einstellungen des Kalenders → „Privatadresse im iCal-Format“. Dann gleicht Import/Export → „Mit Kalender abgleichen“ die Bereitschafts-Samstage ab.</p>
+    <label for="claude">Claude-API-Schlüssel für das Lesen der Belege <span class="gesetzt" id="claudeG" hidden>✓ gespeichert</span></label>
+    <div class="zeile"><input type="password" id="claude" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"><button class="weg" id="claudeWeg" hidden>Entfernen</button></div>
+    <p class="klein">Ohne Schlüssel werden Belege gescannt, Betrag und Datum aber von Hand eingetragen.</p>
+  </details>
+</section>
+
+<section>
+  <h2>🖥 Programm</h2>
+  <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="auto"> Mit Windows starten (unsichtbar neben der Uhr – nötig für den km-Stand um 05:00)</label>
+  <p class="klein" id="autoNein" hidden>Nur im installierten Programm unter Windows.</p>
+  <p class="klein" id="verschl"></p>
+  <button id="logs">Protokoll öffnen</button>
+</section>
+
+<div class="fuss"><div class="msg" id="fMsg" hidden></div><span class="sp" id="fSp"></span><button id="zu">Schließen</button><button class="haupt" id="speichern">Speichern</button></div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  let sicht = null;
+  const weg = { renault: false, kalender: false, claude: false };
+  function msg(el, art, text) { el.hidden = !text; el.className = 'msg ' + art; el.textContent = text || ''; if (el.id === 'fMsg') $('fSp').hidden = !!text; }
+  function art() { const r = document.querySelector('input[name=art]:checked'); return r ? r.value : ''; }
+  function artZeigen() { $('sOrdner').hidden = art() !== 'ordner'; $('sWebdav').hidden = art() !== 'webdav'; $('sTest').disabled = !art(); }
+  function eingabe() {
+    const g = {};
+    if ($('wdpw').value) g.webdav = $('wdpw').value;
+    if ($('rpw').value) g.renault = $('rpw').value; else if (weg.renault) g.renault = null;
+    if ($('kal').value.trim()) g.kalender = $('kal').value.trim(); else if (weg.kalender) g.kalender = null;
+    if ($('claude').value.trim()) g.claude = $('claude').value.trim(); else if (weg.claude) g.claude = null;
+    return {
+      speicher: { art: art(), ordner: $('ordner').dataset.pfad || '', url: $('url').value, benutzer: $('benutzer').value, unterordner: $('unter').value },
+      renault: { email: $('rmail').value, vin: $('vin').value, land: $('land').value },
+      geheim: g, autostart: $('auto').checked,
+    };
+  }
+  function gesetzt() {
+    const s = sicht.gesetzt;
+    $('wdpwG').hidden = !s.webdav; $('wdpw').placeholder = s.webdav ? 'leer lassen = unverändert' : '';
+    $('rpwG').hidden = !s.renault || weg.renault; $('rpw').placeholder = s.renault && !weg.renault ? 'leer lassen = unverändert' : '';
+    $('kalG').hidden = $('kalWeg').hidden = !s.kalender || weg.kalender;
+    $('claudeG').hidden = $('claudeWeg').hidden = !s.claude || weg.claude;
+  }
+  async function laden() {
+    sicht = await window.einst.laden();
+    $('ver').textContent = 'Version ' + sicht.version + ' · PC „' + sicht.pc + '“';
+    $('willk').hidden = !sicht.erstesMal;
+    const r = document.querySelector('input[name=art][value="' + sicht.speicher.art + '"]'); if (r) r.checked = true;
+    if (sicht.speicher.ordner) { $('ordner').textContent = sicht.speicher.datenOrdner; $('ordner').dataset.pfad = sicht.speicher.ordner; }
+    $('url').value = sicht.speicher.url || ''; $('benutzer').value = sicht.speicher.benutzer || ''; $('unter').value = sicht.speicher.unterordner || 'leoBerTravelex-Programm';
+    $('rmail').value = sicht.renault.email || ''; $('vin').value = sicht.renault.vin || ''; $('land').value = sicht.renault.land || 'DE';
+    $('auto').checked = !!sicht.autostart; $('auto').disabled = !sicht.autostartMoeglich; $('autoNein').hidden = sicht.autostartMoeglich;
+    $('verschl').textContent = sicht.verschluesselt ? '🔒 Passwörter und Schlüssel werden mit Windows verschlüsselt und nur auf diesem PC gespeichert.' : '⚠ Verschlüsselung durch Windows nicht verfügbar – Passwörter liegen nur verschleiert auf diesem PC.';
+    $('mehr').open = sicht.gesetzt.kalender || sicht.gesetzt.claude;
+    $('speichern').textContent = sicht.erstesMal ? 'Speichern und starten' : 'Speichern';
+    gesetzt(); artZeigen();
+  }
+  document.querySelectorAll('input[name=art]').forEach((r) => r.onchange = () => { artZeigen(); msg($('sMsg'), '', ''); });
+  $('ordnerWahl').onclick = async () => {
+    const p = await window.einst.ordnerWaehlen(); if (!p) return;
+    $('ordner').dataset.pfad = p; $('ordner').textContent = p.replace(/[\\/]+$/, '') + (p.includes('\\') ? '\\' : '/') + 'leoBerTravelex';
+    msg($('sMsg'), '', '');
+  };
+  async function knopf(b, el, f) {
+    b.disabled = true; msg(el, 'lauf', 'Wird geprüft …');
+    try { const r = await f(); msg(el, r.ok ? 'ok' : 'no', (r.ok ? '✓ ' : '✗ ') + r.text); } catch (e) { msg(el, 'no', '✗ ' + (e.message || e)); }
+    b.disabled = false;
+  }
+  $('sTest').onclick = () => knopf($('sTest'), $('sMsg'), () => window.einst.speicherTesten(eingabe()));
+  $('rTest').onclick = () => knopf($('rTest'), $('rMsg'), () => window.einst.renaultTesten(eingabe()));
+  $('rWeg').onclick = () => { $('rmail').value = ''; $('rpw').value = ''; $('vin').value = ''; weg.renault = true; gesetzt(); msg($('rMsg'), 'lauf', 'Wird beim Speichern entfernt.'); };
+  $('rpw').oninput = () => { weg.renault = false; };
+  $('kalWeg').onclick = () => { $('kal').value = ''; weg.kalender = true; gesetzt(); };
+  $('claudeWeg').onclick = () => { $('claude').value = ''; weg.claude = true; gesetzt(); };
+  $('logs').onclick = () => window.einst.protokoll();
+  $('zu').onclick = () => window.close();
+  $('speichern').onclick = async () => {
+    const b = $('speichern'); b.disabled = true; msg($('fMsg'), 'lauf', 'Wird gespeichert …');
+    try {
+      const r = await window.einst.speichern(eingabe());
+      msg($('fMsg'), r.ok ? 'ok' : 'no', (r.ok ? '✓ ' : '✗ ') + r.text);
+      if (r.ok) { $('wdpw').value = $('rpw').value = $('kal').value = $('claude').value = ''; weg.renault = weg.kalender = weg.claude = false; await laden(); if (sicht && !sicht.erstesMal) setTimeout(() => window.close(), 900); }
+    } catch (e) { msg($('fMsg'), 'no', '✗ ' + (e.message || e)); }
+    b.disabled = false;
+  };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sicht && !sicht.erstesMal) window.close(); });
+  laden();
+</script>
+</body>
+</html>

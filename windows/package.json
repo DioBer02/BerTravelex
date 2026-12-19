@@ -1,0 +1,34 @@
+{
+  "name": "bertravelex-windows",
+  "productName": "leoBerTravelex",
+  "private": true,
+  "description": "leoBerTravelex für Windows – Reisekostenabrechnung, läuft ganz auf diesem PC",
+  "author": "DioMar",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "bauen": "node bauen.js",
+    "rauch": "xvfb-run -a node test/rauch.js"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "de.diomar.bertravelex",
+    "productName": "leoBerTravelex",
+    "executableName": "leoBerTravelex",
+    "copyright": "© DioMar",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "preload.js", "preload-einstellungen.js", "kontextmenue.js", "status.html", "einstellungen.html", "bilder/**", "package.json"],
+    "extraResources": [
+      { "from": "../server.js", "to": "server/server.js" },
+      { "from": "../package.json", "to": "server/package.json" },
+      { "from": "../lib", "to": "server/lib" },
+      { "from": "../src/ical.js", "to": "server/src/ical.js" },
+      { "from": "../public", "to": "server/public" }
+    ],
+    "win": { "icon": "bilder/app.ico", "target": [{ "target": "dir", "arch": ["x64"] }] },
+    "electronLanguages": ["de", "en-US"]
+  }
+}
