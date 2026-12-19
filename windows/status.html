@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src file: data:">
+<title>leoBerTravelex</title>
+<style>
+  html,body{height:100%;margin:0}
+  body{font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:#f4f5f9;color:#1f2937;display:flex;align-items:center;justify-content:center}
+  .box{max-width:520px;padding:32px 36px;background:#fff;border-radius:14px;box-shadow:0 6px 28px rgba(30,41,59,.12);text-align:center}
+  h1{font-size:22px;margin:0 0 6px;font-weight:600}
+  h1 .l{color:#0f8a7a}h1 .b{color:#4338ca}h1 .t{color:#ea580c}
+  .v{color:#6b7280;font-size:12px;margin-bottom:18px}
+  p{margin:10px 0}
+  .fehler{background:#fef2f2;color:#991b1b;border-radius:8px;padding:10px 12px;text-align:left;font-size:13px;word-break:break-word}
+  .rad{width:34px;height:34px;border:4px solid #e0e7ff;border-top-color:#4338ca;border-radius:50%;margin:16px auto;animation:d 1s linear infinite}
+  @keyframes d{to{transform:rotate(360deg)}}
+  button{font:inherit;padding:9px 18px;border-radius:8px;border:1px solid #c7d2fe;background:#fff;color:#3730a3;cursor:pointer;margin:6px 4px}
+  button.haupt{background:#4338ca;border-color:#4338ca;color:#fff}
+  button:hover{filter:brightness(.96)}
+  [hidden]{display:none!important}
+  @media (prefers-color-scheme:dark){body{background:#0f172a;color:#e5e7eb}.box{background:#1e293b;box-shadow:none}.fehler{background:#450a0a;color:#fecaca}button{background:#1e293b;color:#c7d2fe;border-color:#4338ca}}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1><span class="l">leo</span><span class="b">Ber</span><span class="t">TravelEx</span></h1>
+  <div class="v" id="v"></div>
+  <div id="startet"><div class="rad"></div><p id="st">leoBerTravelex wird gestartet …</p></div>
+  <div id="einrichten" hidden>
+    <p>Willkommen! Bitte zuerst im Fenster „Einstellungen“ festlegen, wo die Daten gespeichert werden (z.&nbsp;B. ein Ordner in Google Drive, OneDrive oder Dropbox).</p>
+    <button class="haupt" id="e1">Einstellungen öffnen</button>
+  </div>
+  <div id="fehler" hidden>
+    <p><b>leoBerTravelex konnte nicht starten.</b></p>
+    <div class="fehler" id="ft"></div>
+    <p>Meist liegt es am Speicherort (Ordner nicht erreichbar, Cloud-Laufwerk nicht angemeldet, WebDAV-Passwort geändert).</p>
+    <button class="haupt" id="e2">Einstellungen öffnen</button><button id="n">Erneut versuchen</button>
+  </div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const art = q.get('art') || 'startet';
+  document.getElementById('v').textContent = q.get('version') ? 'Version ' + q.get('version') : '';
+  document.getElementById('startet').hidden = art !== 'startet';
+  document.getElementById('einrichten').hidden = art !== 'einrichten';
+  document.getElementById('fehler').hidden = art !== 'fehler';
+  if (art === 'startet' && q.get('text')) document.getElementById('st').textContent = q.get('text');
+  document.getElementById('ft').textContent = q.get('text') || 'Unbekannter Fehler';
+  const b = window.btDesktop || {};
+  document.getElementById('e1').onclick = document.getElementById('e2').onclick = () => b.statusEinstellungen && b.statusEinstellungen();
+  document.getElementById('n').onclick = () => { b.statusNochmal && b.statusNochmal(); };
+</script>
+</body>
+</html>
