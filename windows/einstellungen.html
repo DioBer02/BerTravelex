@@ -79,22 +79,37 @@
 </section>
 
 <section>
-  <h2>🚗 Fahrzeugdaten (Renault) – km-Stand automatisch</h2>
-  <p class="klein">Mit dem Zugang zur My-Renault-App liest leoBerTravelex jeden Morgen um 05:00 den km-Stand (Tacho Anfang des Tages, Tacho Ende des Vortags). War der PC um 05:00 aus, wird der Stand beim nächsten Start nachgeholt, wenn das Auto seitdem steht. Leer lassen = ohne automatischen km-Stand.</p>
-  <label for="rmail">E-Mail-Adresse (My Renault)</label>
-  <input type="email" id="rmail" autocomplete="off" spellcheck="false">
-  <label for="rpw">Passwort <span class="gesetzt" id="rpwG" hidden>✓ gespeichert</span></label>
-  <input type="password" id="rpw" autocomplete="new-password">
-  <label for="vin">Fahrgestellnummer (VIN) – nur bei mehreren Fahrzeugen im Konto</label>
-  <input type="text" id="vin" maxlength="17" spellcheck="false" placeholder="leer = erstes Fahrzeug im Konto">
-  <label for="land">Land des Kontos</label>
+  <h2>🚗 Fahrzeugdaten – km-Stand automatisch</h2>
+  <p class="klein">Mit dem Zugang zum Fahrzeughersteller liest leoBerTravelex jeden Morgen um 05:00 den km-Stand (Tacho Anfang des Tages, Tacho Ende des Vortags). War der PC um 05:00 aus, wird der Stand beim nächsten Start nachgeholt, wenn das Auto seitdem steht. Leer lassen = ohne automatischen km-Stand.</p>
+  <label for="marke">Fahrzeughersteller</label>
+  <select id="marke"></select>
+  <p class="klein" id="mHinweis"></p>
+  <div data-f="email"><label for="rmail">E-Mail-Adresse (Konto der Hersteller-App)</label>
+  <input type="email" id="rmail" autocomplete="off" spellcheck="false"></div>
+  <div data-f="passwort"><label for="rpw">Passwort <span class="gesetzt" id="rpwG" hidden>✓ gespeichert</span></label>
+  <input type="password" id="rpw" autocomplete="new-password"></div>
+  <div data-f="clientId"><label for="cid">Client-ID</label>
+  <input type="text" id="cid" autocomplete="off" spellcheck="false"></div>
+  <div data-f="clientSecret"><label for="csec">Client-Secret <span class="gesetzt" id="csecG" hidden>✓ gespeichert</span></label>
+  <input type="password" id="csec" autocomplete="new-password"></div>
+  <div data-f="schluessel"><label for="fkey">API-Schlüssel <span class="gesetzt" id="fkeyG" hidden>✓ gespeichert</span></label>
+  <input type="password" id="fkey" autocomplete="new-password"></div>
+  <div data-f="vin"><label for="vin" id="vinL">Fahrgestellnummer (VIN)</label>
+  <input type="text" id="vin" maxlength="17" spellcheck="false"></div>
+  <div data-f="land"><label for="land">Land des Kontos</label>
   <select id="land">
     <option value="DE">Deutschland</option><option value="AT">Österreich</option><option value="CH">Schweiz</option>
     <option value="FR">Frankreich</option><option value="IT">Italien</option><option value="NL">Niederlande</option>
     <option value="BE">Belgien</option><option value="LU">Luxemburg</option><option value="ES">Spanien</option>
     <option value="GB">Großbritannien</option><option value="PL">Polen</option><option value="CZ">Tschechien</option>
-  </select>
-  <div class="zeile" style="margin-top:10px"><button id="rTest">Verbindung prüfen</button><button class="weg" id="rWeg">Renault-Zugang entfernen</button></div>
+  </select></div>
+  <div data-f="rueckruf"><label for="rueck">Redirect-URL für die App beim Hersteller</label>
+  <div class="zeile"><input type="text" id="rueck" readonly><button id="rueckKopie">Kopieren</button></div></div>
+  <div data-f="token">
+    <div class="zeile" style="margin-top:10px"><button id="anm">Im Browser anmelden</button><button id="anmAb" hidden>Abbrechen</button><span class="gesetzt" id="tokG" hidden>✓ angemeldet</span></div>
+    <div class="msg lauf" id="code" hidden></div>
+  </div>
+  <div class="zeile" style="margin-top:10px"><button id="rTest">Verbindung prüfen</button><button class="weg" id="rWeg">Zugang entfernen</button></div>
   <div class="msg" id="rMsg" hidden></div>
 </section>
 
@@ -123,7 +138,8 @@
 <script>
   const $ = (id) => document.getElementById(id);
   let sicht = null;
-  const weg = { renault: false, kalender: false, claude: false };
+  const weg = { renault: false, fzschluessel: false, fzsecret: false, fztoken: false, kalender: false, claude: false };
+  let angemeldet = false; // frische Browser-Anmeldung, wird beim Speichern übernommen
   function msg(el, art, text) { el.hidden = !text; el.className = 'msg ' + art; el.textContent = text || ''; if (el.id === 'fMsg') $('fSp').hidden = !!text; }
   function art() { const r = document.querySelector('input[name=art]:checked'); return r ? r.value : ''; }
   function artZeigen() { $('sOrdner').hidden = art() !== 'ordner'; $('sWebdav').hidden = art() !== 'webdav'; $('sTest').disabled = !art(); }
@@ -131,18 +147,26 @@
     const g = {};
     if ($('wdpw').value) g.webdav = $('wdpw').value;
     if ($('rpw').value) g.renault = $('rpw').value; else if (weg.renault) g.renault = null;
+    if ($('fkey').value.trim()) g.fzschluessel = $('fkey').value.trim(); else if (weg.fzschluessel) g.fzschluessel = null;
+    if ($('csec').value.trim()) g.fzsecret = $('csec').value.trim(); else if (weg.fzsecret) g.fzsecret = null;
     if ($('kal').value.trim()) g.kalender = $('kal').value.trim(); else if (weg.kalender) g.kalender = null;
     if ($('claude').value.trim()) g.claude = $('claude').value.trim(); else if (weg.claude) g.claude = null;
     return {
       speicher: { art: art(), ordner: $('ordner').dataset.pfad || '', url: $('url').value, benutzer: $('benutzer').value, unterordner: $('unter').value },
-      renault: { email: $('rmail').value, vin: $('vin').value, land: $('land').value },
-      geheim: g, autostart: $('auto').checked,
+      fahrzeug: { marke: $('marke').value, email: $('rmail').value, vin: $('vin').value, land: $('land').value, clientId: $('cid').value },
+      geheim: g, autostart: $('auto').checked, fzAbmelden: weg.fztoken,
     };
   }
   function gesetzt() {
-    const s = sicht.gesetzt;
+    const gleich = $('marke').value === sicht.fahrzeug.marke; // andere Marke gewählt: deren Zugang ist noch nicht gespeichert
+    const s = Object.assign({}, sicht.gesetzt, gleich ? {} : { renault: false, fzschluessel: false, fzsecret: false, fztoken: false });
     $('wdpwG').hidden = !s.webdav; $('wdpw').placeholder = s.webdav ? 'leer lassen = unverändert' : '';
     $('rpwG').hidden = !s.renault || weg.renault; $('rpw').placeholder = s.renault && !weg.renault ? 'leer lassen = unverändert' : '';
+    $('fkeyG').hidden = !s.fzschluessel || weg.fzschluessel; $('fkey').placeholder = s.fzschluessel && !weg.fzschluessel ? 'leer lassen = unverändert' : '';
+    $('csecG').hidden = !s.fzsecret || weg.fzsecret; $('csec').placeholder = s.fzsecret && !weg.fzsecret ? 'leer lassen = unverändert' : '';
+    const tokDa = angemeldet || (s.fztoken && !weg.fztoken && $('marke').value === sicht.fahrzeug.marke && $('cid').value.trim() === (sicht.fahrzeug.clientId || ''));
+    $('tokG').hidden = !tokDa; $('tokG').textContent = angemeldet ? '✓ angemeldet – bitte speichern' : '✓ angemeldet';
+    $('anm').textContent = tokDa ? 'Neu anmelden' : 'Im Browser anmelden';
     $('kalG').hidden = $('kalWeg').hidden = !s.kalender || weg.kalender;
     $('claudeG').hidden = $('claudeWeg').hidden = !s.claude || weg.claude;
   }
@@ -153,13 +177,53 @@
     const r = document.querySelector('input[name=art][value="' + sicht.speicher.art + '"]'); if (r) r.checked = true;
     if (sicht.speicher.ordner) { $('ordner').textContent = sicht.speicher.datenOrdner; $('ordner').dataset.pfad = sicht.speicher.ordner; }
     $('url').value = sicht.speicher.url || ''; $('benutzer').value = sicht.speicher.benutzer || ''; $('unter').value = sicht.speicher.unterordner || 'leoBerTravelex-Programm';
-    $('rmail').value = sicht.renault.email || ''; $('vin').value = sicht.renault.vin || ''; $('land').value = sicht.renault.land || 'DE';
+    const fz = sicht.fahrzeug || {};
+    $('marke').innerHTML = '';
+    for (const m of sicht.marken) { const o = document.createElement('option'); o.value = m.k; o.textContent = m.name + (m.beta ? ' (Beta)' : ''); $('marke').appendChild(o); }
+    $('marke').value = fz.marke || 'renault';
+    $('rmail').value = fz.email || ''; $('vin').value = fz.vin || ''; $('land').value = fz.land || 'DE'; $('cid').value = fz.clientId || '';
+    $('rueck').value = sicht.rueckruf || '';
+    markeZeigen();
     $('auto').checked = !!sicht.autostart; $('auto').disabled = !sicht.autostartMoeglich; $('autoNein').hidden = sicht.autostartMoeglich;
     $('verschl').textContent = sicht.verschluesselt ? '🔒 Passwörter und Schlüssel werden mit Windows verschlüsselt und nur auf diesem PC gespeichert.' : '⚠ Verschlüsselung durch Windows nicht verfügbar – Passwörter liegen nur verschleiert auf diesem PC.';
     $('mehr').open = sicht.gesetzt.kalender || sicht.gesetzt.claude;
     $('speichern').textContent = sicht.erstesMal ? 'Speichern und starten' : 'Speichern';
     gesetzt(); artZeigen();
   }
+  const MARKE = () => (sicht && sicht.marken.find((m) => m.k === $('marke').value)) || { felder: [], name: 'Fahrzeug' };
+  function markeZeigen() {
+    const m = MARKE(), f = m.felder;
+    const zeigen = { email: f.includes('email'), passwort: f.includes('passwort'), clientId: f.includes('clientId'), clientSecret: f.includes('clientSecret'), schluessel: f.includes('schluessel'),
+      vin: true, land: m.land, token: !!m.browser, rueckruf: m.browser === 'code' && f.includes('clientId') };
+    document.querySelectorAll('[data-f]').forEach((el) => { el.hidden = !zeigen[el.dataset.f]; });
+    $('mHinweis').textContent = (m.beta ? '⚠ Beta: inoffizieller Zugang, kann sich jederzeit ändern. ' : '') + (m.hinweis || '');
+    $('vinL').textContent = f.includes('vin') ? 'Fahrgestellnummer (VIN)' : 'Fahrgestellnummer (VIN) – nur bei mehreren Fahrzeugen im Konto';
+    $('vin').placeholder = f.includes('vin') ? '17 Zeichen' : 'leer = erstes Fahrzeug im Konto';
+    $('rmail').placeholder = m.k === 'mercedes' ? 'Konto ohne Zwei-Faktor-Anmeldung' : '';
+    $('rWeg').textContent = m.name.split(' ')[0] + '-Zugang entfernen';
+    if (sicht) gesetzt();
+  }
+  $('marke').onchange = () => { angemeldet = false; $('code').hidden = true; msg($('rMsg'), '', ''); markeZeigen(); };
+  $('cid').oninput = () => { if (angemeldet) { angemeldet = false; } gesetzt(); };
+  $('rueckKopie').onclick = () => { $('rueck').select(); document.execCommand('copy'); $('rueckKopie').textContent = '✓ kopiert'; setTimeout(() => { $('rueckKopie').textContent = 'Kopieren'; }, 1500); };
+  window.einst.beiCode((d) => {
+    const c = $('code'); c.hidden = false; c.textContent = '';
+    c.append('Im Browser hat sich die Anmeldeseite geöffnet. Code: ');
+    const b = document.createElement('b'); b.textContent = d.code; b.style.fontSize = '17px'; b.style.letterSpacing = '1px'; c.append(b);
+    c.append(' – dort anmelden, den Code bestätigen und zustimmen. Dieses Fenster wartet so lange.');
+  });
+  $('anm').onclick = async () => {
+    const sperr = (an) => { for (const id of ['anm', 'marke', 'cid', 'csec', 'fkey', 'rWeg']) $(id).disabled = an; }; // Zugang während der Anmeldung nicht ändern
+    sperr(true); $('anmAb').hidden = false; $('code').hidden = true;
+    msg($('rMsg'), 'lauf', 'Anmeldung läuft – bitte im Anmeldefenster anmelden …');
+    try {
+      const r = await window.einst.anmelden(eingabe());
+      if (r.ok) { angemeldet = true; weg.fztoken = false; }
+      msg($('rMsg'), r.ok ? 'ok' : 'no', (r.ok ? '✓ ' : '✗ ') + r.text);
+    } catch (e) { msg($('rMsg'), 'no', '✗ ' + (e.message || e)); }
+    sperr(false); $('anmAb').hidden = true; $('code').hidden = true; gesetzt();
+  };
+  $('anmAb').onclick = () => window.einst.anmeldenAbbrechen();
   document.querySelectorAll('input[name=art]').forEach((r) => r.onchange = () => { artZeigen(); msg($('sMsg'), '', ''); });
   $('ordnerWahl').onclick = async () => {
     const p = await window.einst.ordnerWaehlen(); if (!p) return;
@@ -172,9 +236,14 @@
     b.disabled = false;
   }
   $('sTest').onclick = () => knopf($('sTest'), $('sMsg'), async () => { const r = await window.einst.speicherTesten(eingabe()); if (r.ok && r.url) $('url').value = r.url; return r; });
-  $('rTest').onclick = () => knopf($('rTest'), $('rMsg'), () => window.einst.renaultTesten(eingabe()));
-  $('rWeg').onclick = () => { $('rmail').value = ''; $('rpw').value = ''; $('vin').value = ''; weg.renault = true; gesetzt(); msg($('rMsg'), 'lauf', 'Wird beim Speichern entfernt.'); };
+  $('rTest').onclick = () => knopf($('rTest'), $('rMsg'), () => window.einst.fahrzeugTesten(eingabe()));
+  $('rWeg').onclick = () => {
+    for (const id of ['rmail', 'rpw', 'vin', 'cid', 'csec', 'fkey']) $(id).value = '';
+    weg.renault = weg.fzschluessel = weg.fzsecret = weg.fztoken = true; angemeldet = false; gesetzt(); msg($('rMsg'), 'lauf', 'Wird beim Speichern entfernt.');
+  };
   $('rpw').oninput = () => { weg.renault = false; };
+  $('fkey').oninput = () => { weg.fzschluessel = false; };
+  $('csec').oninput = () => { weg.fzsecret = false; };
   $('kalWeg').onclick = () => { $('kal').value = ''; weg.kalender = true; gesetzt(); };
   $('claudeWeg').onclick = () => { $('claude').value = ''; weg.claude = true; gesetzt(); };
   $('logs').onclick = () => window.einst.protokoll();
@@ -184,7 +253,7 @@
     try {
       const r = await window.einst.speichern(eingabe());
       msg($('fMsg'), r.ok ? 'ok' : 'no', (r.ok ? '✓ ' : '✗ ') + r.text);
-      if (r.ok) { $('wdpw').value = $('rpw').value = $('kal').value = $('claude').value = ''; weg.renault = weg.kalender = weg.claude = false; await laden(); if (sicht && !sicht.erstesMal) setTimeout(() => window.close(), 900); }
+      if (r.ok) { $('wdpw').value = $('rpw').value = $('fkey').value = $('csec').value = $('kal').value = $('claude').value = ''; for (const k in weg) weg[k] = false; angemeldet = false; await laden(); if (sicht && !sicht.erstesMal) setTimeout(() => window.close(), 900); }
     } catch (e) { msg($('fMsg'), 'no', '✗ ' + (e.message || e)); }
     b.disabled = false;
   };

@@ -1,6 +1,7 @@
 'use strict';
 // Rauchtest des Windows-Programms unter Linux (xvfb): npm run rauch (im Ordner windows/)
-// Erstes Mal: Einrichtung (Ordner, Renault über den nachgebauten Server), App lädt, Stammdaten-Knopf, km-Stand,
+// Erstes Mal: Einrichtung (Ordner, Renault über den nachgebauten Server), App lädt, Stammdaten-Knopf, km-Stand, Wechsel auf Ford
+// (Anmeldung im Fenster gegen eine nachgebaute Ford-Schnittstelle),
 // Beenden mit Sperre aufräumen; zweiter Start ohne Einrichtung; Sperre eines anderen PCs wird gemeldet.
 const assert = require('assert');
 const path = require('path');
@@ -27,6 +28,29 @@ const warte = (ms) => new Promise((r) => setTimeout(r, ms));
     res.writeHead(req.method === 'PROPFIND' ? 207 : 201, { 'Content-Type': 'application/xml' }); res.end('<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"/>');
   });
   await new Promise((r) => DAV.listen(0, '127.0.0.1', r));
+  // nachgebaute Ford-Schnittstelle (Browser-Anmeldung mit Weiterleitung auf den localhost-Rückruf, Token, Telemetrie)
+  const FORD = { tausch: 0, abrufe: 0 };
+  const FS = require('http').createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/fcon-public/v1/auth/init') {
+      FORD.redirect = u.searchParams.get('redirect_uri');
+      res.writeHead(302, { Location: FORD.redirect + '?code=ford-code&state=' + encodeURIComponent(u.searchParams.get('state')) }); return res.end();
+    }
+    if (u.pathname === '/token' && req.method === 'POST') {
+      let b = ''; req.on('data', (d) => { b += d; }); return req.on('end', () => {
+        const q = new URLSearchParams(b); FORD.tausch++;
+        const ok = q.get('client_id') === 'ford-id' && q.get('client_secret') === 'ford-geheim' && (q.get('code') === 'ford-code' ? !!q.get('code_verifier') : q.get('grant_type') === 'refresh_token');
+        res.writeHead(ok ? 200 : 400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(ok ? { access_token: 'ford-at', refresh_token: 'ford-rt' + FORD.tausch, expires_in: 1800 } : { error: 'invalid_grant' }));
+      });
+    }
+    if (u.pathname === '/fcon-query/v1/telemetry' && req.headers.authorization === 'Bearer ford-at') {
+      FORD.abrufe++; res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ metrics: { odometer: { value: 23456.7, updateTime: new Date().toISOString() } } }));
+    }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => FS.listen(0, '127.0.0.1', r));
+  env.FORD_API_URL = 'http://127.0.0.1:' + FS.address().port; env.FORD_TOKEN_URL = env.FORD_API_URL + '/token';
   const DAVURL = 'http://127.0.0.1:' + DAV.address().port;
   // ---------- 1. erster Start: Einrichtung
   let app = await starten();
@@ -95,6 +119,35 @@ const warte = (ms) => new Promise((r) => setTimeout(r, ms));
       console.log('Knopf „Programm-Einstellungen“ ✓');
     } else console.log('(Stammdaten ohne angelegtes Jahr – Knopf nicht geprüft)');
   }
+  // Hersteller wechseln: Ford mit Anmeldung im Fenster (Weiterleitung wird abgefangen), Probe-Abruf, Speichern → Server mit Ford
+  for (let i = 0; i < 20 && await app.evaluate(() => !!global.btTest.einst()); i++) await warte(200);
+  await app.evaluate(() => global.btTest.einstellungenOeffnen());
+  const e3 = await fenster(app, /einstellungen\.html/);
+  e3.on('pageerror', (e) => fehler.push('einst: ' + e.message));
+  await e3.waitForSelector('#marke option[value=ford]', { state: 'attached' });
+  await e3.selectOption('#marke', 'ford');
+  assert.ok(await e3.isVisible('#cid') && await e3.isVisible('#csec') && await e3.isHidden('#rmail') && await e3.isVisible('#anm'), 'Ford-Felder');
+  assert.ok(/^http:\/\/localhost:\d+\/fahrzeug\/rueckruf$/.test(await e3.inputValue('#rueck')), 'Redirect-URL angezeigt');
+  await e3.click('#anm'); await e3.waitForSelector('#rMsg.no', { timeout: 10000 });
+  assert.ok(/Client-ID/.test(await e3.textContent('#rMsg')), await e3.textContent('#rMsg'));
+  await e3.fill('#cid', 'ford-id'); await e3.fill('#csec', 'ford-geheim');
+  await e3.click('#anm'); await e3.waitForSelector('#rMsg.ok', { timeout: 30000 });
+  assert.ok(/23\.457/.test(await e3.textContent('#rMsg')), await e3.textContent('#rMsg'));
+  assert.strictEqual(FORD.redirect, await e3.inputValue('#rueck'), 'Rückruf-Adresse');
+  console.log('Ford: Anmeldung im Fenster + Probe-Abruf ✓', await e3.textContent('#rMsg'));
+  await e3.click('#speichern'); await e3.waitForSelector('#fMsg.ok', { timeout: 30000 });
+  const cfg2 = JSON.parse(fs.readFileSync(path.join(UD, 'einstellungen.json'), 'utf8'));
+  assert.ok(!cfg2.geheim.renault, 'Renault-Passwort beim Markenwechsel entfernt');
+  assert.ok(cfg2.fahrzeug.marke === 'ford' && cfg2.fahrzeug.clientId === 'ford-id' && cfg2.geheim.fztoken && cfg2.geheim.fzsecret && !JSON.stringify(cfg2).includes('ford-rt') && !JSON.stringify(cfg2).includes('ford-geheim'), 'Ford gespeichert, verschlüsselt');
+  await warte(1500);
+  for (let i = 0; i < 100 && !(await app.evaluate(() => global.btTest.status().art === 'laeuft')); i++) await warte(300);
+  seite = await fenster(app, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+  await seite.waitForSelector('#app', { timeout: 60000 });
+  const me2 = await seite.evaluate(() => fetch('/api/me').then((r) => r.json()));
+  assert.ok(me2.renault.configured === true && me2.renault.marke === 'Ford', JSON.stringify(me2.renault));
+  const km2 = await seite.evaluate(() => window.BT_SHIM.kmJetzt());
+  assert.ok(km2 && km2.ok && FORD.abrufe >= 2, 'km-Stand von Ford: ' + JSON.stringify(km2));
+  console.log('Ford im laufenden Programm ✓', JSON.stringify(km2).slice(0, 100));
   // zwei Neustarts kurz hintereinander: danach genau ein Server, gleicher Port
   await app.evaluate(() => { global.btTest.neuStarten(); global.btTest.neuStarten(); });
   await warte(500);
@@ -159,7 +212,7 @@ const warte = (ms) => new Promise((r) => setTimeout(r, ms));
   console.log('Sperre eines anderen PCs → Beenden ✓');
   assert.ok(JSON.parse(fs.readFileSync(path.join(ORDNER, 'leoBerTravelex', 'programm-sperre.json'), 'utf8')).id === 'anderer', 'fremde Sperre bleibt');
 
-  R.srv.close(); DAV.close();
+  R.srv.close(); DAV.close(); FS.close();
   if (fehler.length) throw new Error('Seitenfehler: ' + fehler.join(' | '));
   console.log('Rauchtest bestanden.');
   process.exit(0);

@@ -9,7 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { makeBackend } = require('./lib/backend');
 const { Store } = require('./lib/store');
-const renault = require('./lib/renault');
+const fahrzeug = require('./lib/fahrzeug');
 const zeit = require('./lib/zeitplan');
 const ical = require('./src/ical');
 const { wochenSicherung } = require('./lib/sicherung');
@@ -17,7 +17,7 @@ const { laufzeit } = require('./lib/laufzeit');
 
 const env = process.env;
 // Falsch geschriebene Namen bei Render (z. B. „App_PASSWORD“, „ANTROPIC_API_KEY“) im Protokoll mit dem richtigen Namen melden
-const NAMEN = ['APP_PASSWORD', 'WEBDAV_URL', 'WEBDAV_USER', 'WEBDAV_PASSWORD', 'WEBDAV_DIR', 'ANTHROPIC_API_KEY', 'RENAULT_EMAIL', 'RENAULT_PASSWORD', 'RENAULT_VIN', 'RENAULT_COUNTRY', 'CLAUDE_MODELL', 'CLAUDE_MODELL_SCHNELL', 'KALENDER_ICS_URL'];
+const NAMEN = ['APP_PASSWORD', 'WEBDAV_URL', 'WEBDAV_USER', 'WEBDAV_PASSWORD', 'WEBDAV_DIR', 'ANTHROPIC_API_KEY', 'RENAULT_EMAIL', 'RENAULT_PASSWORD', 'RENAULT_VIN', 'RENAULT_COUNTRY', 'FAHRZEUG_MARKE', 'FAHRZEUG_EMAIL', 'FAHRZEUG_PASSWORT', 'FAHRZEUG_VIN', 'FAHRZEUG_LAND', 'FAHRZEUG_SCHLUESSEL', 'FAHRZEUG_CLIENT_ID', 'FAHRZEUG_CLIENT_SECRET', 'FAHRZEUG_TOKEN', 'CLAUDE_MODELL', 'CLAUDE_MODELL_SCHNELL', 'KALENDER_ICS_URL'];
 function abstand(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
@@ -96,7 +96,8 @@ async function loadSecrets() {
 // sonst kann ein älterer (wiederholter) PUT einen neueren überholen (z. B. gelöschter Kalender-Zugangscode gilt wieder)
 let secQ = Promise.resolve();
 function saveSecrets() {
-  const p = secQ.catch(() => {}).then(() => backend.put('private/secrets.enc', encrypt(secrets), { type: 'application/octet-stream' }));
+  // Fahrzeug-Anmeldungen anderer PCs/Instanzen (secrets.fz) dabei nie mit einem älteren Stand überschreiben (v2.42)
+  const p = secQ.catch(() => {}).then(async () => { await fzNeuLesen(null); secrets.fz = fzAufraeumen(secrets.fz); return backend.put('private/secrets.enc', encrypt(secrets), { type: 'application/octet-stream' }); });
   secQ = p; return p;
 }
 
@@ -188,29 +189,77 @@ async function sampleJson(prompt, images, tier) {
   return parseJsonText((body.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''));
 }
 
-// ---------- km-Stand vom Renault ----------
+// ---------- km-Stand vom Fahrzeug (bis v2.41 nur Renault; ab v2.42 Marke wählbar, lib/fahrzeug.js) ----------
+// Namen RN/rn…, /api/renault/… und secrets.renault (nur noch Abendstand) bleiben, gemeint ist der Zugang der gewählten Marke; Anmeldungen in secrets.fz.
 const RN = { busy: false, nextTry: 0, credKey: null };
-const rnConf = () => ({ email: env.RENAULT_EMAIL || '', password: env.RENAULT_PASSWORD || '', vin: env.RENAULT_VIN || '', country: env.RENAULT_COUNTRY || 'DE' });
-const rnConfigured = () => !!(env.RENAULT_EMAIL && env.RENAULT_PASSWORD);
-// Fund der Prüfung v2.38: bekannt falsches Passwort (403042) auch beim Knopf und „Test“ nicht erneut senden (Kontosperre);
-// die Zwei-Faktor-Bestätigung (403101) darf der Nutzer per Knopf erneut versuchen
-const rnFalsch = () => RN.badKey === credKey() && RN.badCode === 403042;
-const RN_FALSCH = DESK ? 'Renault: E-Mail oder Passwort falsch – kein weiterer Anmeldeversuch, bis der Renault-Zugang in den Programm-Einstellungen geändert ist.' : 'Renault: E-Mail oder Passwort falsch – kein weiterer Anmeldeversuch, bis RENAULT_EMAIL / RENAULT_PASSWORD bei Render geändert sind.';
-const RN_FEHLT = DESK ? 'Der Renault-Zugang ist in den Programm-Einstellungen noch nicht eingetragen.' : 'RENAULT_EMAIL und RENAULT_PASSWORD sind bei Render noch nicht eingetragen.';
-const credKey = () => crypto.createHash('sha256').update(String(env.RENAULT_EMAIL) + '\0' + String(env.RENAULT_PASSWORD)).digest('hex').slice(0, 16);
+const rnConf = () => fahrzeug.konfig(env);
+const rnConfigured = () => fahrzeug.konfiguriert(rnConf());
+const MARKE = () => fahrzeug.name(rnConf().marke);
+// Fund der Prüfung v2.38: bekannt falsches Passwort (Renault 403042, andere Marken: e.falsch) auch beim Knopf und „Test“
+// nicht erneut senden (Kontosperre); eine Zwei-Faktor-Bestätigung darf der Nutzer per Knopf erneut versuchen
+const rnFalsch = () => RN.badKey === credKey() && RN.badFalsch === true;
+const rnFehler = (e) => { if (e && e.badLogin) { RN.badKey = credKey(); RN.badCode = e.code; RN.badFalsch = e.falsch === true || e.code === 403042; } };
+const RN_FALSCH = () => `${MARKE()}: Zugangsdaten falsch – kein weiterer Anmeldeversuch, bis der Zugang ${DESK ? 'in den Programm-Einstellungen' : 'bei Render (FAHRZEUG_… / RENAULT_…)'} geändert ist.`;
+const RN_FEHLT = () => (fahrzeug.fehlt(rnConf())[0] === 'marke' ? `Unbekannter Fahrzeughersteller „${rnConf().marke}“ – FAHRZEUG_MARKE: ${fahrzeug.MARKEN_LISTE().map((m) => m.k).join(', ')}.` : DESK ? 'Der Fahrzeug-Zugang ist in den Programm-Einstellungen noch nicht eingetragen.' : 'Der Fahrzeug-Zugang (RENAULT_EMAIL / RENAULT_PASSWORD bzw. FAHRZEUG_…) ist bei Render noch nicht eingetragen.');
+const credKey = () => crypto.createHash('sha256').update(fahrzeug.schluesselText(rnConf())).digest('hex').slice(0, 16);
 const deKm = (n) => Math.round(n).toLocaleString('de-DE');
 const hhmm = (d) => d.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
 const ddmm = (iso) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.';
 function setStatus(ok, msg, extra = {}) {
   store.apply({ op: 'set', path: 'odo/odo-status', data: Object.assign({ v: 1, ok, msg, at: new Date().toISOString() }, extra) });
 }
+// Anmeldungs-Zwischenspeicher (Tokens) ab v2.42 je Anmeldung in secrets.fz = { <Schlüssel>: { cache, t } } – mehrere PCs bzw.
+// Instanzen auf denselben Daten überschreiben sich so nicht gegenseitig den (bei jeder Erneuerung wechselnden) Refresh-Token.
+// Browser-Anmeldung: Schlüssel = Marke + Client-ID + Anmeldung (nicht das Secret – sonst fiele eine Änderung daran auf den
+// alten, längst erneuerten Token zurück); sonst wie credKey (andere Zugangsdaten = neue Anmeldung).
+const tokenMarke = () => { const m = fahrzeug.marke(rnConf().marke); return !!(m && m.felder.includes('token')); };
+const cacheKey = () => { const c = rnConf(); return tokenMarke() ? crypto.createHash('sha256').update(['tok', c.marke, c.clientId, c.token].map(String).join('\0')).digest('hex').slice(0, 16) : credKey(); };
+const FZ_TAGE = 60;
+function fzAufraeumen(fz) {
+  const alle = Object.entries(fz || {}).filter(([, v]) => v && v.t > Date.now() - FZ_TAGE * 86400000).sort((a, b) => b[1].t - a[1].t).slice(0, 8);
+  return Object.fromEntries(alle);
+}
+// Neuere Anmeldungen aus secrets.enc übernehmen (andere Instanz beim Render-Update, anderer PC) → true, wenn sich `ck` geändert hat
+async function fzNeuLesen(ck) {
+  try {
+    const r = await backend.get('private/secrets.enc'); if (!r) return false;
+    const d = decrypt(r.buf); let neu = false;
+    for (const [k, v] of Object.entries((d && d.fz) || {})) {
+      const m = secrets.fz && secrets.fz[k];
+      if (v && v.t && v.cache && (!m || v.t > m.t)) { secrets.fz = Object.assign({}, secrets.fz, { [k]: v }); if (k === ck) neu = true; }
+    }
+    return neu;
+  } catch (_) { return false; }
+}
+// Gemerkte Anmeldung speichern; scheitert das Speichern, wird es wiederholt (rnTick, stop) – sonst ginge der neue Refresh-Token verloren
+async function fzSichern() {
+  RN.secOffen = true; const g = RN.secGen = (RN.secGen || 0) + 1; // nur das Speichern des neuesten Stands gilt als erledigt
+  try { await saveSecrets(); if (g === RN.secGen) RN.secOffen = false; } catch (e) { console.warn('Fahrzeug-Anmeldung nicht gemerkt (wird wiederholt):', e.message); }
+}
 async function rnRead(opts) {
-  const r = secrets.renault && secrets.renault.key === credKey() ? secrets.renault.cache : {};
-  const out = await renault.readOdometer(rnConf(), r || {}, opts || {});
-  const before = JSON.stringify(secrets.renault || null);
-  const abend = secrets.renault && secrets.renault.abend; // Abendstand (Vergleichswert fürs Nachholen) behalten
-  secrets.renault = Object.assign({ key: credKey(), cache: out.cache }, abend ? { abend } : {});
-  if (JSON.stringify(secrets.renault) !== before) await saveSecrets().catch((e) => console.warn('Renault-Anmeldung nicht gemerkt:', e.message));
+  const ck = cacheKey();
+  const merke = async (cache) => { // erneuerte Anmeldung sofort sichern
+    if (cacheKey() !== ck) return; // Zugang inzwischen geändert
+    const alt = secrets.fz && secrets.fz[ck];
+    if (alt && JSON.stringify(alt.cache) === JSON.stringify(cache)) return;
+    RN.secOffen = true; // ab hier gibt es einen ungesicherten neuen Stand (stop() wartet darauf)
+    await fzNeuLesen(ck); // fremde, neuere Einträge nicht mit dem alten Stand überschreiben
+    secrets.fz = fzAufraeumen(Object.assign({}, secrets.fz, { [ck]: { cache: JSON.parse(JSON.stringify(cache || {})), t: Date.now() } }));
+    await fzSichern();
+  };
+  const lauf = () => { const slot = secrets.fz && secrets.fz[ck]; return fahrzeug.readOdometer(rnConf(), JSON.parse(JSON.stringify((slot && slot.cache) || {})), Object.assign({}, opts || {}, { merken: merke })); };
+  if (tokenMarke()) await fzNeuLesen(ck);
+  let out;
+  try { out = await lauf(); }
+  catch (e) {
+    // abgelehnte Anmeldung: hat inzwischen eine andere Instanz den Token erneuert? Dann einmal mit dem neuen versuchen
+    // (die andere Instanz schreibt evtl. erst Sekunden später – bis zu 3-mal im Abstand von 3 s nachsehen)
+    let neu = false;
+    if (e && e.badLogin && tokenMarke()) for (let i = 0; i < 3 && !(neu = await fzNeuLesen(ck)); i++) await new Promise((r) => setTimeout(r, 3000));
+    if (neu) out = await lauf(); else throw e;
+  }
+  await merke(out.cache);
+  RN.hinweis = out.cache && out.cache.hinweis ? out.cache.hinweis : null;
   return out;
 }
 function readingOf(iso, which) {
@@ -253,8 +302,9 @@ function stehtSeitFrueh(iso, r) {
   return { vorher, gleich, geparkt, sicher: gleich || geparkt };
 }
 async function rnTick(now = jetzt()) {
+  if (RN.secOffen && !RN.secLaeuft) { RN.secLaeuft = true; fzSichern().finally(() => { RN.secLaeuft = false; }); }
   if (RN.busy || !rnConfigured()) return;
-  if (RN.badKey === credKey()) return;          // falsches Passwort: erst nach Änderung bei Render wieder
+  if (RN.badKey === credKey()) return;          // Anmeldung abgelehnt: erst nach Änderung der Zugangsdaten wieder
   if (Date.now() < RN.nextTry) return;
   // eine feste Ablesung am Tag: 05:00 = Tacho Anfang heute und Tacho Ende gestern (ersetzt den vorläufigen Stand vom Knopf)
   let due = zeit.faellig(now), nach = false;
@@ -287,7 +337,7 @@ async function rnTick(now = jetzt()) {
     writeReading(due.iso, 's', r.km, now.toISOString());
     if (mitEnde) writeReading(gestern, 'e', r.km, now.toISOString());
     const grund = nach ? ` (nachgeholt – ${r.parkedAt && Date.parse(r.parkedAt) <= zeit.fruehZeit(due.iso) ? 'Auto steht seit ' + hhmm(new Date(r.parkedAt)) + (Date.now() - Date.parse(r.parkedAt) > 20 * 3600000 ? ' am ' + ddmm(zeit.berlin(new Date(r.parkedAt)).iso) : '') : 'seitdem nicht gefahren'})` : '';
-    setStatus(true, `Renault: ${deKm(r.km)} km um ${hhmm(now)} als ${mitEnde ? `Tacho Ende vom ${ddmm(gestern)} und ` : ''}Tacho Anfang vom ${ddmm(due.iso)} übernommen${grund}`, { km: r.km });
+    setStatus(true, `${MARKE()}: ${deKm(r.km)} km um ${hhmm(now)} als ${mitEnde ? `Tacho Ende vom ${ddmm(gestern)} und ` : ''}Tacho Anfang vom ${ddmm(due.iso)} übernommen${grund}`, { km: r.km });
     RN.nextTry = 0; RN.fails = 0;
     console.log('km-Stand', due.iso, 's' + (mitEnde ? ' + ' + gestern + ' e' : '') + (nach ? ' (nachgeholt)' : ''), r.km);
   } catch (e) {
@@ -297,9 +347,11 @@ async function rnTick(now = jetzt()) {
       RN.nachFehler = RN.nachFehlerTag === due.iso ? (RN.nachFehler || 0) + 1 : 1; RN.nachFehlerTag = due.iso;
       RN.nachTag = RN.nachFehler >= 3 ? due.iso : null;
     }
-    if (e.badLogin) { RN.badKey = credKey(); RN.badCode = e.code; }
+    if (nach && e && e.code === 'sperre') RN.nachFehler = Math.max(0, RN.nachFehler - 1); // Anmeldesperre zählt nicht als Versuch
+    rnFehler(e);
     RN.nextTry = Date.now() + (nach ? 6 * Math.pow(2, (RN.nachFehler || 1) - 1) : (e.temporary ? 3 : 6)) * 60000;
-    setStatus(false, e.message || 'Renault-Abruf fehlgeschlagen');
+    if (e && e.code === 'sperre' && e.bis > RN.nextTry) RN.nextTry = e.bis;
+    setStatus(false, e.message || MARKE() + ': Abruf fehlgeschlagen');
     console.warn('km-Stand fehlgeschlagen:', e.message);
   } finally { RN.busy = false; }
 }
@@ -317,7 +369,7 @@ async function rnAbend(iso, now) {
   } catch (e) {
     RN.abendFehler = RN.abendFehlerTag === iso ? (RN.abendFehler || 0) + 1 : 1; RN.abendFehlerTag = iso;
     if (RN.abendFehler >= 3) { RN.abendTag = iso; RN.abendFehler = 0; }
-    if (e.badLogin) { RN.badKey = credKey(); RN.badCode = e.code; }
+    rnFehler(e);
     RN.nextTry = Date.now() + 6 * 60000;
     console.warn('Abendstand fehlgeschlagen:', e.message);
   } finally { RN.busy = false; }
@@ -330,8 +382,8 @@ const WACH_MAX_STD = env.WACH_MAX_STD !== undefined && env.WACH_MAX_STD !== '' &
 function nachtwache(now = jetzt()) {
   const ziel = zeit.nachtZiel(now);
   if (!ziel) return { an: false, grund: 'tags' };
-  if (!rnConfigured()) return { an: false, grund: 'Renault nicht eingerichtet' };
-  if (RN.badKey === credKey()) return { an: false, grund: 'Renault-Anmeldung falsch' };
+  if (!rnConfigured()) return { an: false, grund: 'Fahrzeug nicht eingerichtet' };
+  if (RN.badKey === credKey()) return { an: false, grund: MARKE() + '-Anmeldung abgelehnt' };
   if (readingOf(ziel, 's')) return { an: false, grund: 'Morgenstand schon da' };
   if (!LZ.geladen) return { an: false, grund: 'Laufzeit unbekannt' };
   if (LZ.stunden(now) >= WACH_MAX_STD) return { an: false, grund: `Monatsgrenze ${WACH_MAX_STD} Std. erreicht` };
@@ -399,7 +451,7 @@ async function handle(req, res) {
     return json(res, 200, { id, pfad: '/api/anhang/' + id, gueltigMin: ANHANG_MS / 60000 });
   }
   if (p === '/api/me') {
-    return json(res, 200, { version: VERSION, desktop: DESK, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), wach: (() => { const w = nachtwache(); return { nacht: w.an, grund: w.grund, std: Math.round(LZ.stunden(jetzt())), max: WACH_MAX_STD }; })(), renault: { configured: rnConfigured(), status: store.get('odo/odo-status') || null } });
+    return json(res, 200, { version: VERSION, desktop: DESK, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), wach: (() => { const w = nachtwache(); return { nacht: w.an, grund: w.grund, std: Math.round(LZ.stunden(jetzt())), max: WACH_MAX_STD }; })(), renault: { configured: rnConfigured(), marke: MARKE(), grund: rnConfigured() ? undefined : RN_FEHLT(), status: store.get('odo/odo-status') || null } });
   }
   if (p === '/api/sync' && m === 'GET') {
     const since = u.searchParams.get('epoch') === store.epoch ? Number(u.searchParams.get('since')) || 0 : 0;
@@ -467,16 +519,16 @@ async function handle(req, res) {
   }
   // Knopf „km-Stand“ in der App: aktuellen Stand holen und als vorläufiges Tacho Ende von heute eintragen
   if (p === '/api/renault/jetzt' && m === 'POST') {
-    if (!rnConfigured()) return json(res, 200, { ok: false, msg: RN_FEHLT });
+    if (!rnConfigured()) return json(res, 200, { ok: false, msg: RN_FEHLT() });
     if (RN.busy) return json(res, 200, { ok: false, msg: 'Ein Abruf läuft gerade – bitte gleich nochmal.' });
-    if (rnFalsch()) return json(res, 200, { ok: false, msg: RN_FALSCH });
+    if (rnFalsch()) return json(res, 200, { ok: false, msg: RN_FALSCH() });
     const now = jetzt(); const iso = zeit.berlin(now).iso;
     RN.busy = true;
     try {
       const morgenFehlt = zeit.berlin(now).min >= 5 * 60 && !readingOf(iso, 's');
       // Fund der Prüfung v2.38: 05:00–05:45 ist das Fenster der 05:00-Ablesung – dort gilt der Stand wie bei rnTick ohne Prüfung
       const imFenster = !!zeit.faellig(now);
-      const r = await rnRead(morgenFehlt && !imFenster ? { parkzeit: true } : null); RN.badKey = null; RN.badCode = null;
+      const r = await rnRead(morgenFehlt && !imFenster ? { parkzeit: true } : null); RN.badKey = null; RN.badCode = null; RN.badFalsch = false;
       // ab v2.25 (Wunsch des Nutzers: „spätestens wenn ich km aktualisieren klicke, soll der km-Stand übernommen werden“):
       // fehlt der Morgenstand von heute, wird der Stand jetzt Tacho Anfang heute und Tacho Ende gestern (eigene Eingaben bleiben).
       if (morgenFehlt && !readingOf(iso, 's')) {
@@ -490,23 +542,23 @@ async function handle(req, res) {
         RN.nachTag = iso;
         const was = `${mitEnde ? `Tacho Ende vom ${ddmm(gestern)} und ` : ''}Tacho Anfang vom ${ddmm(iso)}`;
         const msg = st.sicher
-          ? `Renault: ${deKm(r.km)} km um ${hhmm(now)} als ${was} übernommen${imFenster ? '' : ` (Morgenstand nachgeholt – ${st.geparkt && !st.gleich ? 'Auto steht seit ' + hhmm(new Date(r.parkedAt)) : 'seitdem nicht gefahren'})`}`
-          : `Renault: ${deKm(r.km)} km um ${hhmm(now)} als ${mitEnde ? `vorläufiges Tacho Ende vom ${ddmm(gestern)} und ` : ''}Tacho Anfang vom ${ddmm(iso)} übernommen – der Morgenstand um 05:00 fehlte. Bitte prüfen: falls heute schon gefahren, Tacho Anfang${mitEnde ? ' und Tacho Ende gestern' : ''} von Hand korrigieren.`;
+          ? `${MARKE()}: ${deKm(r.km)} km um ${hhmm(now)} als ${was} übernommen${imFenster ? '' : ` (Morgenstand nachgeholt – ${st.geparkt && !st.gleich ? 'Auto steht seit ' + hhmm(new Date(r.parkedAt)) : 'seitdem nicht gefahren'})`}`
+          : `${MARKE()}: ${deKm(r.km)} km um ${hhmm(now)} als ${mitEnde ? `vorläufiges Tacho Ende vom ${ddmm(gestern)} und ` : ''}Tacho Anfang vom ${ddmm(iso)} übernommen – der Morgenstand um 05:00 fehlte. Bitte prüfen: falls heute schon gefahren, Tacho Anfang${mitEnde ? ' und Tacho Ende gestern' : ''} von Hand korrigieren.`;
         setStatus(st.sicher, msg, { km: r.km });
         console.log('km-Stand per Knopf als Morgenstand', iso, r.km, st.sicher ? 'sicher' : 'bitte prüfen');
         return json(res, 200, { ok: true, km: r.km, iso, morgen: true, pruefen: !st.sicher, msg });
       }
       const da = readingOf(iso, 'e');
       if (!ersetzbar(da)) {
-        const msg = `Renault: ${deKm(r.km)} km – Tacho Ende vom ${ddmm(iso)} ist schon ${da.src === 'renault' ? 'endgültig (05:00 am Folgetag)' : 'von Hand'} eingetragen und bleibt.`;
+        const msg = `${MARKE()}: ${deKm(r.km)} km – Tacho Ende vom ${ddmm(iso)} ist schon ${da.src === 'renault' ? 'endgültig (05:00 am Folgetag)' : 'von Hand'} eingetragen und bleibt.`;
         return json(res, 200, { ok: true, km: r.km, iso, kept: true, msg });
       }
       writeReading(iso, 'e', r.km, now.toISOString(), true);
-      const msg = `Renault: ${deKm(r.km)} km um ${hhmm(now)} als vorläufiges Tacho Ende vom ${ddmm(iso)} eingetragen – endgültig wird es morgen um 05:00`;
+      const msg = `${MARKE()}: ${deKm(r.km)} km um ${hhmm(now)} als vorläufiges Tacho Ende vom ${ddmm(iso)} eingetragen – endgültig wird es morgen um 05:00`;
       setStatus(true, msg, { km: r.km });
       return json(res, 200, { ok: true, km: r.km, iso, msg });
     } catch (e) {
-      if (e.badLogin) { RN.badKey = credKey(); RN.badCode = e.code; }
+      rnFehler(e);
       setStatus(false, e.message); return json(res, 200, { ok: false, msg: e.message });
     } finally { RN.busy = false; }
   }
@@ -532,12 +584,12 @@ async function handle(req, res) {
     return json(res, 200, { ok: true });
   }
   if (p === '/api/renault/test' && m === 'POST') {
-    if (!rnConfigured()) return json(res, 200, { ok: false, msg: RN_FEHLT });
+    if (!rnConfigured()) return json(res, 200, { ok: false, msg: RN_FEHLT() });
     if (RN.busy) return json(res, 200, { ok: false, msg: 'Ein Abruf läuft gerade.' });
-    if (rnFalsch()) return json(res, 200, { ok: false, msg: RN_FALSCH });
+    if (rnFalsch()) return json(res, 200, { ok: false, msg: RN_FALSCH() });
     RN.busy = true;
-    try { const r = await rnRead(); RN.badKey = null; RN.badCode = null; setStatus(true, `Renault verbunden: aktuell ${deKm(r.km)} km (Test um ${hhmm(new Date())})`, { km: r.km }); return json(res, 200, { ok: true, km: r.km }); }
-    catch (e) { if (e.badLogin) { RN.badKey = credKey(); RN.badCode = e.code; } setStatus(false, e.message); return json(res, 200, { ok: false, msg: e.message }); }
+    try { const r = await rnRead(); RN.badKey = null; RN.badCode = null; RN.badFalsch = false; setStatus(true, `${MARKE()} verbunden: aktuell ${deKm(r.km)} km (Test um ${hhmm(new Date())})` + (RN.hinweis ? ' – ' + RN.hinweis : ''), { km: r.km }); return json(res, 200, { ok: true, km: r.km, hinweis: RN.hinweis || undefined }); }
+    catch (e) { rnFehler(e); setStatus(false, e.message); return json(res, 200, { ok: false, msg: e.message }); }
     finally { RN.busy = false; }
   }
   return json(res, 404, { error: 'Unbekannt', code: 'not_found' });
@@ -690,7 +742,7 @@ async function start() {
   // Windows-Programm (ab v2.41): BIND_HOST=127.0.0.1 – der Server ist nur auf diesem Rechner erreichbar
   await new Promise((r) => (env.BIND_HOST ? server.listen(PORT, env.BIND_HOST, r) : server.listen(PORT, r)));
   if (process.send) process.send({ bereit: true, port: server.address().port });
-  console.log('leoBerTravelex ' + VERSION + ' läuft auf http://localhost:' + PORT + ' · Speicher: ' + backend.kind + (LOCAL_OPEN ? ' · lokal ohne Passwort' : '') + (rnConfigured() ? ' · Renault an' : ''));
+  console.log('leoBerTravelex ' + VERSION + ' läuft auf http://localhost:' + PORT + ' · Speicher: ' + backend.kind + (LOCAL_OPEN ? ' · lokal ohne Passwort' : '') + (rnConfigured() ? ' · km-Stand: ' + MARKE() : ''));
   timers.push(setInterval(() => rnTick().catch(() => {}), Number(env.RENAULT_TAKT_MS) || 20000));
   setTimeout(() => rnTick().catch(() => {}), 3000);
   // Wöchentliche Sicherung: jede Minute prüfen, ob die von Sonntag 12:00 fällig ist (nach dem Aufwachen sofort nachholen)
@@ -714,8 +766,13 @@ async function start() {
     timers.forEach((t) => { clearInterval(t); clearTimeout(t); });
     store.closing = true; // ab jetzt keine neuen Änderungen annehmen (das Gerät behält sie und sendet sie an die neue Instanz)
     server.close();
-    const ok = await store.flushAll(25000);
-    await Promise.race([LZ.speichern(true), new Promise((r) => setTimeout(r, 4000))]);
+    // gleichzeitig: laufender Fahrzeug-Abruf → erneuerter Refresh-Token muss noch in secrets.enc (sonst nach dem Neustart verloren)
+    const fzFertig = (async () => {
+      for (let i = 0; i < 75 && RN.busy; i++) await new Promise((r) => setTimeout(r, 200));
+      await secQ.catch(() => {}); if (RN.secOffen) await fzSichern();
+    })();
+    const [ok] = await Promise.all([store.flushAll(22000), Promise.race([fzFertig, new Promise((r) => setTimeout(r, 24000))])]);
+    await Promise.race([LZ.speichern(true), new Promise((r) => setTimeout(r, 3000))]);
     console.log(ok ? 'Alles gespeichert.' : 'Achtung: nicht alles gespeichert (' + store.pending() + ' offen).');
     process.exit(0);
   };
