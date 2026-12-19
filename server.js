@@ -678,7 +678,7 @@ async function probeAbruf(L, conf, tok, hinweis) {
   console.log('Einstellungen: Anmeldung bei ' + name + ' erfolgreich' + (fehler ? ' (Probe-Abruf: ' + fehler + ')' : ''));
 }
 async function rueckruf(req, res, u) {
-  const seite = (ok, text) => send(res, ok ? 200 : 400, `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>leoBerTravelex – Anmeldung</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:28px 20px;background:#f4f5f9;color:#1f2937}div{max-width:520px;margin:auto;background:#fff;border-radius:12px;padding:18px 20px;box-shadow:0 2px 10px rgba(30,41,59,.08)}a{display:inline-block;margin-top:12px;padding:9px 16px;border-radius:9px;background:#4338ca;color:#fff;text-decoration:none}</style></head><body><div><p>${ok ? '✓ ' : '✗ '}${esc(text)}</p><a href="/einstellungen">Zurück zu den Einstellungen</a></div></body></html>`, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Referrer-Policy': 'no-referrer' });
+  const seite = (ok, text) => send(res, ok ? 200 : 400, `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>leoBerTravelex – Anmeldung</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:28px 20px;background:#f4f5f9;color:#1f2937}div{max-width:520px;margin:auto;background:#fff;border-radius:12px;padding:18px 20px;box-shadow:0 2px 10px rgba(30,41,59,.08)}a{display:inline-block;margin-top:12px;padding:9px 16px;border-radius:9px;background:#4338ca;color:#fff;text-decoration:none}</style></head><body><div><p>${ok ? '✓ ' : '✗ '}${esc(text)}</p><p style="font-size:14px;color:#475569">Dieses Fenster kann geschlossen werden – die App macht von selbst weiter.</p><a href="/">Zurück zur App</a></div></body></html>`, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Referrer-Policy': 'no-referrer' });
   const state = String(u.searchParams.get('state') || '');
   const L = [...LOGINS.values()].find((x) => x.state && x.state === state && x.status === 'wartet');
   if (!L) return seite(false, 'Diese Anmeldung ist unbekannt oder abgelaufen – bitte in den Einstellungen erneut „Im Browser anmelden“.');
@@ -688,7 +688,7 @@ async function rueckruf(req, res, u) {
     const r = await fahrzeug.modul(L.marke).codeTausch(L.conf, herkunft(req) + u.pathname + u.search, L.st);
     await probeAbruf(L, L.conf, r.token, r.hinweis || '');
     if (L.ab || L.status !== 'ok') return seite(false, 'Die Anmeldung wurde in den Einstellungen abgebrochen.');
-    return seite(true, L.text.replace(' Bitte jetzt „Speichern“.', '') + ' Jetzt in den Einstellungen „Speichern“.');
+    return seite(true, L.text.replace(' Bitte jetzt „Speichern“.', '') + ' Jetzt in der App „Speichern“.');
   } catch (x) { L.status = 'fehler'; L.text = x && x.message ? x.message : String(x); return seite(false, L.text); }
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

@@ -195,6 +195,44 @@ function server(h) {
       await p.waitForFunction(() => /✗|✓/.test(document.getElementById('sMsg').textContent));
       ok('Speicher prüfen meldet Fehler', /Passwort falsch/.test(await p.textContent('#sMsg')));
       ok('keine Skriptfehler', errs.length === 0, errs);
+
+      console.log('Fenster in der App (ab v2.44)');
+      await post('/api/ops', { ops: [{ op: 'set', id: 'y2026-i', data: { v: 1, info: { B15: { v: 2026 } } } }] });
+      const ctx2 = await browser.newContext({ viewport: { width: 1300, height: 900 } });
+      await ctx2.addCookies([{ name: 'bt', value: cookie.slice(3), url: URL0 }]);
+      const a = await ctx2.newPage(); const aerr = [];
+      a.on('pageerror', (e) => aerr.push(e.message));
+      await a.goto(URL0 + '/');
+      await a.waitForFunction(() => typeof window.btSrvEinst === 'function' && window.BT_SHIM && document.querySelector('#btnInfo'), null, { timeout: 30000 });
+      await a.waitForTimeout(1500);
+      let karte = false;
+      try { await a.click('#btnInfo', { timeout: 5000 }); await a.waitForSelector('#srvEinstAuf', { timeout: 8000 }); karte = true; } catch (_) { /* Stammdaten nicht erreichbar */ }
+      ok('Stammdaten-Karte mit Knopf', karte);
+      if (karte) await a.click('#srvEinstAuf'); else await a.evaluate(() => window.btSrvEinst());
+      await a.waitForFunction(() => { const s = document.getElementById('seMarke'); return s && s.options.length > 5; }, null, { timeout: 15000 });
+      ok('Fenster offen, Hersteller geladen', await a.isVisible('.sebox') && await a.inputValue('#seMarke') === 'renault' && /gespeichert/.test(await a.textContent('label[for=seF_passwort]')));
+      ok('Speicher-Felder gefüllt', (await a.inputValue('#seUrl')).startsWith('https://') && await a.isVisible('#seArt'));
+      await a.selectOption('#seMarke', 'ford');
+      ok('Browser-Marke: Redirect-URL', (await a.textContent('#seRueckUrl')) === URL0 + '/fahrzeug/rueckruf' && await a.isVisible('#seF_clientSecret') && await a.isVisible('#seAnm'));
+      await a.selectOption('#seMarke', 'opel');
+      ok('Opel: nur Windows-Programm', await a.isHidden('#seAnm') && /Windows-Programm/.test(await a.textContent('#seAnmStand')));
+      await a.selectOption('#seMarke', 'renault');
+      await a.fill('#sePw', 'falsch'); await a.fill('#seUrl', davU); await a.fill('#seUser', 'nutzer@firma.test');
+      await a.click('#seSTest');
+      await a.waitForFunction(() => /✗|✓/.test(document.getElementById('seSMsg').textContent), null, { timeout: 20000 });
+      ok('Speicher prüfen im Fenster', /Passwort falsch/.test(await a.textContent('#seSMsg')));
+      await a.fill('#sePw', 'dav-geheim'); await a.click('#seSTest');
+      await a.waitForFunction(() => /✓/.test(document.getElementById('seSMsg').textContent), null, { timeout: 20000 }).catch(() => {});
+      ok('Speicher prüfen klappt, Adresse ergänzt', /klappt/.test(await a.textContent('#seSMsg')) && (await a.inputValue('#seUrl')).endsWith(DAVPFAD));
+      RENDER.log = [];
+      a.once('dialog', (d) => d.accept());
+      await a.click('#seSpeichern');
+      await a.waitForFunction(() => /startet neu|Keine|✗/.test(document.getElementById('seGMsg').textContent), null, { timeout: 30000 });
+      ok('Speichern aus der App → Render + Neustart', /startet neu/.test(await a.textContent('#seGMsg')) && RENDER.log.some((x) => x.m === 'POST'), await a.textContent('#seGMsg'));
+      await a.click('.sebox [data-x]');
+      ok('Fenster während des Neustarts schließbar', await a.isHidden('.sebox'));
+      ok('keine Skriptfehler in der App', aerr.length === 0, aerr);
+      await a.close();
     } finally { await browser.close(); }
   } catch (e) { fehler++; console.log('  ✗ Abbruch: ' + (e && e.stack)); }
   await ende();

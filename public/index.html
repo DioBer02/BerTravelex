@@ -1427,6 +1427,31 @@ textarea.in2.mz{width:100%}
 #pdfOrt .ortzeile{margin:8px 0 10px;word-break:break-word}
 #pdfOrt .row{display:flex;gap:8px;flex-wrap:wrap}
 #pdfOrt [hidden]{display:none!important}
+/* Server-Einstellungen in der App (ab v2.44) */
+.sebox{width:min(620px,94vw)}
+.sebox .seform label{display:block;margin:9px 0 3px;font-weight:600;font-size:13.5px;color:var(--ink)}
+.sebox .seform input,.sebox .seform select{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink)}
+.sebox .seform input:focus,.sebox .seform select:focus{outline:2px solid #818cf8;outline-offset:0;border-color:#818cf8}
+.sebox .seform .row{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+.sebox .seform p{margin:4px 0}
+.sebox .segesetzt{font-weight:400;font-size:12px;color:#047857;margin-left:6px}
+.sebox .sehinw{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 14px;margin:10px 0;font-size:13.5px}
+.sebox .sehinw ol{margin:6px 0 4px;padding-left:20px}
+.sebox .semsg{margin-top:8px;padding:7px 10px;border-radius:8px;font-size:13.5px;word-break:break-word}
+.sebox .semsg:empty{display:none}
+.sebox .semsg.ok{background:#ecfdf5;color:#065f46}.sebox .semsg.no{background:#fef2f2;color:#991b1b}.sebox .semsg.lauf{background:#eef2ff;color:#3730a3}
+.sebox .seurlz{display:flex;gap:8px;align-items:center}
+.sebox .seurl{flex:1;min-width:0;font:12.5px ui-monospace,Consolas,monospace;background:var(--line2);border:1px dashed var(--line);border-radius:7px;padding:7px 9px;word-break:break-all}
+.sebox .secode{font:600 22px/1.2 ui-monospace,Consolas,monospace;letter-spacing:2px;background:#eef2ff;color:#3730a3;border-radius:8px;padding:8px 12px;display:inline-block;margin:4px 0}
+.sebox .seweg{color:#b91c1c}
+:root[data-theme=dark] .sebox .sehinw{background:#422006;border-color:#854d0e}
+:root[data-theme=dark] .sebox .semsg.ok{background:#064e3b;color:#a7f3d0}:root[data-theme=dark] .sebox .semsg.no{background:#450a0a;color:#fecaca}:root[data-theme=dark] .sebox .semsg.lauf,:root[data-theme=dark] .sebox .secode{background:#312e81;color:#c7d2fe}
+:root[data-theme=dark] .sebox .segesetzt{color:#6ee7b7}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]) .sebox .sehinw{background:#422006;border-color:#854d0e}
+  :root:not([data-theme=light]) .sebox .semsg.ok{background:#064e3b;color:#a7f3d0}:root:not([data-theme=light]) .sebox .semsg.no{background:#450a0a;color:#fecaca}:root:not([data-theme=light]) .sebox .semsg.lauf,:root:not([data-theme=light]) .sebox .secode{background:#312e81;color:#c7d2fe}
+  :root:not([data-theme=light]) .sebox .segesetzt{color:#6ee7b7}
+}
 </style>
 <script>try{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}catch(e){}</script>
 <script>window.RK_SERVER=true</script>
@@ -5371,7 +5396,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.43';
+  const APP_VERSION = 'v2.44';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -6772,6 +6797,253 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   };
   const mailGroesse = n => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   async function kopieren(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } }
+  // ---------- Server-Einstellungen direkt in der App (ab v2.44, Wunsch des Nutzers: „Direkt in der App“) ----------
+  // Speicherort (WebDAV) und Fahrzeug-Zugang der Webversion; Server-Schnittstelle /api/einst* über BT_SHIM.einst (ab v2.43).
+  // Herstellernamen, Hinweise und Felder kommen vom Server (keine Marken im Quelltext). Geheimnisse gehen nur hinein,
+  // angezeigt wird nur „✓ gespeichert“. Speichern setzt die Werte über die Render-API und startet den Server neu.
+  const SE_FELDER = {
+    email: { t: 'E-Mail', typ: 'email', ac: 'username' },
+    passwort: { t: 'Passwort', typ: 'password', geheim: 'passwort', gs: 'passwort' },
+    vin: { t: 'Fahrgestellnummer (VIN)', typ: 'text' },
+    schluessel: { t: 'API-Schlüssel', typ: 'password', geheim: 'schluessel', gs: 'schluessel' },
+    clientId: { t: 'Client-ID', typ: 'text' },
+    clientSecret: { t: 'Client-Secret', typ: 'password', geheim: 'secret', gs: 'secret' },
+  };
+  const SE_LAENDER = ['DE', 'AT', 'CH', 'FR', 'IT', 'ES', 'NL', 'BE', 'LU', 'PL', 'CZ', 'GB'];
+  let seOffen = null; // laufendes Fenster (für Abbruch beim Schließen)
+  window.btSrvEinst = () => openSrvEinst(); // Verbindungsfenster (shim.js)
+  function openSrvEinst() {
+    const sh = window.BT_SHIM;
+    if (!sh || !sh.einst) { toast('Nur in der eigenen App mit Server möglich.', true); return; }
+    const modal = $('#modal');
+    if (!modal.classList.contains('hidden') && modalBusy(modal)) { toast('Bitte warten, bis der laufende Vorgang fertig ist.', true); return; }
+    if (seOffen) seOffen.ende();
+    modal.innerHTML = `<div class="mbox sebox" data-art="srveinst">
+<h2>⚙ Server-Einstellungen</h2>
+<p class="muted small" id="seVer">wird geladen …</p>
+<div class="sehinw hidden" id="seOhneApi"><b>Einmalig einrichten, damit hier gespeichert werden kann:</b><ol>
+<li>Bei Render oben rechts auf das Konto → <b>Account Settings</b> → <b>API Keys</b> → <b>Create API Key</b>, Schlüssel kopieren.</li>
+<li>Im Dienst dieser App → <b>Environment</b> → <b>Add Environment Variable</b>: Name <code>RENDER_API_KEY</code>, Wert = der Schlüssel → <b>Save, rebuild and deploy</b>.</li></ol>
+<span class="muted small">Prüfen geht auch ohne.</span></div>
+<div class="grp seform"><div class="gl">💾 Speicherort der Daten</div>
+<p class="muted small hidden" id="seArt">Zurzeit speichert der Server in einem Ordner auf dem Server selbst – der ist bei Render nach jedem Neustart leer. Bitte WebDAV einrichten.</p>
+<label for="seUrl">WebDAV-Adresse</label><input id="seUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false">
+<p class="muted small">MagentaCLOUD, Nextcloud, ownCloud, GMX/WEB.DE … – bei Nextcloud genügt die Startadresse.</p>
+<label for="seUser">Benutzername</label><input id="seUser" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+<label for="sePw">Passwort <span class="segesetzt hidden" id="sePwG">✓ gespeichert</span></label><input id="sePw" type="password" autocomplete="new-password">
+<label for="seDir">Unterordner</label><input id="seDir" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="BerTravelex">
+<div class="row"><button type="button" class="btn sm" id="seSTest">Speicher prüfen</button></div>
+<div class="semsg" id="seSMsg" aria-live="polite"></div></div>
+<div class="grp seform"><div class="gl">🚗 Fahrzeug (km-Stand automatisch)</div>
+<label for="seMarke">Fahrzeughersteller</label><select id="seMarke"></select>
+<p class="muted small" id="seHinweis"></p>
+<div id="seFelder"></div>
+<div id="seBrowser" class="hidden">
+<div id="seRueck" class="hidden"><label>Redirect-URL (beim Hersteller eintragen)</label><div class="seurlz"><span class="seurl" id="seRueckUrl"></span><button type="button" class="btn sm ghost" id="seKopie">Kopieren</button></div></div>
+<p class="muted small" id="seAnmStand"></p>
+<div class="row"><button type="button" class="btn sm primary" id="seAnm">Im Browser anmelden</button><button type="button" class="btn sm ghost hidden" id="seAbbr">Abbrechen</button><button type="button" class="btn sm ghost seweg hidden" id="seAbm">Anmeldung entfernen</button></div>
+<div id="seCode" class="hidden"><p class="muted small">Diesen Code auf der Seite des Herstellers bestätigen:</p><span class="secode" id="seCodeTxt"></span><p><a id="seCodeLink" target="_blank" rel="noopener">Seite des Herstellers öffnen</a></p></div>
+<p id="seLink" class="hidden"><a id="seLinkA" target="_blank" rel="noopener">Anmeldeseite öffnen</a></p>
+</div>
+<div class="row"><button type="button" class="btn sm" id="seFTest">Verbindung prüfen</button></div>
+<div class="semsg" id="seFMsg" aria-live="polite"></div></div>
+<div class="semsg" id="seGMsg" aria-live="polite"></div>
+<div class="mact"><button class="btn ghost" data-x>Schließen</button><button class="btn primary" id="seSpeichern">Speichern und neu starten</button></div></div>`;
+    modal.classList.remove('hidden');
+    const box = $('.sebox', modal), q = (id) => $('#' + id, box);
+    let E = null, marken = [], login = null, abmelden = false, sGeaendert = false, laeuft = false, pollT = 0, anmGen = 0, zu = false, neustart = false;
+    const KNOEPFE = ['seSTest', 'seFTest', 'seAnm', 'seSpeichern'];
+    const offen = () => !zu && box.isConnected && !modal.classList.contains('hidden');
+    const meld = (id, text, art) => { const m = q(id); m.textContent = text || ''; m.className = 'semsg' + (text ? ' ' + (art || 'lauf') : ''); };
+    const api = (pfad, daten) => sh.einst(pfad, daten);
+    const mk = () => marken.find((m) => m.k === q('seMarke').value) || null;
+    const gleicheMarke = () => !!E && q('seMarke').value === E.fahrzeug.marke;
+    const feld = (k) => { const x = q('seF_' + k); return x ? x.value.trim() : ''; };
+    const loginWeg = (still) => {
+      if (!still && login && login.id && login.status !== 'ok') api('/anmelden/' + login.id + '/abbrechen', {}).catch(() => {});
+      login = null; clearTimeout(pollT); anmGen++;
+      q('seCode').classList.add('hidden'); q('seLink').classList.add('hidden'); q('seAbbr').classList.add('hidden');
+      anmStand();
+    };
+    const ende = () => { if (zu) return; loginWeg(); zu = true; if (seOffen && seOffen.box === box) seOffen = null; };
+    seOffen = { box, ende };
+    // Fenster geschlossen (✕, Rand, Esc, anderes Fenster) → laufende Anmeldung verwerfen
+    const wacht = new MutationObserver(() => { if (!offen()) { wacht.disconnect(); ende(); } });
+    wacht.observe(modal, { attributes: true, attributeFilter: ['class'], childList: true });
+    // gespeichertes Geheimnis gilt nur mit seiner Kennung (E-Mail, Client-ID, VIN) – wie der Server
+    function geheimGilt(gs) {
+      const m = mk(); if (!m || !gleicheMarke() || !E.gesetzt[gs]) return false;
+      const f0 = E.fahrzeug;
+      if (gs === 'passwort') return feld('email').toLowerCase() === String(f0.email || '').toLowerCase();
+      if (gs === 'secret') return feld('clientId') === (f0.clientId || '');
+      return feld('clientId') === (f0.clientId || '') && (!m.felder.includes('vin') || feld('vin').toUpperCase() === (f0.vin || ''));
+    }
+    function gesetztZeigen() {
+      $$('.segesetzt[data-g]', q('seFelder')).forEach((sp) => {
+        const g = geheimGilt(sp.dataset.g), k = Object.keys(SE_FELDER).find((x) => SE_FELDER[x].gs === sp.dataset.g), inp = q('seF_' + k);
+        sp.classList.toggle('hidden', !g);
+        if (inp) inp.placeholder = g ? 'leer lassen = unverändert' : (E.gesetzt[sp.dataset.g] && gleicheMarke() ? 'neu eintragen (Kennung geändert)' : '');
+      });
+    }
+    function anmStand() {
+      const m = mk(); if (!m || !m.browser || !E) return;
+      const cidGleich = feld('clientId') === (E.fahrzeug.clientId || '');
+      let t;
+      if (m.nurProgramm) t = 'Die Anmeldung bei ' + m.name + ' geht nur im Windows-Programm – die Hersteller-App leitet auf eine App-Adresse um, die ein Browser nicht öffnen kann.';
+      else if (login && login.status === 'ok') t = '✓ ' + login.text;
+      else if (abmelden) t = 'Die Anmeldung wird beim Speichern entfernt.';
+      else if (gleicheMarke() && E.gesetzt.token && cidGleich) t = '✓ Angemeldet (gespeichert).';
+      else if (gleicheMarke() && E.gesetzt.token) t = 'Client-ID geändert – bitte neu „Im Browser anmelden“ (die gespeicherte Anmeldung gilt nur für die alte Client-ID).';
+      else t = 'Noch nicht angemeldet.';
+      q('seAnmStand').textContent = t;
+      q('seAbm').classList.toggle('hidden', !(gleicheMarke() && E.gesetzt.token && cidGleich) || abmelden || !!(login && login.status === 'ok'));
+    }
+    function felderBauen() {
+      const m = mk(), boxF = q('seFelder'), alt = {};
+      $$('input,select', boxF).forEach((x) => { alt[x.dataset.f] = x.value; });
+      boxF.textContent = '';
+      if (!m) return;
+      q('seHinweis').textContent = (m.beta ? 'Beta – ' : '') + m.hinweis;
+      const f0 = E.fahrzeug, liste = m.felder.filter((k) => SE_FELDER[k]);
+      if (!liste.includes('vin')) liste.push('vin'); // optional: nur bei mehreren Autos im Konto
+      for (const k of liste) {
+        const d = SE_FELDER[k];
+        const lab = document.createElement('label'); lab.textContent = k === 'vin' && !m.felder.includes('vin') ? 'Fahrgestellnummer (VIN, nur bei mehreren Autos im Konto)' : d.t; lab.htmlFor = 'seF_' + k;
+        const inp = document.createElement('input'); inp.id = 'seF_' + k; inp.dataset.f = k; inp.type = d.typ; inp.autocomplete = d.typ === 'password' ? 'new-password' : (d.ac || 'off');
+        inp.setAttribute('autocapitalize', k === 'vin' ? 'characters' : 'off'); inp.spellcheck = false;
+        if (d.geheim) { const sp = document.createElement('span'); sp.className = 'segesetzt'; sp.textContent = '✓ gespeichert'; sp.dataset.g = d.gs; lab.appendChild(sp); inp.value = alt[k] || ''; }
+        else inp.value = k in alt ? alt[k] : (gleicheMarke() ? (k === 'email' ? f0.email : k === 'vin' ? f0.vin : k === 'clientId' ? f0.clientId : '') : '');
+        if (k === 'vin') inp.maxLength = 17;
+        inp.addEventListener('input', () => { if (k === 'clientId' && login) loginWeg(); if (k === 'email' || k === 'clientId' || k === 'vin') { gesetztZeigen(); anmStand(); } });
+        boxF.append(lab, inp);
+      }
+      if (m.land) {
+        const lab = document.createElement('label'); lab.textContent = 'Land des Kontos'; lab.htmlFor = 'seF_land';
+        const sel = document.createElement('select'); sel.id = 'seF_land'; sel.dataset.f = 'land';
+        const land = alt.land || (gleicheMarke() ? f0.land : 'DE') || 'DE';
+        for (const l of SE_LAENDER.includes(land) || !/^[A-Z]{2}$/.test(land) ? SE_LAENDER : SE_LAENDER.concat(land)) { const o = document.createElement('option'); o.value = o.textContent = l; sel.appendChild(o); }
+        sel.value = land;
+        boxF.append(lab, sel);
+      }
+      gesetztZeigen();
+      q('seBrowser').classList.toggle('hidden', !m.browser);
+      q('seRueck').classList.toggle('hidden', m.browser !== 'code' || !!m.nurProgramm);
+      q('seRueckUrl').textContent = E.rueckruf;
+      q('seAnm').classList.toggle('hidden', !!m.nurProgramm);
+      anmStand();
+    }
+    function werte() {
+      const f = { marke: q('seMarke').value }, geheim = {};
+      $$('input,select', q('seFelder')).forEach((x) => {
+        const d = SE_FELDER[x.dataset.f];
+        if (d && d.geheim) { if (x.value.trim()) geheim[d.geheim] = x.value; } else f[x.dataset.f] = x.value.trim();
+      });
+      const o = { fahrzeug: f, geheim, login: login && login.status === 'ok' ? login.id : null, fzAbmelden: abmelden };
+      if (sGeaendert) o.speicher = { url: q('seUrl').value.trim(), benutzer: q('seUser').value.trim(), passwort: q('sePw').value, unterordner: q('seDir').value.trim() };
+      return o;
+    }
+    async function laden() {
+      E = await api('');
+      if (!offen()) return;
+      marken = E.marken;
+      q('seVer').textContent = 'Server-Version ' + E.version + ' · Speicher: ' + (E.speicher.art === 'webdav' ? 'WebDAV' : 'Ordner auf dem Server') + ' · gilt für alle Geräte';
+      q('seOhneApi').classList.toggle('hidden', !!E.api);
+      q('seArt').classList.toggle('hidden', E.speicher.art === 'webdav');
+      q('seUrl').value = E.speicher.url; q('seUser').value = E.speicher.benutzer; q('seDir').value = E.speicher.unterordner; q('sePw').value = '';
+      q('sePwG').classList.toggle('hidden', !E.gesetzt.webdav); q('sePw').placeholder = E.gesetzt.webdav ? 'leer lassen = unverändert' : '';
+      sGeaendert = false;
+      const sel = q('seMarke'); sel.textContent = '';
+      for (const m of marken) { const o = document.createElement('option'); o.value = m.k; o.textContent = m.name + (m.beta ? ' (Beta)' : ''); sel.appendChild(o); }
+      sel.value = marken.some((m) => m.k === E.fahrzeug.marke) ? E.fahrzeug.marke : marken[0].k;
+      q('seFelder').textContent = ''; abmelden = false; loginWeg(true);
+      felderBauen();
+      q('seSpeichern').disabled = !E.api;
+    }
+    ['seUrl', 'seUser', 'sePw', 'seDir'].forEach((id) => q(id).addEventListener('input', () => { sGeaendert = true; }));
+    q('seMarke').addEventListener('change', () => { loginWeg(); abmelden = false; q('seFelder').textContent = ''; meld('seFMsg'); felderBauen(); });
+    q('seKopie').onclick = async () => { const b = q('seKopie'); try { await navigator.clipboard.writeText(E.rueckruf); b.textContent = '✓ Kopiert'; } catch (e) { b.textContent = 'Bitte von Hand kopieren'; } setTimeout(() => { b.textContent = 'Kopieren'; }, 2500); };
+    q('seAbm').onclick = () => { abmelden = true; loginWeg(); meld('seFMsg', 'Die Anmeldung wird beim Speichern entfernt.', 'lauf'); };
+    // während einer Anfrage: Knopf mit data-busy (Fenster schließt dann weder per Rand noch Esc), Hersteller gesperrt
+    async function knopf(btn, ziel, fn) {
+      if (laeuft || neustart) return; laeuft = true; btn.disabled = true; btn.dataset.busy = '1'; q('seMarke').disabled = true;
+      try { await fn(); } catch (e) { if (offen()) meld(ziel, '✗ ' + (e && e.message || e), 'no'); }
+      finally { laeuft = false; delete btn.dataset.busy; q('seMarke').disabled = neustart; btn.disabled = neustart || (btn === q('seSpeichern') ? !(E && E.api) : false); }
+    }
+    q('seSTest').onclick = () => knopf(q('seSTest'), 'seSMsg', async () => {
+      meld('seSMsg', 'Prüfe den Speicher …');
+      const r = await api('/speicherTest', { speicher: { url: q('seUrl').value.trim(), benutzer: q('seUser').value.trim(), passwort: q('sePw').value, unterordner: q('seDir').value.trim() } });
+      if (r.ok && r.url && r.url !== q('seUrl').value.trim()) { q('seUrl').value = r.url; sGeaendert = true; }
+      meld('seSMsg', (r.ok ? '✓ ' : '✗ ') + r.text, r.ok ? 'ok' : 'no');
+    });
+    q('seFTest').onclick = () => knopf(q('seFTest'), 'seFMsg', async () => {
+      meld('seFMsg', 'Frage den km-Stand ab … (bis zu 90 s)');
+      const r = await api('/fahrzeugTest', werte());
+      meld('seFMsg', (r.ok ? '✓ ' : '✗ ') + r.text, r.ok ? 'ok' : 'no');
+    });
+    async function abfragen(id) {
+      clearTimeout(pollT);
+      if (!login || login.id !== id || !offen()) return;
+      let r; try { r = await api('/anmelden/' + id); } catch (e) { r = null; }
+      if (!login || login.id !== id || !offen()) return;
+      if (r && r.status === 'ok') { login.status = 'ok'; login.text = r.text; ['seCode', 'seLink', 'seAbbr'].forEach((x) => q(x).classList.add('hidden')); meld('seFMsg', '✓ ' + r.text, 'ok'); anmStand(); return; }
+      if (r && r.status === 'fehler') { meld('seFMsg', '✗ ' + r.text, 'no'); loginWeg(); return; }
+      if (r && r.text) meld('seFMsg', r.text);
+      pollT = setTimeout(() => abfragen(id), 2500);
+    }
+    q('seAnm').onclick = () => {
+      if (laeuft || neustart) return;
+      loginWeg(); abmelden = false;
+      let w = null; try { w = window.open('', '_blank'); } catch (e) { /* blockiert → Link */ } // noch im Klick öffnen, sonst blockiert der Browser
+      const gen = anmGen, marke = q('seMarke').value, cid = feld('clientId');
+      knopf(q('seAnm'), 'seFMsg', async () => {
+        meld('seFMsg', 'Anmeldung wird vorbereitet …');
+        let r;
+        try { r = await api('/anmelden', werte()); } catch (e) { if (w) w.close(); throw e; }
+        if (!r.ok) { if (w) w.close(); meld('seFMsg', '✗ ' + r.text, 'no'); return; }
+        if (gen !== anmGen || marke !== q('seMarke').value || cid !== feld('clientId') || !offen()) { if (w) w.close(); api('/anmelden/' + r.id + '/abbrechen', {}).catch(() => {}); return; }
+        login = { id: r.id, status: 'wartet', text: '' };
+        q('seAbbr').classList.remove('hidden');
+        if (r.art === 'geraet') { q('seCodeTxt').textContent = r.code; q('seCodeLink').href = r.url; q('seCode').classList.remove('hidden'); }
+        else { q('seLinkA').href = r.url; q('seLink').classList.remove('hidden'); }
+        if (w) { try { w.location.href = r.url; } catch (e) { /* Link bleibt */ } }
+        meld('seFMsg', r.art === 'geraet' ? 'Code auf der Seite des Herstellers bestätigen – danach geht es hier automatisch weiter.' : 'Im neuen Fenster anmelden, es danach schließen – hier geht es automatisch weiter. Kein Fenster? „Anmeldeseite öffnen“.');
+        abfragen(r.id);
+      });
+    };
+    q('seAbbr').onclick = () => { loginWeg(); meld('seFMsg', 'Anmeldung abgebrochen.', 'no'); };
+    q('seSpeichern').onclick = () => knopf(q('seSpeichern'), 'seGMsg', async () => {
+      meld('seGMsg', 'Speichere …');
+      const daten = werte();
+      let r = await api('/speichern', daten);
+      if (!r.ok && r.leer) {
+        if (!confirm(r.text)) { meld('seGMsg', 'Nicht gespeichert.', 'no'); return; }
+        daten.leerOk = true; r = await api('/speichern', daten);
+      }
+      if (!r.ok) { meld('seGMsg', '✗ ' + r.text, 'no'); return; }
+      if (!r.neustart) { meld('seGMsg', r.text, 'ok'); return; }
+      loginWeg(true); // auf dem neuen Server gibt es die Anmeldung nicht mehr
+      meld('seGMsg', r.text);
+      // Fund der Prüfung v2.44: bis der neue Server läuft, bleiben die Knöpfe gesperrt (ohne data-busy – das Fenster darf zu)
+      neustart = true; KNOEPFE.forEach((id) => { q(id).disabled = true; }); q('seMarke').disabled = true;
+      const frei = () => { neustart = false; KNOEPFE.forEach((id) => { q(id).disabled = id === 'seSpeichern' ? !(E && E.api) : false; }); q('seMarke').disabled = false; };
+      // Warten auf den Neustart ohne Sperre: das Fenster darf geschlossen werden (die App gleicht danach von selbst neu ab)
+      const vorher = E.gestartet, ab = Date.now();
+      (async () => {
+        for (;;) {
+          await new Promise((ok) => setTimeout(ok, 6000));
+          if (!offen()) return;
+          let n = null; try { n = await api(''); } catch (e) { /* startet gerade */ }
+          if (!offen()) return;
+          if (n && n.gestartet !== vorher) { frei(); await laden().catch(() => {}); if (offen()) meld('seGMsg', '✓ Gespeichert, der Server ist neu gestartet. Die App gleicht die Daten gleich neu ab.', 'ok'); try { sh.syncNow(); } catch (e) { /* ohne Bedeutung */ } return; }
+          if (Date.now() - ab > 8 * 60000) { frei(); meld('seGMsg', 'Der Neustart dauert ungewöhnlich lange – bitte später erneut öffnen.', 'no'); return; }
+          meld('seGMsg', 'Gespeichert – der Server startet neu … (' + Math.round((Date.now() - ab) / 1000) + ' s) – das Fenster darf geschlossen werden.');
+        }
+      })();
+    });
+    $('[data-x]', box).onclick = () => { if (!modalBusy(modal)) modal.classList.add('hidden'); };
+    laden().catch((e) => { if (offen()) meld('seGMsg', 'Laden fehlgeschlagen: ' + (e && e.message || e), 'no'); });
+  }
+
   function openMailDialog() {
     const m = state.ui.month, modal = $('#modal');
     const desk = !grobZeiger(), teilen = !desk && kannTeilen();
@@ -7270,7 +7542,7 @@ ${window.btDesktop ? `<div class="card form mlkarte" id="pcEinst">
 ${window.BT_SERVER && !window.btDesktop ? `<div class="card form mlkarte" id="srvEinst">
   <h3>⚙ Server-Einstellungen <span class="muted">– für alle Geräte</span></h3>
   <p class="muted small">Speicherort der Daten (WebDAV, z. B. MagentaCLOUD oder Nextcloud) und Fahrzeughersteller für den automatischen km-Stand. Nach dem Speichern startet der Server neu (1–3 Minuten).</p>
-  <div class="row"><a class="btn sm" id="srvEinstAuf" href="/einstellungen" style="text-decoration:none">⚙ Einstellungen öffnen …</a></div>
+  <div class="row"><button type="button" class="btn sm" id="srvEinstAuf">⚙ Speicherort und Fahrzeug …</button></div>
 </div>` : ''}
 <div class="card">
   <h3>Feiertage <span class="muted">– mit Schalter bestätigen (entspricht „x“)</span></h3>
@@ -7281,6 +7553,7 @@ ${window.BT_SERVER && !window.btDesktop ? `<div class="card form mlkarte" id="sr
     mailEditor($('#mlSt', main));
     if ($('#pdfOrt', main)) pdfOrtKarte($('#pdfOrt', main));
     // Windows-Programm (ab v2.41): Einstellungen (Speicher, Fahrzeug …) liegen im Programm, nicht in den Daten
+    if ($('#srvEinstAuf', main)) $('#srvEinstAuf', main).onclick = () => openSrvEinst();
     if ($('#pcEinstAuf', main)) $('#pcEinstAuf', main).onclick = () => { try { window.btDesktop.einstellungen(); } catch (e) { toast('Einstellungen nicht erreichbar.', true); } };
     { const vf = $('#mlStVon', main); vf.value = mailVon(); vf.onchange = () => {
         const v = vf.value.trim();

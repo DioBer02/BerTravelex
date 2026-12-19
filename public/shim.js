@@ -498,11 +498,13 @@ ${me.wach && !me.desktop ? `<p style="margin:0 0 6px">Nachtwache für den km-Sta
 <p style="margin:0 0 6px">${esc(me.renault.marke || 'Fahrzeug')}: ${me.renault.configured ? (st ? esc(st.msg) : 'eingerichtet, noch kein Abruf') : (me.renault.grund ? esc(me.renault.grund) : me.desktop ? 'nicht eingerichtet (Programm-Einstellungen)' : 'nicht eingerichtet (⚙ Einstellungen)')}</p>` : ''}
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
 <button data-a="sync" style="${BTN}">Jetzt abgleichen</button>${me && me.renault.configured ? `<button data-a="rn" style="${BTN}">km-Stand jetzt testen</button>` : ''}
-${me && !me.local && !me.desktop ? `<a href="/einstellungen" style="${BTN};text-decoration:none">⚙ Einstellungen</a><a href="/logout" style="${BTN};text-decoration:none">Abmelden</a>` : ''}<button data-a="x" style="${BTN};margin-left:auto">Schließen</button></div><p data-out style="margin:10px 0 0;color:#475569"></p>`;
+${me && !me.local && !me.desktop ? `<a href="/einstellungen" data-a="einst" style="${BTN};text-decoration:none">⚙ Einstellungen</a><a href="/logout" style="${BTN};text-decoration:none">Abmelden</a>` : ''}<button data-a="x" style="${BTN};margin-left:auto">Schließen</button></div><p data-out style="margin:10px 0 0;color:#475569"></p>`;
     ov.appendChild(box); document.body.appendChild(ov);
     const close = () => ov.remove();
     ov.onclick = (e) => { if (e.target === ov) close(); };
     box.querySelector('[data-a="x"]').onclick = close;
+    const ei = box.querySelector('[data-a="einst"]'); // in der App als Fenster öffnen (ab v2.44), sonst die Seite
+    if (ei) ei.onclick = (e) => { if (typeof window.btSrvEinst !== 'function') return; e.preventDefault(); close(); window.btSrvEinst(); };
     box.querySelector('[data-a="sync"]').onclick = () => { syncNow(); flushImages(); prefetchImages(); close(); };
     const rn = box.querySelector('[data-a="rn"]');
     if (rn) rn.onclick = async () => { const o = box.querySelector('[data-out]'); o.textContent = 'Frage ' + (me.renault.marke || 'den Hersteller') + ' …'; try { const r = await api('POST', '/api/renault/test', {}, { timeout: 90000 }); o.textContent = r.ok ? `Verbunden: ${r.km.toLocaleString('de-DE')} km` : r.msg; kick(300); } catch (e) { o.textContent = e.message; } };
@@ -513,12 +515,14 @@ ${me && !me.local && !me.desktop ? `<a href="/einstellungen" style="${BTN};text-
   // Knopf „km-Stand“: aktuellen Stand des Fahrzeugs als vorläufiges Tacho Ende von heute holen
   async function kmJetzt() { const r = await api('POST', '/api/renault/jetzt', {}, { timeout: 90000 }); kick(200); return r; }
   async function kalender(von, bis) { return api('GET', '/api/kalender/bereitschaft?von=' + encodeURIComponent(von) + '&bis=' + encodeURIComponent(bis), undefined, { timeout: 45000 }); }
+  // Server-Einstellungen (ab v2.43/2.44): GET /api/einst bzw. POST /api/einst/<pfad>; Prüfung des Fahrzeugs bis 90 s
+  async function einst(pfad, body) { return api(body === undefined ? 'GET' : 'POST', '/api/einst' + pfad, body, { timeout: /speichern/.test(pfad) ? 600000 : /fahrzeugTest|speicherTest/.test(pfad) ? 180000 : 40000 }); } // Server: Cloud-Prüfung bis ~80 s, Prüfen bis 90 s (+ Wiederholungen), Speichern = Prüfen + Render
   async function info() { return api('GET', '/api/me', undefined, { timeout: 8000 }); }
   // Zugangscode für die Desktop-Datei: neu = erzeugen (ersetzt den alten), sonst löschen
   async function kalSchluessel(neu) { return api(neu ? 'POST' : 'DELETE', '/api/kalender/schluessel', neu ? {} : undefined, { timeout: 20000 }); }
   // PDF für die E-Mail kurz auf dem Server bereitstellen (30 min) → Abholadresse für leoBerMail (ab v2.33)
   async function anhang(name, blob) { return api('POST', '/api/anhang?name=' + encodeURIComponent(name), blob, { type: 'application/pdf', timeout: 120000 }); }
-  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt, kalender, info, kalSchluessel, anhang };
+  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt, kalender, info, kalSchluessel, anhang, einst };
 
   // Zugang zum Verbindungs-Fenster auch über die Fußzeile der App („Automatisch … gespeichert“)
   document.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('#saved'); if (t) openPanel(); });
