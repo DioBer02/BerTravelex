@@ -19,6 +19,15 @@ const warte = (ms) => new Promise((r) => setTimeout(r, ms));
   const fehler = [];
   const fenster = async (app, re) => { for (let i = 0; i < 100; i++) { for (const w of app.windows()) if (re.test(w.url())) return w; await warte(200); } throw new Error('Fenster fehlt: ' + re); };
 
+  // nachgebaute Nextcloud: WebDAV nur unter /remote.php/dav/files/<benutzer>, die Startseite antwortet 405
+  const DAV = require('http').createServer((req, res) => {
+    const ok = req.headers.authorization === 'Basic ' + Buffer.from('nutzer@firma.test:geheim').toString('base64');
+    if (!req.url.startsWith('/remote.php/dav/files/nutzer%40firma.test')) { res.writeHead(405); return res.end(); }
+    if (!ok) { res.writeHead(401); return res.end(); }
+    res.writeHead(req.method === 'PROPFIND' ? 207 : 201, { 'Content-Type': 'application/xml' }); res.end('<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"/>');
+  });
+  await new Promise((r) => DAV.listen(0, '127.0.0.1', r));
+  const DAVURL = 'http://127.0.0.1:' + DAV.address().port;
   // ---------- 1. erster Start: Einrichtung
   let app = await starten();
   const einst = await fenster(app, /einstellungen\.html/);
@@ -59,6 +68,14 @@ const warte = (ms) => new Promise((r) => setTimeout(r, ms));
   const km = await seite.evaluate(() => window.BT_SHIM.kmJetzt());
   assert.ok(km && km.ok, 'km-Stand: ' + JSON.stringify(km));
   console.log('km-Stand per Knopf ✓', JSON.stringify(km).slice(0, 120));
+  // WebDAV-Adresse: nur die Startadresse eingetragen → Nextcloud-Pfad wird gefunden; falsches Passwort / kein WebDAV verständlich gemeldet
+  const gef = await app.evaluate((_e, u) => global.btTest.webdavFinden(u, 'nutzer@firma.test', 'geheim'), DAVURL);
+  assert.strictEqual(gef, DAVURL + '/remote.php/dav/files/nutzer%40firma.test');
+  const falsch = await app.evaluate((_e, u) => global.btTest.webdavFinden(u, 'nutzer@firma.test', 'nein').catch((x) => x.message), DAVURL);
+  assert.ok(/Passwort falsch/.test(falsch), falsch);
+  const keins = await app.evaluate((_e, u) => global.btTest.webdavFinden(u + '/irgendwo', 'nutzer@firma.test', 'geheim').catch((x) => x.message), DAVURL);
+  assert.ok(/kein WebDAV-Zugang \(Antwort 405\)/.test(keins), keins);
+  console.log('WebDAV-Adresse ergänzt, Fehler verständlich ✓');
   // Jahr anlegen (wie test/run.js), dann Stammdaten
   console.log('Jahr anlegen …');
   seite.evaluate(() => RKApp.newYear(2026)).catch(() => {}); await seite.click('.mact [data-y]', { timeout: 10000 }).catch((e) => console.log('kein Jahr-Dialog', e.message.split('\n')[0]));
@@ -142,7 +159,7 @@ const warte = (ms) => new Promise((r) => setTimeout(r, ms));
   console.log('Sperre eines anderen PCs → Beenden ✓');
   assert.ok(JSON.parse(fs.readFileSync(path.join(ORDNER, 'leoBerTravelex', 'programm-sperre.json'), 'utf8')).id === 'anderer', 'fremde Sperre bleibt');
 
-  R.srv.close();
+  R.srv.close(); DAV.close();
   if (fehler.length) throw new Error('Seitenfehler: ' + fehler.join(' | '));
   console.log('Rauchtest bestanden.');
   process.exit(0);
