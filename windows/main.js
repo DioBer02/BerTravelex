@@ -439,31 +439,8 @@ function pruefeEingabe(e) {
   if (out.geheim.kalender) { let u; try { u = new URL(out.geheim.kalender.replace(/^webcal:/i, 'https:')); } catch (x) { throw new Error('Kalender-Adresse ist ungültig.'); } if (u.protocol !== 'https:') throw new Error('Kalender-Adresse muss mit https:// oder webcal:// beginnen.'); }
   return out;
 }
-// WebDAV-Zugang finden: viele tragen nur die Startadresse der Cloud ein („https://cloud.firma.de“) – dann die üblichen
-// Nextcloud/ownCloud-Pfade versuchen. Ergebnis: funktionierende Adresse, sonst ein verständlicher Fehler.
-async function webdavFinden(url, user, pw) {
-  const auth = 'Basic ' + Buffer.from(user + ':' + pw).toString('base64');
-  const probe = async (u) => {
-    try {
-      const r = await fetch(u.replace(/\/+$/, '') + '/', { method: 'PROPFIND', headers: { Authorization: auth, Depth: '0', 'Content-Type': 'application/xml' }, body: '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>', signal: AbortSignal.timeout(20000) });
-      return r.status;
-    } catch (e) { return 0; }
-  };
-  const roh = url.replace(/\/+$/, '');
-  let st = await probe(roh);
-  if (st === 207) return roh;
-  const ohnePfad = (() => { try { return new URL(roh).pathname.replace(/\/+$/, '') === ''; } catch (e) { return false; } })();
-  if (ohnePfad) {
-    for (const k of ['/remote.php/dav/files/' + encodeURIComponent(user), '/remote.php/webdav']) {
-      const s2 = await probe(roh + k);
-      if (s2 === 207) return roh + k;
-      if (s2 === 401) st = 401;
-    }
-  }
-  if (st === 401) throw new Error('Benutzername oder Passwort falsch (bei Nextcloud/MagentaCLOUD mit Zwei-Faktor-Anmeldung ein App-Passwort anlegen).');
-  if (st === 0) throw new Error('Die Cloud ist nicht erreichbar – Adresse und Internetverbindung prüfen.');
-  throw new Error('Unter dieser Adresse ist kein WebDAV-Zugang (Antwort ' + st + '). Nextcloud: https://<server>/remote.php/dav/files/<benutzer> · MagentaCLOUD: https://magentacloud.de/remote.php/webdav');
-}
+// WebDAV-Zugang finden (ab v2.43 gemeinsam mit der Webversion in lib/webdav-finden.js)
+const webdavFinden = (...a) => require(path.join(SERVER_DIR, 'lib', 'webdav-finden.js')).webdavFinden(...a);
 async function speicherTesten(e, gefunden) {
   const s = e.speicher;
   if (s.art === 'ordner') {

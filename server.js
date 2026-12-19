@@ -17,7 +17,7 @@ const { laufzeit } = require('./lib/laufzeit');
 
 const env = process.env;
 // Falsch geschriebene Namen bei Render (z. B. „App_PASSWORD“, „ANTROPIC_API_KEY“) im Protokoll mit dem richtigen Namen melden
-const NAMEN = ['APP_PASSWORD', 'WEBDAV_URL', 'WEBDAV_USER', 'WEBDAV_PASSWORD', 'WEBDAV_DIR', 'ANTHROPIC_API_KEY', 'RENAULT_EMAIL', 'RENAULT_PASSWORD', 'RENAULT_VIN', 'RENAULT_COUNTRY', 'FAHRZEUG_MARKE', 'FAHRZEUG_EMAIL', 'FAHRZEUG_PASSWORT', 'FAHRZEUG_VIN', 'FAHRZEUG_LAND', 'FAHRZEUG_SCHLUESSEL', 'FAHRZEUG_CLIENT_ID', 'FAHRZEUG_CLIENT_SECRET', 'FAHRZEUG_TOKEN', 'CLAUDE_MODELL', 'CLAUDE_MODELL_SCHNELL', 'KALENDER_ICS_URL'];
+const NAMEN = ['APP_PASSWORD', 'WEBDAV_URL', 'WEBDAV_USER', 'WEBDAV_PASSWORD', 'WEBDAV_DIR', 'ANTHROPIC_API_KEY', 'RENAULT_EMAIL', 'RENAULT_PASSWORD', 'RENAULT_VIN', 'RENAULT_COUNTRY', 'FAHRZEUG_MARKE', 'FAHRZEUG_EMAIL', 'FAHRZEUG_PASSWORT', 'FAHRZEUG_VIN', 'FAHRZEUG_LAND', 'FAHRZEUG_SCHLUESSEL', 'FAHRZEUG_CLIENT_ID', 'FAHRZEUG_CLIENT_SECRET', 'FAHRZEUG_TOKEN', 'CLAUDE_MODELL', 'CLAUDE_MODELL_SCHNELL', 'KALENDER_ICS_URL', 'RENDER_API_KEY'];
 function abstand(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
@@ -200,7 +200,7 @@ const MARKE = () => fahrzeug.name(rnConf().marke);
 const rnFalsch = () => RN.badKey === credKey() && RN.badFalsch === true;
 const rnFehler = (e) => { if (e && e.badLogin) { RN.badKey = credKey(); RN.badCode = e.code; RN.badFalsch = e.falsch === true || e.code === 403042; } };
 const RN_FALSCH = () => `${MARKE()}: Zugangsdaten falsch – kein weiterer Anmeldeversuch, bis der Zugang ${DESK ? 'in den Programm-Einstellungen' : 'bei Render (FAHRZEUG_… / RENAULT_…)'} geändert ist.`;
-const RN_FEHLT = () => (fahrzeug.fehlt(rnConf())[0] === 'marke' ? `Unbekannter Fahrzeughersteller „${rnConf().marke}“ – FAHRZEUG_MARKE: ${fahrzeug.MARKEN_LISTE().map((m) => m.k).join(', ')}.` : DESK ? 'Der Fahrzeug-Zugang ist in den Programm-Einstellungen noch nicht eingetragen.' : 'Der Fahrzeug-Zugang (RENAULT_EMAIL / RENAULT_PASSWORD bzw. FAHRZEUG_…) ist bei Render noch nicht eingetragen.');
+const RN_FEHLT = () => (fahrzeug.fehlt(rnConf())[0] === 'marke' ? `Unbekannter Fahrzeughersteller „${rnConf().marke}“ – FAHRZEUG_MARKE: ${fahrzeug.MARKEN_LISTE().map((m) => m.k).join(', ')}.` : DESK ? 'Der Fahrzeug-Zugang ist in den Programm-Einstellungen noch nicht eingetragen.' : 'Der Fahrzeug-Zugang ist noch nicht eingetragen (App → Stammdaten → ⚙ Server-Einstellungen).');
 const credKey = () => crypto.createHash('sha256').update(fahrzeug.schluesselText(rnConf())).digest('hex').slice(0, 16);
 const deKm = (n) => Math.round(n).toLocaleString('de-DE');
 const hhmm = (d) => d.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
@@ -425,9 +425,14 @@ async function handle(req, res) {
     if (!loggedIn(req)) return redirect(res, '/login');
     return staticFile(res, 'index.html', { cache: 'no-cache' });
   }
+  if (p === '/fahrzeug/rueckruf' && m === 'GET' && !DESK) return rueckruf(req, res, u); // Browser-Anmeldung (Ford, Volvo …), Geheimnis = state
+  if (p === '/einstellungen' && m === 'GET' && !DESK) {
+    if (!loggedIn(req)) return redirect(res, '/login');
+    return staticFile(res, 'einstellungen.html', { cache: 'no-cache' });
+  }
   if (p === '/sw.js' || p === '/shim.js' || p.startsWith('/manifest')) return staticFile(res, p.slice(1), { cache: 'no-cache' });
   if (!p.startsWith('/api/')) {
-    if (/^\/[A-Za-z0-9_.-]+$/.test(p) && !['/index.html', '/login.html'].includes(p)) return staticFile(res, p.slice(1));
+    if (/^\/[A-Za-z0-9_.-]+$/.test(p) && !['/index.html', '/login.html', '/einstellungen.html'].includes(p)) return staticFile(res, p.slice(1));
     return send(res, 404, 'Nicht gefunden');
   }
   // ---- API (nur angemeldet) ----
@@ -583,16 +588,246 @@ async function handle(req, res) {
     KS.geladen = Date.now();
     return json(res, 200, { ok: true });
   }
-  if (p === '/api/renault/test' && m === 'POST') {
-    if (!rnConfigured()) return json(res, 200, { ok: false, msg: RN_FEHLT() });
-    if (RN.busy) return json(res, 200, { ok: false, msg: 'Ein Abruf läuft gerade.' });
-    if (rnFalsch()) return json(res, 200, { ok: false, msg: RN_FALSCH() });
-    RN.busy = true;
-    try { const r = await rnRead(); RN.badKey = null; RN.badCode = null; RN.badFalsch = false; setStatus(true, `${MARKE()} verbunden: aktuell ${deKm(r.km)} km (Test um ${hhmm(new Date())})` + (RN.hinweis ? ' – ' + RN.hinweis : ''), { km: r.km }); return json(res, 200, { ok: true, km: r.km, hinweis: RN.hinweis || undefined }); }
-    catch (e) { rnFehler(e); setStatus(false, e.message); return json(res, 200, { ok: false, msg: e.message }); }
-    finally { RN.busy = false; }
+  if (p === '/api/renault/test' && m === 'POST') return json(res, 200, await rnTest());
+  if (p.startsWith('/api/einst') && !DESK) return einstApi(req, res, p, m);
+  return json(res, 404, { error: 'Unbekannt', code: 'not_found' });
+}
+async function rnTest() {
+  if (!rnConfigured()) return { ok: false, msg: RN_FEHLT() };
+  if (RN.busy) return { ok: false, msg: 'Ein Abruf läuft gerade.' };
+  if (rnFalsch()) return { ok: false, msg: RN_FALSCH() };
+  RN.busy = true;
+  try { const r = await rnRead(); RN.badKey = null; RN.badCode = null; RN.badFalsch = false; setStatus(true, `${MARKE()} verbunden: aktuell ${deKm(r.km)} km (Test um ${hhmm(new Date())})` + (RN.hinweis ? ' – ' + RN.hinweis : ''), { km: r.km }); return { ok: true, km: r.km, hinweis: RN.hinweis || undefined }; }
+  catch (e) { rnFehler(e); setStatus(false, e.message); return { ok: false, msg: e.message }; }
+  finally { RN.busy = false; }
+}
+
+// ---------- Einstellungsseite der Webversion (ab v2.43, Wunsch des Nutzers: „Speicherort und Fahrzeug in der App eingeben“) ----------
+// Die Werte werden über die Render-API als Umgebungsvariablen des eigenen Dienstes gesetzt (lib/render-api.js), danach startet
+// der Dienst neu. Geheimnisse gehen nur hinein, nie heraus (nur „gesetzt“). Browser-Anmeldung: Rückruf /fahrzeug/rueckruf.
+const renderApi = require('./lib/render-api');
+const { webdavTesten } = require('./lib/webdav-finden');
+const GESTARTET = new Date().toISOString();
+const TEST = { laeuft: false, falsch: new Map(), cache: new Map() }; // „Verbindung prüfen“ mit neuem Zugang
+const LOGINS = new Map(); // id → { marke, clientId, conf, st, state, status: 'wartet'|'ok'|'fehler', text, code, url, token, at, ab }
+const herkunft = (req) => {
+  const h = String(req.headers.host || ''); // nur für die angezeigte/benutzte Rückruf-Adresse
+  return /^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(h) ? (secureReq(req) ? 'https://' : 'http://') + h : String(env.RENDER_EXTERNAL_URL || 'http://localhost').replace(/\/+$/, '');
+};
+const txt = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+function loginsAufraeumen() {
+  for (const [k, L] of LOGINS) if (Date.now() - L.at > 30 * 60000) { L.ab = true; LOGINS.delete(k); }
+  while (LOGINS.size > 10) { const k = LOGINS.keys().next().value; LOGINS.get(k).ab = true; LOGINS.delete(k); }
+}
+function einstSicht(req) {
+  const c = rnConf();
+  return {
+    api: renderApi.bereit(env), dienst: !!env.RENDER_SERVICE_ID, gestartet: GESTARTET, version: VERSION, rueckruf: herkunft(req) + '/fahrzeug/rueckruf',
+    speicher: { art: backend.kind, url: WEBDAV_STD(), benutzer: env.WEBDAV_USER || '', unterordner: env.WEBDAV_DIR || 'BerTravelex' },
+    fahrzeug: { marke: c.marke, email: c.email, vin: c.vin, land: c.country, clientId: c.clientId },
+    gesetzt: { webdav: !!env.WEBDAV_PASSWORD, passwort: !!c.password, schluessel: !!c.key, secret: !!c.clientSecret, token: !!c.token },
+    marken: fahrzeug.MARKEN_LISTE(), konfiguriert: rnConfigured(), status: store.get('odo/odo-status') || null,
+  };
+}
+// Neuer Fahrzeug-Zugang aus der Eingabe; nicht neu eingetippte Geheimnisse bleiben (nur bei gleicher Marke)
+function neuerZugang(e) {
+  const f = (e && e.fahrzeug) || {}, alt = rnConf();
+  const marke = txt(f.marke, 30).toLowerCase();
+  const mk = fahrzeug.marke(marke);
+  if (!mk) throw new Error('Bitte einen Fahrzeughersteller wählen.');
+  const gleich = marke === alt.marke;
+  const hat = (k) => mk.felder.includes(k);
+  // Fund der Prüfung v2.43: ein gespeichertes Geheimnis gehört zu seiner Kennung (E-Mail, Client-ID, VIN) – nie mit einer neuen kombinieren
+  const email = hat('email') ? txt(f.email, 200) : '', clientId = hat('clientId') ? txt(f.clientId, 200) : '', vin = txt(f.vin, 17).toUpperCase();
+  const kennung = { passwort: email.toLowerCase() === String(alt.email || '').toLowerCase(), secret: clientId === alt.clientId, schluessel: clientId === alt.clientId && (!hat('vin') || vin === alt.vin) };
+  const geh = (k, altWert) => { const v = e.geheim && e.geheim[k]; return v === null ? '' : typeof v === 'string' && v.trim() ? v.trim().slice(0, 4000) : gleich && kennung[k] ? altWert : ''; };
+  const c = { marke, email, password: hat('passwort') ? geh('passwort', alt.password) : '', vin,
+    country: /^[A-Z]{2}$/.test(txt(f.land, 2).toUpperCase()) ? txt(f.land, 2).toUpperCase() : 'DE', key: hat('schluessel') ? geh('schluessel', alt.key) : '',
+    clientId, clientSecret: hat('clientSecret') ? geh('secret', alt.clientSecret) : '', token: '' };
+  const L = e.login && LOGINS.get(String(e.login));
+  if (hat('token') && !e.fzAbmelden) {
+    if (L && L.status === 'ok' && L.marke === marke && L.clientId === c.clientId) c.token = L.token;
+    else if (gleich && c.clientId === alt.clientId) c.token = alt.token; // gleiche Anmeldung (erneuerte Tokens liegen in secrets.fz)
+  }
+  if (c.email && !emailOk(c.email)) throw new Error(mk.name + ': E-Mail-Adresse ist ungültig.');
+  if (c.vin && !/^[A-HJ-NPR-Z0-9]{17}$/.test(c.vin)) throw new Error(mk.name + ': die Fahrgestellnummer (VIN) hat 17 Zeichen (ohne I, O, Q) – oder leer lassen.');
+  if (c.clientId && !/^[\x21-\x7e]{4,200}$/.test(c.clientId)) throw new Error(mk.name + ': die Client-ID ist ungültig.');
+  if (hat('passwort') && c.email && !c.password) throw new Error(mk.name + ': bitte das Passwort ' + (gleich && alt.password ? 'für die geänderte E-Mail ' : '') + 'eintragen (oder die E-Mail leer lassen).');
+  if (hat('clientSecret') && c.clientId && !c.clientSecret) throw new Error(mk.name + ': bitte das Client-Secret ' + (gleich && alt.clientSecret ? 'für die geänderte Client-ID ' : '') + 'eintragen.');
+  if (hat('schluessel') && (c.clientId || c.vin) && !c.key) throw new Error(mk.name + ': bitte den API-Schlüssel ' + (gleich && alt.key ? 'für die geänderte Eingabe ' : '') + 'eintragen.');
+  return { c, mk, L };
+}
+function fahrzeugEnv(c, mk) {
+  const leer = !(c.email || c.password || c.key || c.clientId || c.clientSecret || c.token);
+  const w = { FAHRZEUG_MARKE: leer ? '' : c.marke, FAHRZEUG_EMAIL: c.email, FAHRZEUG_PASSWORT: c.password, FAHRZEUG_VIN: leer ? '' : c.vin, FAHRZEUG_LAND: !leer && mk.land && c.country !== 'DE' ? c.country : '',
+    FAHRZEUG_SCHLUESSEL: c.key, FAHRZEUG_CLIENT_ID: c.clientId, FAHRZEUG_CLIENT_SECRET: c.clientSecret, FAHRZEUG_TOKEN: c.token,
+    RENAULT_EMAIL: '', RENAULT_PASSWORD: '', RENAULT_VIN: '', RENAULT_COUNTRY: '' }; // alte Renault-Namen ablösen (FAHRZEUG_* gilt)
+  return w;
+}
+async function probeAbruf(L, conf, tok, hinweis) {
+  let neu = tok, km = null, fehler = '';
+  try {
+    const out = await Promise.race([fahrzeug.readOdometer(Object.assign({}, conf, { token: tok }), {}, { merken: async (c) => { if (c && c.tok) neu = JSON.stringify(c.tok); } }),
+      new Promise((_r, j) => setTimeout(() => j(new Error('keine Antwort (120 s)')), 120000))]);
+    km = out.km; if (out.cache && out.cache.tok) neu = JSON.stringify(out.cache.tok); if (out.cache && out.cache.hinweis) hinweis = hinweis || out.cache.hinweis;
+  } catch (x) { fehler = x && x.message ? x.message : String(x); }
+  if (L.ab) return;
+  const name = fahrzeug.name(L.marke);
+  Object.assign(L, { token: neu, status: 'ok', text: 'Angemeldet bei ' + name + (km != null ? ' – km-Stand ' + deKm(km) : '') + '.' + (fehler ? ' Der km-Stand ließ sich noch nicht abrufen: ' + fehler : '') + (hinweis ? ' ' + hinweis : '') + ' Bitte jetzt „Speichern“.' });
+  console.log('Einstellungen: Anmeldung bei ' + name + ' erfolgreich' + (fehler ? ' (Probe-Abruf: ' + fehler + ')' : ''));
+}
+async function rueckruf(req, res, u) {
+  const seite = (ok, text) => send(res, ok ? 200 : 400, `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>leoBerTravelex – Anmeldung</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:28px 20px;background:#f4f5f9;color:#1f2937}div{max-width:520px;margin:auto;background:#fff;border-radius:12px;padding:18px 20px;box-shadow:0 2px 10px rgba(30,41,59,.08)}a{display:inline-block;margin-top:12px;padding:9px 16px;border-radius:9px;background:#4338ca;color:#fff;text-decoration:none}</style></head><body><div><p>${ok ? '✓ ' : '✗ '}${esc(text)}</p><a href="/einstellungen">Zurück zu den Einstellungen</a></div></body></html>`, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Referrer-Policy': 'no-referrer' });
+  const state = String(u.searchParams.get('state') || '');
+  const L = [...LOGINS.values()].find((x) => x.state && x.state === state && x.status === 'wartet');
+  if (!L) return seite(false, 'Diese Anmeldung ist unbekannt oder abgelaufen – bitte in den Einstellungen erneut „Im Browser anmelden“.');
+  L.status = 'pruefen'; L.state = null; // ein zweiter Aufruf derselben Adresse (Neuladen) findet die Anmeldung nicht mehr
+  try {
+    L.text = 'Anmeldung bestätigt – km-Stand wird geprüft …';
+    const r = await fahrzeug.modul(L.marke).codeTausch(L.conf, herkunft(req) + u.pathname + u.search, L.st);
+    await probeAbruf(L, L.conf, r.token, r.hinweis || '');
+    if (L.ab || L.status !== 'ok') return seite(false, 'Die Anmeldung wurde in den Einstellungen abgebrochen.');
+    return seite(true, L.text.replace(' Bitte jetzt „Speichern“.', '') + ' Jetzt in den Einstellungen „Speichern“.');
+  } catch (x) { L.status = 'fehler'; L.text = x && x.message ? x.message : String(x); return seite(false, L.text); }
+}
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+async function einstApi(req, res, p, m) {
+  const fehler = (t, st = 200) => json(res, st, { ok: false, text: t });
+  if (p === '/api/einst' && m === 'GET') return json(res, 200, einstSicht(req));
+  if (m === 'POST' && String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase() !== 'application/json') return fehler('Nur JSON', 415);
+  if (p === '/api/einst/speicherTest' && m === 'POST') {
+    const e = await readJson(req, 16384); const s = e.speicher || {};
+    try {
+      const sp = speicherEingabe(s);
+      const r = await webdavTesten({ url: sp.url, user: sp.benutzer, password: sp.passwort, dir: sp.unterordner, id: 'web' });
+      return json(res, 200, { ok: true, url: r.url, vorhanden: r.vorhanden, text: 'WebDAV-Verbindung klappt' + (r.url !== sp.url ? ' (Adresse ergänzt: ' + r.url + ')' : '') + (r.vorhanden ? ' – dort liegen schon Daten von leoBerTravelex.' : ' – der Ordner ist noch leer.') });
+    } catch (x) { return fehler(x.message); }
+  }
+  if (p === '/api/einst/fahrzeugTest' && m === 'POST') {
+    const e = await readJson(req, 16384);
+    try {
+      const { c, mk, L } = neuerZugang(e);
+      const alt = rnConf();
+      if (fahrzeug.schluesselText(c) === fahrzeug.schluesselText(alt) && c.vin === alt.vin && c.country === alt.country && rnConfigured()) { const r = await rnTest(); return json(res, 200, r.ok ? { ok: true, text: 'Verbindung klappt: km-Stand ' + deKm(r.km) + (r.hinweis ? ' – ' + r.hinweis : '') + '.' } : { ok: false, text: r.msg }); }
+      if (mk.browser) return L && L.status === 'ok' && L.marke === c.marke && L.clientId === c.clientId ? json(res, 200, { ok: true, text: 'Die Anmeldung ist geprüft – bitte jetzt „Speichern“.' }) : fehler(c.token ? 'Bitte zuerst speichern.' : 'Bitte zuerst „Im Browser anmelden“.');
+      const fehlt = fahrzeug.fehlt(c); if (fehlt.length) return fehler('Bitte zuerst alle Felder für ' + mk.name + ' ausfüllen.');
+      // Fund der Prüfung v2.43: höchstens eine Prüfung gleichzeitig; abgelehnter Zugang wird nicht erneut gesendet (Kontosperre),
+      // Anmeldesperren der Module (cache.anmeldeSperre) gelten über einen Cache je Zugang im Arbeitsspeicher
+      if (TEST.laeuft) return fehler('Eine Prüfung läuft gerade – bitte kurz warten.');
+      const gleicherZugang = fahrzeug.schluesselText(c) === fahrzeug.schluesselText(alt);
+      if (gleicherZugang && rnFalsch()) return fehler(RN_FALSCH()); // nur VIN/Land geändert: bekannt falscher Zugang bleibt gesperrt
+      const tk = crypto.createHash('sha256').update(fahrzeug.schluesselText(c)).digest('hex');
+      if (gleicherZugang && !TEST.cache.has(tk)) { const slot = secrets.fz && secrets.fz[cacheKey()]; if (slot && slot.cache) TEST.cache.set(tk, JSON.parse(JSON.stringify(slot.cache))); } // Anmeldesperre des Betriebs gilt
+      if (TEST.falsch.has(tk)) return fehler(TEST.falsch.get(tk) + ' (Wird nicht erneut gesendet, bis die Eingabe geändert ist.)');
+      TEST.laeuft = true;
+      try {
+        const opts = { merken: async (cc) => { TEST.cache.set(tk, JSON.parse(JSON.stringify(cc || {}))); } };
+        const r = await Promise.race([fahrzeug.readOdometer(c, JSON.parse(JSON.stringify(TEST.cache.get(tk) || {})), opts), new Promise((_r, j) => setTimeout(() => j(new Error('Keine Antwort von ' + mk.name + ' (90 s).')), 90000))]);
+        return json(res, 200, { ok: true, text: 'Verbindung klappt: km-Stand ' + deKm(r.km) + '.' });
+      } catch (x) {
+        if (x && x.falsch) { TEST.falsch.set(tk, x.message); if (TEST.falsch.size > 50) TEST.falsch.delete(TEST.falsch.keys().next().value); }
+        throw x;
+      } finally { TEST.laeuft = false; if (TEST.cache.size > 20) TEST.cache.delete(TEST.cache.keys().next().value); }
+    } catch (x) { return fehler(x.message); }
+  }
+  if (p === '/api/einst/anmelden' && m === 'POST') {
+    const e = await readJson(req, 16384);
+    loginsAufraeumen();
+    let z; try { z = neuerZugang(Object.assign({}, e, { login: null, fzAbmelden: true })); } catch (x) { return fehler(x.message); }
+    const { c, mk } = z;
+    if (!mk.browser) return fehler(mk.name + ' braucht keine Anmeldung im Browser.');
+    if (mk.nurProgramm) return fehler('Die Anmeldung bei ' + mk.name + ' geht nur im Windows-Programm (die Hersteller-App leitet auf eine App-Adresse um, die ein Browser nicht öffnen kann).');
+    if (mk.felder.includes('clientId') && !c.clientId) return fehler(mk.name + ': bitte zuerst die Client-ID eintragen.');
+    if (mk.felder.includes('clientSecret') && !c.clientSecret) return fehler(mk.name + ': bitte zuerst das Client-Secret eintragen.');
+    const id = crypto.randomBytes(16).toString('hex'), mod = fahrzeug.modul(c.marke);
+    const L = { marke: c.marke, clientId: c.clientId, conf: c, status: 'wartet', text: '', at: Date.now(), ab: false };
+    try {
+      if (mk.browser === 'geraet') {
+        const st = await mod.geraetStart(c);
+        Object.assign(L, { code: st.userCode, url: st.url, text: 'Warte auf die Bestätigung im Browser …' });
+        LOGINS.set(id, L);
+        (async () => {
+          for (;;) {
+            await new Promise((r) => setTimeout(r, st.interval * 1000));
+            if (L.ab) return;
+            if (Date.now() > st.bis) { L.status = 'fehler'; L.text = 'Der Code ist abgelaufen – bitte noch einmal „Im Browser anmelden“.'; return; }
+            let r; try { r = await mod.geraetPruefen(c, st); } catch (x) { if (x && x.temporary) continue; L.status = 'fehler'; L.text = x.message; return; }
+            if (r.token) { L.status = 'pruefen'; L.text = 'Anmeldung bestätigt – km-Stand wird geprüft …'; return probeAbruf(L, c, r.token, ''); }
+          }
+        })().catch((x) => { L.status = 'fehler'; L.text = x.message; });
+        return json(res, 200, { ok: true, id, art: 'geraet', code: L.code, url: L.url });
+      }
+      const st = await mod.codeStart(c, herkunft(req) + '/fahrzeug/rueckruf');
+      if (st.abfangen) return fehler('Die Anmeldung bei ' + mk.name + ' geht nur im Windows-Programm.');
+      Object.assign(L, { st, state: st.zustand.state, url: st.url, text: 'Warte auf die Anmeldung im Browser …' });
+      LOGINS.set(id, L);
+      return json(res, 200, { ok: true, id, art: 'code', url: st.url });
+    } catch (x) { return fehler(x.message); }
+  }
+  const lm = /^\/api\/einst\/anmelden\/([0-9a-f]{32})(\/abbrechen)?$/.exec(p);
+  if (lm) {
+    const L = LOGINS.get(lm[1]);
+    if (!L) return json(res, 200, { status: 'fehler', text: 'Anmeldung abgelaufen – bitte erneut.' });
+    if (lm[2] && m === 'POST') { L.ab = true; LOGINS.delete(lm[1]); return json(res, 200, { ok: true }); }
+    if (m === 'GET') return json(res, 200, { status: L.status, text: L.text, code: L.code || undefined });
+  }
+  if (p === '/api/einst/speichern' && m === 'POST') {
+    const e = await readJson(req, 16384);
+    if (!renderApi.bereit(env)) return fehler('Zum Speichern braucht der Server einmalig einen Render-API-Schlüssel (RENDER_API_KEY) – siehe Hinweis oben.');
+    const werte = {};
+    let ist;
+    try {
+      const { c, mk } = neuerZugang(e);
+      const alt = rnConf();
+      const fehlt = fahrzeug.fehlt(c).filter((k) => k !== 'token');
+      if ((c.email || c.password || c.key || c.clientId || c.clientSecret || c.token) && fehlt.length) throw new Error(mk.name + ': bitte alle Felder ausfüllen (oder alle leer lassen).');
+      let speicherNeu = false;
+      if (e.speicher) {
+        const sp = speicherEingabe(e.speicher);
+        const neu = sp.url !== WEBDAV_STD() || sp.benutzer !== (env.WEBDAV_USER || '') || sp.unterordner !== (env.WEBDAV_DIR || 'BerTravelex') || sp.passwort !== (env.WEBDAV_PASSWORD || '') || backend.kind !== 'webdav';
+        if (neu) {
+          speicherNeu = true;
+          const r = await webdavTesten({ url: sp.url, user: sp.benutzer, password: sp.passwort, dir: sp.unterordner, id: 'web' });
+          const hierDaten = [...store.cols.entries()].some(([n, c]) => c && c.docs && Object.keys(c.docs).some((id) => !(n === 'odo' && id === 'odo-status'))); // Daten des laufenden Servers (nicht nur der Status)
+          if (!r.vorhanden && hierDaten && !e.leerOk) return json(res, 200, { ok: false, leer: true, text: 'Im neuen Speicher liegen noch keine Daten. Nach dem Umstellen startet die App dort leer – deine bisherigen Daten bleiben im alten Speicher. Wirklich umstellen?' });
+          Object.assign(werte, { WEBDAV_URL: r.url, WEBDAV_USER: sp.benutzer, WEBDAV_PASSWORD: sp.passwort, WEBDAV_DIR: sp.unterordner });
+        }
+      }
+      // Fund der Prüfung v2.43: der aktuelle (erneuerte) Token liegt in secrets.fz des alten Speichers – beim Speicherwechsel mitnehmen
+      if (speicherNeu && c.token && c.token === alt.token && tokenMarke()) {
+        const ck = cacheKey(); await fzNeuLesen(ck).catch(() => {});
+        const slot = secrets.fz && secrets.fz[ck];
+        if (slot && slot.cache && slot.cache.tok) c.token = JSON.stringify(slot.cache.tok);
+      }
+      Object.assign(werte, fahrzeugEnv(c, mk));
+      // Fund der Prüfung v2.43: ohne Speicheränderung gilt der laufende Speicher – ein bei Render liegender, nie aktivierter
+      // Wechsel (Neustart scheiterte) würde sonst beim nächsten Deploy unbemerkt aktiv
+      if (!speicherNeu) for (const k of ['WEBDAV_URL', 'WEBDAV_USER', 'WEBDAV_PASSWORD', 'WEBDAV_DIR']) werte[k] = env[k] || '';
+      ist = await renderApi.lesen(env); // mit den Werten bei Render vergleichen (nicht mit dieser Instanz: Teilfehler, zweites Speichern)
+    } catch (x) { return fehler(x.message); }
+    const offen = Object.keys(werte).some((k) => (ist[k] || '') !== (env[k] || '')); // bei Render schon anders als hier → Neustart nötig
+    for (const k of Object.keys(werte)) if ((ist[k] || '') === (werte[k] || '')) delete werte[k];
+    if (!Object.keys(werte).length && !offen) return json(res, 200, { ok: true, neustart: false, text: 'Keine Änderung.' });
+    try { await renderApi.setzen(env, werte); await renderApi.neuStarten(env); }
+    catch (x) { return fehler(x.message + ' (Teilweise gespeichert? Dann bitte erneut speichern.)'); }
+    if (e.login) { const L = LOGINS.get(String(e.login)); if (L) { L.ab = true; LOGINS.delete(String(e.login)); } }
+    console.log('Einstellungen geändert (' + Object.keys(werte).join(', ') + ') – Neustart über Render ausgelöst');
+    return json(res, 200, { ok: true, neustart: true, text: 'Gespeichert – der Server startet neu (ca. 1–3 Minuten).' });
   }
   return json(res, 404, { error: 'Unbekannt', code: 'not_found' });
+}
+const WEBDAV_STD = () => (env.WEBDAV_URL || 'https://magentacloud.de/remote.php/webdav').replace(/\/+$/, ''); // wie lib/backend.js
+function speicherEingabe(s) {
+  const url = txt(s.url, 500).replace(/\/+$/, ''), benutzer = txt(s.benutzer, 200), unterordner = txt(s.unterordner, 120).replace(/^[\\/]+|[\\/]+$/g, '') || 'BerTravelex';
+  let u; try { u = new URL(url); } catch (x) { throw new Error('WebDAV-Adresse ist ungültig.'); }
+  if (!(u.protocol === 'https:' || (u.protocol === 'http:' && env.BT_TEST_HTTP === '1' && !PROD))) throw new Error('WebDAV-Adresse muss mit https:// beginnen.');
+  if (!benutzer) throw new Error('Bitte den WebDAV-Benutzernamen eintragen.');
+  if (/[\\]|\.\./.test(unterordner)) throw new Error('Unterordner ungültig.');
+  const gleicherZugang = benutzer === (env.WEBDAV_USER || '') && url === WEBDAV_STD();
+  const passwort = typeof s.passwort === 'string' && s.passwort ? s.passwort.slice(0, 1000) : gleicherZugang ? (env.WEBDAV_PASSWORD || '') : '';
+  if (!passwort) throw new Error('Bitte das WebDAV-Passwort eintragen.');
+  return { url, benutzer, unterordner, passwort };
 }
 
 // Antwort des Bereitschafts-Abgleichs (App und Desktop-Datei)

@@ -96,7 +96,7 @@ const fz = require('../lib/fahrzeug');
     const l = fz.MARKEN_LISTE();
     assert.deepStrictEqual(l.map((x) => x.k), ['renault', 'skoda', 'bmw', 'ford', 'volvo', 'toyota', 'lexus', 'mercedes', 'opel', 'peugeot', 'citroen', 'ds']);
     for (const x of l) {
-      assert.deepStrictEqual(Object.keys(x).sort(), ['beta', 'browser', 'felder', 'hinweis', 'k', 'land', 'name'].sort());
+      assert.deepStrictEqual(Object.keys(x).sort(), ['beta', 'browser', 'felder', 'hinweis', 'k', 'land', 'name', 'nurProgramm'].sort());
       assert.strictEqual(typeof x.name, 'string'); assert.strictEqual(typeof x.beta, 'boolean'); assert.ok(Array.isArray(x.felder) && x.felder.length);
       assert.ok(x.browser === null || x.browser === 'geraet' || x.browser === 'code'); assert.strictEqual(typeof x.land, 'boolean'); assert.strictEqual(typeof x.hinweis, 'string');
       assert.ok(fz.modul(x.k) && typeof fz.modul(x.k).readOdometer === 'function', 'Modul ' + x.k);

@@ -2746,6 +2746,11 @@ ${window.btDesktop ? `<div class="card form mlkarte" id="pcEinst">
   <p class="muted small">Speicherort der Daten (Ordner z. B. von Google Drive, OneDrive, Dropbox oder WebDAV), Fahrzeughersteller für den km-Stand, Kalender und Belegleser werden im Programm eingestellt.</p>
   <div class="row"><button type="button" class="btn sm" id="pcEinstAuf">⚙ Programm-Einstellungen …</button></div>
 </div>` : ''}
+${window.BT_SERVER && !window.btDesktop ? `<div class="card form mlkarte" id="srvEinst">
+  <h3>⚙ Server-Einstellungen <span class="muted">– für alle Geräte</span></h3>
+  <p class="muted small">Speicherort der Daten (WebDAV, z. B. MagentaCLOUD oder Nextcloud) und Fahrzeughersteller für den automatischen km-Stand. Nach dem Speichern startet der Server neu (1–3 Minuten).</p>
+  <div class="row"><a class="btn sm" id="srvEinstAuf" href="/einstellungen" style="text-decoration:none">⚙ Einstellungen öffnen …</a></div>
+</div>` : ''}
 <div class="card">
   <h3>Feiertage <span class="muted">– mit Schalter bestätigen (entspricht „x“)</span></h3>
   <table class="hol"><thead><tr><th>Datum</th><th>Feiertag</th><th>Eintrag in der Abrechnung</th><th class="c">aktiv</th></tr></thead><tbody>${hol}</tbody></table>

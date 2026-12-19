@@ -13,7 +13,7 @@ execFileSync('npm', ['run', 'build'], { stdio: 'inherit', cwd: WURZEL, shell: pr
 const DIST = path.join(HIER, 'dist'), QUELLE = path.join(DIST, 'win-unpacked');
 fs.rmSync(QUELLE, { recursive: true, force: true });
 execFileSync('npx', ['electron-builder', '--win', 'dir', '--x64', '-c.extraMetadata.version=' + version], { stdio: 'inherit', cwd: HIER, shell: process.platform === 'win32' });
-for (const f of ['leoBerTravelex.exe', 'resources/app.asar', 'resources/server/server.js', 'resources/server/lib/backend.js', 'resources/server/lib/fahrzeug.js', 'resources/server/lib/marken/gemeinsam.js', 'resources/server/lib/marken/mercedes.js', 'resources/server/src/ical.js', 'resources/server/public/index.html', 'resources/server/package.json'])
+for (const f of ['leoBerTravelex.exe', 'resources/app.asar', 'resources/server/server.js', 'resources/server/lib/backend.js', 'resources/server/lib/fahrzeug.js', 'resources/server/lib/webdav-finden.js', 'resources/server/lib/marken/gemeinsam.js', 'resources/server/lib/marken/mercedes.js', 'resources/server/src/ical.js', 'resources/server/public/index.html', 'resources/server/package.json'])
   if (!fs.existsSync(path.join(QUELLE, f))) throw new Error('Fehlt im Programm: ' + f);
 // Nur für WebGPU (benutzt die App nicht) – spart ~10 MB im Setup; GitHub nimmt Dateien bis 100 MB an
 for (const f of ['dxcompiler.dll', 'dxil.dll']) fs.rmSync(path.join(QUELLE, f), { force: true });
