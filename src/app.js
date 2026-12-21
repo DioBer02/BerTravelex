@@ -3573,7 +3573,11 @@ ${bsGruppe()}
     const unten = new Date(Date.parse(ab + 'T00:00:00Z') - 60 * 864e5).toISOString().slice(0, 10);
     gkLaeuft.an = true;
     try {
-      const st = await gkStatus(!!sofort); if (!st || !st.verbunden) return 'ohne';
+      const st = await gkStatus(!!sofort);
+      if (st && st.abgelaufen && state.ui.gkGestoert !== st.abGrund) { // einmal je Grund melden (Fund der Prüfung v2.50: sonst endete die Automatik still)
+        state.ui.gkGestoert = st.abGrund; toast('🏖 Google-Kalender: Verbindung gestört – bitte unter Import/Export → „Urlaub → Google-Kalender“ prüfen.', true);
+      }
+      if (!st || !st.verbunden) return 'ohne';
       // unmittelbar vorher mit dem Server abgleichen: ein Gerät mit altem Stand würde sonst frische Termine eines anderen Geräts
       // löschen bzw. gelöschte wieder anlegen (Fund der Prüfung v2.49); offene eigene Änderungen müssen erst gesendet sein
       if (sh.syncNow) { try { await sh.syncNow(); } catch (e) { return 'warten'; } }
@@ -3586,10 +3590,11 @@ ${bsGruppe()}
       const zul = Date.parse((state.ui && state.ui.gkZuletzt) || '') || 0;
       if (!sofort && hash === state.ui.gkHash && Date.now() - zul < GK_MS) return 'gleich';
       let r; try { r = await sh.google('/urlaub', { ab, bis, tage, titel }); } catch (e) { r = { ok: false, msg: (e && e.message) || 'Google nicht erreichbar' }; }
+      if (r && !r.ok && r.laeuft) return 'laeuft';
       state.ui.gkZuletzt = new Date().toISOString();
       if (!r || !r.ok) {
         state.ui.gkFehler = (r && (r.msg || r.text)) || 'Abgleich fehlgeschlagen.'; delete state.ui.gkHash;
-        if (r && (r.code === 'nicht_verbunden' || r.art === 'abgemeldet')) gkStatus(true);
+        if (r && (r.code === 'nicht_verbunden' || (r.art && r.art !== 'fehler'))) gkStatus(true);
         gkInfo(); return 'fehler';
       }
       delete state.ui.gkFehler; state.ui.gkHash = hash;
@@ -3603,84 +3608,94 @@ ${bsGruppe()}
     return `${zt ? `Zuletzt abgeglichen: ${esc(zt)}` : 'Auf diesem Gerät noch nicht abgeglichen.'}${f ? ` · <span class="gkerr">⚠ ${esc(f)}</span>` : ''}`;
   }
   function gkInfo() { const el = $('#gkInfo'); if (el) el.innerHTML = gkInfoText(); }
-  // Fenster „Urlaub → Google-Kalender“
+  // Fenster „Urlaub → Google-Kalender“ (ab v2.50 über ein Google-Skript im Konto des Nutzers, Wunsch: „direkt im Programm einstellen“)
   async function openGkal() {
-    const sh = window.BT_SHIM; if (!sh || !sh.google) { toast('Nur in der eigenen App mit Server möglich.', true); return; }
+    const sh = window.BT_SHIM; if (!sh || !sh.google || window.btDesktop) { toast('Nur in der eigenen App (Webversion) möglich.', true); return; }
     const modal = $('#modal');
     if (!modal.classList.contains('hidden') && modalBusy(modal)) { toast('Bitte warten, bis der laufende Vorgang fertig ist.', true); return; }
     modal.innerHTML = `<div class="mbox sebox gkbox" data-art="gkal"><h2>🏖 Urlaub → Google-Kalender</h2><div id="gkInhalt"><p class="muted">wird geladen …</p></div><div class="mact"><button class="btn ghost" data-x>Schließen</button></div></div>`;
     modal.classList.remove('hidden');
     const box = $('.gkbox', modal), inh = $('#gkInhalt', box);
-    let poll = 0, zu = false, warteNeu = null;
+    let zu = false, code = '';
     const offen = () => !zu && box.isConnected && !modal.classList.contains('hidden');
-    const wacht = new MutationObserver(() => { if (!offen()) { zu = true; clearTimeout(poll); wacht.disconnect(); } });
+    const wacht = new MutationObserver(() => { if (!offen()) { zu = true; wacht.disconnect(); } });
     wacht.observe(modal, { attributes: true, attributeFilter: ['class'], childList: true });
-    $('[data-x]', box).onclick = () => modal.classList.add('hidden');
+    $('[data-x]', box).onclick = () => { if (!modalBusy(box)) modal.classList.add('hidden'); };
     const meld = (text, art) => { const m = $('#gkMsg', box); if (m) { m.textContent = text || ''; m.className = 'semsg' + (text ? ' ' + (art || 'lauf') : ''); } };
-    const anleitung = (st) => `<details class="gkanl"${st.moeglich ? '' : ' open'}><summary>Einmalig bei Google einrichten (ca. 10 Minuten)</summary><ol>
-<li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud Console</a> mit dem Google-Konto öffnen, dem der Kalender „${esc(st.name)}“ gehört → neues Projekt anlegen (Name z. B. „leoBerTravelex“).</li>
-<li><b>APIs &amp; Dienste → Bibliothek</b> → „Google Calendar API“ → <b>Aktivieren</b>.</li>
-<li><b>Google Auth Platform</b> (bzw. „OAuth-Zustimmungsbildschirm“) → <b>Erste Schritte</b>: App-Name, eigene E-Mail, Zielgruppe <b>Extern</b> → Erstellen.</li>
-<li>Unter <b>Zielgruppe</b> auf <b>App veröffentlichen</b> („In Produktion“) – sonst läuft die Anmeldung nach 7 Tagen ab. Eine Prüfung durch Google ist nicht nötig; beim Verbinden erscheint dann „Google hat diese App nicht überprüft“ → <b>Erweitert</b> → <b>Weiter</b>.</li>
-<li><b>Clients</b> → <b>Client erstellen</b> → Anwendungstyp <b>Webanwendung</b> → bei <b>Autorisierte Weiterleitungs-URIs</b> diese Adresse eintragen:<div class="seurlz"><span class="seurl" id="gkRueck">${esc(st.rueckruf)}</span><button type="button" class="btn sm ghost" id="gkKopie">Kopieren</button></div></li>
-<li>Client-ID und Clientschlüssel (Secret) hier eintragen → <b>Speichern</b>. Danach <b>Mit Google verbinden</b>.</li></ol></details>`;
-    const zugangForm = (st) => `<div class="grp seform"><div class="gl">🔑 Google-Zugang (Client)</div>
-${st.api ? '' : '<p class="sehinw">Zum Speichern braucht der Server einmalig den Render-API-Schlüssel – siehe Stammdaten → „⚙ Server-Einstellungen“.</p>'}
-<label for="gkId">Client-ID</label><input id="gkId" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="….apps.googleusercontent.com" value="${esc(st.clientId || '')}">
-<label for="gkSec">Clientschlüssel (Secret) ${st.secretGesetzt ? '<span class="segesetzt">✓ gespeichert</span>' : ''}</label><input id="gkSec" type="password" autocomplete="new-password" placeholder="${st.secretGesetzt ? 'unverändert' : ''}">
-<div class="row"><button type="button" class="btn sm primary" id="gkZSp"${st.api ? '' : ' disabled'}>Speichern und neu starten</button>${st.moeglich ? '<button type="button" class="btn sm ghost seweg" id="gkZWeg">Zugang entfernen</button>' : ''}</div></div>`;
+    const einrichten = (st) => `<div class="grp"><div class="gl">${st.abgelaufen ? '⚠ Verbindung gestört' : 'Einmalig einrichten (ca. 3 Minuten, am besten am PC)'}</div>
+${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwortet nicht mehr richtig.')}</p><p class="muted small">Wurde in Google nur die Bereitstellung geändert (z. B. „Zugriff: Jeder“), genügt „Erneut prüfen“. Sonst das Skript wie unten neu einrichten.</p><div class="row"><button type="button" class="btn sm" id="gkNeu">Erneut prüfen</button></div>` : ''}
+<p class="muted small">Google erlaubt keine Anmeldung mit E-Mail und Passwort für den Kalender. Stattdessen legen Sie mit Ihrem Google-Konto ein kleines Skript an, über das die App die Urlaubstermine einträgt – ohne Google Cloud Console.</p>
+<ol class="gkschr">
+<li><b>Skript kopieren:</b> <button type="button" class="btn sm primary" id="gkKopie">📋 Skript kopieren</button><details class="gkcode"><summary>Code anzeigen</summary><textarea id="gkCode" readonly rows="8" spellcheck="false" aria-label="Code des Google-Skripts"></textarea></details></li>
+<li><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener"><b>Google Apps Script öffnen</b></a> und mit dem Google-Konto anmelden, in dem der Kalender „${esc(st.name)}“ liegt – es öffnet sich ein neues Projekt.</li>
+<li>Im Editor den vorhandenen Text ganz löschen (Strg+A, Entf), das Skript einfügen (Strg+V) und <b>💾 Speichern</b>.</li>
+<li>Oben rechts <b>Bereitstellen</b> → <b>Neue Bereitstellung</b> → beim Zahnrad ⚙ neben „Typ auswählen“ <b>Web-App</b>. „Ausführen als“: <b>Ich</b>, „Zugriff“: <b>Jeder</b> → <b>Bereitstellen</b>.</li>
+<li><b>Zugriff autorisieren</b> → Ihr Google-Konto wählen. Bei „Google hat diese App nicht überprüft“ auf <b>Erweitert</b> → <b>… öffnen (unsicher)</b> → <b>Zulassen</b>. Es ist Ihr eigenes Skript – die Warnung kommt nur, weil Google es nicht geprüft hat.</li>
+<li>Die angezeigte <b>Web-App-URL</b> kopieren (endet auf „/exec“) und hier einfügen:</li></ol>
+<label for="gkUrl">Web-App-URL</label><input id="gkUrl" type="url" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://script.google.com/macros/s/…/exec">
+<div class="row"><button type="button" class="btn primary" id="gkVerb">Verbinden</button></div></div>
+<div class="semsg" id="gkMsg" aria-live="polite"></div>`;
     const zeichne = async (neu) => {
       const st = await gkStatus(neu !== false);
       if (!offen()) return;
       if (!st) { inh.innerHTML = '<p class="sehinw">Server nicht erreichbar – bitte später erneut.</p>'; return; }
-      let lang = false;
-      if (warteNeu && st.gestartet === warteNeu.alt) {
-        if (Date.now() - warteNeu.ab < 8 * 60e3) { inh.innerHTML = '<p class="muted">Der Server startet neu … (ca. 1–3 Minuten)</p>'; poll = setTimeout(() => zeichne(), 6000); return; }
-        lang = true;
-      } else if (warteNeu && sh.syncNow) sh.syncNow().catch(() => {});
-      warteNeu = null;
       const intro = `<p class="muted">Tage mit Reiseanlass „Urlaub“ werden automatisch als ganztägige Termine in den Google-Kalender „${esc(st.kalender || st.name)}“ eingetragen (zusammenhängende Tage als ein Termin) – ab dem laufenden Abrechnungsmonat. Wird der Urlaub hier gelöscht oder geändert, passt die App ihre Termine an. Andere Termine im Kalender werden nie verändert.</p>`;
-      if (!st.moeglich) { inh.innerHTML = intro + anleitung(st) + zugangForm(st) + '<div class="semsg" id="gkMsg" aria-live="polite"></div>'; verdrahte(st); if (lang) meld('Der Neustart dauert ungewöhnlich lange – bitte bei Render nachsehen oder später erneut öffnen.', 'no'); return; }
       if (!st.verbunden) {
-        inh.innerHTML = intro + `<div class="grp"><div class="gl">Google-Konto</div><p>${st.abgelaufen ? '⚠ Die Google-Anmeldung ist abgelaufen oder wurde widerrufen – bitte erneut verbinden.' : st.anderer ? 'Die gespeicherte Anmeldung gehört zu einem anderen Google-Client – bitte neu verbinden.' : 'Noch nicht verbunden.'}</p><div class="row"><button type="button" class="btn primary" id="gkVerb">Mit Google verbinden</button></div><p class="muted small">Es öffnet sich die Anmeldeseite von Google. Bitte das Konto wählen, dem der Kalender „${esc(st.name)}“ gehört, und beide Erlaubnisse bestätigen.</p></div><div class="semsg" id="gkMsg" aria-live="polite"></div>` + anleitung(st) + zugangForm(st);
-        verdrahte(st); return;
+        inh.innerHTML = intro + einrichten(st);
+        verdrahte(st);
+        const r = await sh.google('/skript', {}).catch(() => null); // Code vorab holen: Kopieren klappt dann noch im Klick
+        if (r && r.ok && typeof r.code === 'string') { code = r.code; const ta = $('#gkCode', box); if (ta) ta.value = code; }
+        return;
       }
       inh.innerHTML = intro + `<div class="grp"><div class="gl">✓ Verbunden</div><p>Kalender „<b>${esc(st.kalender)}</b>“${st.seit ? ` · seit ${esc(new Date(st.seit).toLocaleDateString('de-DE'))}` : ''}</p>
 <label class="chk"><input type="checkbox" id="gkAuto"${gkAus() ? '' : ' checked'}> Urlaubstage automatisch eintragen (gilt für alle Geräte)</label>
 <label for="gkTit">Titel der Termine</label><input id="gkTit" class="in2" type="text" maxlength="80" value="${esc(gkTitel())}" placeholder="Urlaub">
 <p class="muted small" id="gkInfo">${gkInfoText()}</p>
-<div class="row"><button type="button" class="btn sm primary" id="gkJetzt">Jetzt abgleichen</button><button type="button" class="btn sm ghost seweg" id="gkTrenn">Verbindung trennen</button></div></div><div class="semsg" id="gkMsg" aria-live="polite"></div>
-<details class="gkanl"><summary>Google-Zugang ändern</summary>${zugangForm(st)}</details>`;
+<div class="row"><button type="button" class="btn sm primary" id="gkJetzt">Jetzt abgleichen</button><button type="button" class="btn sm ghost seweg" id="gkTrenn">Verbindung trennen</button></div></div><div class="semsg" id="gkMsg" aria-live="polite"></div>`;
       verdrahte(st);
     };
     const knopf = async (b, fn) => { if (!b || b.dataset.busy) return; b.dataset.busy = '1'; b.disabled = true; try { await fn(); } finally { delete b.dataset.busy; if (b.isConnected) b.disabled = false; } };
+    const verbunden = (r) => {
+      toast('✓ ' + (r.text || 'Mit Google-Kalender verbunden.')); gkSt = null; state.ui.gkHash = null; delete state.ui.gkFehler; delete state.ui.gkGestoert;
+      if (!offen()) { gkBald(); return; } // Fenster inzwischen zu: trotzdem bald abgleichen
+      zeichne(true).then(() => gkLauf(true)).then(() => offen() && gkInfo());
+    };
+    // Verbinden/Erneut prüfen: Zeitlimit/Funkloch heißt nicht „gescheitert“ – Stand vom Server nachfragen
+    const verbindenSenden = async (daten) => {
+      const r = await sh.google('/verbinden', daten).catch(e => ({ ok: false, text: e.message, netz: true }));
+      if (r && !r.ok && r.netz) { const s2 = await gkStatus(true); if (s2 && s2.verbunden) return { ok: true, text: `Verbunden mit dem Google-Kalender „${s2.kalender}“.` }; }
+      return r;
+    };
     const verdrahte = (st) => {
-      const k = $('#gkKopie', box); if (k) k.onclick = () => { try { navigator.clipboard.writeText(st.rueckruf); meld('Adresse kopiert.', 'ok'); } catch (e) { meld('Bitte die Adresse von Hand kopieren.', 'no'); } };
-      const zs = $('#gkZSp', box); if (zs) zs.onclick = () => knopf(zs, async () => {
-        meld('Wird gespeichert …');
-        const daten = { clientId: $('#gkId', box).value.trim(), clientSecret: $('#gkSec', box).value };
-        let r = await sh.google('/zugang', daten).catch(e => ({ ok: false, text: e.message }));
-        if (!offen()) return;
-        if (!r.ok && r.ausstehend) { if (!(await askConfirm(r.text, 'Überschreiben'))) { meld('Nicht gespeichert.', 'no'); return; } r = await sh.google('/zugang', Object.assign({ ausstehendOk: true }, daten)).catch(e => ({ ok: false, text: e.message })); if (!offen()) return; }
-        if (!r.ok) { meld(r.text || 'Fehler', 'no'); return; }
-        meld(r.text, 'ok'); if (r.neustart) { warteNeu = { alt: r.gestartet, ab: Date.now() }; clearTimeout(poll); poll = setTimeout(() => zeichne(), 8000); }
-      });
-      const zw = $('#gkZWeg', box); if (zw) zw.onclick = () => knopf(zw, async () => {
-        if (!(await askConfirm('Google-Zugang (Client-ID/Secret) entfernen? Die App trägt dann keinen Urlaub mehr ein.', 'Entfernen'))) return;
-        const r = await sh.google('/zugang', { clientId: '', clientSecret: '' }).catch(e => ({ ok: false, text: e.message }));
-        if (!offen()) return; if (!r.ok) { meld(r.text, 'no'); return; }
-        meld(r.text, 'ok'); if (r.neustart) { warteNeu = { alt: r.gestartet, ab: Date.now() }; clearTimeout(poll); poll = setTimeout(() => zeichne(), 8000); }
-      });
+      const k = $('#gkKopie', box); if (k) k.onclick = async () => {
+        const zeigen = () => { const d = $('.gkcode', box), ta = $('#gkCode', box); if (d) d.open = true; if (ta) { ta.value = code; ta.readOnly = false; ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); ta.readOnly = true; } };
+        if (!code) { // erst laden: danach ist der Klick „verbraucht“ (iPhone) – zweites Tippen kopiert
+          const r = await sh.google('/skript', {}).catch(() => null); if (!offen()) return;
+          if (!r || !r.ok) { meld((r && r.text) || 'Server nicht erreichbar – bitte erneut.', 'no'); return; }
+          code = r.code; const ta = $('#gkCode', box); if (ta) ta.value = code;
+          meld('Code ist geladen – bitte noch einmal auf „📋 Skript kopieren“ tippen.', 'lauf'); return;
+        }
+        try { await navigator.clipboard.writeText(code); meld('✓ Skript kopiert – weiter mit Schritt 2.', 'ok'); }
+        catch (e) { zeigen(); meld('Bitte den markierten Code mit Strg+C (bzw. „Kopieren“) kopieren.', 'lauf'); }
+      };
+      const cd = $('.gkcode', box); if (cd) cd.ontoggle = () => { const ta = $('#gkCode', box); if (cd.open && ta && code) ta.value = code; };
       const vb = $('#gkVerb', box); if (vb) vb.onclick = () => knopf(vb, async () => {
-        const fenster = window.open('', '_blank'); // noch im Klick öffnen (sonst blockiert der Browser das Fenster)
-        const r = await sh.google('/anmelden', {}).catch(e => ({ ok: false, text: e.message }));
-        if (!r.ok || !r.url) { if (fenster) fenster.close(); meld(r.text || 'Fehler', 'no'); return; }
-        if (fenster && !fenster.closed) { try { fenster.opener = null; } catch (e) {} fenster.location.href = r.url; }
-        else { meld(''); const m = $('#gkMsg', box); if (m) { m.innerHTML = `<a href="${esc(r.url)}" target="_blank" rel="noopener">Anmeldeseite von Google öffnen</a>`; m.className = 'semsg lauf'; } }
-        if (fenster && !fenster.closed) meld('Warte auf die Anmeldung bei Google …');
-        const t0 = Date.now();
-        const warte = async () => { if (!offen()) return; const s2 = await gkStatus(true); if (!offen()) return; if (s2 && s2.verbunden) { toast('✓ Mit Google-Kalender verbunden.'); state.ui.gkHash = null; zeichne(false); gkLauf(true).then(() => offen() && gkInfo()); return; } if (Date.now() - t0 < 15 * 60e3) poll = setTimeout(warte, 3000); };
-        clearTimeout(poll); poll = setTimeout(warte, 3000);
+        const url = $('#gkUrl', box).value.trim();
+        if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url.replace(/[?#].*$/, '')) && !/^http:\/\/127\.0\.0\.1:/.test(url)) { meld('Bitte die Web-App-URL einfügen – sie beginnt mit „https://script.google.com/“ und endet auf „/exec“.', 'no'); return; }
+        meld('Verbindung zum Google-Skript wird geprüft … (bis 1 Minute)');
+        const r = await verbindenSenden({ url });
+        if (r && r.ok) { verbunden(r); return; }
+        if (!offen()) return;
+        if (!r || !r.ok) { meld((r && r.text) || 'Verbinden fehlgeschlagen.', 'no'); return; }
+        verbunden(r);
+      });
+      const nb = $('#gkNeu', box); if (nb) nb.onclick = () => knopf(nb, async () => {
+        meld('Verbindung zum Google-Skript wird geprüft …');
+        const r = await verbindenSenden({ erneut: true });
+        if (r && r.ok) { verbunden(r); return; }
+        if (!offen()) return;
+        if (!r || !r.ok) { meld((r && r.text) || 'Prüfen fehlgeschlagen.', 'no'); return; }
+        verbunden(r);
       });
       const au = $('#gkAuto', box); if (au) au.onchange = () => {
         if (cloud && (!cloud.ready || cloud.readonly)) { au.checked = !gkAus(); toast('Speicher nicht verbunden – Einstellung nicht geändert.', true); return; }
@@ -3701,13 +3716,14 @@ ${st.api ? '' : '<p class="sehinw">Zum Speichern braucht der Server einmalig den
         else if (r === 'keinjahr') meld('Für den laufenden Abrechnungsmonat ist noch kein Jahr angelegt.', 'no');
         else if (r === 'laeuft') meld('Ein Abgleich läuft gerade schon – bitte gleich erneut.', 'no');
         else if (r === 'warten' || r === 'aus') meld('Gerade keine Verbindung zum Server (oder Änderungen werden noch gesendet) – bitte gleich erneut.', 'no');
-        else meld((state.ui && state.ui.gkFehler) || 'Abgleich fehlgeschlagen.', 'no');
+        else if (r === 'ohne') zeichne(true);
+        else { meld((state.ui && state.ui.gkFehler) || 'Abgleich fehlgeschlagen.', 'no'); const s2 = await gkStatus(true); if (offen() && s2 && !s2.verbunden) zeichne(false); }
       });
       const tr = $('#gkTrenn', box); if (tr) tr.onclick = () => knopf(tr, async () => {
-        if (!(await askConfirm('Verbindung zu Google trennen? Bereits eingetragene Termine bleiben im Kalender.', 'Trennen'))) return;
+        if (!(await askConfirm('Verbindung zum Google-Kalender trennen? Bereits eingetragene Termine bleiben im Kalender. Zum erneuten Verbinden muss das Skript neu kopiert werden.', 'Trennen'))) return;
         const r = await sh.google('/trennen', {}).catch(e => ({ ok: false, text: e.message }));
         if (!offen()) return; if (!r.ok) { meld(r.text, 'no'); return; }
-        delete state.ui.gkHash; toast(r.text); zeichne();
+        delete state.ui.gkHash; code = ''; toast(r.text); zeichne();
       });
     };
     zeichne();
