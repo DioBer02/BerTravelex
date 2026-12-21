@@ -381,15 +381,15 @@ async function tippe(p, ref, text) { await p.click(`.in[data-ref="${ref}"]`); aw
   // Tagesprotokoll (ab v2.53): Eintrag auf A, Abgleich zu B, PDF-Anhang nur mit Haken, Löschen auf B kommt bei A an
   const pIso = await A.p.evaluate(() => RKApp.state.current + '-12-15'); // Tag im Dezember des offenen Abrechnungsjahres (ab 21.12. ist das das Folgejahr)
   await A.p.evaluate((iso) => RKApp.protDialog(iso), pIso);
-  await A.p.fill('#pV', '08:00'); await A.p.fill('#pB', '09:15'); await A.p.fill('#pG', 'Warten auf Teil'); await A.p.click('.mbox.prot [data-padd]');
+  await A.p.fill('#pV', '08:00'); await A.p.fill('#pB', '09:15'); await A.p.fill('#pG', 'Warten auf Teil'); await A.p.press('#pG', 'Enter'); await A.p.type('#pG', 'zweite Zeile'); await A.p.press('#pG', 'Control+Enter'); // Enter = neue Zeile, Strg+Enter = eintragen
   await A.p.click('.mbox.prot [data-x]');
-  ok('Tagesprotokoll: Eintrag auf A gespeichert', await A.p.evaluate(() => Object.values((RKApp.state.prot || {})[RKApp.state.current + '-12'] || {}).some((e) => e.t === '15' && e.a === 'w' && e.v === '08:00' && e.b === '09:15')));
-  ok('Tagesprotokoll: B sieht den Eintrag', await bis(() => B.p.evaluate((ym) => Object.values((RKApp.state.prot || {})[ym] || {}).some((e) => e.g === 'Warten auf Teil'), pIso.slice(0, 7)), 25000));
+  ok('Tagesprotokoll: Eintrag auf A gespeichert', await A.p.evaluate(() => Object.values((RKApp.state.prot || {})[RKApp.state.current + '-12'] || {}).some((e) => e.t === '15' && e.a === 'w' && e.v === '08:00' && e.b === '09:15' && e.g === 'Warten auf Teil\nzweite Zeile' && !e.i)));
+  ok('Tagesprotokoll: B sieht den Eintrag', await bis(() => B.p.evaluate((ym) => Object.values((RKApp.state.prot || {})[ym] || {}).some((e) => /^Warten auf Teil/.test(e.g)), pIso.slice(0, 7)), 25000));
   r = await A.p.evaluate(async () => { RKApp.state.ui.protDruck = 'an'; const a = await RKApp.makePdf(['Dezember'], [0], false); const n = RKApp.protSeiten('Dezember').length; delete RKApp.state.ui.protDruck; const b = await RKApp.makePdf(['Dezember'], [0], false); return [a.blob.size, b.blob.size, n]; });
   ok('Tagesprotokoll: eigene Seite im PDF nur mit Haken', r[2] === 1 && r[0] > r[1], JSON.stringify(r));
   await B.p.evaluate((iso) => RKApp.protDialog(iso), pIso);
   await B.p.click('.mbox.prot [data-pdel]'); await B.p.click('#dlg [data-y]'); await B.p.click('.mbox.prot [data-x]');
-  ok('Tagesprotokoll: auf B gelöscht → bei A weg', await bis(() => A.p.evaluate((ym) => !Object.values((RKApp.state.prot || {})[ym] || {}).some((e) => e.g === 'Warten auf Teil'), pIso.slice(0, 7)), 25000));
+  ok('Tagesprotokoll: auf B gelöscht → bei A weg', await bis(() => A.p.evaluate((ym) => !Object.values((RKApp.state.prot || {})[ym] || {}).some((e) => /^Warten auf Teil/.test(e.g)), pIso.slice(0, 7)), 25000));
   r = await A.p.evaluate(async () => (await fetch('/api/sample/limits')).json());
   ok('ohne Anthropic-Schlüssel: Belege lesen sauber abgeschaltet', r.images === null);
   // Samstag-Bereitschaft aus dem Google-Kalender (ab v2.4, nur auf Knopfdruck)
