@@ -293,14 +293,17 @@ $('gSpeichern').onclick = () => knopf($('gSpeichern'), 'gMsg', async () => {
   meld('gMsg', 'Speichere …');
   let daten = werte();
   let r = await api('/api/einst/speichern', daten);
-  if (!r.ok && r.leer) {
+  // Rückfragen des Servers der Reihe nach: leerer neuer Speicher, noch nicht aktive Änderung bei Render (Fund v2.44)
+  for (const [frage, ja] of [['leer', 'leerOk'], ['ausstehend', 'ausstehendOk']]) {
+    if (r.ok || !r[frage]) continue;
     if (!confirm(r.text)) { meld('gMsg', 'Nicht gespeichert.', 'no'); return; }
-    daten.leerOk = true; r = await api('/api/einst/speichern', daten);
+    daten[ja] = true; r = await api('/api/einst/speichern', daten);
   }
+  if (!r.ok && r.loginAb) loginWeg(true); // Anmeldung gibt es auf dem Server nicht mehr (Fund v2.44)
   if (!r.ok) { meld('gMsg', '✗ ' + r.text, 'no'); return; }
   if (!r.neustart) { meld('gMsg', r.text, 'ok'); return; }
   meld('gMsg', r.text);
-  const vorher = E.gestartet, ab = Date.now();
+  const vorher = r.gestartet || E.gestartet, ab = Date.now(); // Instanz, die den Neustart ausgelöst hat (Fund v2.44)
   for (;;) {
     await new Promise((ok) => setTimeout(ok, 6000));
     let n = null; try { n = await api('/api/einst'); } catch (_) {}

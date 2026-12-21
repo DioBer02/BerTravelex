@@ -155,6 +155,22 @@ let kind = null, basis = '', serverStatus = { art: 'aus', text: '' }, neustartTi
 let kette = Promise.resolve();
 const LEBEND = new Set(); // alle Server-Prozesse, die noch laufen (Test: nie mehr als einer)
 function inKette(f) { const p = kette.then(f, f); kette = p.catch((e) => log('Fehler: ' + (e && e.message || e))); return p; }
+// Neuer Startversuch später (Autostart vor dem Cloud-Laufwerk, Start im Infobereich gescheitert) – nur über neustartTimer,
+// den Neustart/Beenden ohnehin abräumen; der Zustand wird nicht gespeichert
+let ordnerWartetSeit = 0, ordnerGemeldet = false, startFehlerGemeldet = false;
+const WARTE_MS = TEST && Number(process.env.BT_WARTE_MS) || 0;
+function spaeterNochmal(ms) {
+  if (beendet) return;
+  clearTimeout(neustartTimer);
+  neustartTimer = setTimeout(() => { neustartTimer = null; inKette(async () => { if (await _starten()) oberflaecheLaden(); }); }, WARTE_MS || ms);
+}
+// Start gescheitert, während das Fenster versteckt ist (Autostart --versteckt): die Fehlerseite sieht niemand –
+// einmal melden und jede Minute erneut versuchen, bis es klappt oder der Nutzer das Fenster öffnet
+function startFehlerVersteckt(text) {
+  if (beendet || !win || win.isDestroyed() || win.isVisible()) return;
+  if (!startFehlerGemeldet) { startFehlerGemeldet = true; hinweis('leoBerTravelex konnte nicht starten', String(text || '').slice(0, 160) + ' – neuer Versuch jede Minute.'); }
+  spaeterNochmal(60000);
+}
 function portFrei(p) {
   return new Promise((r) => { const s = net.createServer(); s.once('error', () => r(false)); s.listen(p, '127.0.0.1', () => s.close(() => r(true))); });
 }
@@ -209,13 +225,24 @@ function serverEnv(port) {
 async function _starten() {
   if (kind || beendet) return !!kind;
   if (!eingerichtet()) { serverStatus = { art: 'einrichten', text: '' }; statusZeigen(); return false; }
+  // Datenordner auf einem Cloud-Laufwerk (z. B. Google Drive für Desktop) ist beim Autostart nach der Windows-Anmeldung
+  // oft noch nicht eingebunden: dann nichts anlegen (Sperre, Server) und selbst erneut versuchen – 15 min alle 30 s, danach jede Minute
+  if (cfg.speicher.art === 'ordner' && cfg.speicher.ordner && !fs.existsSync(cfg.speicher.ordner)) {
+    if (!ordnerWartetSeit) { ordnerWartetSeit = Date.now(); log('Datenordner nicht erreichbar, warte: ' + cfg.speicher.ordner); }
+    const lange = Date.now() - ordnerWartetSeit;
+    serverStatus = { art: 'fehler', text: 'Der Datenordner „' + cfg.speicher.ordner + '“ ist nicht erreichbar – z. B. weil Google Drive, OneDrive oder das Netzlaufwerk noch nicht bereit ist. leoBerTravelex versucht es von selbst erneut …' }; statusZeigen();
+    if (lange > 5 * 60000 && !ordnerGemeldet && win && !win.isDestroyed() && !win.isVisible()) { ordnerGemeldet = true; hinweis('leoBerTravelex wartet auf den Datenordner', 'Der Datenordner ist nicht erreichbar. Der km-Stand wird erst abgeholt, wenn das Laufwerk bereit ist.'); }
+    spaeterNochmal(lange < 15 * 60000 ? 30000 : 60000);
+    return false;
+  }
+  if (ordnerWartetSeit) { log('Datenordner wieder erreichbar'); ordnerWartetSeit = 0; ordnerGemeldet = false; }
   serverStatus = { art: 'startet', text: 'leoBerTravelex wird gestartet …' }; statusZeigen();
   const sp = await sperrePruefen();
   if (sp === 'geaendert') return false;
   if (!sp) { beenden(); return false; }
   let k, env;
   try { const port = await portWaehlen(); env = serverEnv(port); }
-  catch (e) { log('Start fehlgeschlagen: ' + e.message); sperreLoesen(); serverStatus = { art: 'fehler', text: e.message }; statusZeigen(); return false; }
+  catch (e) { log('Start fehlgeschlagen: ' + e.message); sperreLoesen(); serverStatus = { art: 'fehler', text: e.message }; statusZeigen(); startFehlerVersteckt(e.message); return false; }
   k = fork(path.join(SERVER_DIR, 'server.js'), [], { cwd: SERVER_DIR, env, execPath: process.execPath, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true });
   kind = k; startLaeuft = true;
   LEBEND.add(k); k.once('exit', () => LEBEND.delete(k));
@@ -246,12 +273,13 @@ async function _starten() {
     log('Start fehlgeschlagen: ' + ok.fehler);
     sperreLoesen();
     serverStatus = { art: 'fehler', text: ok.fehler }; statusZeigen();
+    startFehlerVersteckt(ok.fehler);
     return false;
   }
   if (kind !== k || beendet) { await stoppe(k); return false; } // während des Starts gestoppt (Neustart/Beenden)
   basis = 'http://127.0.0.1:' + ok.port;
   try { await anmelden(); } catch (e) { log(e.message); }
-  serverStatus = { art: 'laeuft', text: '' };
+  serverStatus = { art: 'laeuft', text: '' }; startFehlerGemeldet = false;
   log('Server läuft auf ' + basis + ' · Speicher: ' + (cfg.speicher.art === 'webdav' ? 'WebDAV' : 'Ordner'));
   return true;
 }
@@ -294,7 +322,11 @@ function fensterLage() {
   if (!sichtbar) { delete f.x; delete f.y; }
   return f;
 }
-const eigeneSeite = (url) => { try { const u = new URL(url); return (basis && u.origin === basis) || u.protocol === 'blob:' || u.protocol === 'file:' || u.protocol === 'about:'; } catch (e) { return false; } };
+// Neue Fenster (PDF-Vorschau, blob:) – nie file:, eine fremde Datei bekäme sonst ein Programmfenster
+const eigeneSeite = (url) => { try { const u = new URL(url); return (basis && u.origin === basis) || u.protocol === 'blob:' || u.protocol === 'about:'; } catch (e) { return false; } };
+// Das Hauptfenster selbst darf nur Seiten des eigenen Servers zeigen: eine ins Fenster gezogene Datei (PDF/Foto neben dem
+// Ablagefeld) navigierte sonst zu file:///… – ohne Menü und Zurück-Knopf, mit window.btDesktop. status.html kommt per loadFile (kein will-navigate).
+const serverSeite = (url) => { try { const u = new URL(url); return !!basis && u.protocol === 'http:' && u.origin === basis; } catch (e) { return false; } };
 function extern(url) {
   let u; try { u = new URL(url); } catch (e) { return; }
   if (/^(https?|mailto|tel):$/.test(u.protocol)) shell.openExternal(url);
@@ -322,7 +354,7 @@ function fensterBauen() {
     if (url === 'about:blank' || eigeneSeite(url)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon: BILD(WIN ? 'app.ico' : 'symbol.png'), webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } } };
     extern(url); return { action: 'deny' };
   });
-  wc.on('will-navigate', (e, url) => { if (eigeneSeite(url)) return; e.preventDefault(); extern(url); });
+  wc.on('will-navigate', (e, url) => { if (serverSeite(url)) return; e.preventDefault(); extern(url); });
   wc.on('did-fail-load', (_e, code, text, url, mainFrame) => {
     if (!mainFrame || code === -3 || !basis || !String(url).startsWith(basis)) return;
     log('Laden fehlgeschlagen: ' + code + ' ' + text);
@@ -660,4 +692,4 @@ app.whenReady().then(async () => {
   if (!eingerichtet()) { serverStatus = { art: 'einrichten', text: '' }; statusZeigen(); einstellungenOeffnen(); return; }
   if (await serverStarten()) oberflaecheLaden();
 });
-if (TEST) global.btTest = { cfg: () => cfg, basis: () => basis, status: () => serverStatus, einstellungenOeffnen, beenden, neuStarten, fenster: () => win, einst: () => einstWin, pid: () => kind && kind.pid, lebend: () => LEBEND.size, sperreTick, webdavFinden };
+if (TEST) global.btTest = { cfg: () => cfg, basis: () => basis, status: () => serverStatus, einstellungenOeffnen, beenden, neuStarten, fenster: () => win, einst: () => einstWin, pid: () => kind && kind.pid, lebend: () => LEBEND.size, sperreTick, webdavFinden, serverSeite, eigeneSeite };

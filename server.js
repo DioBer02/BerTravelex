@@ -190,7 +190,7 @@ async function sampleJson(prompt, images, tier) {
 }
 
 // ---------- km-Stand vom Fahrzeug (bis v2.41 nur Renault; ab v2.42 Marke wählbar, lib/fahrzeug.js) ----------
-// Namen RN/rn…, /api/renault/… und secrets.renault (nur noch Abendstand) bleiben, gemeint ist der Zugang der gewählten Marke; Anmeldungen in secrets.fz.
+// Namen RN/rn…, /api/renault/… und secrets.renault (nur noch Abendstand und Nachhol-Zustand `nach`) bleiben, gemeint ist der Zugang der gewählten Marke; Anmeldungen in secrets.fz.
 const RN = { busy: false, nextTry: 0, credKey: null };
 const rnConf = () => fahrzeug.konfig(env);
 const rnConfigured = () => fahrzeug.konfiguriert(rnConf());
@@ -301,6 +301,20 @@ function stehtSeitFrueh(iso, r) {
   const geparkt = !!(isFinite(pT) && pT <= frueh && !widerspruch);
   return { vorher, gleich, geparkt, sicher: gleich || geparkt };
 }
+// Fund der Prüfung: Nachhol-Zustand je Tag in secrets.renault.nach = { iso, n, entschieden } merken – sonst begann jeder
+// Neustart (Render schläft tagsüber ein) wieder mit 0 Versuchen und entschied denselben Tag erneut
+function nachLaden(iso) {
+  const n = secrets.renault && secrets.renault.nach;
+  if (!n || n.iso !== iso || RN.nachGeladen === iso) return;
+  RN.nachGeladen = iso;
+  if (n.entschieden) RN.nachTag = iso;
+  if (RN.nachFehlerTag !== iso) { RN.nachFehler = Math.max(0, Number(n.n) || 0); RN.nachFehlerTag = iso; }
+}
+async function nachMerken(iso) {
+  RN.nachGeladen = iso;
+  secrets.renault = Object.assign({}, secrets.renault, { nach: { iso, n: RN.nachFehlerTag === iso ? RN.nachFehler || 0 : 0, entschieden: RN.nachTag === iso } });
+  await saveSecrets().catch((e) => console.warn('Nachhol-Zustand nicht gemerkt:', e.message));
+}
 async function rnTick(now = jetzt()) {
   if (RN.secOffen && !RN.secLaeuft) { RN.secLaeuft = true; fzSichern().finally(() => { RN.secLaeuft = false; }); }
   if (RN.busy || !rnConfigured()) return;
@@ -312,6 +326,7 @@ async function rnTick(now = jetzt()) {
   if (!due) {
     // ab v2.25: Morgenstand verpasst (Server schlief um 05:00) → später nachholen, aber nur wenn das Auto seit vor 05:00 steht
     due = zeit.nachholbar(now); nach = true;
+    if (due) nachLaden(due.iso);
     if (!due || readingOf(due.iso, 's') || RN.nachTag === due.iso) {
       const ab = zeit.abends(now);
       if (ab && RN.abendTag !== ab) await rnAbend(ab, now);
@@ -330,6 +345,7 @@ async function rnTick(now = jetzt()) {
         setStatus(false, `Morgenstand um 05:00 verpasst (Server schlief). Jetzt ${deKm(r.km)} km um ${hhmm(now)}${vorher ? `, zuletzt bekannt ${deKm(vorher.km)} km (${ddmm(vorher.iso)})` : ''}${r.parkedAt ? `, Auto bewegt um ${hhmm(new Date(r.parkedAt))}` : ''} – nicht sicher, ob das der Stand von 05:00 ist. Tacho Anfang vom ${ddmm(due.iso)} bitte von Hand eintragen.`, { km: r.km });
         console.log('km-Stand nachholen verworfen', due.iso, r.km, vorher && vorher.km, r.parkedAt);
         RN.nextTry = 0; RN.fails = 0;
+        await nachMerken(due.iso);
         return;
       }
     }
@@ -353,6 +369,7 @@ async function rnTick(now = jetzt()) {
     if (e && e.code === 'sperre' && e.bis > RN.nextTry) RN.nextTry = e.bis;
     setStatus(false, e.message || MARKE() + ': Abruf fehlgeschlagen');
     console.warn('km-Stand fehlgeschlagen:', e.message);
+    if (nach) await nachMerken(due.iso);
   } finally { RN.busy = false; }
 }
 
@@ -511,7 +528,14 @@ async function handle(req, res) {
       return json(res, 200, { ok: true });
     }
     if (m === 'DELETE') {
-      if (store.get('bilder/' + id)) store.apply({ op: 'delete', path: 'bilder/' + id });
+      // wie bei PUT: erst die gelöschte Bildangabe dauerhaft speichern, dann die Datei löschen und bestätigen
+      // (sonst bleibt nach einem harten Ende bilder/<id> ohne Datei stehen und niemand sendet das DELETE erneut)
+      // Fund der Prüfung v2.46.1: scheiterte das Speichern beim ersten DELETE (503), fehlt die Bildangabe im Speicher schon, ist aber
+      // noch nicht in der Datei – dann beim erneuten DELETE die offene Änderung (dirty) speichern, bevor die Datei gelöscht wird
+      let rev = 0;
+      if (store.get('bilder/' + id)) rev = store.apply({ op: 'delete', path: 'bilder/' + id });
+      else if (store.col('bilder').dirty.has(id)) rev = store.docRev.get('bilder/' + id) || 0;
+      if (rev && !(await store.persist([{ cn: 'bilder', id, rev }], 20000))) return json(res, 503, { error: 'Speicher gerade nicht erreichbar', code: 'unavailable' });
       await backend.del('belege/' + id).catch(() => {});
       return json(res, 200, { ok: true });
     }
@@ -647,6 +671,18 @@ function neuerZugang(e) {
     clientId, clientSecret: hat('clientSecret') ? geh('secret', alt.clientSecret) : '', token: '' };
   const L = e.login && LOGINS.get(String(e.login));
   if (hat('token') && !e.fzAbmelden) {
+    // Fund der Prüfung v2.44: eine mitgeschickte, hier aber unbekannte Anmeldung (Server neu gestartet/eingeschlafen) nicht still
+    // durch den alten oder einen leeren Token ersetzen – sonst meldet Speichern „Gespeichert“ ohne die neue Anmeldung
+    // Fund der Prüfung v2.46.1: vorhandene, aber zu einer anderen Marke/Client-ID gehörende Anmeldung eigens melden (nicht „abgelaufen“);
+    // loginAb auch dann: für die aktuelle Eingabe ist sie wertlos (der Client verwirft sie ohnehin bei Änderung von Marke/Client-ID)
+    if (e.login && !(L && L.status === 'ok')) {
+      const x = new Error('Die Browser-Anmeldung ist abgelaufen (der Server wurde inzwischen neu gestartet) – bitte erneut „Im Browser anmelden“.');
+      x.loginAb = true; throw x;
+    }
+    if (e.login && !(L.marke === marke && L.clientId === c.clientId)) {
+      const x = new Error('Die Anmeldung gehört zu einer anderen Marke/Client-ID – bitte erneut „Im Browser anmelden“.');
+      x.loginAb = true; throw x;
+    }
     if (L && L.status === 'ok' && L.marke === marke && L.clientId === c.clientId) c.token = L.token;
     else if (gleich && c.clientId === alt.clientId) c.token = alt.token; // gleiche Anmeldung (erneuerte Tokens liegen in secrets.fz)
   }
@@ -668,7 +704,7 @@ function fahrzeugEnv(c, mk) {
 async function probeAbruf(L, conf, tok, hinweis) {
   let neu = tok, km = null, fehler = '';
   try {
-    const out = await Promise.race([fahrzeug.readOdometer(Object.assign({}, conf, { token: tok }), {}, { merken: async (c) => { if (c && c.tok) neu = JSON.stringify(c.tok); } }),
+    const out = await Promise.race([fahrzeug.readOdometer(Object.assign({}, conf, { token: tok }), {}, { merken: async (c) => { if (c && c.tok) { neu = JSON.stringify(c.tok); if (L.status === 'ok' && !L.ab) L.token = neu; } } }), // nach den 120 s erneuerter Token gilt noch (Fund v2.44)
       new Promise((_r, j) => setTimeout(() => j(new Error('keine Antwort (120 s)')), 120000))]);
     km = out.km; if (out.cache && out.cache.tok) neu = JSON.stringify(out.cache.tok); if (out.cache && out.cache.hinweis) hinweis = hinweis || out.cache.hinweis;
   } catch (x) { fehler = x && x.message ? x.message : String(x); }
@@ -721,14 +757,17 @@ async function einstApi(req, res, p, m) {
       if (gleicherZugang && !TEST.cache.has(tk)) { const slot = secrets.fz && secrets.fz[cacheKey()]; if (slot && slot.cache) TEST.cache.set(tk, JSON.parse(JSON.stringify(slot.cache))); } // Anmeldesperre des Betriebs gilt
       if (TEST.falsch.has(tk)) return fehler(TEST.falsch.get(tk) + ' (Wird nicht erneut gesendet, bis die Eingabe geändert ist.)');
       TEST.laeuft = true;
+      // Fund der Prüfung v2.44: die Sperre gilt, bis die Anmeldung beim Hersteller wirklich fertig ist – nicht nur bis zur Antwort
+      // nach 90 s (sonst zweite Passwort-Anmeldung parallel); ein später abgelehnter Zugang landet trotzdem in TEST.falsch
+      const opts = { merken: async (cc) => { TEST.cache.set(tk, JSON.parse(JSON.stringify(cc || {}))); } };
+      const lauf = Promise.resolve().then(() => fahrzeug.readOdometer(c, JSON.parse(JSON.stringify(TEST.cache.get(tk) || {})), opts));
+      lauf.catch((x) => { if (x && x.falsch) { TEST.falsch.set(tk, x.message); if (TEST.falsch.size > 50) TEST.falsch.delete(TEST.falsch.keys().next().value); } })
+        .finally(() => { TEST.laeuft = false; if (TEST.cache.size > 20) TEST.cache.delete(TEST.cache.keys().next().value); });
+      let uhr;
       try {
-        const opts = { merken: async (cc) => { TEST.cache.set(tk, JSON.parse(JSON.stringify(cc || {}))); } };
-        const r = await Promise.race([fahrzeug.readOdometer(c, JSON.parse(JSON.stringify(TEST.cache.get(tk) || {})), opts), new Promise((_r, j) => setTimeout(() => j(new Error('Keine Antwort von ' + mk.name + ' (90 s).')), 90000))]);
+        const r = await Promise.race([lauf, new Promise((_r, j) => { uhr = setTimeout(() => j(new Error('Keine Antwort von ' + mk.name + ' (90 s) – die Prüfung läuft noch, bitte gleich erneut.')), 90000); })]);
         return json(res, 200, { ok: true, text: 'Verbindung klappt: km-Stand ' + deKm(r.km) + '.' });
-      } catch (x) {
-        if (x && x.falsch) { TEST.falsch.set(tk, x.message); if (TEST.falsch.size > 50) TEST.falsch.delete(TEST.falsch.keys().next().value); }
-        throw x;
-      } finally { TEST.laeuft = false; if (TEST.cache.size > 20) TEST.cache.delete(TEST.cache.keys().next().value); }
+      } finally { clearTimeout(uhr); }
     } catch (x) { return fehler(x.message); }
   }
   if (p === '/api/einst/anmelden' && m === 'POST') {
@@ -805,15 +844,18 @@ async function einstApi(req, res, p, m) {
       // Wechsel (Neustart scheiterte) würde sonst beim nächsten Deploy unbemerkt aktiv
       if (!speicherNeu) for (const k of ['WEBDAV_URL', 'WEBDAV_USER', 'WEBDAV_PASSWORD', 'WEBDAV_DIR']) werte[k] = env[k] || '';
       ist = await renderApi.lesen(env); // mit den Werten bei Render vergleichen (nicht mit dieser Instanz: Teilfehler, zweites Speichern)
-    } catch (x) { return fehler(x.message); }
+    } catch (x) { return json(res, 200, Object.assign({ ok: false, text: x.message }, x && x.loginAb ? { loginAb: true } : {})); }
     const offen = Object.keys(werte).some((k) => (ist[k] || '') !== (env[k] || '')); // bei Render schon anders als hier → Neustart nötig
     for (const k of Object.keys(werte)) if ((ist[k] || '') === (werte[k] || '')) delete werte[k];
     if (!Object.keys(werte).length && !offen) return json(res, 200, { ok: true, neustart: false, text: 'Keine Änderung.' });
+    // Fund der Prüfung v2.44: ein bei Render liegender, hier noch nicht aktiver Wert (Neustart läuft noch oder scheiterte) wird
+    // nur nach Rückfrage überschrieben – sonst drehte ein Formular mit den Werten dieser (alten) Instanz die Änderung still zurück
+    if (Object.keys(werte).some((k) => (ist[k] || '') !== (env[k] || '')) && !e.ausstehendOk) return json(res, 200, { ok: false, ausstehend: true, text: 'Eine gespeicherte Änderung wartet noch auf den Neustart des Servers (oder der Neustart ist gescheitert). Bitte 1–3 Minuten warten und die Einstellungen neu öffnen – oder trotzdem mit den hier angezeigten Werten überschreiben?' });
     try { await renderApi.setzen(env, werte); await renderApi.neuStarten(env); }
     catch (x) { return fehler(x.message + ' (Teilweise gespeichert? Dann bitte erneut speichern.)'); }
     if (e.login) { const L = LOGINS.get(String(e.login)); if (L) { L.ab = true; LOGINS.delete(String(e.login)); } }
     console.log('Einstellungen geändert (' + Object.keys(werte).join(', ') + ') – Neustart über Render ausgelöst');
-    return json(res, 200, { ok: true, neustart: true, text: 'Gespeichert – der Server startet neu (ca. 1–3 Minuten).' });
+    return json(res, 200, { ok: true, neustart: true, gestartet: GESTARTET, text: 'Gespeichert – der Server startet neu (ca. 1–3 Minuten).' }); // gestartet: Vergleichswert für die Neustart-Erkennung (Fund v2.44)
   }
   return json(res, 404, { error: 'Unbekannt', code: 'not_found' });
 }

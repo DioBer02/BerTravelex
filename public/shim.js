@@ -16,23 +16,38 @@
   const err = (code, msg) => Object.assign(new Error(msg || code), { code });
 
   // ---------- Gerätespeicher (IndexedDB) ----------
-  let dbP = null;
+  let dbP = null, dbD = null;
+  // Verbindung verwerfen, damit der nächste Zugriff neu öffnet (nur, wenn es noch dieselbe ist)
+  function idbWeg(d) { if (dbD !== d) return; dbD = null; dbP = null; try { d.close(); } catch (_) { /* egal */ } }
   function idb() {
     if (dbP) return dbP;
-    dbP = new Promise((res, rej) => {
+    const p = dbP = new Promise((res, rej) => {
       const r = indexedDB.open('bertravelex', 1);
       r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('docs'); d.createObjectStore('kv'); d.createObjectStore('img'); d.createObjectStore('imgq'); };
-      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error('Speicher blockiert'));
+      r.onsuccess = () => {
+        const d = r.result;
+        // Fund der Prüfung: am iPhone geht die Verbindung einer PWA im Hintergrund verloren („Connection to Indexed Database server lost“) –
+        // dann neu öffnen statt die tote Verbindung bis zum Neuladen weiterzuverwenden
+        d.onclose = d.onversionchange = () => idbWeg(d);
+        if (dbP === p) dbD = d;
+        res(d);
+      };
+      r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error('Speicher blockiert'));
     });
-    dbP.catch(() => { dbP = null; });
-    return dbP;
+    p.catch(() => { if (dbP === p) dbP = null; });
+    return p;
   }
-  async function tx(stores, mode, fn) {
+  async function tx(stores, mode, fn, nochmal) {
     const d = await idb();
+    let t;
+    try { t = d.transaction(stores, mode); }
+    catch (e) { if (nochmal) throw e; idbWeg(d); return tx(stores, mode, fn, true); } // Verbindung geschlossen: einmal mit neuer Verbindung
     return new Promise((res, rej) => {
-      const t = d.transaction(stores, mode); let out;
+      let out;
       Promise.resolve(fn(...(Array.isArray(stores) ? stores : [stores]).map((s) => t.objectStore(s)))).then((v) => { out = v; });
-      t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('abgebrochen'));
+      const kaputt = () => { const n = t.error && t.error.name; if (n === 'UnknownError' || n === 'InvalidStateError') idbWeg(d); };
+      t.oncomplete = () => { res(out); if (mode === 'readwrite' && S.idbFail) idbWieder(); };
+      t.onerror = () => { kaputt(); rej(t.error); }; t.onabort = () => { kaputt(); rej(t.error || new Error('abgebrochen')); };
     });
   }
   const req2p = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
@@ -92,7 +107,7 @@
       const [docs, kv] = await Promise.all([getAll('docs'), getAll('kv')]);
       S.mirror = docs || {}; S.queue = Array.isArray(kv.queue) ? kv.queue : []; S.epoch = kv.epoch || ''; S.rev = Number(kv.rev) || 0; S.imgMeta = kv.imgMeta || {};
       S.hadMirror = !!kv.synced; kvW = kv.qw;
-    } catch (e) { S.idbFail = true; console.warn('Gerätespeicher nicht verfügbar:', e && e.message); }
+    } catch (e) { S.idbFail = true; S.idbNieGeladen = true; console.warn('Gerätespeicher nicht verfügbar:', e && e.message); } // nie gelesen: nichts überschreiben
     // Sofort-Sicherung (localStorage) ist neuer, wenn die Seite beim Schließen nicht mehr in die IndexedDB kam
     // Entscheidend ist der Speicherzähler w (jedes Speichern zählt hoch, auch wenn Änderungen nur zusammengefasst wurden).
     const maxN = (q) => q.reduce((m, o) => Math.max(m, o.n || 0), 0);
@@ -128,9 +143,9 @@
   }
   async function saveQueue() {
     if (S.passiv) return;
-    saveQueueNow(); if (S.idbFail) return;
+    saveQueueNow(); if (S.idbNieGeladen) return; // nach einem Fehler trotzdem erneut versuchen (einmaliger Fehler, z. B. Speicher kurz voll)
     const w = S.qw, q = S.queue.map(({ sending, ...o }) => o); // Stand jetzt festhalten (die Schreibvorgänge laufen später)
-    try { await tx('kv', 'readwrite', (s) => { s.put(q, 'queue'); s.put(w, 'qw'); }); } catch (e) { S.idbFail = true; badge(); }
+    try { await tx('kv', 'readwrite', (s) => { s.put(q, 'queue'); s.put(w, 'qw'); }); } catch (e) { if (!S.idbFail) { S.idbFail = true; badge(); } }
   }
   async function saveMirror(changed, removed) {
     if (S.idbFail || S.passiv) return;
@@ -145,7 +160,7 @@
   // Spiegel und Warteschlange gemeinsam speichern; die Sofort-Sicherung erst danach (sie darf nie älter wirken als die IndexedDB)
   async function saveAcked(ids) {
     if (S.passiv) return;
-    if (S.idbFail) { saveQueueNow(); return; }
+    if (S.idbNieGeladen) { saveQueueNow(); return; }
     S.qw = (S.qw || 0) + 1;
     const w = S.qw, q = S.queue.map(({ sending, ...o }) => o);
     try {
@@ -153,10 +168,29 @@
         for (const id of ids) { if (S.mirror[id] !== undefined) d.put(S.mirror[id], id); else d.delete(id); }
         k.put(q, 'queue'); k.put(w, 'qw');
       });
-    } catch (e) { S.idbFail = true; badge(); }
+    } catch (e) { if (!S.idbFail) { S.idbFail = true; badge(); } }
     S.qw = Math.max(S.qw, w) - 1; saveQueueNow(); // gleicher Zähler wie in der IndexedDB (oder höher, falls inzwischen weiter gespeichert)
   }
   async function clearMirror() { if (S.idbFail) return; try { await tx('docs', 'readwrite', (d) => { d.clear(); }); } catch (e) { /* egal */ } }
+  // Fund der Prüfung: S.idbFail galt bis zum Neuladen (eine PWA bleibt oft tagelang offen) – gelingt wieder ein Schreibvorgang,
+  // Spiegel und Warteschlange aus dem Arbeitsspeicher nachholen und die eingereihten Belegbilder weiter hochladen
+  let idbWiederLaeuft = false;
+  async function idbWieder() {
+    if (!S.idbFail || S.idbNieGeladen || S.passiv || idbWiederLaeuft) return;
+    idbWiederLaeuft = true;
+    try {
+      if (firstSyncDone) {
+        await tx(['docs', 'kv'], 'readwrite', (d, k) => {
+          d.clear(); for (const id of Object.keys(S.mirror)) d.put(S.mirror[id], id);
+          k.put(S.epoch, 'epoch'); k.put(S.rev, 'rev'); k.put(S.imgMeta, 'imgMeta'); k.put(true, 'synced');
+        });
+      }
+      S.idbFail = false;
+      await saveQueue();
+    } catch (e) { /* weiter ohne Gerätespeicher, nächster Schreibvorgang versucht es erneut */ }
+    finally { idbWiederLaeuft = false; badge(); }
+    if (!S.idbFail) { flushImages(); if (S.online) prefetchImages(); }
+  }
 
   // ---------- Schnappschüsse für die App ----------
   function snapshot() {
@@ -205,7 +239,7 @@
   function setOnline(on, msg) {
     const was = S.online; S.online = on; S.lastErr = on ? '' : (msg || S.lastErr);
     badge();
-    if (on && was === false) { kick(0); flushImages(); }
+    if (on && was === false) { kick(0); flushImages(); prefetchImages(); } // nach einem Funkloch auch abgebrochenes Vorladen fortsetzen
   }
 
   let firstSyncDone = false;
@@ -387,17 +421,24 @@
   }
   let preBusy = false;
   async function prefetchImages() {
-    if (preBusy || S.idbFail || S.passiv || !S.online) return; preBusy = true;
+    // Fund der Prüfung: nur bei bekannt fehlender Verbindung aussetzen – beim ersten Abgleich ist S.online noch null
+    // (pull läuft vor setOnline(true)), sonst wurde gerade nach dem vollen Abgleich nie vorgeladen
+    if (preBusy || S.idbFail || S.passiv || S.online === false) return; preBusy = true;
     try {
       const have = new Set(await tx('img', 'readonly', (s) => req2p(s.getAllKeys())).catch(() => []));
       const q = await getAll('imgq');
+      // auf anderen Geräten gelöschte Bilder auch hier entfernen (vor dem Laden, damit ein Abbruch es nicht überspringt)
+      const weg = [...have].filter((id) => !S.imgMeta[id] && !q[id]); if (weg.length) await imgLoeschen(weg);
       for (const id of Object.keys(S.imgMeta)) {
         if (have.has(id) || q[id]) continue;
-        const u = await blobToDataUrl(await api('GET', '/api/beleg/' + id, undefined, { raw: true, timeout: 60000 }));
-        await imgAblegen(id, u);
+        try {
+          const u = await blobToDataUrl(await api('GET', '/api/beleg/' + id, undefined, { raw: true, timeout: 60000 }));
+          await imgAblegen(id, u);
+        } catch (e) {
+          if (e && e.code === 'not_found') continue; // Fund der Prüfung: ein fehlendes Bild stoppt nicht das Vorladen aller folgenden
+          break; // offline, Zeitlimit, Server nicht bereit: nächster Abgleich versucht es erneut
+        }
       }
-      // auf anderen Geräten gelöschte Bilder auch hier entfernen
-      const weg = [...have].filter((id) => !S.imgMeta[id] && !q[id]); if (weg.length) await imgLoeschen(weg);
     } catch (e) { /* nächster Abgleich versucht es erneut */ }
     finally { preBusy = false; badge(); }
   }
