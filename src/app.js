@@ -6404,36 +6404,40 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     const r = it.r, c = rCat(r), N = t => R.normText(t);
     const nr = N(`Nr. ${r.nr}`), kat = N(c.short || c.label), dat = N(r.date ? isoDe(r.date) : ''), betr = r.amt ? N(euro(r.amt)) : '';
     const rechts = N([it.seiten > 1 ? `Seite ${it.seite}/${it.seiten}` : '', parts > 1 ? `Teil ${part + 1}/${parts}` : ''].filter(Boolean).join(' · '));
-    // ab v2.47.2 (Wunsch des Nutzers): links Spalte „Nr.“-Kästchen, darunter das Datum (schwarz); daneben „Rubrik: …“ und darunter „Bemerkung: …“
-    const wNr = txtMm(nr, BK.fNr, true) + 2.4, wKat = txtMm(kat, BK.fKlein), wDat = dat ? txtMm(dat, BK.fKlein) : 0, wBetr = betr ? txtMm(betr, BK.fBetr, true) : 0, wRe = rechts ? txtMm(rechts, BK.fKlein) : 0;
-    const labR = N('Rubrik:'), lab = N('Bemerkung:'), wLab = Math.max(txtMm(labR, BK.fKlein, true), txtMm(lab, BK.fKlein, true)) + 1.2;
-    // ab v2.50.2 (Wunsch des Nutzers): mehr Abstand zwischen Datum und „Bemerkung:“ – die Bildschirmschrift ist breiter als die Messung
-    const einzug = Math.max(wNr, wDat * 1.12) + 4;
-    const zeile1 = BK.pad + einzug + wLab + wKat + (betr ? 5 + wBetr : 0) + BK.pad;
-    // Bemerkung umbrechen: Breite = Belegbreite bzw. Kopf, mind. 50 mm, abzüglich „Seite …“ rechts daneben
-    // ab v2.47.1: Bemerkung bündig unter der Rubrik, davor fett „Bemerkung:“, Folgezeilen hängend eingerückt
-    const breit = Math.min(190, Math.max(50, (it.mm && +it.mm[0]) || 0, zeile1)) - 2 * BK.pad - einzug - wLab - (wRe ? wRe + 4 : 0);
-    const bem = bemZeilen(it, breit);
-    const n2 = Math.max(bem.length, rechts || dat ? 1 : 0);
-    const h = BK.top + BK.badgeH + (n2 ? 0.9 + n2 * BK.zeile : 0) + BK.top;
-    const zeile2 = n2 ? BK.pad + (bem.length ? einzug + wLab : wDat) + Math.max(0, ...bem.map(t => txtMm(t, BK.fKlein))) + (wRe ? 4 + wRe : 0) + BK.pad : 0;
+    // ab v2.51 (Wunsch des Nutzers, Vorschlag C „eine Zeile, kompakt“): [Nr. n]  Datum  |  Rubrik: Kategorie  |  Bemerkung: Text … Seite k/n  Betrag
+    // Rubrik und Bemerkungstext in derselben Schrift (7 pt, grau), Beschriftungen fett; lange Bemerkung bricht bündig unter ihrem Text um
+    const F = BK.fKlein, labR = N('Rubrik:'), lab = N('Bemerkung:'), SEP = '|';
+    const wNr = txtMm(nr, BK.fNr, true) + 2.4, wDat = dat ? txtMm(dat, F) * 1.08 : 0, wKat = txtMm(kat, F) * 1.08, wBetr = betr ? txtMm(betr, BK.fBetr, true) : 0, wRe = rechts ? txtMm(rechts, F) * 1.08 : 0;
+    const wLabR = txtMm(labR, F, true) * 1.08 + 1.2, wLab = txtMm(lab, F, true) * 1.08 + 1.2, wSep = txtMm(SEP, F) + 2 * 2.4;
+    const hatBem = !!R.normText(bemZeige(r));
+    const vorBem = 2.4 + (dat ? wDat + wSep : 0) + wLabR + wKat + (hatBem ? wSep + wLab : 0); // ab Ende des Kästchens bis zum Bemerkungstext
+    const rechtsW = (wRe ? wRe + 2.5 : 0) + (betr ? wBetr : 0) + (wRe || betr ? 4 : 0);
+    const grund = BK.pad + wNr + vorBem + rechtsW + BK.pad;
+    const breitGes = Math.min(190, Math.max(50, (it.mm && +it.mm[0]) || 0, grund + (hatBem ? 20 : 0)));
+    const bem = hatBem ? bemZeilen(it, Math.max(20, breitGes - grund)) : [];
+    const h = BK.top + BK.badgeH + (bem.length > 1 ? (bem.length - 1) * BK.zeile + 0.4 : 0) + BK.top;
+    const minW = grund + (bem.length ? Math.max(...bem.map(t => txtMm(t, F) * 1.08)) : 0);
     // zeichnen ab (x, y), Spaltenbreite cw
     const zeichne = (x, y, cw) => {
       const fills = [{ x, y, w: cw, h, color: BK.grund, r: 1.2 }, { x: x + BK.pad, y: y + BK.top, w: wNr, h: BK.badgeH, color: BK.nrGrund, r: 0.7 }];
-      const mitte = y + BK.top + BK.badgeH / 2, texte = [];
+      const mitte = y + BK.top + BK.badgeH / 2, yl = mitte + F * 0.125, texte = [];
       texte.push({ x: x + BK.pad + 1.2, y: mitte + BK.fNr * 0.125, t: nr, sz: BK.fNr, b: true, col: '#ffffff' });
-      const xk = x + BK.pad + einzug;
-      texte.push({ x: xk, y: mitte + BK.fKat * 0.125, t: labR, sz: BK.fKlein, b: true, col: BK.dunkel });
-      texte.push({ x: xk + wLab, y: mitte + BK.fKat * 0.125, t: kat, sz: BK.fKlein, col: BK.grau }); // ab v2.50.2: Rubrik in derselben Schrift wie der Bemerkungstext (Wunsch des Nutzers)
-      if (betr) texte.push({ x: x + cw - BK.pad - wBetr, y: mitte + BK.fBetr * 0.125, t: betr, sz: BK.fBetr, b: true, col: BK.dunkel });
-      const y2 = y + BK.top + BK.badgeH + 0.9 + BK.zeile - 0.8;
-      if (dat) texte.push({ x: x + BK.pad, y: y2, t: dat, sz: BK.fKlein, col: BK.dunkel });
-      if (bem.length) texte.push({ x: xk, y: y2, t: lab, sz: BK.fKlein, b: true, col: BK.dunkel });
-      bem.forEach((t, i) => texte.push({ x: xk + wLab, y: y2 + i * BK.zeile, t, sz: BK.fKlein, col: BK.grau }));
-      if (rechts) texte.push({ x: x + cw - BK.pad - wRe, y: y2, t: rechts, sz: BK.fKlein, col: BK.grau });
+      let xx = x + BK.pad + wNr + 2.4;
+      const sep = () => { texte.push({ x: xx + 2.4, y: yl, t: SEP, sz: F, col: BK.grau }); xx += wSep; };
+      if (dat) { texte.push({ x: xx, y: yl, t: dat, sz: F, col: BK.dunkel }); xx += wDat; sep(); }
+      texte.push({ x: xx, y: yl, t: labR, sz: F, b: true, col: BK.dunkel }); xx += wLabR;
+      texte.push({ x: xx, y: yl, t: kat, sz: F, col: BK.grau }); xx += wKat;
+      if (bem.length) {
+        sep();
+        texte.push({ x: xx, y: yl, t: lab, sz: F, b: true, col: BK.dunkel }); xx += wLab;
+        bem.forEach((t, i) => texte.push({ x: xx, y: yl + i * BK.zeile, t, sz: F, col: BK.grau }));
+      }
+      let xr = x + cw - BK.pad;
+      if (betr) { xr -= wBetr; texte.push({ x: xr, y: mitte + BK.fBetr * 0.125, t: betr, sz: BK.fBetr, b: true, col: BK.dunkel }); xr -= 2.5; }
+      if (rechts) texte.push({ x: xr - wRe, y: yl, t: rechts, sz: F, col: BK.grau });
       return { fills, texte };
     };
-    return { h, lb: h + BK.abst, minW: Math.max(zeile1, zeile2), zeichne };
+    return { h, lb: h + BK.abst, minW, zeichne };
   }
   // Bemerkung des Belegs, umbrochen auf „breit“ (mm), höchstens 3 Zeilen
   function bemZeilen(it, breit) {
