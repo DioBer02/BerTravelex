@@ -30,12 +30,12 @@
   function loadUi() { try { return JSON.parse(lsGet(UI_KEY)) || null; } catch (e) { return null; } }
   function emptyState() {
     const u = loadUi() || {};
-    return { version: 1, current: u.current || null, years: {}, odo: {}, einst: {}, ui: Object.assign({ tab: 'reise', view: 'month' }, u.ui || {}) };
+    return { version: 1, current: u.current || null, years: {}, odo: {}, einst: {}, prot: {}, ui: Object.assign({ tab: 'reise', view: 'month' }, u.ui || {}) };
   }
   function defaultState() {
     if (!SEED) return emptyState();
     const y = String(SEED.year);
-    return { version: 1, current: y, years: { [y]: { info: {}, months: JSON.parse(JSON.stringify(SEED.months)), signature: null } }, odo: {}, einst: {}, ui: { month: guessMonth(+y), tab: 'reise' } };
+    return { version: 1, current: y, years: { [y]: { info: {}, months: JSON.parse(JSON.stringify(SEED.months)), signature: null } }, odo: {}, einst: {}, prot: {}, ui: { month: guessMonth(+y), tab: 'reise' } };
   }
   // Abrechnungsmonat von heute (ab dem 21. zählt der nächste Monat, ab 21.12. Januar des Folgejahres)
   function heuteAbrechnung() {
@@ -71,6 +71,7 @@
     }
     if (!s.odo || typeof s.odo !== 'object') s.odo = {};
     if (!s.einst || typeof s.einst !== 'object' || Array.isArray(s.einst)) s.einst = {}; // Einstellungen für alle Geräte (ab v2.24: E-Mail-Empfänger)
+    if (!s.prot || typeof s.prot !== 'object' || Array.isArray(s.prot)) s.prot = {}; // Tagesprotokoll (ab v2.53)
     if (!s.ui || typeof s.ui !== 'object') s.ui = { tab: 'reise' };
     return s;
   }
@@ -135,13 +136,16 @@
   const odoIds = () => Object.keys(state.odo || {}).filter(ym => /^\d{4}-\d{2}$/.test(ym)).map(ym => 'odo-' + ym);
   // Einstellungen für alle Geräte (ab v2.24): ein Dokument „einst“ = { v, d: { 'an_<hash>': { a: Adresse, i: Reihenfolge }, …, text } }; ab v2.35 Cc/Bcc unter 'cc_<hash>'/'bcc_<hash>' (alte Fassungen lesen nur an_*)
   // (jede Adresse eine eigene Zelle, damit zwei Geräte gleichzeitig Empfänger hinzufügen/entfernen können, ohne dass eine Änderung verloren geht)
-  const allDocIds = () => [...Object.keys(state.years).flatMap(docIds), ...odoIds(), 'einst'];
+  // Tagesprotokoll (ab v2.53): ein Dokument je Kalendermonat prot-2026-12 = { v, d: { <id>: Eintrag } } (Einträge einzeln, feldweise zusammengeführt)
+  const protIds = () => Object.keys(state.prot || {}).filter(ym => /^\d{4}-(?:0[1-9]|1[0-2])$/.test(ym)).map(ym => 'prot-' + ym);
+  const allDocIds = () => [...Object.keys(state.years).flatMap(docIds), ...odoIds(), ...protIds(), 'einst'];
   function parseId(id) {
     let m = /^y(\d{4})-i$/.exec(id); if (m) return { y: m[1], kind: 'i' };
     m = /^y(\d{4})-m(\d{2})$/.exec(id); if (m && +m[2] >= 1 && +m[2] <= 12) return { y: m[1], kind: 'm', month: MONTHS[+m[2] - 1] };
     m = /^y(\d{4})-b-([a-z0-9]{4,40})$/.exec(id); if (m) return { y: m[1], kind: 'b', rid: m[2] };
     m = /^y(\d{4})$/.exec(id); if (m) return { y: m[1], kind: 'legacy' };
     m = /^odo-(\d{4}-(?:0[1-9]|1[0-2]))$/.exec(id); if (m) return { kind: 'odo', ym: m[1] };
+    m = /^prot-(\d{4}-(?:0[1-9]|1[0-2]))$/.exec(id); if (m) return { kind: 'prot', ym: m[1] };
     if (id === 'odo-status') return { kind: 'odost' };
     if (id === 'einst') return { kind: 'einst' };
     return null;
@@ -149,6 +153,7 @@
   function docBody(id) {
     const p = parseId(id); if (p && p.kind === 'odo') return { v: 1, d: (state.odo || {})[p.ym] || {} };
     if (p && p.kind === 'einst') return { v: 1, d: state.einst || {} };
+    if (p && p.kind === 'prot') return { v: 1, d: (state.prot || {})[p.ym] || {} };
     const ys = p && state.years[p.y]; if (!ys) return null;
     if (p.kind === 'i') return { v: 1, info: ys.info || {}, signature: ys.signature === undefined ? null : ys.signature };
     if (p.kind === 'b') { const r = (ys.receipts || {})[p.rid]; return r ? { v: 1, b: r } : null; }
@@ -195,7 +200,7 @@
   function normBody(p, body) {
     if (p.kind === 'i') return { v: 1, info: cleanCells(body.info), signature: body.signature === undefined ? null : body.signature };
     if (p.kind === 'b') return body.b && typeof body.b === 'object' && !Array.isArray(body.b) ? { v: 1, b: ohneNull(body.b) } : null;
-    if (p.kind === 'odo' || p.kind === 'einst') return { v: 1, d: cleanCells(body.d) };
+    if (p.kind === 'odo' || p.kind === 'einst' || p.kind === 'prot') return { v: 1, d: cleanCells(body.d) };
     return { v: 1, ov: cleanCells(body.ov) };
   }
   // nur die geänderten Zellen schreiben – so überschreibt ein Gerät nie die Eingaben eines anderen
@@ -282,6 +287,7 @@
   function mergeDoc(p, ys, base, remote) {
     if (p.kind === 'odo') { state.odo = state.odo || {}; state.odo[p.ym] = merge3tief(base && base.d, state.odo[p.ym] || {}, remote.d); return; }
     if (p.kind === 'einst') { state.einst = merge3tief(base && base.d, state.einst || {}, remote.d); return; }
+    if (p.kind === 'prot') { state.prot = state.prot || {}; state.prot[p.ym] = merge3tief(base && base.d, state.prot[p.ym] || {}, remote.d); return; }
     if (p.kind === 'm') {
       ys.months = ys.months || {};
       // aus dem Tacho berechnete km sind abgeleitet: wie unverändert behandeln (rebuild rechnet sie aus dem neuen Stand neu)
@@ -320,7 +326,7 @@
   function applyRemote(snap) {
     const first = !cloud.ready; cloud.ready = true;
     let changed = false; const touched = new Set(); const seen = new Set();
-    const legacy = []; let odoTouched = false;
+    const legacy = []; let odoTouched = false, protTouched = false;
     for (const d of snap.docs) {
       const p = parseId(d.id); if (!p) continue;
       seen.add(d.id);
@@ -334,7 +340,7 @@
       const js = JSON.stringify(norm);
       cloud.lastRemote[d.id] = js;
       if (cloud.created[d.id]) { // eigene neu angelegte Zellen sind bestätigt → Schutz aufheben (sonst kämen dort gelöschte Werte zurück)
-        const key = p.kind === 'm' ? 'ov' : p.kind === 'odo' || p.kind === 'einst' ? 'd' : 'info';
+        const key = p.kind === 'm' ? 'ov' : p.kind === 'odo' || p.kind === 'einst' || p.kind === 'prot' ? 'd' : 'info';
         if (cloud.created[d.id].every(k => k in (norm[key] || {}))) delete cloud.created[d.id];
       }
       if (cloud.synced[d.id] === js) continue;
@@ -345,7 +351,7 @@
       // eben neu angelegtes Dokument: fehlen dem Stand im Konto eigene Zellen (gleichzeitiges Anlegen auf zwei Geräten),
       // gelten sie als noch nicht gespeichert und werden nachgeschrieben statt verworfen
       if (cloud.created[d.id] && base) {
-        const key = p.kind === 'm' ? 'ov' : p.kind === 'odo' || p.kind === 'einst' ? 'd' : 'info';
+        const key = p.kind === 'm' ? 'ov' : p.kind === 'odo' || p.kind === 'einst' || p.kind === 'prot' ? 'd' : 'info';
         const loc = (docBody(d.id) || {})[key] || {};
         const mine = cloud.created[d.id].filter(k => k in loc);
         const missing = mine.filter(k => !(k in (norm[key] || {})));
@@ -354,6 +360,7 @@
       }
       if (p.kind === 'odo') { const before = JSON.stringify(docBody(d.id)); mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; if (JSON.stringify(docBody(d.id)) !== before) odoTouched = true; continue; }
       if (p.kind === 'einst') { mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; mailNeu(); continue; }
+      if (p.kind === 'prot') { const before = JSON.stringify(docBody(d.id)); mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; if (JSON.stringify(docBody(d.id)) !== before) protTouched = true; continue; }
       const ys = ensureYear(p.y);
       const before = JSON.stringify(docBody(d.id));
       mergeDoc(p, ys, base, norm);
@@ -386,13 +393,14 @@
       bsAutoPlanen();
       return;
     }
+    if (protTouched) setTimeout(protNeu, 0);
     if (!changed) return;
     suchIdx = null;
     if (!state.years[state.current]) state.current = Object.keys(state.years).sort().pop() || null;
     if (state.current && !MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+state.current);
     if (touched.has(state.current) || !wb) rebuild();
     const a = document.activeElement;
-    if (a && a.classList && (a.classList.contains('in') || a.classList.contains('in2') || a.classList.contains('cein') || a.classList.contains('ulin') || (a.closest && a.closest('#mlEmpf')))) { refreshMonth(); renderSide(); }
+    if (a && a.classList && (a.classList.contains('in') || a.classList.contains('in2') || a.classList.contains('cein') || a.classList.contains('ulin') || (a.closest && a.closest('#mlEmpf, #tabbody .protb')))) { refreshMonth(); renderSide(); }
     else if (!$('#scan.open')) render(); else renderSide();
   }
   function cloudFlush() {
@@ -932,6 +940,7 @@
 <div class="grp"><div class="gl">Aufbau</div><div class="seg"><button class="${d === 'a' ? 'act' : ''}" data-des="a">▥ Seitenleiste</button><button class="${d === 'b' ? 'act' : ''}" data-des="b">▤ Leiste oben</button></div></div>
 <div class="grp"><div class="gl">Monate <span class="muted">(Aufbau „Leiste oben“)</span></div><div class="seg"><button class="${state.ui.mreiter !== 'aus' ? 'act' : ''}" data-mreiter="">▤ Reiterzeile + Auswahlfeld</button><button class="${state.ui.mreiter === 'aus' ? 'act' : ''}" data-mreiter="aus">▾ Nur Auswahlfeld (schmaler)</button></div></div>
 <div class="grp"><div class="gl">Reiter <span class="muted">(Reise · Kfz · Belege · Druck)</span></div><div class="seg"><button class="${state.ui.reiter !== 'rechts' ? 'act' : ''}" data-reiter="">▭ Eigene Zeile</button><button class="${state.ui.reiter === 'rechts' ? 'act' : ''}" data-reiter="rechts">⇥ Rechts neben der Tabelle, schmal</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Spart eine Zeile über der Tabelle (am Handy bleiben die Reiter wie gewohnt).</div></div>
+<div class="grp"><div class="gl">Tagesprotokoll <span class="muted">(Wartezeiten, Arbeit ohne Auftrag, Sonstiges – zum Ausprobieren, die Einträge bleiben bei jeder Variante gleich)</span></div><div class="seg">${[['a', '▤ A · Am Tag'], ['b', '⏱ B · Eigener Reiter'], ['c', '▶ C · Start/Stopp'], ['aus', 'Aus']].map(([k, t]) => `<button class="${protArt() === k ? 'act' : ''}" data-protart="${k}">${t}</button>`).join('')}</div><div class="muted" style="font-size:12.5px;margin-top:4px">${esc(PROT_INFO[protArt()])}</div></div>
 <div class="grp"><div class="gl">Kennzahlen <span class="muted">(Karten unten mit der Maus ziehen, am Handy lange drücken und ziehen)</span></div><div class="seg"><button data-kpistd${state.ui.kpi ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
 <div class="grp"><div class="gl">Symbole der rechten Leiste <span class="muted">(mit der Maus ziehen, am Touchscreen lange drücken und ziehen)</span></div><div class="seg"><button data-railstd${state.ui.railOrd ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
 <div class="grp"><div class="gl">Farbprofil <span class="muted">(Seitenleiste, Kopfleiste, Kennzahlen, Reiter, Knöpfe)</span></div><div class="sws">${sw('prof', '', 'Standard', 'linear-gradient(135deg,#4f46e5 50%,#db2777 50%)', profOk(farben.prof))}${Object.entries(FARBPROFILE).map(([key, [n, a, b]]) => sw('prof', key, n, `linear-gradient(135deg,${a} 50%,${b} 50%)`, profOk(farben.prof))).join('')}</div></div>
@@ -943,6 +952,7 @@
       $$('[data-modus]', modal).forEach(b => b.onclick = () => { setModus(b.dataset.modus); draw(); const f = $(`[data-modus="${b.dataset.modus}"]`, modal); if (f) f.focus(); });
       $$('[data-des]', modal).forEach(b => b.onclick = () => { setDesign(b.dataset.des); draw(); $('[data-des].act', modal).focus(); });
       $$('[data-mreiter]', modal).forEach(b => b.onclick = () => { state.ui.mreiter = b.dataset.mreiter; save(); applyDesign(); draw(); $('[data-mreiter].act', modal).focus(); });
+      $$('[data-protart]', modal).forEach(b => b.onclick = () => { state.ui.protArt = b.dataset.protart; if (state.ui.protArt === 'a') delete state.ui.protArt; save(); if (Y() && state.ui.month && state.ui.view !== 'info') renderMonth(); draw(); $('[data-protart].act', modal).focus(); });
       $$('[data-reiter]', modal).forEach(b => b.onclick = () => { state.ui.reiter = b.dataset.reiter; save(); if (Y()) render(); draw(); $('[data-reiter].act', modal).focus(); });
       const rs = $('[data-railstd]', modal); if (rs) rs.onclick = () => { delete state.ui.railOrd; save(); if (Y() && state.ui.month && state.ui.view !== 'info') renderMonth(); draw(); toast('Symbole der Leiste wieder in der Standard-Reihenfolge.'); $('[data-x]', modal).focus(); };
       const ks = $('[data-kpistd]', modal); if (ks) ks.onclick = () => { delete state.ui.kpi; save(); if (Y() && state.ui.month && state.ui.view !== 'info') { renderKpis(state.ui.month); fitTable(); } draw(); toast('Kennzahlen wieder in der Standard-Reihenfolge.'); $('[data-x]', modal).focus(); };
@@ -1077,6 +1087,7 @@
   function renderMonth() {
     document.documentElement.classList.remove('tblmax');
     const m = state.ui.month;
+    if (state.ui.tab === 'prot' && protArt() !== 'b') state.ui.tab = 'reise'; // Reiter Protokoll nur in Variante B
     const tab = state.ui.tab || 'reise';
     const main = $('#main');
     const nRec = monthReceipts(state.current, m).length;
@@ -1096,7 +1107,8 @@
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${ti('kfz', '🚗')}<span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
   <button data-tab="belege" class="t-belege ${tab === 'belege' ? 'act' : ''}" title="Belege">${ti('belege', '🧾')}<span class="tl">Belege</span><span class="ts">Belege</span>${nRec ? ` <span class="cnt">${nRec}</span>` : ''}</button>
   <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht">${ti('druck', '🖨')}<span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
-${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
+${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' ? 'act' : ''}" title="Tagesprotokoll">${ti('prot', '⏱')}<span class="tl">Tagesprotokoll</span><span class="ts">Protokoll</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>
+` : ''}${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
     // Handy: Zeitraum, Heute/Drucken und Reiter bleiben beim Scrollen oben stehen (ab v2.19)
     const kopf = isMobile() && !tabsR;
     const xFokus = !!(xOffen && document.activeElement && document.activeElement.closest && document.activeElement.closest('.xpan'));
@@ -1108,6 +1120,8 @@ ${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
   </div>
   <div class="actions">
     ${tab === 'druck' ? `<label class="mhkm" title="${KM_FREI_TXT} – nur im Ausdruck, Werte und km-Summe bleiben"><input type="checkbox" id="pvKm" ${kmFreiAus() ? 'checked' : ''}><span>Tacho an freien Tagen nicht drucken</span></label>` : ''}
+    ${tab === 'druck' && protArt() !== 'aus' ? `<label class="mhkm" title="Tagesprotokoll des Monats als eigene Seite an den Ausdruck anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pvP" ${protDruckAn() ? 'checked' : ''}><span>Tagesprotokoll anhängen</span></label>` : ''}
+    ${protArt() === 'c' ? '<button class="btn ghost puhr" id="protUhr" type="button"></button>' : ''}
     ${kmHier ? `<button class="btn ghost kmjetzt" id="btnKm" title="${kmTip}">⟳ km-Stand</button>` : ''}
     <button class="btn ghost heute" id="btnHeute" title="Zum heutigen Tag springen">Heute</button>
     <button class="btn ghost" id="prevM" title="Vormonat">‹</button>
@@ -1129,11 +1143,13 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     $('#btnMail').onclick = () => mailSchnell(); mailNeu();
     $('#btnHeute').onclick = goToday;
     if ($('#btnKm')) $('#btnKm').onclick = e => kmHolen(e.currentTarget);
+    if ($('#protUhr')) { $('#protUhr').onclick = () => (protLaeuft() ? protStopp() : protStart()); protUhrNeu(); }
     $('#btnScan').onclick = startScan; $('#fabScan').onclick = startScan;
     { const y0 = state.current; setTimeout(() => { if (state.current !== y0 || state.ui.month !== m || !Y()) return; // Belegbilder für den Druck vorladen (auch im Tab „Belege“)
       if (isMobile() && (cloud || !ARTIFACT)) { const bleibt = new Set(monthReceipts(y0, m).flatMap(r => bildIds(r, r.id))); for (const id of [...imgCache.keys()]) if (!bleibt.has(id)) imgCache.delete(id); } // Handy: nur Bilder des offenen Monats im Speicher
       receiptItems([m]).catch(() => {}); }, 1200); }
     if (tab === 'belege') { xOffen = null; renderReceipts(); refreshMonth(); return; }
+    if (tab === 'prot') { xOffen = null; renderProtTab(); refreshMonth(); protUhrNeu(); return; }
     if (tab === 'druck') renderPreview(); else if (isMobile()) renderCards(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab); else renderTable(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab);
     refreshMonth();
     fitTable();
@@ -1151,10 +1167,11 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     drucken: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
     mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/>',
     km: '<path d="M4.5 18a8.5 8.5 0 1 1 15 0"/><path d="m12 13 4-4.5"/><circle cx="12" cy="13" r="1.4"/>',
-    notiz: '<path d="M14.5 3.5H6A2 2 0 0 0 4 5.5v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3.5V9h6M8 13h8M8 16.5h5"/>' };
+    notiz: '<path d="M14.5 3.5H6A2 2 0 0 0 4 5.5v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3.5V9h6M8 13h8M8 16.5h5"/>',
+    prot: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.8M10 2.5h4M12 2.5V6M18.5 6.5l1.3-1.3"/>' };
   // Reihenfolge der Leiste frei verschiebbar (ab v2.52, Wunsch des Nutzers: „die Icons sollen verschiebbar sein“): je Gerät state.ui.railOrd,
   // '|' = Trennlinie; Maus ab 6 px ziehen, Finger 450 ms lang drücken, Esc bricht ab; fehlende/neue Knöpfe an ihrem Standardplatz
-  const RAIL_STD = ['reise', 'kfz', 'belege', 'druck', '|', 'scan', 'drucken', 'mail', '|2', 'km', 'not'];
+  const RAIL_STD = ['reise', 'kfz', 'belege', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', '|2', 'km', 'not'];
   const railKey = el => el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail' })[el.id] || (el.classList.contains('tsep2') ? '|2' : el.classList.contains('tsep') ? '|' : '');
   function railFolge() {
     const s = Array.isArray(state.ui.railOrd) ? state.ui.railOrd.filter((k, i, a) => RAIL_STD.includes(k) && a.indexOf(k) === i) : [];
@@ -1296,7 +1313,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     for (const f of fields) h += `<th style="min-width:${f.w}px" class="${f.calc ? 'calc' : ''}${gs.has(f.key) ? ' gs' : ''}">${esc(f.label)}</th>`;
     h += `</tr></thead><tbody>`;
     for (const r of DAY_ROWS) {
-      h += `<tr data-r="${r}"><td class="dcol"><div class="dd" data-d="${r}"></div><div class="tag" data-tag="${r}"></div></td>`;
+      h += `<tr data-r="${r}"><td class="dcol"><div class="dd" data-d="${r}"></div><div class="tag" data-tag="${r}"></div>${protTagKnopf(r)}</td>`;
       for (const f of fields) {
         const g = gs.has(f.key) ? ' gs' : '';
         if (f.calc) { h += `<td class="calc${g}"><span data-calc="${f.col + (r + f.off)}"></span></td>`; continue; }
@@ -1371,7 +1388,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const mainF = fields.filter(f => f.main), extra = fields.filter(f => !f.main && !(tab === 'reise' && f.key === 'std') && !(tab === 'kfz' && f.key === 'kmgeld'));
     let h = '<div class="cards">';
     for (const r of DAY_ROWS) {
-      h += `<div class="dcard" data-r="${r}"><div class="dch"><div class="dd" data-d="${r}"></div><div class="tag" data-tag="${r}"></div><div class="tot"><span data-calc="${totRef}${r}"></span></div></div>
+      h += `<div class="dcard" data-r="${r}"><div class="dch"><div class="dd" data-d="${r}"></div><div class="tag" data-tag="${r}"></div>${protTagKnopf(r)}<div class="tot"><span data-calc="${totRef}${r}"></span></div></div>
 <div class="fgrid">${mainF.map(f => fld(f, r)).join('')}</div>
 <details><summary>${tab === 'reise' ? 'Weitere Angaben' : 'Kosten &amp; Weiteres'}<span class="sx" data-sx="${r}"></span></summary><div class="fgrid">${extra.map(f => fld(f, r)).join('')}</div></details></div>`;
     }
@@ -1775,6 +1792,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const body = $('#tabbody'); if (!body) return;
     if (state.ui.tab === 'druck') { renderPreview(); return; }
     if (state.ui.tab === 'belege') return;
+    if (state.ui.tab === 'prot') { protListeNeu(); return; }
     const fills = layout.cfFills(wb, m);
     const todayS = isoSerial(isoLocal(new Date())); let firstRow = true;
     for (const tr of $$('[data-r]', body)) {
@@ -1805,6 +1823,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       }
     }
     $$('[data-calc]', body).forEach(s => { s.textContent = disp(m, s.dataset.calc, s.dataset.calc === 'X68' ? { zero: true } : undefined); });
+    protKnoepfeNeu(body);
     $$('.in', body).forEach(inp => {
       if (document.activeElement === inp) return;
       const ref = inp.dataset.ref;
@@ -2042,9 +2061,10 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const m = state.ui.month; const body = $('#tabbody');
     const sig = sigSrc();
     body.innerHTML = `<div class="prevbar"><span>Exakte Druckausgabe (A4, 100 %). Klick auf eine Zelle bearbeitet sie direkt – wie in Excel.</span></div>
-<div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig, leer: kmDruckLeer(m) })}<div class="pvbel" hidden></div></div>`;
+<div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${protDruckAn() ? protSeiten(m).map(protPageHtml).join('') : ''}<div class="pvbel" hidden></div></div>`;
     fitPreview();
     const pk = $('#pvKm'); if (pk) pk.onchange = e => { kmFreiSetzen(e.target.checked); renderPreview(); }; // Schalter im Monatskopf (ab v2.28.1)
+    const pp = $('#pvP'); if (pp) pp.onchange = e => { protDruckSetzen(e.target.checked); renderPreview(); };
     $$('.hit', body).forEach(h => h.onclick = e => cellEditor(m, h.dataset.ref, h));
     // gescannte Belege des Monats: so wie sie beim Drucken / im PDF angehängt werden
     const tok = renderPreview.tok = (renderPreview.tok || 0) + 1; const y0 = state.current;
@@ -2115,7 +2135,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 <h2>${CAN_PRINT ? 'Drucken / PDF' : 'PDF erstellen'}</h2>
 <div class="grp"><div class="gl">Monate</div><div class="mgrid">${MONTHS.map(x => `<label class="chk"><input type="checkbox" value="${esc(x)}" ${x === m ? 'checked' : ''}>${esc(x)}</label>`).join('')}</div>
 <div class="quick"><button class="link" data-q="cur">nur aktueller Monat</button> · <button class="link" data-q="filled">alle mit Einträgen</button> · <button class="link" data-q="all">alle</button></div></div>
-<div class="grp"><div class="gl">Seiten</div><label class="chk"><input type="checkbox" id="pg1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="pg2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="pgB" checked>Gescannte Belege anhängen (Originalgröße) <span class="muted" id="pgBn"></span></label><label class="chk"><input type="checkbox" id="pgKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label></div>
+<div class="grp"><div class="gl">Seiten</div><label class="chk"><input type="checkbox" id="pg1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="pg2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="pgB" checked>Gescannte Belege anhängen (Originalgröße) <span class="muted" id="pgBn"></span></label><label class="chk"><input type="checkbox" id="pgKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label>${protArt() !== 'aus' || protDruckAn() ? `<label class="chk"><input type="checkbox" id="pgP" ${protDruckAn() ? 'checked' : ''}>Tagesprotokoll anhängen <span class="muted" id="pgPn"></span></label>` : ''}</div>
 <div class="note">${CAN_PRINT ? '<b>Drucken:</b> Im Druckdialog Papierformat <b>A4</b>, Skalierung <b>100 % / Standard</b>, Ränder <b>Standard</b>, <b>Hintergrundgrafiken an</b>.<br>' : ''}<b>PDF:</b> Seitenbild identisch zum Excel-Ausdruck (A4 hoch). Beim Drucken der PDF <b>„Tatsächliche Größe“ bzw. 100 %</b> wählen – nicht „An Seite anpassen“.</div>
 <div class="mact"><button class="btn ghost" data-x>Abbrechen</button>${canShare ? '<button class="btn" data-share>⇪ Teilen</button>' : ''}<button class="btn ${CAN_PRINT ? '' : 'primary'}" data-pdf>⤓ PDF speichern</button>${CAN_PRINT ? '<button class="btn primary" data-go>🖨 Drucken</button>' : ''}</div></div>`;
     modal.classList.remove('hidden');
@@ -2124,10 +2144,12 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       const n = ms.reduce((s, x) => s + monthReceipts(state.current, x).filter(r => !r.noimg).length, 0);
       $('#pgBn').textContent = n === 1 ? '– 1 Beleg' : n ? `– ${n} Belege` : '– keine in den gewählten Monaten';
       receiptItems(ms).catch(() => {}); // Bilder schon laden (auch für Strg+P)
+      if ($('#pgPn')) $('#pgPn').textContent = protZahlText(ms);
     };
     $$('.mgrid input', modal).forEach(c => c.addEventListener('change', belN));
     belN();
     $('#pgKm').onchange = e => { kmFreiSetzen(e.target.checked); $('#print-root').innerHTML = ''; };
+    if ($('#pgP')) $('#pgP').onchange = e => { protDruckSetzen(e.target.checked); $('#print-root').innerHTML = ''; };
     $$('[data-q]', modal).forEach(b => b.onclick = () => {
       const filled = x => Object.entries(Y().months[x] || {}).some(([k, c]) => !(c && c.src === 'vj')) || monthReceipts(state.current, x).length > 0;
       $$('.mgrid input', modal).forEach(c => { c.checked = b.dataset.q === 'all' ? true : b.dataset.q === 'cur' ? c.value === m : filled(c.value); });
@@ -2137,7 +2159,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       const months = $$('.mgrid input', modal).filter(c => c.checked).map(c => c.value);
       const pages = [$('#pg1').checked ? 0 : null, $('#pg2').checked ? 1 : null].filter(x => x !== null);
       const rec = $('#pgB').checked;
-      if (!months.length || (!pages.length && !rec)) { toast('Bitte mindestens einen Monat und eine Seite wählen.', true); return null; }
+      if (!months.length || (!pages.length && !rec && !(protDruckAn() && months.some(x => protDruckListe(x).length)))) { toast('Bitte mindestens einen Monat und eine Seite wählen.', true); return null; }
       return { months, pages, rec };
     };
     $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
@@ -2604,7 +2626,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 ${MLED_HTML('ml')}</div>
 <div class="grp"><div class="gl">Monate</div><div class="mgrid">${MONTHS.map(x => `<label class="chk"><input type="checkbox" value="${esc(x)}" ${x === m ? 'checked' : ''}>${esc(x)}</label>`).join('')}</div>
 <div class="quick"><button class="link" data-q="cur">nur aktueller Monat</button> · <button class="link" data-q="filled">alle mit Einträgen</button> · <button class="link" data-q="all">alle</button></div></div>
-<div class="grp"><div class="gl">Inhalt (wie beim Drucken)</div><label class="chk"><input type="checkbox" id="ml1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="ml2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="mlB" checked>Gescannte Belege anhängen <span class="muted" id="mlBn"></span></label><label class="chk"><input type="checkbox" id="mlKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label></div>
+<div class="grp"><div class="gl">Inhalt (wie beim Drucken)</div><label class="chk"><input type="checkbox" id="ml1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="ml2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="mlB" checked>Gescannte Belege anhängen <span class="muted" id="mlBn"></span></label><label class="chk"><input type="checkbox" id="mlKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label>${protArt() !== 'aus' || protDruckAn() ? `<label class="chk"><input type="checkbox" id="mlP" ${protDruckAn() ? 'checked' : ''}>Tagesprotokoll anhängen</label>` : ''}</div>
 <div class="grp"><div class="gl">Betreff</div><input type="text" id="mlBetr" class="mlfeld" maxlength="200" aria-label="Betreff"></div>
 <div class="grp"><div class="gl">Nachricht</div><textarea id="mlText" class="mlfeld" rows="4" maxlength="2000" aria-label="Nachricht"></textarea></div>
 <div class="mlres hidden" id="mlRes" aria-live="polite"></div>
@@ -2630,6 +2652,7 @@ ${MLED_HTML('ml')}</div>
     $$('.mgrid input', modal).forEach(c => c.addEventListener('change', belN));
     $$('#ml1,#ml2,#mlB', modal).forEach(c => c.addEventListener('change', verwerfen));
     $('#mlKm').addEventListener('change', e => { kmFreiSetzen(e.target.checked); $('#print-root').innerHTML = ''; verwerfen(); });
+    if ($('#mlP')) $('#mlP').addEventListener('change', e => { protDruckSetzen(e.target.checked); $('#print-root').innerHTML = ''; verwerfen(); });
     belN();
     $$('[data-q]', modal).forEach(b => b.onclick = () => {
       const filled = x => Object.entries(Y().months[x] || {}).some(([k, c]) => !(c && c.src === 'vj')) || monthReceipts(state.current, x).length > 0;
@@ -2715,7 +2738,7 @@ ${MLED_HTML('ml')}</div>
       if (neu.value.trim() && !hinzu()) return; // eingetippte, noch nicht hinzugefügte Adresse mitnehmen
       if (!mailAn().length) { toast('Bitte zuerst eine E-Mail-Adresse hinterlegen.', true); neu.focus(); return; }
       const months = monate(), pages = [$('#ml1').checked ? 0 : null, $('#ml2').checked ? 1 : null].filter(x => x !== null), rec = $('#mlB').checked;
-      if (!months.length || (!pages.length && !rec)) { toast('Bitte mindestens einen Monat und eine Seite wählen.', true); return; }
+      if (!months.length || (!pages.length && !rec && !(protDruckAn() && months.some(x => protDruckListe(x).length)))) { toast('Bitte mindestens einen Monat und eine Seite wählen.', true); return; }
       { const ae = document.activeElement; if (ae && ae.id === 'mlText') ae.dispatchEvent(new Event('change')); }
       const g = ++gen;
       busy(e.currentTarget, 'Erstelle PDF …', async () => {
@@ -2962,6 +2985,7 @@ ${MLED_HTML('ml')}</div>
   async function makePdf(months, pages, withReceipts) {
     const sig = sigSrc();
     const dls = []; for (const m of months) for (const p of pages) dls.push(R.buildPage(layout, wb, m, p, { signature: sig, leer: kmDruckLeer(m) }));
+    if (protDruckAn()) for (const m of months) for (const pg of protSeiten(m)) dls.push(protPageDl(pg)); // Tagesprotokoll (ab v2.53, Haken wie beim Tacho)
     if (withReceipts) {
       const items = await receiptItems(months);
       const n = months.reduce((s, m) => s + monthReceipts(state.current, m).reduce((k, r) => k + bildZahl(r), 0), 0);
@@ -2997,9 +3021,11 @@ ${MLED_HTML('ml')}</div>
     suchZu(); ddClose(); // offene Jahres-/Monatsauswahl nicht mitdrucken
     const root = $('#print-root'); const sig = sigSrc();
     let h = months.map(m => pages.map(p => R.renderPage(layout, wb, m, p, { signature: sig, leer: kmDruckLeer(m) })).join('')).join('');
+    if (protDruckAn()) h += months.map(m => protSeiten(m).map(protPageHtml).join('')).join('');
     if (withReceipts) {
       const items = await receiptItems(months); const cnt = months.reduce((n, m) => n + monthReceipts(state.current, m).reduce((k, r) => k + bildZahl(r), 0), 0);
-      if (!pages.length && !items.length) { const nn = months.reduce((n, m) => n + monthReceipts(state.current, m).filter(r => r.noimg).length, 0); toast(cnt ? `${cnt} Belegbild(er) nicht verfügbar – nichts zu drucken.` : nn ? 'Nur Belege ohne Foto vorhanden – Belege ohne Foto werden nicht angehängt.' : 'Keine Belege in den gewählten Monaten.', true); return; }
+      // nichts außer leerer Belege (Excel-Seiten bzw. Tagesprotokoll stehen schon in h)
+      if (!h && !items.length) { const nn = months.reduce((n, m) => n + monthReceipts(state.current, m).filter(r => r.noimg).length, 0); toast(cnt ? `${cnt} Belegbild(er) nicht verfügbar – nichts zu drucken.` : nn ? 'Nur Belege ohne Foto vorhanden – Belege ohne Foto werden nicht angehängt.' : 'Keine Belege in den gewählten Monaten.', true); return; }
       if (items.length < cnt) toast(`${cnt - items.length} Belegbild(er) nicht verfügbar – sie fehlen im Ausdruck.`, true);
       h += planReceiptPages(items).map(receiptPageHtml).join('');
     }
@@ -3030,7 +3056,7 @@ ${MLED_HTML('ml')}</div>
       const items = Y() ? belegSeiten(monthReceipts(state.current, m), id => imgCache.get(id) || null) : [];
       const soll = Y() ? monthReceipts(state.current, m).reduce((n, r) => n + bildZahl(r), 0) : 0;
       druckFehlt = soll - items.length; if (druckFehlt > 0) receiptItems([m]).catch(() => {}); // fürs nächste Mal nachladen
-      root.innerHTML = [0, 1].map(p => R.renderPage(layout, wb, m, p, { signature: sigSrc(), leer: kmDruckLeer(m) })).join('') + planReceiptPages(items).map(receiptPageHtml).join('');
+      root.innerHTML = [0, 1].map(p => R.renderPage(layout, wb, m, p, { signature: sigSrc(), leer: kmDruckLeer(m) })).join('') + (protDruckAn() ? protSeiten(m).map(protPageHtml).join('') : '') + planReceiptPages(items).map(receiptPageHtml).join('');
     }
   });
   window.addEventListener('afterprint', () => {
@@ -3238,7 +3264,7 @@ ${bsGruppe()}
     $('#exJson').onclick = async () => {
       const images = {};
       for (const ys of Object.values(state.years)) for (const [rid, r] of Object.entries(ys.receipts || {})) for (const id of bildIds(r, rid)) { const u = await getImage(id); if (u) images[id] = u; }
-      const blob = new Blob([JSON.stringify({ version: 1, current: state.current, years: state.years, odo: state.odo || {}, einst: state.einst || {}, ui: state.ui, images }, null, 1)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify({ version: 1, current: state.current, years: state.years, odo: state.odo || {}, einst: state.einst || {}, prot: state.prot || {}, ui: state.ui, images }, null, 1)], { type: 'application/json' });
       if (await saveFile(`Reisekosten-Sicherung-${isoLocal(new Date())}.json`, blob)) toast('Datensicherung gespeichert.');
     };
     $('#imJson').onchange = e => importJsonFile(e.target);
@@ -3593,7 +3619,7 @@ ${bsGruppe()}
       save();
       if (n) {
         const a = document.activeElement;
-        if (a && a.classList && (a.classList.contains('in') || a.classList.contains('in2') || a.classList.contains('cein') || a.classList.contains('ulin') || (a.closest && a.closest('#mlEmpf')))) { refreshMonth(); renderSide(); }
+        if (a && a.classList && (a.classList.contains('in') || a.classList.contains('in2') || a.classList.contains('cein') || a.classList.contains('ulin') || (a.closest && a.closest('#mlEmpf, #tabbody .protb')))) { refreshMonth(); renderSide(); }
         else if (!$('#scan.open')) render(); else renderSide();
         toast(`📅 ${n} Bereitschafts-Samstag${n > 1 ? 'e' : ''} automatisch eingetragen – ${Object.entries(done).map(([l, c]) => `${l}: ${c}`).join(', ')}`);
       }
@@ -4108,6 +4134,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (s.images && typeof s.images === 'object') for (const [rid, url] of Object.entries(s.images)) { if (/^[a-z0-9]{4,40}$/.test(rid) && typeof url === 'string' && IMG_RE.test(url)) { try { await putImage(rid, url); } catch (e) { /* Bild fehlt dann */ } } }
       if (s.odo && typeof s.odo === 'object') { state.odo = state.odo || {}; for (const [ym, d] of Object.entries(s.odo)) if (/^\d{4}-\d{2}$/.test(ym) && d && typeof d === 'object') state.odo[ym] = Object.assign({}, state.odo[ym] || {}, d); }
       if (s.einst && typeof s.einst === 'object' && !Array.isArray(s.einst)) { state.einst = state.einst || {}; const da = new Set(mailEintraege().map(x => x.a.toLowerCase())); for (const [k, v] of Object.entries(s.einst)) { if (state.einst[k] !== undefined) continue; if (/^(an|cc|bcc)_/.test(k)) { const lc = v && typeof v.a === 'string' ? v.a.toLowerCase() : ''; if (!lc || da.has(lc)) continue; da.add(lc); } state.einst[k] = v; } } // eigene Einstellungen haben Vorrang (auch die Art An/Cc/Bcc einer schon vorhandenen Adresse)
+      if (s.prot && typeof s.prot === 'object' && !Array.isArray(s.prot)) { state.prot = state.prot || {}; for (const [ym, d] of Object.entries(s.prot)) if (/^\d{4}-(?:0[1-9]|1[0-2])$/.test(ym) && d && typeof d === 'object' && !Array.isArray(d)) { const z = Object.assign({}, state.prot[ym] || {}); for (const [id, e] of Object.entries(d)) if (z[id] === undefined && /^[a-z0-9]{4,40}$/.test(id) && e && typeof e === 'object') z[id] = e; state.prot[ym] = z; } } // Tagesprotokoll: nur fehlende Einträge ergänzen
       applyOdo();
       state.current = s.years[s.current] ? String(s.current) : ys[ys.length - 1];
       state.ui = Object.assign({ tab: 'reise' }, state.ui, { view: 'month' });
@@ -6589,6 +6616,310 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     return h + '</div>';
   }
 
+  // ---------------- Tagesprotokoll (ab v2.53) ----------------
+  // Wunsch des Nutzers: „nach Bedarf täglich Infos eintragen – wenn ich gewartet habe von wann bis wann und der Grund, wenn ich etwas ohne
+  // Auftrag gemacht habe, oder Sonstiges von wann bis wann; mehrfach am Tag; als Info für mich und als Anhang beim Druck, aber nur wenn es
+  // wie bei den km angeklickt wird“. Drei Bedienungen zum Ausprobieren („packe alle 3 Optionen in die Einstellungen“), je Gerät unter
+  // „Aussehen“ (state.ui.protArt): A Knopf am Tag, B eigener Reiter, C wie A + Start/Stopp. Die Daten sind bei allen Varianten gleich:
+  // je Kalendermonat das Sync-Dokument prot-YYYY-MM = { v, d: { <id>: { t:'DD', a:'w'|'o'|'s', v:'HH:MM', b:'HH:MM'|'', g:Grund,
+  // i:1 = nur für mich (nicht drucken), l:1 = läuft (Start/Stopp), z:Zeitstempel } } } – jeder Eintrag eine eigene Zelle (zwei Geräte gleichzeitig).
+  // Ende vor Beginn = über Mitternacht (+24 Std.), der Eintrag gehört zum Starttag. Druck: Haken je Gerät state.ui.protDruck = 'an'.
+  const PROT_ART = { w: ['Wartezeit', '⏳'], o: ['Ohne Auftrag', '🛠'], s: ['Sonstiges', '📝'] };
+  const PROT_INFO = {
+    a: 'A · Am Tag: an jedem Tag ein kleiner Knopf (＋ bzw. ⏱ mit Anzahl und Dauer) – Klick öffnet das Protokoll dieses Tages.',
+    b: 'B · Eigener Reiter „Protokoll“: alle Einträge des Monats nach Tagen, Summen je Art, Schnelleingabe oben.',
+    c: 'C · Start/Stopp: wie A, dazu oben ein Knopf „▶ Start“, der die Zeit mitlaufen lässt, „jetzt“-Knöpfe und Vorschläge aus früheren Gründen.',
+    aus: 'Aus: keine Bedienung sichtbar – vorhandene Einträge bleiben gespeichert.' };
+  const protArt = () => (['b', 'c', 'aus'].includes(state.ui && state.ui.protArt) ? state.ui.protArt : 'a');
+  const protDruckAn = () => !!(state.ui && state.ui.protDruck === 'an');
+  function protDruckSetzen(an) { if (an) state.ui.protDruck = 'an'; else delete state.ui.protDruck; save(); }
+  const PROT_ZEIT = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const protMin = t => (PROT_ZEIT.test(t || '') ? +t.slice(0, 2) * 60 + +t.slice(3, 5) : null);
+  function protDauer(e) { const a = protMin(e && e.v), b = protMin(e && e.b); if (a === null || b === null) return null; let d = b - a; if (d < 0) d += 1440; return d; }
+  const protHM = n => `${Math.floor(n / 60)}:${pad2(n % 60)}`;
+  const protDez = n => (n / 60).toFixed(2).replace('.', ',');
+  const jetztHM = () => { const d = new Date(); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+  const protNeueId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const protOk = e => !!(e && typeof e === 'object' && PROT_ART[e.a] && typeof e.t === 'string');
+  function protTag(iso) {
+    const d = (state.prot || {})[iso.slice(0, 7)] || {}, dd = iso.slice(8, 10);
+    return Object.entries(d).filter(([, e]) => protOk(e) && e.t === dd).map(([id, e]) => Object.assign({}, e, { id, iso }))
+      .sort((x, y) => (protMin(x.v) === null ? 9999 : protMin(x.v)) - (protMin(y.v) === null ? 9999 : protMin(y.v)) || (x.z || 0) - (y.z || 0));
+  }
+  function monatIsos(m) { const out = []; if (!wb || !m) return out; for (const r of DAY_ROWS) { const d = val(m, 'A' + r); if (typeof d === 'number') out.push({ r, iso: serialIso(d) }); } return out; }
+  const protMonat = m => monatIsos(m).flatMap(x => protTag(x.iso));
+  const protDruckListe = m => protMonat(m).filter(e => !e.i);
+  function protZahlText(ms) {
+    const l = ms.flatMap(protDruckListe); if (!l.length) return '– keine Einträge in den gewählten Monaten';
+    const s = l.reduce((n, e) => n + (protDauer(e) || 0), 0);
+    return `– ${l.length === 1 ? '1 Eintrag' : l.length + ' Einträge'}, ${protHM(s)} Std.`;
+  }
+  function protSchreibbar() { if (cloud && (!cloud.ready || cloud.readonly)) { toast('Speicher nicht verbunden – Eintrag nicht möglich.', true); return false; } return true; }
+  function protSetzen(iso, id, e) { // e = null → löschen
+    if (!protSchreibbar()) return false;
+    const ym = iso.slice(0, 7); state.prot = state.prot || {};
+    const d = Object.assign({}, state.prot[ym] || {});
+    if (e) d[id] = e; else delete d[id];
+    state.prot[ym] = d; save(); protNeu(); return true;
+  }
+  function protLaeuft() {
+    let best = null;
+    for (const [ym, d] of Object.entries(state.prot || {})) for (const [id, e] of Object.entries(d || {})) if (protOk(e) && e.l && (!best || (e.z || 0) > (best.e.z || 0))) best = { iso: ym + '-' + e.t, id, e };
+    return best;
+  }
+  function protVorschlaege(a) {
+    const z = new Map();
+    for (const d of Object.values(state.prot || {})) for (const e of Object.values(d || {})) {
+      if (!protOk(e) || !e.g || (a && e.a !== a)) continue;
+      const g = String(e.g).trim(), k = g.toLowerCase(); if (!g) continue;
+      const o = z.get(k) || { g, n: 0, z: 0 }; o.n++; o.z = Math.max(o.z, e.z || 0); z.set(k, o);
+    }
+    return [...z.values()].sort((x, y) => y.n - x.n || y.z - x.z).slice(0, 6).map(o => o.g);
+  }
+  // nach jeder Änderung (auch von einem anderen Gerät): nur die betroffenen Teile neu zeichnen (Eingaben bleiben)
+  function protNeu() {
+    if (!Y() || state.ui.view === 'info') return;
+    const body = $('#tabbody');
+    if (body) { if (state.ui.tab === 'prot') protListeNeu(); else if (state.ui.tab === 'druck') { if (protDruckAn()) renderPreview(); } else protKnoepfeNeu(body); }
+    const tb = $('.tabs button[data-tab="prot"]');
+    if (tb) { let c = $('.cnt', tb); const n = protMonat(state.ui.month).length; if (!n) { if (c) c.remove(); } else { if (!c) { c = document.createElement('span'); c.className = 'cnt'; tb.append(' ', c); } c.textContent = n; } }
+    protUhrNeu();
+    const md = $('#modal .mbox[data-art="prot"]'); if (md && md._neu && !$('#modal').classList.contains('hidden')) md._neu();
+  }
+  const protTagKnopf = r => (protArt() === 'a' || protArt() === 'c' ? `<button type="button" class="pz" data-pz="${r}" hidden></button>` : '');
+  function protKnoepfeNeu(root) {
+    const m = state.ui.month;
+    for (const b of $$('[data-pz]', root || document)) {
+      const d = val(m, 'A' + b.dataset.pz); if (typeof d !== 'number') { b.hidden = true; continue; }
+      const iso = serialIso(d), l = protTag(iso), sum = l.reduce((n, e) => n + (protDauer(e) || 0), 0);
+      b.hidden = false; b.classList.toggle('hat', l.length > 0); b.classList.toggle('laeuft', l.some(e => e.l));
+      b.innerHTML = l.length ? `<span aria-hidden="true">⏱</span>${l.length}${sum ? `<small> · ${protHM(sum)}</small>` : ''}` : '<span aria-hidden="true">＋</span>';
+      const tip = l.length ? 'Tagesprotokoll: ' + l.map(e => `${PROT_ART[e.a][0]} ${e.v || '?'}–${e.b || (e.l ? 'läuft' : 'offen')}${e.g ? ' ' + e.g : ''}`).join(' | ') : 'Tagesprotokoll: Eintrag hinzufügen (Wartezeit, ohne Auftrag, Sonstiges)';
+      b.title = tip; b.setAttribute('aria-label', tip);
+      b.onclick = e => { e.stopPropagation(); e.preventDefault(); protDialog(iso); };
+    }
+  }
+  const protZeile = (e, edit) => {
+    const d = protDauer(e);
+    return `<div class="prz${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}${edit === e.id ? ' edit' : ''}"><span class="pra pa-${e.a}">${PROT_ART[e.a][1]} ${esc(PROT_ART[e.a][0])}</span><span class="prt">${esc(e.v || '?')}–${esc(e.b || (e.l ? 'läuft' : 'offen'))}</span><span class="prd">${d === null ? '' : protHM(d) + ' Std.'}</span><span class="prg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</span><span class="prk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✎</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></span></div>`;
+  };
+  function protLoeschen(iso, id, danach) {
+    askConfirm('Diesen Eintrag des Tagesprotokolls löschen?', 'Löschen').then(ok => { if (ok && protSetzen(iso, id, null) && danach) danach(); });
+  }
+  const protArtKnoepfe = cur => Object.entries(PROT_ART).map(([k, [n, ic]]) => `<button type="button" data-pa="${k}" class="${cur === k ? 'act' : ''}" aria-pressed="${cur === k}">${ic} ${esc(n)}</button>`).join('');
+  // Protokoll eines Tages (Varianten A und C, in B über „✎“/„Tag öffnen“)
+  function protDialog(iso, opts) {
+    opts = opts || {};
+    const modal = $('#modal'), C = protArt() === 'c';
+    let tag = iso, edit = opts.edit || null, iGetippt = false;
+    let art = PROT_ART[state.ui.protLetzte] ? state.ui.protLetzte : 'w';
+    const draw = fokus => {
+      const l = protTag(tag), e0 = edit ? l.find(e => e.id === edit) : null; if (edit && !e0) edit = null;
+      if (e0) art = e0.a;
+      modal.innerHTML = `<div class="mbox prot" data-art="prot">
+<h2>Tagesprotokoll <span class="ptag"><button type="button" class="btn ghost sm" data-ptag="-1" title="Vortag" aria-label="Vortag">‹</button><b>${esc(isoDe(tag, true))}</b><button type="button" class="btn ghost sm" data-ptag="1" title="Folgetag" aria-label="Folgetag">›</button></span></h2>
+<div class="plist"></div>
+<div class="pform">
+<div class="gl">${edit ? 'Eintrag bearbeiten' : 'Neuer Eintrag'}</div>
+<div class="seg part" role="group" aria-label="Art">${protArtKnoepfe(art)}</div>
+<div class="pzeit"><label>von <input type="time" id="pV" value="${esc(e0 ? e0.v || '' : '')}"></label>${C ? '<button type="button" class="btn ghost sm" data-jetzt="pV">jetzt</button>' : ''}<label>bis <input type="time" id="pB" value="${esc(e0 ? e0.b || '' : '')}"></label>${C ? '<button type="button" class="btn ghost sm" data-jetzt="pB">jetzt</button>' : ''}<span class="pdauer" id="pD"></span></div>
+<label class="pgr">Grund / Tätigkeit<input type="text" id="pG" maxlength="300" autocomplete="off" value="${esc(e0 ? e0.g || '' : '')}" placeholder="z. B. Warten auf Ersatzteil, Kunde nicht vor Ort …"></label>
+${C ? '<div class="psug" id="pS"></div>' : ''}
+<label class="chk"><input type="checkbox" id="pI" ${(e0 ? e0.i : art === 's') ? 'checked' : ''}>🔒 Nur für mich – nicht drucken</label>
+</div>
+<div class="mact">${edit ? '<button type="button" class="btn ghost" data-pab>Bearbeiten abbrechen</button>' : ''}<button type="button" class="btn ghost" data-x>Fertig</button><button type="button" class="btn primary" data-padd>${edit ? '✓ Speichern' : '＋ Eintragen'}</button></div></div>`;
+      const box = $('.mbox', modal);
+      const liste = () => {
+        const l2 = protTag(tag);
+        $('.plist', box).innerHTML = l2.length ? l2.map(e => protZeile(e, edit)).join('') + `<div class="psum">Summe ${protHM(l2.reduce((n, e) => n + (protDauer(e) || 0), 0))} Std.</div>` : '<div class="muted pleer">Noch keine Einträge an diesem Tag.</div>';
+        $$('[data-pedit]', box).forEach(b => b.onclick = () => { edit = b.dataset.pedit; iGetippt = false; draw('pV'); });
+        $$('[data-pdel]', box).forEach(b => b.onclick = () => protLoeschen(tag, b.dataset.pdel, () => { if (edit === b.dataset.pdel) { edit = null; draw(); } }));
+      };
+      box._neu = liste; liste();
+      const dauer = () => { const d = protDauer({ v: $('#pV', box).value.slice(0, 5), b: $('#pB', box).value.slice(0, 5) }); $('#pD', box).textContent = d === null ? '' : `= ${protHM(d)} Std. (${protDez(d)})${protMin($('#pB', box).value.slice(0, 5)) < protMin($('#pV', box).value.slice(0, 5)) ? ' · über Mitternacht' : ''}`; };
+      const vorschl = () => { const s = $('#pS', box); if (!s) return; const v = protVorschlaege(art); s.innerHTML = v.map(g => `<button type="button" class="chip" data-psg="${esc(g)}">${esc(g)}</button>`).join(''); $$('[data-psg]', s).forEach(b => b.onclick = () => { $('#pG', box).value = b.dataset.psg; $('#pG', box).focus(); }); };
+      $$('[data-pa]', box).forEach(b => b.onclick = () => { art = b.dataset.pa; $$('[data-pa]', box).forEach(x => { x.classList.toggle('act', x === b); x.setAttribute('aria-pressed', x === b); }); if (!edit && !iGetippt) $('#pI', box).checked = art === 's'; vorschl(); });
+      $('#pI', box).onchange = () => { iGetippt = true; };
+      $$('[data-jetzt]', box).forEach(b => b.onclick = () => { $('#' + b.dataset.jetzt, box).value = jetztHM(); dauer(); });
+      $('#pV', box).oninput = dauer; $('#pB', box).oninput = dauer; dauer(); vorschl();
+      $$('[data-ptag]', box).forEach(b => b.onclick = () => { const d = new Date(tag + 'T12:00:00'); d.setDate(d.getDate() + +b.dataset.ptag); tag = isoLocal(d); edit = null; iGetippt = false; draw(); const n = $(`[data-ptag="${b.dataset.ptag}"]`, modal); if (n) n.focus(); });
+      const eintragen = () => {
+        const v = $('#pV', box).value.slice(0, 5), b = $('#pB', box).value.slice(0, 5);
+        if (!PROT_ZEIT.test(v)) { toast('Bitte die Uhrzeit „von“ eingeben.', true); $('#pV', box).focus(); return; }
+        if (b && !PROT_ZEIT.test(b)) { toast('Die Uhrzeit „bis“ ist ungültig.', true); $('#pB', box).focus(); return; }
+        const alt = edit ? protTag(tag).find(e => e.id === edit) : null;
+        if (edit && !alt) { toast('Dieser Eintrag wurde inzwischen gelöscht (anderes Gerät).', true); edit = null; draw('pV'); return; }
+        const e = { t: tag.slice(8, 10), a: art, v, b, g: $('#pG', box).value.replace(/\s+/g, ' ').trim().slice(0, 300), z: alt && alt.z ? alt.z : Date.now() };
+        if ($('#pI', box).checked) e.i = 1;
+        if (alt && alt.l && !b) e.l = 1; // läuft weiter, solange kein Ende eingetragen ist
+        if (!protSetzen(tag, edit || protNeueId(), e)) return;
+        state.ui.protLetzte = art; edit = null; iGetippt = false; draw('pV');
+      };
+      $('[data-padd]', box).onclick = eintragen;
+      $('#pG', box).onkeydown = ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); eintragen(); } };
+      const ab = $('[data-pab]', box); if (ab) ab.onclick = () => { edit = null; iGetippt = false; draw('pV'); };
+      $('[data-x]', box).onclick = () => modal.classList.add('hidden');
+      if (fokus) { const f = $('#' + fokus, box); if (f) setTimeout(() => f.focus(), 0); }
+    };
+    draw(opts.grund ? 'pG' : 'pV'); modal.classList.remove('hidden');
+  }
+  // Variante B: eigener Reiter
+  let protFilter = '';
+  function renderProtTab() {
+    const body = $('#tabbody'); if (!body) return;
+    const tage = monatIsos(state.ui.month), heute = isoLocal(new Date());
+    const vor = tage.some(x => x.iso === heute) ? heute : (tage[0] || {}).iso;
+    let art = PROT_ART[state.ui.protLetzte] ? state.ui.protLetzte : 'w', iGetippt = false;
+    body.innerHTML = `<div class="card protb">
+<div class="pbkopf"><h3>⏱ Tagesprotokoll</h3><div class="pbsum" id="pbSum" role="group" aria-label="Filter"></div><label class="chk pbdr" title="Tagesprotokoll des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>Im Ausdruck anhängen</label></div>
+<div class="pbneu">
+<select id="pbTag" aria-label="Tag">${tage.map(x => `<option value="${x.iso}" ${x.iso === vor ? 'selected' : ''}>${esc(isoDe(x.iso, true))}</option>`).join('')}</select>
+<div class="seg part" role="group" aria-label="Art">${protArtKnoepfe(art)}</div>
+<label>von <input type="time" id="pbV"></label><label>bis <input type="time" id="pbB"></label>
+<input type="text" id="pbG" maxlength="300" autocomplete="off" placeholder="Grund / Tätigkeit" aria-label="Grund / Tätigkeit">
+<label class="chk" title="Nur für mich – wird nicht gedruckt"><input type="checkbox" id="pbI" ${art === 's' ? 'checked' : ''}>🔒</label>
+<button type="button" class="btn primary" id="pbAdd">＋ Eintragen</button>
+</div>
+<div class="pbliste" id="pbListe"></div></div>`;
+    $$('[data-pa]', body).forEach(b => b.onclick = () => { art = b.dataset.pa; $$('[data-pa]', body).forEach(x => { x.classList.toggle('act', x === b); x.setAttribute('aria-pressed', x === b); }); if (!iGetippt) $('#pbI').checked = art === 's'; });
+    $('#pbI').onchange = () => { iGetippt = true; };
+    $('#pbDruck').onchange = e => protDruckSetzen(e.target.checked);
+    const add = () => {
+      const iso = $('#pbTag').value, v = $('#pbV').value.slice(0, 5), b = $('#pbB').value.slice(0, 5);
+      if (!iso) return;
+      if (!PROT_ZEIT.test(v)) { toast('Bitte die Uhrzeit „von“ eingeben.', true); $('#pbV').focus(); return; }
+      if (b && !PROT_ZEIT.test(b)) { toast('Die Uhrzeit „bis“ ist ungültig.', true); $('#pbB').focus(); return; }
+      const e = { t: iso.slice(8, 10), a: art, v, b, g: $('#pbG').value.replace(/\s+/g, ' ').trim().slice(0, 300), z: Date.now() };
+      if ($('#pbI').checked) e.i = 1;
+      if (!protSetzen(iso, protNeueId(), e)) return;
+      state.ui.protLetzte = art; $('#pbV').value = b || ''; $('#pbB').value = ''; $('#pbG').value = ''; iGetippt = false; $('#pbI').checked = art === 's'; $('#pbV').focus();
+    };
+    $('#pbAdd').onclick = add;
+    $('#pbG').onkeydown = ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); add(); } };
+    protListeNeu();
+  }
+  function protListeNeu() {
+    const box = $('#pbListe'); if (!box) return;
+    const alle = protMonat(state.ui.month);
+    if (protFilter && !alle.some(e => e.a === protFilter)) protFilter = '';
+    const l = protFilter ? alle.filter(e => e.a === protFilter) : alle;
+    const summe = x => x.reduce((n, e) => n + (protDauer(e) || 0), 0);
+    const chip = (k, t, x) => `<button type="button" class="chip${protFilter === k ? ' act' : ''}" data-pf="${k}" aria-pressed="${protFilter === k}">${t} <b>${x.length}</b> · ${protHM(summe(x))}</button>`;
+    $('#pbSum').innerHTML = chip('', 'Alle', alle) + Object.entries(PROT_ART).filter(([k]) => alle.some(e => e.a === k)).map(([k, [n, ic]]) => chip(k, ic + ' ' + esc(n), alle.filter(e => e.a === k))).join('');
+    $$('[data-pf]', $('#pbSum')).forEach(b => b.onclick = () => { protFilter = b.dataset.pf; protListeNeu(); const f = $(`#pbSum [data-pf="${protFilter}"]`); if (f) f.focus(); });
+    const tage = []; for (const e of l) { const t = tage[tage.length - 1]; if (t && t.iso === e.iso) t.l.push(e); else tage.push({ iso: e.iso, l: [e] }); }
+    box.innerHTML = tage.length ? tage.map(t => `<div class="pbtag"><div class="pbtk"><b>${esc(isoDe(t.iso, true))}</b><span class="muted">${t.l.length === 1 ? '1 Eintrag' : t.l.length + ' Einträge'} · ${protHM(summe(t.l))} Std.</span><button type="button" class="link" data-pdtag="${t.iso}">Tag öffnen</button></div>${t.l.map(e => protZeile(e, null)).join('')}</div>`).join('')
+      : `<div class="muted pleer">Noch keine Einträge${protFilter ? ' dieser Art' : ''} in diesem Monat – oben Tag, Art, Zeit und Grund eintragen.</div>`;
+    $$('[data-pdtag]', box).forEach(b => b.onclick = () => protDialog(b.dataset.pdtag));
+    $$('[data-pedit]', box).forEach(b => b.onclick = () => protDialog(b.dataset.piso, { edit: b.dataset.pedit }));
+    $$('[data-pdel]', box).forEach(b => b.onclick = () => protLoeschen(b.dataset.piso, b.dataset.pdel));
+  }
+  // Variante C: Start/Stopp im Monatskopf
+  let protUhrT = null;
+  function protUhrNeu() {
+    const b = $('#protUhr'); clearInterval(protUhrT); protUhrT = null; if (!b) return;
+    const l = protLaeuft();
+    b.classList.toggle('laeuft', !!l);
+    if (!l) { b.innerHTML = '▶<span class="pu2"> Start</span>'; b.title = 'Tagesprotokoll: Zeit jetzt starten (Wartezeit, ohne Auftrag, Sonstiges)'; b.setAttribute('aria-label', b.title); return; }
+    const tick = () => { if (!document.body.contains(b)) { clearInterval(protUhrT); protUhrT = null; return; } const d = protDauer(Object.assign({}, l.e, { b: jetztHM() })); b.innerHTML = `⏹<span class="pu2"> ${PROT_ART[l.e.a][1]}</span> ${protHM(d || 0)}`; b.title = `${PROT_ART[l.e.a][0]} läuft seit ${l.e.v} (${isoDe(l.iso)}) – klicken zum Stoppen`; b.setAttribute('aria-label', b.title); };
+    tick(); protUhrT = setInterval(tick, 20000);
+  }
+  function protStart() {
+    if (!protSchreibbar()) return;
+    const heute = isoLocal(new Date());
+    const d = dialog(`<h2 style="margin-top:0">▶ Zeit starten</h2><p class="muted" style="margin:0 0 10px">Beginn jetzt, ${jetztHM()} Uhr – ${esc(isoDe(heute, true))}</p>
+<label class="pgr">Grund <span class="muted">(optional, geht auch beim Stoppen)</span><input type="text" id="psG" maxlength="300" autocomplete="off"></label><div class="psug" id="psS"></div>
+<div class="pstart">${Object.entries(PROT_ART).map(([k, [n, ic]]) => `<button type="button" class="btn" data-ps="${k}">${ic} ${esc(n)}</button>`).join('')}</div>
+<div class="mact"><button type="button" class="btn ghost" data-n>Abbrechen</button></div>`);
+    $('#psS', d).innerHTML = protVorschlaege('').map(g => `<button type="button" class="chip" data-psg="${esc(g)}">${esc(g)}</button>`).join('');
+    $$('[data-psg]', d).forEach(b => b.onclick = () => { $('#psG', d).value = b.dataset.psg; });
+    $$('[data-ps]', d).forEach(b => b.onclick = () => {
+      const a = b.dataset.ps, iso = isoLocal(new Date());
+      const e = { t: iso.slice(8, 10), a, v: jetztHM(), b: '', g: $('#psG', d).value.replace(/\s+/g, ' ').trim().slice(0, 300), l: 1, z: Date.now() };
+      if (a === 's') e.i = 1;
+      closeDialog(); state.ui.protLetzte = a;
+      if (protSetzen(iso, protNeueId(), e)) toast(`${PROT_ART[a][0]} läuft seit ${e.v} Uhr.`);
+    });
+    $('[data-n]', d).onclick = closeDialog;
+    setTimeout(() => { const f = $('#psG', d); if (f) f.focus(); }, 30);
+  }
+  function protStopp() {
+    const l = protLaeuft(); if (!l || !protSchreibbar()) return;
+    const e = Object.assign({}, l.e, { b: jetztHM() }); delete e.l; delete e.id; delete e.iso;
+    if (!protSetzen(l.iso, l.id, e)) return;
+    const d = protDauer(e);
+    toast(`${PROT_ART[e.a][0]} gestoppt: ${e.v}–${e.b} Uhr${d !== null ? ` (${protHM(d)} Std.)` : ''}.`);
+    if (!e.g) protDialog(l.iso, { edit: l.id, grund: true }); // Grund gleich nachtragen
+  }
+  // Seite(n) für den Ausdruck/PDF (A4 hoch, mm; gleiche Zeichenangaben für Druckansicht und PDF wie die Belegseiten)
+  function protUmbruch(t, w, sz) {
+    const breit = x => txtMm(x, sz) * 1.08, out = []; let z = '';
+    for (let wd of R.normText(String(t || '')).split(/\s+/).filter(Boolean)) {
+      while (breit(wd) > w && wd.length > 1) { let k = wd.length - 1; while (k > 1 && breit(wd.slice(0, k)) > w) k--; if (z) { out.push(z); z = ''; } out.push(wd.slice(0, k)); wd = wd.slice(k); }
+      const t2 = z ? z + ' ' + wd : wd; if (breit(t2) <= w) z = t2; else { if (z) out.push(z); z = wd; }
+    }
+    if (z) out.push(z); return out.length ? out : [''];
+  }
+  function protSeiten(m) {
+    const ein = protDruckListe(m); if (!ein.length || !wb) return [];
+    const N = t => R.normText(String(t == null ? '' : t));
+    const L = 15, RR = 195, W = RR - L, F = 8.5, UNTEN = 280, ZH = 4.1;
+    const COL = [['Datum', 23], ['Art', 25], ['von', 12], ['bis', 12], ['Dauer', 26]];
+    const xs = []; let x0 = L; for (const [, w] of COL) { xs.push(x0); x0 += w; } const xG = x0, wG = RR - xG - 2.5;
+    const n2 = val(m, 'N2'), r2 = val(m, 'R2'), name = String(val('Info', 'B3') || '').trim();
+    const zr = typeof n2 === 'number' && typeof r2 === 'number' ? `Zeitraum ${E.formatValue(n2, 'dd.mm.yyyy').text} – ${E.formatValue(r2, 'dd.mm.yyyy').text}` : '';
+    const seiten = []; let pg = null, y = 0;
+    const T = (x, yy, t, sz, b, col) => pg.texte.push({ x, y: yy, t: N(t), sz, b: !!b, col: col || '#111111' });
+    const FL = (x, yy, w, h, color) => pg.fills.push({ x, y: yy, w, h, color, r: 0 });
+    const kopf = () => { FL(L, y, W, 6.4, '#E5E7EB'); COL.forEach(([t], i) => T(xs[i] + 1.4, y + 4.4, t, F, true)); T(xG + 1.4, y + 4.4, 'Grund / Tätigkeit', F, true); y += 6.4; };
+    const neu = mitKopf => { pg = { fills: [], texte: [] }; seiten.push(pg); T(L, 20, `Tagesprotokoll ${m} ${state.current}`, 14, true); T(L, 26, [zr, name].filter(Boolean).join('   ·   '), 8.5, false, '#444444'); FL(L, 28.5, W, 0.35, '#111111'); y = 33; if (mitKopf) kopf(); };
+    neu(true);
+    let letzt = null, hell = false;
+    for (const e of ein) {
+      const zl = protUmbruch(e.g, wG, F), h = zl.length * ZH + 2.2;
+      if (y + h > UNTEN) { neu(true); letzt = null; }
+      const neuerTag = e.iso !== letzt;
+      if (neuerTag) hell = !hell;
+      if (hell) FL(L, y, W, h, '#F3F4F6');
+      if (neuerTag && letzt !== null) FL(L, y, W, 0.3, '#9CA3AF');
+      const by = y + 1.1 + ZH * 0.78;
+      if (neuerTag) T(xs[0] + 1.4, by, E.formatValue(isoSerial(e.iso), 'ddd dd.mm.').text, F, true);
+      T(xs[1] + 1.4, by, PROT_ART[e.a][0], F);
+      T(xs[2] + 1.4, by, e.v || '', F);
+      T(xs[3] + 1.4, by, e.b || (e.l ? 'läuft' : 'offen'), F, false, e.b ? '#111111' : '#B45309');
+      const d = protDauer(e); if (d !== null) T(xs[4] + 1.4, by, `${protHM(d)} Std. (${protDez(d)})`, F);
+      zl.forEach((z, i) => T(xG + 1.4, by + i * ZH, z, F));
+      y += h; letzt = e.iso;
+    }
+    FL(L, y, W, 0.35, '#111111');
+    const arten = Object.keys(PROT_ART).filter(a => ein.some(e => e.a === a)), offen = ein.filter(e => protDauer(e) === null).length;
+    if (y + 6 + 9 + arten.length * 5 + 7 + (offen ? 5 : 0) + 22 > UNTEN) neu(false); else y += 6;
+    T(L, y + 4, 'Summen', 9.5, true); y += 9;
+    let ges = 0;
+    for (const a of arten) {
+      const l = ein.filter(e => e.a === a), s = l.reduce((n, e) => n + (protDauer(e) || 0), 0); ges += s;
+      T(L + 2, y, PROT_ART[a][0], F); T(L + 40, y, `${protHM(s)} Std.`, F, true); T(L + 64, y, `(${protDez(s)} Std.)`, F, false, '#444444'); T(L + 94, y, l.length === 1 ? '1 Eintrag' : `${l.length} Einträge`, F, false, '#444444'); y += 5;
+    }
+    FL(L + 2, y - 3.4, 110, 0.25, '#9CA3AF');
+    T(L + 2, y + 1.2, 'Gesamt', F, true); T(L + 40, y + 1.2, `${protHM(ges)} Std.`, F, true); T(L + 64, y + 1.2, `(${protDez(ges)} Std.)`, F, false, '#444444'); y += 7;
+    if (offen) { T(L + 2, y, `${offen === 1 ? '1 Eintrag' : offen + ' Einträge'} ohne Ende – nicht in der Summe`, 7.5, false, '#B45309'); y += 5; }
+    y += 14; FL(L, y, 60, 0.3, '#111111'); FL(L + 80, y, 100, 0.3, '#111111'); T(L, y + 4, 'Datum', 7.5, false, '#444444'); T(L + 80, y + 4, 'Unterschrift', 7.5, false, '#444444');
+    if (seiten.length > 1) seiten.forEach((p, i) => { pg = p; const t = `Seite ${i + 1}/${seiten.length}`; T(RR - txtMm(N(t), 7.5) * 1.08, 290, t, 7.5, false, '#666666'); });
+    return seiten;
+  }
+  function protPageDl(pg) {
+    const dl = { offX: 0, offY: 0, fills: [], texts: [], borders: [], img: null, rimgs: [], labels: [] };
+    for (const f of pg.fills) dl.fills.push({ x: f.x * MM, y: f.y * MM, w: f.w * MM, h: f.h * MM, color: f.color, r: 0 });
+    for (const t of pg.texte) dl.labels.push({ x: t.x * MM, y: t.y * MM, t: t.t, sz: t.sz, b: !!t.b, col: t.col });
+    return dl;
+  }
+  function protPageHtml(pg) {
+    const pt = v => (v * MM).toFixed(2) + 'pt'; let h = '<div class="xl-page rpage pprot">';
+    for (const f of pg.fills) h += `<div class="rkf" style="left:${pt(f.x)};top:${pt(f.y)};width:${pt(f.w)};height:${pt(f.h)};background:${f.color}"></div>`;
+    for (const t of pg.texte) h += `<div class="rlbl" style="left:${pt(t.x)};top:${((t.y * MM) - t.sz * 0.905).toFixed(2)}pt;font-size:${t.sz}pt;color:${t.col};font-weight:${t.b ? 700 : 400}">${esc(t.t)}</div>`;
+    return h + '</div>';
+  }
+
   // ---------------- Dialoge (statt alert/confirm/prompt – im Artifact nicht verfügbar) ----------------
   function dialog(html) {
     const d = $('#dlg'); d.onclick = null; d.innerHTML = `<div class="mbox">${html}</div>`; d.classList.remove('hidden');
@@ -6709,5 +7040,5 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();

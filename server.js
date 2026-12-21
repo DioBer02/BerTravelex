@@ -80,10 +80,10 @@ const backend = makeBackend(env);
 const store = new Store(backend);
 const woche = wochenSicherung({ backend, store, version: VERSION }); // sonntags 12:00 alles sichern
 const LZ = laufzeit({ backend }); // Laufzeit je Monat (Grenze für die Nachtwache)
-const DOC_RE = /^(?:y\d{4}-(?:i|m(?:0[1-9]|1[0-2])|b-[a-z0-9]{4,40})|y\d{4}|odo-\d{4}-(?:0[1-9]|1[0-2])|einst)$/;
+const DOC_RE = /^(?:y\d{4}-(?:i|m(?:0[1-9]|1[0-2])|b-[a-z0-9]{4,40})|y\d{4}|odo-\d{4}-(?:0[1-9]|1[0-2])|prot-\d{4}-(?:0[1-9]|1[0-2])|einst)$/;
 const IMG_RE = /^[a-z0-9]{4,40}$/;
 // „einst“ (ab v2.24: Einstellungen für alle Geräte, z. B. E-Mail-Empfänger) liegt in der Sammlung odo (wird beim Start geladen)
-const collOf = (id) => (id.startsWith('odo') || id === 'einst' ? 'odo' : 'y' + id.slice(1, 5));
+const collOf = (id) => (id.startsWith('odo') || id.startsWith('prot') || id === 'einst' ? 'odo' : 'y' + id.slice(1, 5)); // Tagesprotokoll (ab v2.53) in der Sammlung odo
 const docPath = (id) => collOf(id) + '/' + id;
 let secrets = { renault: null, kal: null };
 async function loadSecrets() {
