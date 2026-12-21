@@ -74,10 +74,17 @@
   }
 
 
+  // Rechteck mit runden Ecken (Beleg-Kopf ab v2.47), Radius r in pt
+  function rundRe(f, ox, oy) {
+    const r = Math.min(f.r, f.w / 2, f.h / 2), k = r * 0.5523, x0 = ox + f.x, x1 = x0 + f.w, yo = PH - (oy + f.y), yu = yo - f.h;
+    return `${rgb(f.color)} rg ${n(x0 + r)} ${n(yu)} m ${n(x1 - r)} ${n(yu)} l ${n(x1 - r + k)} ${n(yu)} ${n(x1)} ${n(yu + r - k)} ${n(x1)} ${n(yu + r)} c ` +
+      `${n(x1)} ${n(yo - r)} l ${n(x1)} ${n(yo - r + k)} ${n(x1 - r + k)} ${n(yo)} ${n(x1 - r)} ${n(yo)} c ${n(x0 + r)} ${n(yo)} l ` +
+      `${n(x0 + r - k)} ${n(yo)} ${n(x0)} ${n(yo - r + k)} ${n(x0)} ${n(yo - r)} c ${n(x0)} ${n(yu + r)} l ${n(x0)} ${n(yu + r - k)} ${n(x0 + r - k)} ${n(yu)} ${n(x0 + r)} ${n(yu)} c f\n`;
+  }
   function pageContent(dl, imgName, imgMap) {
     const ox = dl.offX, oy = dl.offY;
     let o = '';
-    for (const f of dl.fills) o += `${rgb(f.color)} rg ${n(ox + f.x)} ${n(PH - (oy + f.y + f.h))} ${n(f.w)} ${n(f.h)} re f\n`;
+    for (const f of dl.fills) o += f.r ? rundRe(f, ox, oy) : `${rgb(f.color)} rg ${n(ox + f.x)} ${n(PH - (oy + f.y + f.h))} ${n(f.w)} ${n(f.h)} re f\n`;
     for (const t of dl.texts) o += textOps(t, ox, oy);
     for (const b of dl.borders) o += borderOps(b, ox, oy);
     if (dl.img && imgName) o += `q ${n(dl.img.w)} 0 0 ${n(dl.img.h)} ${n(ox + dl.img.x)} ${n(PH - (oy + dl.img.y + dl.img.h))} cm /${imgName} Do Q\n`;
@@ -88,7 +95,7 @@
       o += `q ${n(ox + c.x)} ${n(PH - (oy + c.y + c.h))} ${n(c.w)} ${n(c.h)} re W n ${n(ri.w)} 0 0 ${n(ri.h)} ${n(ox + ri.x)} ${n(PH - (oy + ri.y + ri.h))} cm /${nm} Do Q\n`;
       o += `q 0.6 0.6 0.6 RG 0.3 w ${n(ox + c.x)} ${n(PH - (oy + c.y + c.h))} ${n(c.w)} ${n(c.h)} re S Q\n`;
     }
-    for (const lb of dl.labels || []) o += `BT /${lb.b ? 'F2' : 'F1'} ${n(lb.sz || 8)} Tf 0.2 0.2 0.2 rg 1 0 0 1 ${n(ox + lb.x)} ${n(PH - (oy + lb.y))} Tm ${pdfStr(lb.t, lb.b ? 'F2' : 'F1')} Tj ET\n`;
+    for (const lb of dl.labels || []) o += `BT /${lb.b ? 'F2' : 'F1'} ${n(lb.sz || 8)} Tf ${lb.col ? rgb(lb.col) : '0.2 0.2 0.2'} rg 1 0 0 1 ${n(ox + lb.x)} ${n(PH - (oy + lb.y))} Tm ${pdfStr(lb.t, lb.b ? 'F2' : 'F1')} Tj ET\n`;
     return o;
   }
 

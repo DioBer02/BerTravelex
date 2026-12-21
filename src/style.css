@@ -302,6 +302,7 @@ body.noscroll{overflow:hidden}
 .rbig{max-height:62vh;overflow:auto;background:var(--pvbg);border-radius:10px;padding:12px;display:grid;place-items:start center;min-height:120px}
 .rbig img{max-width:100%;box-shadow:0 2px 10px rgba(0,0,0,.2);background:#fff}
 .xl-page.rpage .rlbl{position:absolute;font-family:Arial,"Liberation Sans",RKSans,sans-serif;font-size:7.5pt;color:#333;white-space:nowrap;line-height:1}
+.xl-page.rpage .rkf{position:absolute;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .xl-page.rpage .rclip{position:absolute;overflow:hidden;outline:0.3pt solid #999}
 .xl-page.rpage .rclip img{position:absolute;left:0;display:block}
 @media (max-width:760px){
