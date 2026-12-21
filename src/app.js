@@ -1101,7 +1101,8 @@
     const actHtml = `<span class="tsep" aria-hidden="true"></span>
   <button class="tact" id="btnScan" title="Beleg scannen">${ti('scan', '📷')}<span class="ts">Scannen</span></button>
   <button class="tact prim" id="btnPrint" title="${printLbl}">${ti('drucken', '🖨')}<span class="ts">${OWN_PAGE ? 'Drucken' : 'PDF'}</span></button>
-  <button class="tact" id="btnMail" title="Ausdruck per E-Mail senden">${ti('mail', '✉️')}<span class="ts">E-Mail</span><i class="pt" aria-hidden="true"></i></button>`;
+  <button class="tact" id="btnMail" title="Ausdruck per E-Mail senden">${ti('mail', '✉️')}<span class="ts">E-Mail</span><i class="pt" aria-hidden="true"></i></button>${protArt() === 'a' || protArt() === 'c' ? `
+  <button class="tact" id="btnProt" title="Tagesprotokoll – heute eintragen">${ti('prot', '⏱')}<span class="ts">Protokoll</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>` : ''}`;
     const tabsHtml = `<div class="tabs${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
   <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${ti('reise', '🗓')}<span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${ti('kfz', '🚗')}<span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
@@ -1141,6 +1142,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     kopfBeobachten();
     $('#btnPrint').onclick = () => openPrintDialog();
     $('#btnMail').onclick = () => mailSchnell(); mailNeu();
+    if ($('#btnProt')) $('#btnProt').onclick = () => { const isos = monatIsos(m).map(x => x.iso), h = protHeuteIso(); protDialog(isos.includes(h) ? h : isos[0]); };
     $('#btnHeute').onclick = goToday;
     if ($('#btnKm')) $('#btnKm').onclick = e => kmHolen(e.currentTarget);
     if ($('#protUhr')) { $('#protUhr').onclick = () => (protLaeuft() ? protStopp() : protStart()); protUhrNeu(); }
@@ -1171,8 +1173,9 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     prot: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.8M10 2.5h4M12 2.5V6M18.5 6.5l1.3-1.3"/>' };
   // Reihenfolge der Leiste frei verschiebbar (ab v2.52, Wunsch des Nutzers: „die Icons sollen verschiebbar sein“): je Gerät state.ui.railOrd,
   // '|' = Trennlinie; Maus ab 6 px ziehen, Finger 450 ms lang drücken, Esc bricht ab; fehlende/neue Knöpfe an ihrem Standardplatz
-  const RAIL_STD = ['reise', 'kfz', 'belege', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', '|2', 'km', 'not'];
-  const railKey = el => el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail' })[el.id] || (el.classList.contains('tsep2') ? '|2' : el.classList.contains('tsep') ? '|' : '');
+  // 'ptag' = Kachel „Protokoll“ unter E-Mail (ab v2.53.2, Varianten A/C; Wunsch des Nutzers: „hier noch ein Symbol fürs Tagesprotokoll“)
+  const RAIL_STD = ['reise', 'kfz', 'belege', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', '|2', 'km', 'not'];
+  const railKey = el => el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnProt: 'ptag' })[el.id] || (el.classList.contains('tsep2') ? '|2' : el.classList.contains('tsep') ? '|' : '');
   function railFolge() {
     const s = Array.isArray(state.ui.railOrd) ? state.ui.railOrd.filter((k, i, a) => RAIL_STD.includes(k) && a.indexOf(k) === i) : [];
     const out = s.slice();
@@ -6648,6 +6651,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     return Object.entries(d).filter(([, e]) => protOk(e) && e.t === dd).map(([id, e]) => Object.assign({}, e, { id, iso }))
       .sort((x, y) => (protMin(x.v) === null ? 9999 : protMin(x.v)) - (protMin(y.v) === null ? 9999 : protMin(y.v)) || (x.z || 0) - (y.z || 0));
   }
+  const protHeuteIso = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
   function monatIsos(m) { const out = []; if (!wb || !m) return out; for (const r of DAY_ROWS) { const d = val(m, 'A' + r); if (typeof d === 'number') out.push({ r, iso: serialIso(d) }); } return out; }
   const protMonat = m => monatIsos(m).flatMap(x => protTag(x.iso));
   const protDruckListe = m => protMonat(m).filter(e => !e.i);
@@ -6683,8 +6687,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     if (!Y() || state.ui.view === 'info') return;
     const body = $('#tabbody');
     if (body) { if (state.ui.tab === 'prot') protListeNeu(); else if (state.ui.tab === 'druck') { if (protDruckAn()) renderPreview(); } else protKnoepfeNeu(body); }
-    const tb = $('.tabs button[data-tab="prot"]');
-    if (tb) { let c = $('.cnt', tb); const n = protMonat(state.ui.month).length; if (!n) { if (c) c.remove(); } else { if (!c) { c = document.createElement('span'); c.className = 'cnt'; tb.append(' ', c); } c.textContent = n; } }
+    for (const tb of $$('.tabs button[data-tab="prot"], #btnProt')) { let c = $('.cnt', tb); const n = protMonat(state.ui.month).length; if (!n) { if (c) c.remove(); } else { if (!c) { c = document.createElement('span'); c.className = 'cnt'; tb.append(' ', c); } c.textContent = n; } }
     protUhrNeu();
     const md = $('#modal .mbox[data-art="prot"]'); if (md && md._neu && !$('#modal').classList.contains('hidden')) md._neu();
   }
