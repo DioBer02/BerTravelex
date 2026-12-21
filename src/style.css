@@ -1557,6 +1557,12 @@ tr:hover .pz,.dcard .pz,.pz:focus-visible,.pz.hat{opacity:1}
 .prg{min-width:0;overflow-wrap:anywhere;white-space:pre-line}
 .prk{display:flex;gap:10px;white-space:nowrap}
 .prk .link{font-size:15px}
+/* v2.53.5: ✏️/🗑 größer und gut antippbar (Wunsch des Nutzers: „Bleistift größer“) */
+.prk{gap:4px}
+/* kein Doppeltipp-Zoom auf Bedienelementen; Dokumente (Belege, Druckansicht) behalten ihn (touch-action wirkt über alle Vorfahren) */
+.mhead,.tabs,.side,.mtop,.mstrip,#kpis,.tablewrap,.mbox:not(.rview),.card:not(:has(.rth)),button,input,textarea,select,label,.dd-pan{touch-action:manipulation}
+.prk .link{font-size:20px;line-height:1;min-width:38px;min-height:38px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;text-decoration:none}
+.prk .link:hover{background:var(--line)}
 .psum{align-self:flex-end;font-size:12.5px;color:var(--ink2);padding:2px 4px}
 .pleer{padding:10px 2px}
 .pform{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:10px}
@@ -1613,3 +1619,12 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
 .pmon .pbliste{max-height:min(62vh,600px);overflow:auto;padding-right:4px}
 .pmon .mact{align-items:center;flex-wrap:wrap}
 .pmon .mact .pbdr{margin-right:auto;font-size:14px}
+
+/* v2.53.6: Seite „Offene Zeiten“ in der Druckansicht bearbeitbar */
+.pprot .phit{position:absolute;cursor:pointer;border-radius:2px}
+.pprot .phit:hover{outline:1.5px solid var(--acc);background:rgba(47,75,216,.07)}
+.pzed{width:340px;max-width:calc(100vw - 16px)}
+@media (max-width:760px){.pzed{width:auto}}
+.pzed textarea.cein{min-height:4.2em;line-height:1.4;font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;width:100%}
+.pzed .seg{flex-wrap:wrap}
+@media print{.pprot .phit{display:none}}

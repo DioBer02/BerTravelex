@@ -1226,6 +1226,34 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     else { const letzt = sib[sib.length - 1]; if (letzt && letzt.nextElementSibling !== RZ.el) letzt.after(RZ.el); }
   }, { passive: false });
   document.addEventListener('pointerup', e => { if (RZ.el && e.pointerId === RZ.id) rzEnde(false); });
+  // Kein Zoomen per Fingerziehen/Doppeltipp (ab v2.53.5, Wunsch des Nutzers: „Bildschirm nicht zoombar über Fingerziehen“):
+  // Safaris gesture-Ereignisse und zwei Finger abfangen; bewusst NICHT per Viewport (user-scalable=no/maximum-scale sperren am
+  // iPhone als Home-Bildschirm-App und unter Android jedes Zoomen, auch bei Dokumenten). Ausnahme: Dokumente (ZOOM_DOK).
+  // ist die Seite schon vergrößert (z. B. nach der Belegansicht), bleibt Fingerziehen erlaubt – sonst käme man nicht mehr heraus
+  // Dokumente bleiben zoombar (Wunsch des Nutzers: „Bildschirm nicht zoombar, Dokument schon“): Belegansicht, Druckansicht mit
+  // Abrechnungs-, Protokoll- und Belegseiten, Belegbilder in der Liste und im Scanner
+  const ZOOM_DOK = '.rview, .preview, .xl-page, .rpage, .rth, .rcv';
+  // Funde der Prüfung (v2.53.5): nur in der eigenen App, nicht eingebettet (im claude.ai-Artefakt zoomt die Gastseite, deren Maßstab
+  // das Iframe nicht sieht – man käme nicht mehr heraus); Entscheidung einmal je Geste (zu Beginn, alle Finger zählen), nicht mitten drin
+  let inFrame = true; try { inFrame = window.top !== window; } catch (e) {}
+  if (!inFrame) {
+    const amDok = el => !!(el && el.closest && el.closest(ZOOM_DOK));
+    const vergroessert = () => !!(window.visualViewport && visualViewport.scale > 1.01);
+    let zoomOk = null; // null = keine Mehrfinger-Geste
+    document.addEventListener('touchstart', e => {
+      if (e.touches.length < 2) { zoomOk = null; return; }
+      if (zoomOk === null) zoomOk = vergroessert() || [...e.touches].some(t => amDok(t.target));
+      if (!zoomOk) e.preventDefault();
+    }, { passive: false });
+    document.addEventListener('touchmove', e => { if (e.touches.length > 1 && zoomOk === false) e.preventDefault(); }, { passive: false });
+    document.addEventListener('touchend', e => { if (e.touches.length === 0) zoomOk = null; });
+    document.addEventListener('touchcancel', e => { if (e.touches.length === 0) zoomOk = null; });
+    // Safari: gesture-Ereignisse; Entscheidung wie bei touchstart (fehlt sie, zu Beginn der Geste nach Ziel und Maßstab)
+    let gestOk = null;
+    document.addEventListener('gesturestart', e => { gestOk = zoomOk !== null ? zoomOk : (vergroessert() || amDok(e.target)); if (!gestOk) e.preventDefault(); }, { passive: false });
+    document.addEventListener('gesturechange', e => { if (gestOk === false) e.preventDefault(); }, { passive: false });
+    document.addEventListener('gestureend', e => { if (gestOk === false) e.preventDefault(); gestOk = null; }, { passive: false });
+  }
   window.addEventListener('touchmove', e => { if (RZ.an) e.preventDefault(); }, { passive: false }); // sonst scrollt der Browser und bricht das Ziehen ab
   document.addEventListener('pointercancel', e => { if (RZ.el && e.pointerId === RZ.id) rzEnde(true); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && RZ.an) { e.preventDefault(); e.stopPropagation(); rzEnde(true); } }, true);
@@ -2060,15 +2088,17 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   document.addEventListener('contextmenu', e => { if ((kpiZieht || kpiDruck) && e.target.closest && e.target.closest('#kpis')) e.preventDefault(); });
 
   // ---------------- Druckansicht (WYSIWYG, jede Zelle editierbar) ----------------
+  let pvProt = []; // Seiten „Offene Zeiten“ der Druckansicht (Klickflächen)
   function renderPreview() {
     const m = state.ui.month; const body = $('#tabbody');
     const sig = sigSrc();
     body.innerHTML = `<div class="prevbar"><span>Exakte Druckausgabe (A4, 100 %). Klick auf eine Zelle bearbeitet sie direkt – wie in Excel.</span></div>
-<div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${protDruckAn() ? protSeiten(m).map(protPageHtml).join('') : ''}<div class="pvbel" hidden></div></div>`;
+<div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${protDruckAn() ? (pvProt = protSeiten(m)).map(pg => protPageHtml(pg, true)).join('') : ''}<div class="pvbel" hidden></div></div>`;
     fitPreview();
     const pk = $('#pvKm'); if (pk) pk.onchange = e => { kmFreiSetzen(e.target.checked); renderPreview(); }; // Schalter im Monatskopf (ab v2.28.1)
     const pp = $('#pvP'); if (pp) pp.onchange = e => { protDruckSetzen(e.target.checked); renderPreview(); };
     $$('.hit', body).forEach(h => h.onclick = e => cellEditor(m, h.dataset.ref, h));
+    $$('.pprot', body).forEach((pgEl, k) => $$('[data-phit]', pgEl).forEach(h => h.onclick = () => { const hit = pvProt[k] && pvProt[k].hits[+h.dataset.phit]; if (hit) protZelle(m, hit, h); }));
     // gescannte Belege des Monats: so wie sie beim Drucken / im PDF angehängt werden
     const tok = renderPreview.tok = (renderPreview.tok || 0) + 1; const y0 = state.current;
     const mitBild = monthReceipts(y0, m).reduce((n, r) => n + bildZahl(r), 0);
@@ -3024,7 +3054,7 @@ ${MLED_HTML('ml')}</div>
     suchZu(); ddClose(); // offene Jahres-/Monatsauswahl nicht mitdrucken
     const root = $('#print-root'); const sig = sigSrc();
     let h = months.map(m => pages.map(p => R.renderPage(layout, wb, m, p, { signature: sig, leer: kmDruckLeer(m) })).join('')).join('');
-    if (protDruckAn()) h += months.map(m => protSeiten(m).map(protPageHtml).join('')).join('');
+    if (protDruckAn()) h += months.map(m => protSeiten(m).map(pg => protPageHtml(pg)).join('')).join('');
     if (withReceipts) {
       const items = await receiptItems(months); const cnt = months.reduce((n, m) => n + monthReceipts(state.current, m).reduce((k, r) => k + bildZahl(r), 0), 0);
       // nichts außer leerer Belege (Excel-Seiten bzw. Tagesprotokoll stehen schon in h)
@@ -3059,7 +3089,7 @@ ${MLED_HTML('ml')}</div>
       const items = Y() ? belegSeiten(monthReceipts(state.current, m), id => imgCache.get(id) || null) : [];
       const soll = Y() ? monthReceipts(state.current, m).reduce((n, r) => n + bildZahl(r), 0) : 0;
       druckFehlt = soll - items.length; if (druckFehlt > 0) receiptItems([m]).catch(() => {}); // fürs nächste Mal nachladen
-      root.innerHTML = [0, 1].map(p => R.renderPage(layout, wb, m, p, { signature: sigSrc(), leer: kmDruckLeer(m) })).join('') + (protDruckAn() ? protSeiten(m).map(protPageHtml).join('') : '') + planReceiptPages(items).map(receiptPageHtml).join('');
+      root.innerHTML = [0, 1].map(p => R.renderPage(layout, wb, m, p, { signature: sigSrc(), leer: kmDruckLeer(m) })).join('') + (protDruckAn() ? protSeiten(m).map(pg => protPageHtml(pg)).join('') : '') + planReceiptPages(items).map(receiptPageHtml).join('');
     }
   });
   window.addEventListener('afterprint', () => {
@@ -6705,7 +6735,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   }
   const protZeile = (e, edit) => {
     const d = protDauer(e);
-    return `<div class="prz${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}${edit === e.id ? ' edit' : ''}"><span class="pra pa-${e.a}">${PROT_ART[e.a][1]} ${esc(PROT_ART[e.a][0])}</span><span class="prt">${esc(e.v || '?')}–${esc(e.b || (e.l ? 'läuft' : 'offen'))}</span><span class="prd">${d === null ? '' : protHM(d) + ' Std.'}</span><span class="prg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</span><span class="prk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✎</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></span></div>`;
+    return `<div class="prz${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}${edit === e.id ? ' edit' : ''}"><span class="pra pa-${e.a}">${PROT_ART[e.a][1]} ${esc(PROT_ART[e.a][0])}</span><span class="prt">${esc(e.v || '?')}–${esc(e.b || (e.l ? 'läuft' : 'offen'))}</span><span class="prd">${d === null ? '' : protHM(d) + ' Std.'}</span><span class="prg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</span><span class="prk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></span></div>`;
   };
   function protLoeschen(iso, id, danach) {
     askConfirm('Diesen Eintrag der offenen Zeiten löschen?', 'Löschen').then(ok => { if (ok && protSetzen(iso, id, null) && danach) danach(); });
@@ -6907,8 +6937,10 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const seiten = []; let pg = null, y = 0;
     const T = (x, yy, t, sz, b, col) => pg.texte.push({ x, y: yy, t: N(t), sz, b: !!b, col: col || '#111111' });
     const FL = (x, yy, w, h, color) => pg.fills.push({ x, y: yy, w, h, color, r: 0 });
+    // Klickflächen für die Bearbeitung in der Druckansicht (ab v2.53.6): f = t (Tag) | a | v | b | x (Dauer → Fenster) | g | pdat
+    const H = (x, yy, w, h, f, e) => pg.hits.push(Object.assign({ x, y: yy, w, h, f }, e ? { iso: e.iso, id: e.id } : {}));
     const kopf = () => { FL(L, y, W, 6.4, '#E5E7EB'); COL.forEach(([t], i) => T(xs[i] + 1.4, y + 4.4, t, F, true)); T(xG + 1.4, y + 4.4, 'Grund / Tätigkeit', F, true); y += 6.4; };
-    const neu = mitKopf => { pg = { fills: [], texte: [] }; seiten.push(pg); T(L, 20, `Offene Zeiten ${m} ${state.current}`, 14, true); T(L, 26, [zr, name].filter(Boolean).join('   ·   '), 8.5, false, '#444444'); FL(L, 28.5, W, 0.35, '#111111'); y = 33; if (mitKopf) kopf(); };
+    const neu = mitKopf => { pg = { fills: [], texte: [], hits: [] }; seiten.push(pg); T(L, 20, `Offene Zeiten ${m} ${state.current}`, 14, true); T(L, 26, [zr, name].filter(Boolean).join('   ·   '), 8.5, false, '#444444'); FL(L, 28.5, W, 0.35, '#111111'); y = 33; if (mitKopf) kopf(); };
     neu(true);
     let letzt = null, hell = false;
     const proSeite = Math.floor((UNTEN - 33 - 6.4 - 2.2) / ZH); // Grund-Zeilen auf einer leeren Seite
@@ -6925,6 +6957,8 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
         if (neuerTag && letzt !== null) FL(L, y, W, 0.3, '#9CA3AF');
         const by = y + 1.1 + ZH * 0.78;
         if (neuerTag) T(xs[0] + 1.4, by, E.formatValue(isoSerial(e.iso), 'ddd dd.mm.').text, F, true);
+        if (erst) { H(xs[0], y, COL[0][1], h, 't', e); H(xs[1], y, COL[1][1], h, 'a', e); H(xs[2], y, COL[2][1], h, 'v', e); H(xs[3], y, COL[3][1], h, 'b', e); H(xs[4], y, COL[4][1], h, 'x', e); }
+        H(xG, y, RR - xG, h, 'g', e);
         if (erst) {
           T(xs[1] + 1.4, by, PROT_ART[e.a][0], F);
           T(xs[2] + 1.4, by, e.v || '', F);
@@ -6949,12 +6983,91 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     if (offen) { T(L + 2, y, `${offen === 1 ? '1 Eintrag' : offen + ' Einträge'} ohne Ende – nicht in der Summe`, 7.5, false, '#B45309'); y += 5; }
     // Datum vom Druck und Unterschrift wie in der RK-Abrechnung (hinterlegtes Unterschriftsbild, Feld „Unterschrift (Techniker)“) – ab v2.53.1
     y += 16; FL(L, y, 60, 0.3, '#111111'); FL(L + 80, y, 100, 0.3, '#111111');
-    const heute = new Date(), dz = n => String(n).padStart(2, '0');
-    T(L + 1, y - 1.6, `${dz(heute.getDate())}.${dz(heute.getMonth() + 1)}.${heute.getFullYear()}`, 10);
+    // Datum: Druckdatum (heute) oder in der Druckansicht je Abrechnungsmonat geändert (einst.pdat_<Jahr>-<MM>, ab v2.53.6)
+    const pd = protDruckDatum(m), dz = n => String(n).padStart(2, '0');
+    T(L + 1, y - 1.6, `${dz(pd.getDate())}.${dz(pd.getMonth() + 1)}.${pd.getFullYear()}`, 10);
+    H(L, y - 7, 60, 10, 'pdat');
     const sg = sigSrc(); if (sg) pg.bild = { src: sg, x: L + 82, y: y - 13, w: 13 * 47.92 / 33.46, h: 13 };
     T(L, y + 4, 'Datum', 7.5, false, '#444444'); T(L + 80, y + 4, 'Unterschrift (Techniker)', 7.5, false, '#444444');
     if (seiten.length > 1) seiten.forEach((p, i) => { pg = p; const t = `Seite ${i + 1}/${seiten.length}`; T(RR - txtMm(N(t), 7.5) * 1.08, 290, t, 7.5, false, '#666666'); });
     return seiten;
+  }
+  // Änderungen im Anhang (ab v2.53.6, Wunsch des Nutzers: „soll alles im Anhang änderbar sein“, „Änderungen im Anhang werden auch in
+  // der Abrechnung übernommen“): Klick auf Tag/Art/von/bis/Grund der Seite „Offene Zeiten“ in der Druckansicht ändert den Eintrag selbst
+  // (gilt überall: Liste, Tagesfenster, Ausdruck, andere Geräte); Dauer öffnet das Tagesfenster; Summen bleiben berechnet
+  const protPdatKey = m => `pdat_${state.current}-${String(MONTHS.indexOf(m) + 1).padStart(2, '0')}`;
+  function protDruckDatum(m) {
+    const v = state.einst && state.einst[protPdatKey(m)];
+    if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) { const d = new Date(v + 'T12:00:00'); if (!isNaN(d)) return d; }
+    return new Date();
+  }
+  const protRein = e => { const o = { t: e.t, a: e.a, v: e.v || '', b: e.b || '', g: e.g || '', z: e.z || Date.now() }; if (e.i) o.i = 1; if (e.l) o.l = 1; return o; };
+  function protZelle(m, hit, anchor) {
+    closeMenus(); const alte = $('.menu.celled'); if (alte) alte.remove();
+    if (hit.f === 'x') { protDialog(hit.iso, { edit: hit.id }); return; }
+    const finde = () => hit.id ? protTag(hit.iso).find(x => x.id === hit.id) : null;
+    const e0 = finde(); if (hit.f !== 'pdat' && !e0) { toast('Dieser Eintrag wurde inzwischen gelöscht (anderes Gerät).', true); return; }
+    const TITEL = { t: 'Tag', a: 'Art', v: 'von', b: 'bis', g: 'Grund / Tätigkeit', pdat: 'Datum (unter dem Protokoll)' };
+    const pk = protPdatKey(m), pv = state.einst && state.einst[pk];
+    let feld = '';
+    const tage = monatIsos(m).map(x => x.iso);
+    if (hit.f === 't') feld = `<input class="cein" type="date" value="${esc(hit.iso)}"${tage.length ? ` min="${tage[0]}" max="${tage[tage.length - 1]}"` : ''}>`;
+    else if (hit.f === 'a') feld = `<div class="seg part" role="group" aria-label="Art">${protArtKnoepfe(e0.a)}</div>`;
+    else if (hit.f === 'v' || hit.f === 'b') feld = `<input class="cein" type="time" value="${esc(e0[hit.f] || '')}">`;
+    else if (hit.f === 'g') feld = `<textarea class="cein pmz" rows="3" maxlength="1000">${esc(e0.g || '')}</textarea>`;
+    else feld = `<input class="cein" type="date" value="${esc(typeof pv === 'string' ? pv : isoLocal(new Date()))}">`;
+    const ed = document.createElement('div'); ed.className = 'menu celled pzed';
+    ed.innerHTML = `<div class="ceh"><b>Offene Zeiten · ${esc(TITEL[hit.f])}</b>${e0 ? `<span class="lock">${esc(isoDe(hit.iso, true))}</span>` : ''}</div>${feld}
+${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile, Strg+Enter = übernehmen</div>' : ''}${hit.f === 'b' ? '<div class="muted" style="font-size:12px">leer = noch offen</div>' : ''}
+<div class="ceb">${hit.f === 'a' ? '' : '<button class="btn sm primary">Übernehmen</button>'}${hit.f === 'pdat' && typeof pv === 'string' ? '<button class="btn sm ghost" data-reset>Heute (automatisch)</button>' : ''}<button class="btn sm ghost" data-ganz>Ganzer Eintrag …</button><button class="btn sm ghost" data-x>Abbrechen</button></div>`;
+    if (hit.f === 'pdat') $('[data-ganz]', ed).remove();
+    document.body.appendChild(ed);
+    const rc = anchor.getBoundingClientRect();
+    ed.style.left = Math.max(8, Math.min(window.innerWidth - 340, rc.left)) + 'px';
+    ed.style.top = Math.max(8, Math.min(window.innerHeight - (hit.f === 'g' ? 230 : 160), rc.bottom + 6)) + 'px';
+    const inp = $('.cein', ed); if (!inp) { const k = $('[data-pa].on', ed) || $('[data-pa]', ed) || $('button', ed); if (k) k.focus(); }
+    if (inp) { inp.focus(); if (inp.select && hit.f !== 'g') inp.select(); if (hit.f === 'g') { mzHoehe([inp]); inp.oninput = () => mzHoehe([inp]); } }
+    const zu = () => { ed.remove(); document.removeEventListener('pointerdown', aussen); };
+    const aussen = ev => { if (!ed.isConnected) { document.removeEventListener('pointerdown', aussen); return; } if (!ed.contains(ev.target)) zu(); };
+    setTimeout(() => document.addEventListener('pointerdown', aussen), 0);
+    const y0 = state.current;
+    const apply = (wert) => {
+      if (state.current !== y0) { zu(); return; }
+      if (hit.f === 'pdat') {
+        const v = wert === null ? null : inp.value;
+        if (v !== null && !/^\d{4}-\d{2}-\d{2}$/.test(v)) { toast('Bitte ein Datum wählen.', true); return; }
+        state.einst = Object.assign({}, state.einst || {});
+        if (v === null || v === isoLocal(new Date()) && typeof pv !== 'string') delete state.einst[pk]; else state.einst[pk] = v;
+        save(); zu(); if (state.ui.tab === 'druck') renderPreview(); return;
+      }
+      const e = finde(); if (!e) { toast('Dieser Eintrag wurde inzwischen gelöscht (anderes Gerät).', true); zu(); return; }
+      const neu = protRein(e);
+      if (hit.f === 'a') neu.a = wert;
+      else if (hit.f === 'v' || hit.f === 'b') {
+        const t = inp.value.slice(0, 5);
+        if (hit.f === 'v' && !PROT_ZEIT.test(t)) { toast('Bitte die Uhrzeit „von“ eingeben.', true); inp.focus(); return; }
+        if (t && !PROT_ZEIT.test(t)) { toast('Die Uhrzeit ist ungültig.', true); inp.focus(); return; }
+        neu[hit.f] = t; if (hit.f === 'b' && t) delete neu.l;
+      } else if (hit.f === 'g') neu.g = protText(inp.value);
+      else if (hit.f === 't') {
+        const ni = inp.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(ni)) { toast('Bitte einen Tag wählen.', true); return; }
+        if (tage.length && !tage.includes(ni)) { toast('Bitte einen Tag dieser Abrechnung wählen.', true); return; }
+        if (ni !== hit.iso) { neu.t = ni.slice(8, 10); if (!protSetzen(ni, hit.id, neu)) return; if (ni.slice(0, 7) !== hit.iso.slice(0, 7)) protSetzen(hit.iso, hit.id, null); zu(); return; } // gleicher Kalendermonat: nur den Tag ändern (sonst wäre der Eintrag gelöscht)
+        zu(); return;
+      }
+      if (JSON.stringify(neu) === JSON.stringify(protRein(e))) { zu(); return; }
+      if (protSetzen(hit.iso, hit.id, neu)) state.ui.protLetzte = state.ui.protLetzte || neu.a;
+      zu();
+    };
+    const pr = $('.primary', ed); if (pr) pr.onclick = () => apply();
+    $$('[data-pa]', ed).forEach(b => b.onclick = () => apply(b.dataset.pa));
+    const rs = $('[data-reset]', ed); if (rs) rs.onclick = () => apply(null);
+    const gz = $('[data-ganz]', ed); if (gz) gz.onclick = () => { zu(); protDialog(hit.iso, { edit: hit.id }); };
+    $('[data-x]', ed).onclick = zu;
+    ed.addEventListener('keydown', ev => {
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); zu(); }
+      else if (ev.key === 'Enter' && !ev.isComposing && (hit.f !== 'g' || ev.ctrlKey || ev.metaKey) && ev.target.matches('.cein')) { ev.preventDefault(); apply(); }
+    });
   }
   function protPageDl(pg) {
     const dl = { offX: 0, offY: 0, fills: [], texts: [], borders: [], img: null, rimgs: [], labels: [] };
@@ -6963,11 +7076,12 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     if (pg.bild) dl.img = { src: pg.bild.src, x: pg.bild.x * MM, y: pg.bild.y * MM, w: pg.bild.w * MM, h: pg.bild.h * MM };
     return dl;
   }
-  function protPageHtml(pg) {
+  function protPageHtml(pg, bearbeitbar) {
     const pt = v => (v * MM).toFixed(2) + 'pt'; let h = '<div class="xl-page rpage pprot">';
     for (const f of pg.fills) h += `<div class="rkf" style="left:${pt(f.x)};top:${pt(f.y)};width:${pt(f.w)};height:${pt(f.h)};background:${f.color}"></div>`;
     for (const t of pg.texte) h += `<div class="rlbl" style="left:${pt(t.x)};top:${((t.y * MM) - t.sz * 0.905).toFixed(2)}pt;font-size:${t.sz}pt;color:${t.col};font-weight:${t.b ? 700 : 400}">${esc(t.t)}</div>`;
     if (pg.bild) h += `<img class="sig" alt="" src="${esc(pg.bild.src)}" style="position:absolute;left:${pt(pg.bild.x)};top:${pt(pg.bild.y)};width:${pt(pg.bild.w)};height:${pt(pg.bild.h)}">`;
+    if (bearbeitbar && pg.hits) h += pg.hits.map((x, i) => `<div class="phit" data-phit="${i}" title="Klicken zum Ändern" style="left:${pt(x.x)};top:${pt(x.y)};width:${pt(x.w)};height:${pt(x.h)}"></div>`).join('');
     return h + '</div>';
   }
 
