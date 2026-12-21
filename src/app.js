@@ -1558,9 +1558,9 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     e.preventDefault(); t.blur();
   });
   let mzT = null;
-  window.addEventListener('resize', () => { clearTimeout(mzT); mzT = setTimeout(() => mzHoehe($$('textarea.mz')), 120); });
+  window.addEventListener('resize', () => { clearTimeout(mzT); mzT = setTimeout(() => mzHoehe($$('textarea.mz, textarea.pmz')), 120); });
   // Sichtbar werdende Felder (Weitere Angaben aufgeklappt, Fenster geöffnet): Höhe nachziehen
-  document.addEventListener('toggle', e => { if (e.target && e.target.querySelectorAll) mzHoehe($$('textarea.mz', e.target)); }, true);
+  document.addEventListener('toggle', e => { if (e.target && e.target.querySelectorAll) mzHoehe($$('textarea.mz, textarea.pmz', e.target)); }, true);
   new MutationObserver(ms => {
     if (MZ_NATIV) return;
     const neu = []; for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches('textarea.mz')) neu.push(n); else if (n.querySelector) neu.push(...n.querySelectorAll('textarea.mz')); }
@@ -6623,7 +6623,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   // „Aussehen“ (state.ui.protArt): A Knopf am Tag, B eigener Reiter, C wie A + Start/Stopp. Die Daten sind bei allen Varianten gleich:
   // je Kalendermonat das Sync-Dokument prot-YYYY-MM = { v, d: { <id>: { t:'DD', a:'w'|'o'|'s', v:'HH:MM', b:'HH:MM'|'', g:Grund,
   // i:1 = nur für mich (nicht drucken), l:1 = läuft (Start/Stopp), z:Zeitstempel } } } – jeder Eintrag eine eigene Zelle (zwei Geräte gleichzeitig).
-  // Ende vor Beginn = über Mitternacht (+24 Std.), der Eintrag gehört zum Starttag. Druck: Haken je Gerät state.ui.protDruck = 'an'.
+  // Ende vor Beginn = über Mitternacht (+24 Std.), der Eintrag gehört zum Starttag. 🔒 ist nie vorausgewählt (ab v2.53.1, Wunsch des Nutzers). Druck: Haken je Gerät state.ui.protDruck = 'an'.
   const PROT_ART = { w: ['Wartezeit', '⏳'], o: ['Ohne Auftrag', '🛠'], s: ['Sonstiges', '📝'] };
   const PROT_INFO = {
     a: 'A · Am Tag: an jedem Tag ein kleiner Knopf (＋ bzw. ⏱ mit Anzahl und Dauer) – Klick öffnet das Protokoll dieses Tages.',
@@ -6639,6 +6639,8 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   const protHM = n => `${Math.floor(n / 60)}:${pad2(n % 60)}`;
   const protDez = n => (n / 60).toFixed(2).replace('.', ',');
   const jetztHM = () => { const d = new Date(); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+  // Grund: mehrzeilig (ab v2.53.1, Wunsch des Nutzers: „Feld mehrzeilig, bei Enter geht's in die nächste Zeile“) – Leerzeichen je Zeile bereinigt, höchstens eine Leerzeile
+  const protText = v => String(v || '').replace(/\r\n?/g, '\n').split('\n').map(l => l.replace(/[ \t\u00a0]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1000);
   const protNeueId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const protOk = e => !!(e && typeof e === 'object' && PROT_ART[e.a] && typeof e.t === 'string');
   function protTag(iso) {
@@ -6670,7 +6672,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   function protVorschlaege(a) {
     const z = new Map();
     for (const d of Object.values(state.prot || {})) for (const e of Object.values(d || {})) {
-      if (!protOk(e) || !e.g || (a && e.a !== a)) continue;
+      if (!protOk(e) || !e.g || (a && e.a !== a) || /\n/.test(e.g) || e.g.length > 80) continue; // nur kurze, einzeilige Gründe als Vorschlag
       const g = String(e.g).trim(), k = g.toLowerCase(); if (!g) continue;
       const o = z.get(k) || { g, n: 0, z: 0 }; o.n++; o.z = Math.max(o.z, e.z || 0); z.set(k, o);
     }
@@ -6694,7 +6696,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
       const iso = serialIso(d), l = protTag(iso), sum = l.reduce((n, e) => n + (protDauer(e) || 0), 0);
       b.hidden = false; b.classList.toggle('hat', l.length > 0); b.classList.toggle('laeuft', l.some(e => e.l));
       b.innerHTML = l.length ? `<span aria-hidden="true">⏱</span>${l.length}${sum ? `<small> · ${protHM(sum)}</small>` : ''}` : '<span aria-hidden="true">＋</span>';
-      const tip = l.length ? 'Tagesprotokoll: ' + l.map(e => `${PROT_ART[e.a][0]} ${e.v || '?'}–${e.b || (e.l ? 'läuft' : 'offen')}${e.g ? ' ' + e.g : ''}`).join(' | ') : 'Tagesprotokoll: Eintrag hinzufügen (Wartezeit, ohne Auftrag, Sonstiges)';
+      const tip = l.length ? 'Tagesprotokoll: ' + l.map(e => `${PROT_ART[e.a][0]} ${e.v || '?'}–${e.b || (e.l ? 'läuft' : 'offen')}${e.g ? ' ' + e.g.replace(/\n+/g, ' / ') : ''}`).join(' | ') : 'Tagesprotokoll: Eintrag hinzufügen (Wartezeit, ohne Auftrag, Sonstiges)';
       b.title = tip; b.setAttribute('aria-label', tip);
       b.onclick = e => { e.stopPropagation(); e.preventDefault(); protDialog(iso); };
     }
@@ -6711,7 +6713,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   function protDialog(iso, opts) {
     opts = opts || {};
     const modal = $('#modal'), C = protArt() === 'c';
-    let tag = iso, edit = opts.edit || null, iGetippt = false;
+    let tag = iso, edit = opts.edit || null;
     let art = PROT_ART[state.ui.protLetzte] ? state.ui.protLetzte : 'w';
     const draw = fokus => {
       const l = protTag(tag), e0 = edit ? l.find(e => e.id === edit) : null; if (edit && !e0) edit = null;
@@ -6723,41 +6725,41 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
 <div class="gl">${edit ? 'Eintrag bearbeiten' : 'Neuer Eintrag'}</div>
 <div class="seg part" role="group" aria-label="Art">${protArtKnoepfe(art)}</div>
 <div class="pzeit"><label>von <input type="time" id="pV" value="${esc(e0 ? e0.v || '' : '')}"></label>${C ? '<button type="button" class="btn ghost sm" data-jetzt="pV">jetzt</button>' : ''}<label>bis <input type="time" id="pB" value="${esc(e0 ? e0.b || '' : '')}"></label>${C ? '<button type="button" class="btn ghost sm" data-jetzt="pB">jetzt</button>' : ''}<span class="pdauer" id="pD"></span></div>
-<label class="pgr">Grund / Tätigkeit<input type="text" id="pG" maxlength="300" autocomplete="off" value="${esc(e0 ? e0.g || '' : '')}" placeholder="z. B. Warten auf Ersatzteil, Kunde nicht vor Ort …"></label>
+<label class="pgr">Grund / Tätigkeit <span class="muted">(Enter = neue Zeile, Strg+Enter = eintragen)</span><textarea id="pG" class="pmz" rows="2" maxlength="1000" autocomplete="off" placeholder="z. B. Warten auf Ersatzteil, Kunde nicht vor Ort …">${esc(e0 ? e0.g || '' : '')}</textarea></label>
 ${C ? '<div class="psug" id="pS"></div>' : ''}
-<label class="chk"><input type="checkbox" id="pI" ${(e0 ? e0.i : art === 's') ? 'checked' : ''}>🔒 Nur für mich – nicht drucken</label>
+<label class="chk"><input type="checkbox" id="pI" ${e0 && e0.i ? 'checked' : ''}>🔒 Nur für mich – nicht drucken</label>
 </div>
 <div class="mact">${edit ? '<button type="button" class="btn ghost" data-pab>Bearbeiten abbrechen</button>' : ''}<button type="button" class="btn ghost" data-x>Fertig</button><button type="button" class="btn primary" data-padd>${edit ? '✓ Speichern' : '＋ Eintragen'}</button></div></div>`;
       const box = $('.mbox', modal);
       const liste = () => {
         const l2 = protTag(tag);
         $('.plist', box).innerHTML = l2.length ? l2.map(e => protZeile(e, edit)).join('') + `<div class="psum">Summe ${protHM(l2.reduce((n, e) => n + (protDauer(e) || 0), 0))} Std.</div>` : '<div class="muted pleer">Noch keine Einträge an diesem Tag.</div>';
-        $$('[data-pedit]', box).forEach(b => b.onclick = () => { edit = b.dataset.pedit; iGetippt = false; draw('pV'); });
+        $$('[data-pedit]', box).forEach(b => b.onclick = () => { edit = b.dataset.pedit; draw('pV'); });
         $$('[data-pdel]', box).forEach(b => b.onclick = () => protLoeschen(tag, b.dataset.pdel, () => { if (edit === b.dataset.pdel) { edit = null; draw(); } }));
       };
       box._neu = liste; liste();
       const dauer = () => { const d = protDauer({ v: $('#pV', box).value.slice(0, 5), b: $('#pB', box).value.slice(0, 5) }); $('#pD', box).textContent = d === null ? '' : `= ${protHM(d)} Std. (${protDez(d)})${protMin($('#pB', box).value.slice(0, 5)) < protMin($('#pV', box).value.slice(0, 5)) ? ' · über Mitternacht' : ''}`; };
-      const vorschl = () => { const s = $('#pS', box); if (!s) return; const v = protVorschlaege(art); s.innerHTML = v.map(g => `<button type="button" class="chip" data-psg="${esc(g)}">${esc(g)}</button>`).join(''); $$('[data-psg]', s).forEach(b => b.onclick = () => { $('#pG', box).value = b.dataset.psg; $('#pG', box).focus(); }); };
-      $$('[data-pa]', box).forEach(b => b.onclick = () => { art = b.dataset.pa; $$('[data-pa]', box).forEach(x => { x.classList.toggle('act', x === b); x.setAttribute('aria-pressed', x === b); }); if (!edit && !iGetippt) $('#pI', box).checked = art === 's'; vorschl(); });
-      $('#pI', box).onchange = () => { iGetippt = true; };
+      const vorschl = () => { const s = $('#pS', box); if (!s) return; const v = protVorschlaege(art); s.innerHTML = v.map(g => `<button type="button" class="chip" data-psg="${esc(g)}">${esc(g)}</button>`).join(''); $$('[data-psg]', s).forEach(b => b.onclick = () => { $('#pG', box).value = b.dataset.psg; mzHoehe([$('#pG', box)]); $('#pG', box).focus(); }); };
+      $$('[data-pa]', box).forEach(b => b.onclick = () => { art = b.dataset.pa; $$('[data-pa]', box).forEach(x => { x.classList.toggle('act', x === b); x.setAttribute('aria-pressed', x === b); }); vorschl(); });
       $$('[data-jetzt]', box).forEach(b => b.onclick = () => { $('#' + b.dataset.jetzt, box).value = jetztHM(); dauer(); });
       $('#pV', box).oninput = dauer; $('#pB', box).oninput = dauer; dauer(); vorschl();
-      $$('[data-ptag]', box).forEach(b => b.onclick = () => { const d = new Date(tag + 'T12:00:00'); d.setDate(d.getDate() + +b.dataset.ptag); tag = isoLocal(d); edit = null; iGetippt = false; draw(); const n = $(`[data-ptag="${b.dataset.ptag}"]`, modal); if (n) n.focus(); });
+      $$('[data-ptag]', box).forEach(b => b.onclick = () => { const d = new Date(tag + 'T12:00:00'); d.setDate(d.getDate() + +b.dataset.ptag); tag = isoLocal(d); edit = null; draw(); const n = $(`[data-ptag="${b.dataset.ptag}"]`, modal); if (n) n.focus(); });
       const eintragen = () => {
         const v = $('#pV', box).value.slice(0, 5), b = $('#pB', box).value.slice(0, 5);
         if (!PROT_ZEIT.test(v)) { toast('Bitte die Uhrzeit „von“ eingeben.', true); $('#pV', box).focus(); return; }
         if (b && !PROT_ZEIT.test(b)) { toast('Die Uhrzeit „bis“ ist ungültig.', true); $('#pB', box).focus(); return; }
         const alt = edit ? protTag(tag).find(e => e.id === edit) : null;
         if (edit && !alt) { toast('Dieser Eintrag wurde inzwischen gelöscht (anderes Gerät).', true); edit = null; draw('pV'); return; }
-        const e = { t: tag.slice(8, 10), a: art, v, b, g: $('#pG', box).value.replace(/\s+/g, ' ').trim().slice(0, 300), z: alt && alt.z ? alt.z : Date.now() };
+        const e = { t: tag.slice(8, 10), a: art, v, b, g: protText($('#pG', box).value), z: alt && alt.z ? alt.z : Date.now() };
         if ($('#pI', box).checked) e.i = 1;
         if (alt && alt.l && !b) e.l = 1; // läuft weiter, solange kein Ende eingetragen ist
         if (!protSetzen(tag, edit || protNeueId(), e)) return;
-        state.ui.protLetzte = art; edit = null; iGetippt = false; draw('pV');
+        state.ui.protLetzte = art; edit = null; draw('pV');
       };
       $('[data-padd]', box).onclick = eintragen;
-      $('#pG', box).onkeydown = ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); eintragen(); } };
-      const ab = $('[data-pab]', box); if (ab) ab.onclick = () => { edit = null; iGetippt = false; draw('pV'); };
+      $('#pG', box).onkeydown = ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey) && !ev.isComposing) { ev.preventDefault(); eintragen(); } }; // Enter allein = neue Zeile (Wunsch des Nutzers)
+      $('#pG', box).oninput = ev => mzHoehe([ev.target]); requestAnimationFrame(() => mzHoehe([$('#pG', box)]));
+      const ab = $('[data-pab]', box); if (ab) ab.onclick = () => { edit = null; draw('pV'); };
       $('[data-x]', box).onclick = () => modal.classList.add('hidden');
       if (fokus) { const f = $('#' + fokus, box); if (f) setTimeout(() => f.focus(), 0); }
     };
@@ -6769,33 +6771,33 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const body = $('#tabbody'); if (!body) return;
     const tage = monatIsos(state.ui.month), heute = isoLocal(new Date());
     const vor = tage.some(x => x.iso === heute) ? heute : (tage[0] || {}).iso;
-    let art = PROT_ART[state.ui.protLetzte] ? state.ui.protLetzte : 'w', iGetippt = false;
+    let art = PROT_ART[state.ui.protLetzte] ? state.ui.protLetzte : 'w';
     body.innerHTML = `<div class="card protb">
 <div class="pbkopf"><h3>⏱ Tagesprotokoll</h3><div class="pbsum" id="pbSum" role="group" aria-label="Filter"></div><label class="chk pbdr" title="Tagesprotokoll des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>Im Ausdruck anhängen</label></div>
 <div class="pbneu">
 <select id="pbTag" aria-label="Tag">${tage.map(x => `<option value="${x.iso}" ${x.iso === vor ? 'selected' : ''}>${esc(isoDe(x.iso, true))}</option>`).join('')}</select>
 <div class="seg part" role="group" aria-label="Art">${protArtKnoepfe(art)}</div>
 <label>von <input type="time" id="pbV"></label><label>bis <input type="time" id="pbB"></label>
-<input type="text" id="pbG" maxlength="300" autocomplete="off" placeholder="Grund / Tätigkeit" aria-label="Grund / Tätigkeit">
-<label class="chk" title="Nur für mich – wird nicht gedruckt"><input type="checkbox" id="pbI" ${art === 's' ? 'checked' : ''}>🔒</label>
+<textarea id="pbG" class="pmz" rows="1" maxlength="1000" autocomplete="off" placeholder="Grund / Tätigkeit" aria-label="Grund / Tätigkeit – Enter = neue Zeile, Strg+Enter = eintragen"></textarea>
+<label class="chk" title="Nur für mich – wird nicht gedruckt"><input type="checkbox" id="pbI">🔒</label>
 <button type="button" class="btn primary" id="pbAdd">＋ Eintragen</button>
 </div>
 <div class="pbliste" id="pbListe"></div></div>`;
-    $$('[data-pa]', body).forEach(b => b.onclick = () => { art = b.dataset.pa; $$('[data-pa]', body).forEach(x => { x.classList.toggle('act', x === b); x.setAttribute('aria-pressed', x === b); }); if (!iGetippt) $('#pbI').checked = art === 's'; });
-    $('#pbI').onchange = () => { iGetippt = true; };
+    $$('[data-pa]', body).forEach(b => b.onclick = () => { art = b.dataset.pa; $$('[data-pa]', body).forEach(x => { x.classList.toggle('act', x === b); x.setAttribute('aria-pressed', x === b); }); });
     $('#pbDruck').onchange = e => protDruckSetzen(e.target.checked);
     const add = () => {
       const iso = $('#pbTag').value, v = $('#pbV').value.slice(0, 5), b = $('#pbB').value.slice(0, 5);
       if (!iso) return;
       if (!PROT_ZEIT.test(v)) { toast('Bitte die Uhrzeit „von“ eingeben.', true); $('#pbV').focus(); return; }
       if (b && !PROT_ZEIT.test(b)) { toast('Die Uhrzeit „bis“ ist ungültig.', true); $('#pbB').focus(); return; }
-      const e = { t: iso.slice(8, 10), a: art, v, b, g: $('#pbG').value.replace(/\s+/g, ' ').trim().slice(0, 300), z: Date.now() };
+      const e = { t: iso.slice(8, 10), a: art, v, b, g: protText($('#pbG').value), z: Date.now() };
       if ($('#pbI').checked) e.i = 1;
       if (!protSetzen(iso, protNeueId(), e)) return;
-      state.ui.protLetzte = art; $('#pbV').value = b || ''; $('#pbB').value = ''; $('#pbG').value = ''; iGetippt = false; $('#pbI').checked = art === 's'; $('#pbV').focus();
+      state.ui.protLetzte = art; $('#pbV').value = b || ''; $('#pbB').value = ''; $('#pbG').value = ''; mzHoehe([$('#pbG')]); $('#pbI').checked = false; $('#pbV').focus();
     };
     $('#pbAdd').onclick = add;
-    $('#pbG').onkeydown = ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); add(); } };
+    $('#pbG').onkeydown = ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey) && !ev.isComposing) { ev.preventDefault(); add(); } };
+    $('#pbG').oninput = ev => mzHoehe([ev.target]);
     protListeNeu();
   }
   function protListeNeu() {
@@ -6828,15 +6830,15 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     if (!protSchreibbar()) return;
     const heute = isoLocal(new Date());
     const d = dialog(`<h2 style="margin-top:0">▶ Zeit starten</h2><p class="muted" style="margin:0 0 10px">Beginn jetzt, ${jetztHM()} Uhr – ${esc(isoDe(heute, true))}</p>
-<label class="pgr">Grund <span class="muted">(optional, geht auch beim Stoppen)</span><input type="text" id="psG" maxlength="300" autocomplete="off"></label><div class="psug" id="psS"></div>
+<label class="pgr">Grund <span class="muted">(optional, geht auch beim Stoppen)</span><textarea id="psG" class="pmz" rows="2" maxlength="1000" autocomplete="off"></textarea></label><div class="psug" id="psS"></div>
 <div class="pstart">${Object.entries(PROT_ART).map(([k, [n, ic]]) => `<button type="button" class="btn" data-ps="${k}">${ic} ${esc(n)}</button>`).join('')}</div>
 <div class="mact"><button type="button" class="btn ghost" data-n>Abbrechen</button></div>`);
     $('#psS', d).innerHTML = protVorschlaege('').map(g => `<button type="button" class="chip" data-psg="${esc(g)}">${esc(g)}</button>`).join('');
-    $$('[data-psg]', d).forEach(b => b.onclick = () => { $('#psG', d).value = b.dataset.psg; });
+    $$('[data-psg]', d).forEach(b => b.onclick = () => { $('#psG', d).value = b.dataset.psg; mzHoehe([$('#psG', d)]); });
+    $('#psG', d).oninput = ev => mzHoehe([ev.target]);
     $$('[data-ps]', d).forEach(b => b.onclick = () => {
       const a = b.dataset.ps, iso = isoLocal(new Date());
-      const e = { t: iso.slice(8, 10), a, v: jetztHM(), b: '', g: $('#psG', d).value.replace(/\s+/g, ' ').trim().slice(0, 300), l: 1, z: Date.now() };
-      if (a === 's') e.i = 1;
+      const e = { t: iso.slice(8, 10), a, v: jetztHM(), b: '', g: protText($('#psG', d).value), l: 1, z: Date.now() };
       closeDialog(); state.ui.protLetzte = a;
       if (protSetzen(iso, protNeueId(), e)) toast(`${PROT_ART[a][0]} läuft seit ${e.v} Uhr.`);
     });
@@ -6853,12 +6855,18 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
   }
   // Seite(n) für den Ausdruck/PDF (A4 hoch, mm; gleiche Zeichenangaben für Druckansicht und PDF wie die Belegseiten)
   function protUmbruch(t, w, sz) {
-    const breit = x => txtMm(x, sz) * 1.08, out = []; let z = '';
-    for (let wd of R.normText(String(t || '')).split(/\s+/).filter(Boolean)) {
-      while (breit(wd) > w && wd.length > 1) { let k = wd.length - 1; while (k > 1 && breit(wd.slice(0, k)) > w) k--; if (z) { out.push(z); z = ''; } out.push(wd.slice(0, k)); wd = wd.slice(k); }
-      const t2 = z ? z + ' ' + wd : wd; if (breit(t2) <= w) z = t2; else { if (z) out.push(z); z = wd; }
+    const breit = x => txtMm(x, sz) * 1.08, out = [];
+    for (const absatz of String(t || '').split('\n')) { // eingegebene Zeilenumbrüche bleiben (ab v2.53.1)
+      let z = '', leer = true;
+      for (let wd of R.normText(absatz).split(/\s+/).filter(Boolean)) {
+        leer = false;
+        while (breit(wd) > w && wd.length > 1) { let k = wd.length - 1; while (k > 1 && breit(wd.slice(0, k)) > w) k--; if (z) { out.push(z); z = ''; } out.push(wd.slice(0, k)); wd = wd.slice(k); }
+        const t2 = z ? z + ' ' + wd : wd; if (breit(t2) <= w) z = t2; else { if (z) out.push(z); z = wd; }
+      }
+      if (z || leer) out.push(z);
     }
-    if (z) out.push(z); return out.length ? out : [''];
+    while (out.length > 1 && out[out.length - 1] === '') out.pop();
+    return out.length ? out : [''];
   }
   function protSeiten(m) {
     const ein = protDruckListe(m); if (!ein.length || !wb) return [];
@@ -6875,25 +6883,33 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const neu = mitKopf => { pg = { fills: [], texte: [] }; seiten.push(pg); T(L, 20, `Tagesprotokoll ${m} ${state.current}`, 14, true); T(L, 26, [zr, name].filter(Boolean).join('   ·   '), 8.5, false, '#444444'); FL(L, 28.5, W, 0.35, '#111111'); y = 33; if (mitKopf) kopf(); };
     neu(true);
     let letzt = null, hell = false;
+    const proSeite = Math.floor((UNTEN - 33 - 6.4 - 2.2) / ZH); // Grund-Zeilen auf einer leeren Seite
     for (const e of ein) {
-      const zl = protUmbruch(e.g, wG, F), h = zl.length * ZH + 2.2;
-      if (y + h > UNTEN) { neu(true); letzt = null; }
-      const neuerTag = e.iso !== letzt;
-      if (neuerTag) hell = !hell;
-      if (hell) FL(L, y, W, h, '#F3F4F6');
-      if (neuerTag && letzt !== null) FL(L, y, W, 0.3, '#9CA3AF');
-      const by = y + 1.1 + ZH * 0.78;
-      if (neuerTag) T(xs[0] + 1.4, by, E.formatValue(isoSerial(e.iso), 'ddd dd.mm.').text, F, true);
-      T(xs[1] + 1.4, by, PROT_ART[e.a][0], F);
-      T(xs[2] + 1.4, by, e.v || '', F);
-      T(xs[3] + 1.4, by, e.b || (e.l ? 'läuft' : 'offen'), F, false, e.b ? '#111111' : '#B45309');
-      const d = protDauer(e); if (d !== null) T(xs[4] + 1.4, by, `${protHM(d)} Std. (${protDez(d)})`, F);
-      zl.forEach((z, i) => T(xG + 1.4, by + i * ZH, z, F));
-      y += h; letzt = e.iso;
+      let rest = protUmbruch(e.g, wG, F), erst = true;
+      // passt der Eintrag nicht mehr auf die Seite: neue Seite; länger als eine ganze Seite → über mehrere Seiten (ab v2.53.1, mehrzeiliger Grund)
+      if (y + rest.length * ZH + 2.2 > UNTEN && (rest.length <= proSeite || UNTEN - y - 2.2 < ZH * 3)) { neu(true); letzt = null; }
+      while (rest.length) {
+        if (!erst) { neu(true); letzt = null; }
+        const teil = rest.slice(0, Math.max(1, Math.floor((UNTEN - y - 2.2) / ZH))); rest = rest.slice(teil.length);
+        const h = teil.length * ZH + 2.2, neuerTag = e.iso !== letzt;
+        if (neuerTag && erst) hell = !hell;
+        if (hell) FL(L, y, W, h, '#F3F4F6');
+        if (neuerTag && letzt !== null) FL(L, y, W, 0.3, '#9CA3AF');
+        const by = y + 1.1 + ZH * 0.78;
+        if (neuerTag) T(xs[0] + 1.4, by, E.formatValue(isoSerial(e.iso), 'ddd dd.mm.').text, F, true);
+        if (erst) {
+          T(xs[1] + 1.4, by, PROT_ART[e.a][0], F);
+          T(xs[2] + 1.4, by, e.v || '', F);
+          T(xs[3] + 1.4, by, e.b || (e.l ? 'läuft' : 'offen'), F, false, e.b ? '#111111' : '#B45309');
+          const d = protDauer(e); if (d !== null) T(xs[4] + 1.4, by, `${protHM(d)} Std. (${protDez(d)})`, F);
+        } else T(xs[1] + 1.4, by, '(Fortsetzung)', F, false, '#666666');
+        teil.forEach((z, i) => T(xG + 1.4, by + i * ZH, z, F));
+        y += h; letzt = e.iso; erst = false;
+      }
     }
     FL(L, y, W, 0.35, '#111111');
     const arten = Object.keys(PROT_ART).filter(a => ein.some(e => e.a === a)), offen = ein.filter(e => protDauer(e) === null).length;
-    if (y + 6 + 9 + arten.length * 5 + 7 + (offen ? 5 : 0) + 22 > UNTEN) neu(false); else y += 6;
+    if (y + 6 + 9 + arten.length * 5 + 7 + (offen ? 5 : 0) + 24 > UNTEN) neu(false); else y += 6;
     T(L, y + 4, 'Summen', 9.5, true); y += 9;
     let ges = 0;
     for (const a of arten) {
@@ -6903,7 +6919,12 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     FL(L + 2, y - 3.4, 110, 0.25, '#9CA3AF');
     T(L + 2, y + 1.2, 'Gesamt', F, true); T(L + 40, y + 1.2, `${protHM(ges)} Std.`, F, true); T(L + 64, y + 1.2, `(${protDez(ges)} Std.)`, F, false, '#444444'); y += 7;
     if (offen) { T(L + 2, y, `${offen === 1 ? '1 Eintrag' : offen + ' Einträge'} ohne Ende – nicht in der Summe`, 7.5, false, '#B45309'); y += 5; }
-    y += 14; FL(L, y, 60, 0.3, '#111111'); FL(L + 80, y, 100, 0.3, '#111111'); T(L, y + 4, 'Datum', 7.5, false, '#444444'); T(L + 80, y + 4, 'Unterschrift', 7.5, false, '#444444');
+    // Datum vom Druck und Unterschrift wie in der RK-Abrechnung (hinterlegtes Unterschriftsbild, Feld „Unterschrift (Techniker)“) – ab v2.53.1
+    y += 16; FL(L, y, 60, 0.3, '#111111'); FL(L + 80, y, 100, 0.3, '#111111');
+    const heute = new Date(), dz = n => String(n).padStart(2, '0');
+    T(L + 1, y - 1.6, `${dz(heute.getDate())}.${dz(heute.getMonth() + 1)}.${heute.getFullYear()}`, 10);
+    const sg = sigSrc(); if (sg) pg.bild = { src: sg, x: L + 82, y: y - 13, w: 13 * 47.92 / 33.46, h: 13 };
+    T(L, y + 4, 'Datum', 7.5, false, '#444444'); T(L + 80, y + 4, 'Unterschrift (Techniker)', 7.5, false, '#444444');
     if (seiten.length > 1) seiten.forEach((p, i) => { pg = p; const t = `Seite ${i + 1}/${seiten.length}`; T(RR - txtMm(N(t), 7.5) * 1.08, 290, t, 7.5, false, '#666666'); });
     return seiten;
   }
@@ -6911,12 +6932,14 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const dl = { offX: 0, offY: 0, fills: [], texts: [], borders: [], img: null, rimgs: [], labels: [] };
     for (const f of pg.fills) dl.fills.push({ x: f.x * MM, y: f.y * MM, w: f.w * MM, h: f.h * MM, color: f.color, r: 0 });
     for (const t of pg.texte) dl.labels.push({ x: t.x * MM, y: t.y * MM, t: t.t, sz: t.sz, b: !!t.b, col: t.col });
+    if (pg.bild) dl.img = { src: pg.bild.src, x: pg.bild.x * MM, y: pg.bild.y * MM, w: pg.bild.w * MM, h: pg.bild.h * MM };
     return dl;
   }
   function protPageHtml(pg) {
     const pt = v => (v * MM).toFixed(2) + 'pt'; let h = '<div class="xl-page rpage pprot">';
     for (const f of pg.fills) h += `<div class="rkf" style="left:${pt(f.x)};top:${pt(f.y)};width:${pt(f.w)};height:${pt(f.h)};background:${f.color}"></div>`;
     for (const t of pg.texte) h += `<div class="rlbl" style="left:${pt(t.x)};top:${((t.y * MM) - t.sz * 0.905).toFixed(2)}pt;font-size:${t.sz}pt;color:${t.col};font-weight:${t.b ? 700 : 400}">${esc(t.t)}</div>`;
+    if (pg.bild) h += `<img class="sig" alt="" src="${esc(pg.bild.src)}" style="position:absolute;left:${pt(pg.bild.x)};top:${pt(pg.bild.y)};width:${pt(pg.bild.w)};height:${pt(pg.bild.h)}">`;
     return h + '</div>';
   }
 
