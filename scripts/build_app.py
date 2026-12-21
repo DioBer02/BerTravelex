@@ -111,7 +111,7 @@ html = f'''<!DOCTYPE html>
 <title>{title}</title>
 {head}
 <style>{css}</style>
-<script>try{{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}}catch(e){{}}</script>
+<script>try{{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}}catch(e){{}}try{{var p=(JSON.parse(localStorage.getItem('reisekosten-farben-v1'))||{{}}).prof;if(/^(indigo|ozean|smaragd|marine|beere|sonne|graphit|petrol|bordeaux|lavendel|wald|kupfer|nacht|koralle)$/.test(p))document.documentElement.setAttribute('data-prof',p)}}catch(e){{}}</script>
 {shim}{PDFJS}</head><body>
 <script>{safe(js)}</script>
 <script>{FONTJS}</script>
