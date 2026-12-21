@@ -1,15 +1,16 @@
 'use strict';
-// Test „Urlaub → Google-Kalender“ (ab v2.49): node test/google.js
-// Nachgebauter Google-Server (Anmeldung, Token, Kalenderliste, Termine) und nachgebaute Render-API.
+// Test „Urlaub → Google-Kalender“ (ab v2.49, ab v2.50 über ein Google-Skript): node test/google.js
+// Nachgebauter Apps-Script-Dienst: führt den echten Skript-Code aus der App (/api/google/skript) mit nachgebautem CalendarApp aus.
 const { spawn } = require('child_process');
 const http = require('http');
+const vm = require('vm');
 const fs = require('fs'); const path = require('path');
 const { chromium } = require('playwright');
 
 const ROOT = path.join(__dirname, '..');
 const TMP = path.join(__dirname, 'tmp', 'google-' + process.pid);
 const PORT = 3974, URL0 = 'http://127.0.0.1:' + PORT, PW = 'test-passwort';
-const CID = 'test-id-123.apps.googleusercontent.com', CSEC = 'GOCSPX-test-geheim';
+const DEP = 'AKfycbTestBereitstellung0123456789', DEP2 = 'AKfycbAnderesSkript9876543210abc';
 let fehler = 0;
 const ok = (name, cond, info) => { console.log((cond ? '  ✓ ' : '  ✗ ') + name + (info !== undefined && !cond ? ' – ' + (typeof info === 'string' ? info : JSON.stringify(info)) : '')); if (!cond) fehler++; };
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -18,111 +19,130 @@ function server(h) {
   const s = http.createServer((req, res) => { let d = ''; req.on('data', (c) => { d += c; }); req.on('end', () => h(req, res, d)); });
   return new Promise((r) => s.listen(0, '127.0.0.1', () => { s.url = 'http://127.0.0.1:' + s.address().port; r(s); }));
 }
+// ---- nachgebautes Google (Kalender + Apps Script)
+const G = { events: [], n: 0, modus: 'ok', aufrufe: 0, skripte: {}, ausgaben: new Map() };
+const iso = (d) => d.toISOString().slice(0, 10);
+function termin(e) {
+  return { getId: () => e.id, getTag: (k) => (e.tags || {})[k] === undefined ? null : e.tags[k], setTag: (k, v) => { e.tags = Object.assign({}, e.tags, { [k]: String(v) }); },
+    isAllDayEvent: () => true, getAllDayStartDate: () => new Date(e.start + 'T00:00:00Z'), getAllDayEndDate: () => new Date(e.ende + 'T00:00:00Z'),
+    getTitle: () => e.titel, setTitle: (t) => { e.titel = t; }, deleteEvent: () => { G.events = G.events.filter((x) => x !== e); }, removeAllReminders: () => { e.ohneErinnerung = true; } };
+}
+function kal(name, eigen) {
+  return { getName: () => name, isOwnedByMe: () => eigen,
+    getEvents: (a, b) => G.events.filter((e) => e.kal === name && e.start < iso(b) && e.ende > iso(a)).map(termin),
+    getEventById: (id) => { const e = G.events.find((x) => x.kal === name && x.id === id); return e ? termin(e) : null; },
+    createAllDayEvent: (titel, a, b, o) => { const e = { id: 'ev' + (++G.n) + '@google.com', kal: name, titel, start: iso(a), ende: iso(b), beschreibung: o && o.description, tags: {} }; G.events.push(e); return termin(e); } };
+}
+const KALS = [kal('Privat', true), kal('Familie', false)];
+function bereitstellen(id, code) {
+  new Function(code); // Syntax wie in Apps Script (V8)
+  const ctx = vm.createContext({
+    CalendarApp: { getCalendarsByName: (n) => KALS.filter((c) => c.getName().toLowerCase() === String(n).toLowerCase()), getAllCalendars: () => KALS },
+    Utilities: { sleep: () => {}, parseDate: (s) => new Date(s + 'T00:00:00Z'), formatDate: (d) => iso(d) },
+    Session: { getScriptTimeZone: () => 'Europe/Berlin' },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ t, typ: 'text', setMimeType(m) { this.typ = m; return this; } }) },
+  });
+  vm.runInContext(code, ctx);
+  G.skripte[id] = ctx;
+}
+const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'urlaub').map((e) => e.start + '…' + e.ende + ':' + e.titel).sort();
 
 (async () => {
   fs.rmSync(TMP, { recursive: true, force: true }); fs.mkdirSync(TMP, { recursive: true });
-  // ---- Google
-  const G = { events: [], n: 0, refresh: 0, revoked: [], tokenFehler: null, log: [] };
-  G.events.push({ id: 'fremd1', summary: 'Geburtstag', start: { date: '2026-12-28' }, end: { date: '2026-12-29' } }); // fremder Termin
-  G.events.push({ id: 'alt1', summary: 'Urlaub', start: { date: '2026-12-10' }, end: { date: '2026-12-11' }, extendedProperties: { private: { bertravelex: 'urlaub' } } }); // vor „ab“
-  const GS = await server((req, res, d) => {
-    const u = new URL(req.url, 'http://x'); G.log.push(req.method + ' ' + u.pathname);
-    const j = (st, o) => { res.writeHead(st, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
-    if (u.pathname === '/token') {
-      const q = new URLSearchParams(d);
-      if (q.get('client_id') !== CID || q.get('client_secret') !== CSEC) return j(401, { error: 'invalid_client' });
-      if (q.get('grant_type') === 'authorization_code') return q.get('code') === 'gcode' && q.get('redirect_uri') === URL0 + '/google/rueckruf' ? j(200, { access_token: 'g-at', refresh_token: 'g-rt', expires_in: 61, scope: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly' }) : j(400, { error: 'invalid_grant' });
-      if (q.get('grant_type') === 'refresh_token') { G.refresh++; if (G.tokenFehler) return j(400, { error: G.tokenFehler }); return q.get('refresh_token') === 'g-rt' ? j(200, { access_token: 'g-at', expires_in: 61 }) : j(400, { error: 'invalid_grant' }); }
-      return j(400, { error: 'unsupported_grant_type' });
-    }
-    if (u.pathname === '/revoke') { G.revoked.push(u.searchParams.get('token')); return j(200, {}); }
-    if (req.headers.authorization !== 'Bearer g-at') return j(401, { error: { code: 401 } });
-    const A = '/calendar/v3';
-    if (u.pathname === A + '/users/me/calendarList') return j(200, { items: [{ id: 'privat@x', summary: 'Privat', accessRole: 'owner' }, { id: 'fam123@group.calendar.google.com', summary: 'Familie', accessRole: 'writer' }] });
-    const m = /^\/calendar\/v3\/calendars\/([^/]+)\/events(?:\/([^/]+))?$/.exec(u.pathname);
-    if (!m || decodeURIComponent(m[1]) !== 'fam123@group.calendar.google.com') return j(404, { error: { code: 404 } });
-    if (req.method === 'GET' && !m[2]) {
-      const pp = u.searchParams.get('privateExtendedProperty'), [pk, pv] = String(pp || '').split('=');
-      const tmin = (u.searchParams.get('timeMin') || '').slice(0, 10), tmax = (u.searchParams.get('timeMax') || '').slice(0, 10);
-      return j(200, { items: G.events.filter((e) => (!pp || (e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private[pk] === pv)) && e.end.date > tmin && e.start.date < tmax) });
-    }
-    if (req.method === 'POST' && !m[2]) { const e = JSON.parse(d); e.id = 'neu' + (++G.n); G.events.push(e); return j(200, e); }
-    const e = G.events.find((x) => x.id === decodeURIComponent(m[2] || ''));
-    if (!e) return j(404, { error: { code: 404 } });
-    if (req.method === 'PATCH') { Object.assign(e, JSON.parse(d)); return j(200, e); }
-    if (req.method === 'DELETE') { G.events = G.events.filter((x) => x !== e); res.writeHead(204); return res.end(); }
-    return j(405, {});
+  G.events.push({ id: 'fremd1', kal: 'Familie', titel: 'Geburtstag', start: '2026-12-28', ende: '2026-12-29', tags: {} }); // fremder Termin
+  G.events.push({ id: 'fremd2', kal: 'Familie', titel: 'Urlaub', start: '2027-01-05', ende: '2027-01-06', tags: {} }); // fremder „Urlaub“ ohne Marke
+  G.events.push({ id: 'alt1', kal: 'Familie', titel: 'Urlaub', start: '2026-12-10', ende: '2026-12-11', tags: { bertravelex: 'urlaub' } }); // vor „ab“
+  const GS = await server(async (req, res, d) => {
+    const u = new URL(req.url, 'http://x');
+    if (req.method === 'GET' && u.pathname === '/echo') { const o = G.ausgaben.get(u.searchParams.get('k')); G.ausgaben.delete(u.searchParams.get('k')); if (!o) { res.writeHead(404); return res.end('weg'); } res.writeHead(200, { 'Content-Type': o.typ === 'json' ? 'application/json' : 'text/plain' }); return res.end(o.t); }
+    const m = /^\/macros\/s\/([^/]+)\/exec$/.exec(u.pathname);
+    if (!m || req.method !== 'POST') { res.writeHead(404); return res.end('nicht gefunden'); }
+    G.aufrufe++;
+    if (G.modus === 'login') { res.writeHead(302, { Location: 'https://accounts.google.com/ServiceLogin?passive=1209600&continue=' + encodeURIComponent(GS.url + req.url) }); return res.end(); } // wie Google
+    if (G.modus === 'login200') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html><a href="https://accounts.google.com/ServiceLogin?x=1">Anmelden</a></html>'); }
+    if (G.modus === 'stoerung') { res.writeHead(503, { 'Content-Type': 'text/html' }); return res.end('<html>Fehler <a href="https://accounts.google.com/ServiceLogin">Konto</a></html>'); }
+    if (G.modus === 'langsam') await new Promise((f) => setTimeout(f, 1500));
+    const ctx = G.skripte[m[1]];
+    if (!ctx || G.modus === 'weg') { res.writeHead(404, { 'Content-Type': 'text/html' }); return res.end('<html>Seite nicht gefunden</html>'); }
+    let o; try { o = ctx.doPost({ postData: { contents: d } }); } catch (x) { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html>Fehler: ' + x.message + '</html>'); }
+    const k = String(Math.random()).slice(2); G.ausgaben.set(k, o);
+    res.writeHead(302, { Location: GS.url + '/echo?k=' + k }); res.end();
   });
-  // ---- Render-API
-  const RENDER = { werte: {}, deploys: 0 };
-  const RS = await server((req, res, d) => {
-    const st = req.headers.authorization !== 'Bearer rnd-schluessel' ? 401 : req.method === 'DELETE' ? 204 : req.method === 'POST' ? 201 : 200;
-    const k = decodeURIComponent((/\/env-vars\/([^/?]+)$/.exec(req.url) || [])[1] || '');
-    if (st < 300 && k && req.method === 'PUT') RENDER.werte[k] = JSON.parse(d).value;
-    if (st < 300 && /\/deploys$/.test(req.url)) RENDER.deploys++;
-    res.writeHead(st, { 'Content-Type': 'application/json' });
-    res.end(st === 200 && req.method === 'GET' ? JSON.stringify(Object.entries(RENDER.werte).map(([key, value], i) => ({ envVar: { key, value }, cursor: 'c' + i }))) : '{}');
-  });
+  const SURL = GS.url + '/macros/s/' + DEP + '/exec', SURL2 = GS.url + '/macros/s/' + DEP2 + '/exec';
 
   const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(PORT), APP_PASSWORD: PW, DATA_DIR: path.join(TMP, 'daten'), NODE_ENV: 'test',
-    WEBDAV_USER: '', WEBDAV_PASSWORD: '', ANTHROPIC_API_KEY: '', KALENDER_ICS_URL: '', RENAULT_EMAIL: '', RENAULT_PASSWORD: '',
-    RENDER_API_URL: RS.url, RENDER_API_KEY: 'rnd-schluessel', RENDER_SERVICE_ID: 'srv-test',
-    GOOGLE_CLIENT_ID: CID, GOOGLE_CLIENT_SECRET: CSEC, GOOGLE_AUTH_URL: GS.url + '/auth', GOOGLE_TOKEN_URL: GS.url + '/token', GOOGLE_API_URL: GS.url + '/calendar/v3', GOOGLE_REVOKE_URL: GS.url + '/revoke' }), stdio: ['ignore', 'pipe', 'pipe'] });
+    WEBDAV_USER: '', WEBDAV_PASSWORD: '', ANTHROPIC_API_KEY: '', KALENDER_ICS_URL: '', RENAULT_EMAIL: '', RENAULT_PASSWORD: '', GKAL_TEST: '1' }), stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   srv.stdout.on('data', (d) => { out += d; });
   srv.stderr.on('data', (d) => process.stderr.write('[server] ' + d));
   for (let i = 0; i < 100 && !/läuft auf/.test(out); i++) await warte(100);
   let browser = null;
-  const ende = async () => { if (browser) await browser.close().catch(() => {}); srv.kill('SIGTERM'); await new Promise((r) => srv.on('exit', r)); GS.close(); RS.close(); fs.rmSync(TMP, { recursive: true, force: true }); };
+  const ende = async () => { if (browser) await browser.close().catch(() => {}); srv.kill('SIGTERM'); await new Promise((r) => srv.on('exit', r)); GS.close(); fs.rmSync(TMP, { recursive: true, force: true }); };
+  let token = '';
   try {
     const lr = await fetch(URL0 + '/login', { method: 'POST', body: 'password=' + PW, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual' });
     const cookie = String(lr.headers.get('set-cookie')).split(';')[0];
     const get = async (p) => (await fetch(URL0 + p, { headers: { Cookie: cookie } })).json();
     const post = async (p, body) => { const r = await fetch(URL0 + p, { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return Object.assign(await r.json(), { status: r.status }); };
-    const eigene = () => G.events.filter((e) => e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.bertravelex === 'urlaub').map((e) => e.start.date + '…' + e.end.date + ':' + e.summary).sort();
 
-    console.log('1. Verbinden');
+    console.log('1. Skript und Verbinden');
     let s = await get('/api/google');
-    ok('Status: Zugang da, noch nicht verbunden', s.moeglich && !s.verbunden && s.rueckruf === URL0 + '/google/rueckruf' && s.name === 'Familie', s);
-    ok('Geheimnisse nie in der Antwort', !JSON.stringify(s).includes(CSEC));
+    ok('Status: noch nicht verbunden', s.moeglich && !s.verbunden && s.name === 'Familie' && !s.abgelaufen, s);
     ok('/api/me meldet google', (await get('/api/me')).google.verbunden === false);
     let r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: [] });
     ok('Abgleich ohne Verbindung → nicht_verbunden', !r.ok && r.code === 'nicht_verbunden', r);
-    ok('ohne Anmeldung gesperrt', (await fetch(URL0 + '/api/google')).status === 401);
-    r = await post('/api/google/anmelden', {});
-    const au = new URL(r.url);
-    const state = au.searchParams.get('state');
-    ok('Anmeldeadresse: Client, Rückruf, Offline-Zugang, beide Rechte', r.ok && au.searchParams.get('client_id') === CID && au.searchParams.get('redirect_uri') === URL0 + '/google/rueckruf' && au.searchParams.get('access_type') === 'offline' && /calendar\.events/.test(au.searchParams.get('scope')) && /calendarlist/.test(au.searchParams.get('scope')) && /^[0-9a-f]{32}$/.test(state), r.url);
-    let rr = await fetch(URL0 + '/google/rueckruf?state=' + 'f'.repeat(32) + '&code=gcode');
-    ok('Rückruf mit unbekanntem state → abgelehnt', rr.status === 400);
-    rr = await fetch(URL0 + '/google/rueckruf?state=' + state + '&code=gcode');
-    const rt = await rr.text();
-    ok('Rückruf: verbunden mit „Familie“', rr.status === 200 && /Familie/.test(rt), rt.slice(0, 200));
-    rr = await fetch(URL0 + '/google/rueckruf?state=' + state + '&code=gcode');
-    ok('derselbe Rückruf ein zweites Mal → abgelehnt', rr.status === 400);
+    ok('ohne Anmeldung gesperrt', (await fetch(URL0 + '/api/google')).status === 401 && (await fetch(URL0 + '/api/google/skript', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status === 401);
+    r = await post('/api/google/verbinden', { url: SURL });
+    ok('Verbinden vor dem Skript → Hinweis Schritt 1', !r.ok && /Skript kopieren/.test(r.text), r);
+    r = await post('/api/google/skript', {});
+    token = (/var SCHLUESSEL = "([^"]+)"/.exec(r.code || '') || [])[1] || '';
+    ok('Skript-Code mit Schlüssel und Kalender „Familie“', r.ok && token.length >= 30 && /var KALENDER = "Familie"/.test(r.code) && /function doPost/.test(r.code), r);
+    const r2 = await post('/api/google/skript', {});
+    ok('Schlüssel bleibt beim zweiten Abruf gleich', r2.code === r.code);
+    bereitstellen(DEP, r.code);
+    bereitstellen(DEP2, r.code.replace(token, 'x'.repeat(token.length))); // Skript mit anderem Schlüssel
+    r = await post('/api/google/verbinden', { url: 'https://example.com/macros/s/' + DEP + '/exec' });
+    ok('fremde Adresse abgelehnt (keine Anfrage)', !r.ok && /Web-App-URL/.test(r.text) && G.aufrufe === 0, r);
+    r = await post('/api/google/verbinden', { url: SURL2 });
+    ok('Skript mit anderem Schlüssel → verständlicher Fehler', !r.ok && /anderen Schlüssel/.test(r.text), r);
+    G.modus = 'login';
+    r = await post('/api/google/verbinden', { url: SURL });
+    ok('Bereitstellung ohne „Zugriff: Jeder“ (Umleitung zur Anmeldung) → Hinweis', !r.ok && /Zugriff: Jeder/.test(r.text) && r.art === 'zugriff', r);
+    G.modus = 'login200';
+    r = await post('/api/google/verbinden', { url: SURL });
+    ok('… auch als Anmeldeseite', !r.ok && r.art === 'zugriff', r);
+    G.modus = 'ok';
+    r = await post('/api/google/verbinden', { url: GS.url + '/macros/s/AKfycbGibtEsNicht000000000000/exec' });
+    ok('unbekannte Bereitstellung → nicht gefunden', !r.ok && /nicht \(mehr\) bereitgestellt/.test(r.text), r);
+    ok('noch nicht verbunden', !(await get('/api/google')).verbunden);
+    r = await post('/api/google/verbinden', { url: SURL + '?usp=sharing' });
+    ok('Verbinden: verbunden mit „Familie“', r.ok && r.verbunden && r.kalender === 'Familie', r);
     s = await get('/api/google');
     ok('Status: verbunden, Kalender Familie', s.verbunden && s.kalender === 'Familie', s);
-    ok('Refresh-Token nie in der Antwort', !JSON.stringify(s).includes('g-rt'));
+    ok('Schlüssel und Adresse nie im Status', !JSON.stringify(s).includes(token) && !JSON.stringify(s).includes(DEP));
 
     console.log('2. Abgleich');
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-01', '2026-12-28', '2026-12-29', '2026-12-30', '2027-01-05'], titel: 'Urlaub' });
     ok('zwei Blöcke angelegt', r.ok && r.neu === 2 && r.weg === 0, r);
-    ok('Termine: 28.–30.12. als ein Termin, 5.1. einzeln; fremder und alter Termin unberührt', JSON.stringify(eigene()) === JSON.stringify(['2026-12-10…2026-12-11:Urlaub', '2026-12-28…2026-12-31:Urlaub', '2027-01-05…2027-01-06:Urlaub']) && G.events.some((e) => e.id === 'fremd1'), eigene());
-    ok('Termin ganztägig, frei, mit Markierung', G.events.filter((e) => /^neu/.test(e.id)).every((e) => e.transparency === 'transparent' && e.start.date && !e.start.dateTime));
+    ok('Termine: 28.–30.12. als ein Termin, 5.1. einzeln; fremde und alter Termin unberührt', JSON.stringify(eigene()) === JSON.stringify(['2026-12-10…2026-12-11:Urlaub', '2026-12-28…2026-12-31:Urlaub', '2027-01-05…2027-01-06:Urlaub']) && ['fremd1', 'fremd2'].every((id) => G.events.some((e) => e.id === id)), eigene());
+    ok('neue Termine: im Kalender Familie, ohne Erinnerung, mit Beschreibung', G.events.filter((e) => /^ev/.test(e.id)).every((e) => e.kal === 'Familie' && e.ohneErinnerung && /leoBerTravelex/.test(e.beschreibung)));
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28', '2026-12-29', '2026-12-30', '2027-01-05'], titel: 'Urlaub' });
     ok('gleicher Stand → nichts geändert', r.ok && r.neu === 0 && r.weg === 0 && r.geaendert === 0, r);
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28', '2026-12-29'], titel: 'Urlaub Papa' });
     ok('Urlaub verkürzt/gelöscht → angepasst', r.ok && r.neu === 1 && r.weg === 2, r);
-    ok('Termine danach', JSON.stringify(eigene()) === JSON.stringify(['2026-12-10…2026-12-11:Urlaub', '2026-12-28…2026-12-30:Urlaub Papa']), eigene());
+    ok('Termine danach (fremder „Urlaub“ am 5.1. bleibt)', JSON.stringify(eigene()) === JSON.stringify(['2026-12-10…2026-12-11:Urlaub', '2026-12-28…2026-12-30:Urlaub Papa']) && G.events.some((e) => e.id === 'fremd2'), eigene());
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28', '2026-12-29'], titel: 'Urlaub' });
     ok('nur Titel geändert → Termin umbenannt', r.ok && r.geaendert === 1 && r.neu === 0 && r.weg === 0, r);
-    // Block über den Beginn des Abrechnungsmonats hinweg zählt als Ganzes (Fund der Prüfung v2.49)
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-28', '2026-12-29'], titel: 'Urlaub' });
     ok('Block über „ab“ hinweg angelegt', r.ok && r.neu === 1 && r.weg === 0 && eigene().includes('2026-12-19…2026-12-23:Urlaub'), [r, eigene()]);
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-28', '2026-12-29'], titel: 'Urlaub' });
     ok('… und beim nächsten Mal nicht gelöscht', r.ok && r.neu === 0 && r.weg === 0, r);
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28', '2026-12-29'], titel: 'Urlaub' });
     ok('… entfernt, wenn der Urlaub weg ist', r.ok && r.weg === 1 && !eigene().some((x) => x.startsWith('2026-12-19')), [r, eigene()]);
+    // Skript direkt: fremde Termine lassen sich auch mit gültigem Schlüssel nicht löschen
+    const roh = G.skripte[DEP].doPost({ postData: { contents: JSON.stringify({ schluessel: token, aktion: 'aendern', loeschen: ['fremd1', 'fremd2'], titel: ['fremd1'], titelText: 'X' }) } });
+    ok('Skript fasst fremde Termine nie an', JSON.parse(roh.t).weg === 0 && JSON.parse(roh.t).geaendert === 0 && G.events.find((e) => e.id === 'fremd1').titel === 'Geburtstag');
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2030-12-20', tage: [] });
     ok('zu großer Zeitraum → 400', r.status === 400);
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2028-01-01'] });
@@ -131,6 +151,22 @@ function server(h) {
     ok('ungültiges Datum → 400', r.status === 400);
     r = await fetch(URL0 + '/api/google/urlaub', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'text/plain' }, body: '{}' });
     ok('nur JSON', r.status === 415);
+    G.modus = 'stoerung';
+    r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28', '2026-12-29'], titel: 'Urlaub' });
+    s = await get('/api/google');
+    ok('Google-Störung (503) → vorübergehend, Verbindung bleibt', !r.ok && r.art === 'fehler' && s.verbunden, [r, s]);
+    G.modus = 'langsam';
+    const pa = post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28', '2026-12-29'], titel: 'Urlaub' });
+    await warte(300);
+    r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28', '2026-12-29'], titel: 'Urlaub' });
+    ok('zweiter Abgleich während des ersten → „läuft schon“', !r.ok && r.laeuft, r);
+    ok('… der erste klappt', (await pa).ok);
+    G.modus = 'ok';
+    const kalWeg = KALS[1].getEvents; KALS[1].getEvents = () => { throw new Error('Service invoked too many times for one day: calendar.'); };
+    r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28', '2026-12-29'], titel: 'Urlaub' });
+    KALS[1].getEvents = kalWeg;
+    s = await get('/api/google');
+    ok('Ausnahme im Skript → echte Meldung, Verbindung bleibt', !r.ok && /too many times/.test(r.text) && s.verbunden, [r, s]);
 
     console.log('3. App');
     browser = await chromium.launch();
@@ -167,32 +203,46 @@ function server(h) {
     await p.evaluate(() => { delete RKApp.state.einst.gkAuto; });
     ok('keine Fehler in der Seite', errs.length === 0, errs);
 
-    console.log('4. Fehler, Trennen, Zugang');
-    G.tokenFehler = 'invalid_grant';
-    await new Promise((f) => setTimeout(f, 1300)); // Zugriffstoken (61 s − 60 s Puffer) abgelaufen
+    console.log('4. Fehler, Erneut prüfen, Trennen');
+    G.modus = 'weg';
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28'] });
-    ok('widerrufene Anmeldung → Fehler „abgemeldet“', !r.ok && r.art === 'abgemeldet', r);
+    ok('Bereitstellung gelöscht → Fehler „weg“', !r.ok && r.art === 'weg', r);
     s = await get('/api/google');
-    ok('… Status: nicht verbunden, abgelaufen', !s.verbunden && s.abgelaufen, s);
-    G.tokenFehler = null;
-    r = await post('/api/google/anmelden', {});
-    await fetch(URL0 + '/google/rueckruf?state=' + new URL(r.url).searchParams.get('state') + '&code=gcode');
-    s = await get('/api/google');
-    ok('erneut verbunden', s.verbunden && !s.abgelaufen, s);
+    ok('… Status: nicht verbunden, gestört mit Grund', !s.verbunden && s.abgelaufen && /bereitgestellt/.test(s.abGrund), s);
+    G.modus = 'ok';
+    r = await post('/api/google/verbinden', { erneut: true });
+    ok('„Erneut prüfen“ verbindet wieder', r.ok && r.verbunden, r);
+    // Fenster im gestörten Zustand
+    G.modus = 'weg';
+    await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28'] });
+    G.modus = 'ok';
+    await p.evaluate(() => RKApp.openGkal());
+    await p.waitForSelector('#gkNeu', { timeout: 10000 });
+    ok('Fenster zeigt die Störung und „Erneut prüfen“', /Verbindung gestört/.test(await p.textContent('.gkbox')));
+    await p.click('#gkNeu');
+    await p.waitForSelector('#gkJetzt', { timeout: 15000 });
+    ok('nach „Erneut prüfen“ wieder verbunden', /Verbunden/.test(await p.textContent('.gkbox')));
     r = await post('/api/google/trennen', {});
-    ok('Trennen: Token widerrufen', r.ok && await bis(() => G.revoked.includes('g-rt'), 5000), r);
+    ok('Trennen', r.ok, r);
     s = await get('/api/google');
-    ok('danach nicht verbunden; Termine bleiben', !s.verbunden && eigene().length >= 2, s);
-    r = await post('/api/google/zugang', { clientId: 'falsch', clientSecret: 'x' });
-    ok('Zugang: ungültige Client-ID abgelehnt', !r.ok && /Client-ID/.test(r.text), r);
-    r = await post('/api/google/zugang', { clientId: 'neu-456.apps.googleusercontent.com', clientSecret: '' });
-    ok('Zugang: neue Client-ID ohne Secret abgelehnt', !r.ok && /Secret/.test(r.text), r);
-    RENDER.werte.GOOGLE_CLIENT_ID = CID; RENDER.werte.GOOGLE_CLIENT_SECRET = 'GOCSPX-anders';
-    r = await post('/api/google/zugang', { clientId: 'neu-456.apps.googleusercontent.com', clientSecret: 'GOCSPX-neu-geheim' });
-    ok('Zugang: noch nicht aktive Änderung bei Render → Rückfrage', !r.ok && r.ausstehend && RENDER.deploys === 0, r);
-    r = await post('/api/google/zugang', { clientId: 'neu-456.apps.googleusercontent.com', clientSecret: 'GOCSPX-neu-geheim', ausstehendOk: true });
-    ok('Zugang gespeichert über Render + Neustart', r.ok && r.neustart && RENDER.werte.GOOGLE_CLIENT_ID === 'neu-456.apps.googleusercontent.com' && RENDER.werte.GOOGLE_CLIENT_SECRET === 'GOCSPX-neu-geheim' && RENDER.deploys === 1, [r, RENDER]);
-    ok('Server-Protokoll ohne Geheimnisse', !/g-rt|GOCSPX|gcode/.test(out));
+    ok('danach nicht verbunden; Termine bleiben', !s.verbunden && !s.abgelaufen && eigene().length >= 2, s);
+    r = await post('/api/google/skript', {});
+    ok('nach dem Trennen neuer Schlüssel', r.ok && !r.code.includes(token), r);
+    // Fenster: Einrichten über die Oberfläche
+    bereitstellen(DEP, r.code);
+    await p.evaluate(() => RKApp.openGkal());
+    await p.waitForSelector('#gkVerb', { timeout: 10000 });
+    await bis(() => p.evaluate(() => (document.querySelector('#gkCode') || {}).value || ''), 5000);
+    ok('Fenster: Code liegt bereit', /function doPost/.test(await p.evaluate(() => document.querySelector('#gkCode').value)));
+    await p.fill('#gkUrl', 'https://falsch.example/x');
+    await p.click('#gkVerb');
+    ok('Fenster: falsche URL → Hinweis', /Web-App-URL/.test(await p.textContent('#gkMsg')));
+    await p.fill('#gkUrl', SURL);
+    await p.click('#gkVerb');
+    await p.waitForSelector('#gkJetzt', { timeout: 15000 });
+    ok('Fenster: verbunden über die eingefügte URL', /Familie/.test(await p.textContent('.gkbox')));
+    ok('keine Fehler in der Seite', errs.length === 0, errs);
+    ok('Server-Protokoll ohne Schlüssel und Adresse', !out.includes(token) && !out.includes(DEP) && !out.includes(r.code.match(/var SCHLUESSEL = "([^"]+)"/)[1]));
   } catch (e) { fehler++; console.log('  ✗ Ausnahme: ' + (e && e.stack || e)); }
   await ende();
   console.log(fehler ? `\n${fehler} Prüfung(en) fehlgeschlagen` : '\nAlle Google-Kalender-Prüfungen bestanden');
