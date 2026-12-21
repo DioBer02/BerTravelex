@@ -1,7 +1,7 @@
 /* leoBerTravelex – Service Worker: App ohne Internet starten (iPhone, Funkloch).
    Seite und Brücke kommen vom Netz, wenn der Server schnell antwortet, sonst sofort aus dem Gerätespeicher.
    Daten laufen nicht hier durch: Die erledigt shim.js mit eigener Warteschlange. */
-const SHELL = 'bt-shell-v46';
+const SHELL = 'bt-shell-v47';
 const FILES = ['/', '/shim.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -102,6 +102,16 @@ async function speicherZuerst(e, key) {
   return r || net;
 }
 
+// PDF-Leser (ab v2.46, public/pdfjs-<prüfsumme>.json): Name ändert sich mit dem Inhalt → einmal laden, dann immer aus dem Speicher
+async function pdfLeser(e, key) {
+  const c = await caches.open(SHELL);
+  const hit = await c.match(key);
+  if (hit) return hit;
+  const r = await fetch(e.request);
+  if (brauchbar(r)) e.waitUntil(c.put(key, r.clone()).catch(() => {}));
+  return r;
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -111,5 +121,6 @@ self.addEventListener('fetch', (e) => {
   if (u.origin !== location.origin || u.pathname.startsWith('/api/') || u.pathname === '/healthz' || u.pathname === '/login' || u.pathname === '/logout') return;
   if (req.mode === 'navigate' && (u.pathname === '/' || u.pathname === '/index.html')) { e.respondWith(seite(e)); return; }
   if (u.pathname === '/shim.js') { e.respondWith(bruecke(e)); return; }
+  if (/^\/pdfjs-[0-9a-f]+\.json$/.test(u.pathname)) { e.respondWith(pdfLeser(e, u.pathname)); return; }
   if (FILES.includes(u.pathname) || /^\/(icon|apple-touch-icon)/.test(u.pathname)) e.respondWith(speicherZuerst(e, u.pathname));
 });

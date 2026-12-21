@@ -1,0 +1,4 @@
+pdf.js (pdfjs-dist 6.5.438, Ordner legacy/build und wasm) von Mozilla, Apache-2.0 (LICENSE).
+jbig2.wasm (PDFium, BSD/Apache-2.0: LICENSE_JBIG2) und openjpeg.wasm (OpenJPEG, BSD-2: LICENSE_OPENJPEG) dekodieren JBIG2/CCITT- und JPEG-2000-Bilder in gescannten PDFs.
+Wird von scripts/build_app.py gepackt (gzip + base64): im claude.ai-Artefakt in die Seite eingebettet, in der eigenen App als
+eigene Datei public/pdfjs-<prüfsumme>.json (vom Service Worker gespeichert); src/pdfladen.js lädt es erst beim ersten PDF-Beleg.

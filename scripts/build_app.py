@@ -17,7 +17,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src')
-JSFILES = ['engine.js', 'model.js', 'render.js', 'pdf.js', 'xlsx.js', 'schaerfe.js', 'scan.js', 'urlaub.js', 'ical.js']
+JSFILES = ['engine.js', 'model.js', 'render.js', 'pdf.js', 'xlsx.js', 'schaerfe.js', 'scan.js', 'urlaub.js', 'ical.js', 'pdfladen.js']
 ART = '--artifact' in sys.argv
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 
@@ -48,6 +48,38 @@ app = rd('app.js')
 app, n = re.subn(r"const APP_VERSION = 'v[\d.]+';", "const APP_VERSION = '" + ver + "';", app)
 assert n == 1, 'APP_VERSION nicht gefunden'
 css = rd('style.css')
+
+# PDF-Leser (ab v2.46, PDF-Belege; im <head>, weil die App den <body> beim Start neu aufbaut): pdf.js von Mozilla (vendor/pdfjs, Apache-2.0) gepackt eingebettet – wird nicht ausgeführt,
+# bis der erste PDF-Beleg kommt (src/pdfladen.js entpackt es und startet es als Modul). gzip ohne Zeitstempel = immer gleiche Bytes.
+import gzip
+def _pdfjs(name):
+    if name.endswith('.wasm'):  # Bild-Dekoder für gescannte PDFs (JBIG2/CCITT, JPEG 2000)
+        with open(os.path.join(ROOT, 'vendor', 'pdfjs', name), 'rb') as f:
+            return base64.b64encode(gzip.compress(f.read(), 9, mtime=0)).decode()
+    with open(os.path.join(ROOT, 'vendor', 'pdfjs', name), encoding='utf-8') as f:
+        code = f.read()
+    if name == 'pdf.min.mjs':  # Modul-Exporte → globalThis.RKpdfjs (ein eingefügtes Inline-Modul lässt sich nicht importieren)
+        m = re.search(r'export\{([^{}]*)\};?\s*$', code)
+        assert m, 'pdf.js: Exportliste nicht gefunden'
+        teile = [t.strip() for t in m.group(1).split(',') if t.strip()]
+        obj = ','.join((t.split(' as ')[1] + ':' + t.split(' as ')[0]) if ' as ' in t else t for t in teile)
+        code = code[:m.start()] + 'globalThis.RKpdfjs={' + obj + '};'
+        assert 'getDocument' in obj and 'GlobalWorkerOptions' in obj
+    return base64.b64encode(gzip.compress(code.encode('utf-8'), 9, mtime=0)).decode()
+PDFTEILE = {'rkPdfW': _pdfjs('pdf.worker.min.mjs'), 'rkPdfM': _pdfjs('pdf.min.mjs'),
+            'rkPdfJ': _pdfjs('jbig2.wasm'), 'rkPdfO': _pdfjs('openjpeg.wasm')}
+if ART:  # Artefakt: eingebettet (kein Nachladen möglich)
+    PDFJS = ''.join(f'<script type="text/plain" id="{k}">{v}</script>\n' for k, v in PDFTEILE.items())
+else:  # eigene App: eigene Datei (Seite bleibt klein, Offline-Start schnell), Name mit Prüfsumme → darf lange gespeichert werden
+    import hashlib as _hl
+    _pj = json.dumps(PDFTEILE, separators=(',', ':'))
+    PDFDATEI = 'pdfjs-' + _hl.sha256(_pj.encode()).hexdigest()[:12] + '.json'
+    for _alt in os.listdir(os.path.join(ROOT, 'public')):
+        if re.fullmatch(r'pdfjs-[0-9a-f]+\.json', _alt) and _alt != PDFDATEI:
+            os.remove(os.path.join(ROOT, 'public', _alt))
+    with open(os.path.join(ROOT, 'public', PDFDATEI), 'w', encoding='utf-8') as f:
+        f.write(_pj)
+    PDFJS = f'<script type="text/plain" id="rkPdfQ">/{PDFDATEI}</script>\n'
 
 
 def safe(s):
@@ -80,7 +112,7 @@ html = f'''<!DOCTYPE html>
 {head}
 <style>{css}</style>
 <script>try{{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}}catch(e){{}}</script>
-{shim}</head><body>
+{shim}{PDFJS}</head><body>
 <script>{safe(js)}</script>
 <script>{FONTJS}</script>
 <script>window.RK_TEMPLATE={safe(json.dumps(tpl, ensure_ascii=False, separators=(',', ':')))};window.RK_SEED=null;</script>

@@ -1,0 +1,126 @@
+// PDF-Belege (ab v2.46, Wunsch des Nutzers: „Belege sollen auch als PDF geladen werden können“).
+// pdf.js (Mozilla, vendor/pdfjs) liegt gepackt vor (gzip + base64): im claude.ai-Artefakt in der Seite (<script type="text/plain"
+// id="rkPdfW|rkPdfM|rkPdfJ|rkPdfO">), in der eigenen App als eigene Datei (Adresse in #rkPdfQ, der Service Worker speichert sie für
+// offline). Entpackt und als Inline-Modul gestartet wird es erst beim ersten PDF.
+// Der Worker-Teil läuft im Hauptfenster (globalThis.pdfjsWorker → pdf.js nimmt den „fake worker“): keine blob:-Adressen nötig.
+// Bild-Dekoder für gescannte PDFs (jbig2.wasm, openjpeg.wasm) kommen über eine eigene BinaryDataFactory aus demselben Paket.
+(function (G) {
+  'use strict';
+  let bereit = null;
+  const istPdf = f => !!f && (f.type === 'application/pdf' || (!f.type || f.type === 'application/octet-stream') && /\.pdf$/i.test(f.name || ''));
+  class PdfFehler extends Error { constructor(msg, code) { super(msg); this.code = code; } }
+
+  let paket = null; // eigene App: { rkPdfW: base64, … } aus der Datei
+  function paketHolen() {
+    const q = document.getElementById('rkPdfQ');
+    if (!q) return Promise.resolve(null);
+    if (!paket) {
+      paket = fetch(q.textContent.trim(), { credentials: 'same-origin' }).then(r => {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.json();
+      }).catch(() => { paket = null; throw new PdfFehler('PDF-Leser konnte nicht geladen werden – ohne Verbindung geht das erst, nachdem die App einmal online war.', 'netz'); });
+    }
+    return paket;
+  }
+  // Teil des Pakets entpacken → Text (Skript) oder Bytes (wasm)
+  async function entpacken(id, bytes) {
+    const el = document.getElementById(id);
+    let b64 = el ? el.textContent.trim() : null;
+    if (!b64) { const pk = await paketHolen(); b64 = pk && pk[id]; }
+    if (!b64) throw new PdfFehler('PDF-Leser fehlt in dieser Fassung.', 'fehlt');
+    if (typeof DecompressionStream !== 'function') throw new PdfFehler('PDF-Belege brauchen einen neueren Browser (iOS 16.4 oder neuer).', 'alt');
+    const bin = atob(b64), u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    const r = new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip')));
+    return bytes ? new Uint8Array(await r.arrayBuffer()) : r.text();
+  }
+  // pdf.js fragt die Bild-Dekoder (wasm) über diese Fabrik an (useWorkerFetch: false)
+  const WASM = { 'jbig2.wasm': 'rkPdfJ', 'openjpeg.wasm': 'rkPdfO' };
+  class Dekoder {
+    constructor(o) { this.wasmUrl = (o && o.wasmUrl) || null; }
+    async fetch({ kind, filename }) {
+      if (kind !== 'wasmUrl' || !WASM[filename]) throw new Error('nicht vorhanden: ' + kind + ' ' + filename);
+      return entpacken(WASM[filename], true);
+    }
+  }
+  // eigene App: Paket im Hintergrund vorab holen (der Service Worker speichert es) – dann gehen PDFs auch offline
+  function vorladen() {
+    const q = document.getElementById('rkPdfQ');
+    if (!q || !navigator.onLine) return;
+    fetch(q.textContent.trim(), { credentials: 'same-origin' }).then(r => r.ok && r.arrayBuffer()).catch(() => {});
+  }
+  if (typeof document !== 'undefined') setTimeout(() => (G.requestIdleCallback || (f => f()))(vorladen), 20000);
+  // Inline-Modul starten und warten, bis es durchgelaufen ist (Fehler im Modul melden sich nicht per onerror → Zeitlimit)
+  function modul(code) {
+    return new Promise((res, rej) => {
+      const id = '__rkPdf' + Math.random().toString(36).slice(2);
+      const t = setTimeout(() => { delete G[id]; rej(new PdfFehler('PDF-Leser konnte nicht gestartet werden.', 'start')); }, 30000);
+      G[id] = () => { clearTimeout(t); delete G[id]; res(); };
+      const s = document.createElement('script'); s.type = 'module';
+      s.textContent = code + '\n;window[' + JSON.stringify(id) + ']&&window[' + JSON.stringify(id) + ']();';
+      document.head.appendChild(s);
+    });
+  }
+  function laden() {
+    if (!bereit) {
+      bereit = (async () => {
+        if (!(G.pdfjsWorker && G.pdfjsWorker.WorkerMessageHandler)) await modul(await entpacken('rkPdfW'));
+        if (!G.RKpdfjs) await modul(await entpacken('rkPdfM'));
+        if (!G.RKpdfjs || !G.RKpdfjs.getDocument) throw new PdfFehler('PDF-Leser konnte nicht gestartet werden.', 'start');
+        return G.RKpdfjs;
+      })();
+      bereit.catch(() => { bereit = null; }); // nächster Versuch lädt neu
+    }
+    return bereit;
+  }
+  // Text einer Seite: Zeilen wie im PDF (hasEOL), Leerzeichen zwischen Textstücken
+  function seitenText(tc) {
+    let t = '';
+    for (const it of tc.items || []) { if (typeof it.str !== 'string') continue; t += it.str; t += it.hasEOL ? '\n' : (it.str && !/\s$/.test(it.str) ? ' ' : ''); }
+    return t.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  // PDF → Seiten als Bild (Canvas) samt Text und Maß in mm. opts: max (Seiten), lang (längere Bildseite in px), fort(i, n), abbruch()
+  async function seiten(file, opts) {
+    opts = opts || {};
+    const lib = await laden();
+    const data = new Uint8Array(await file.arrayBuffer());
+    let doc;
+    try {
+      doc = await lib.getDocument({ data, isEvalSupported: false, enableXfa: false, useSystemFonts: true, stopAtErrors: false, verbosity: 0,
+        useWorkerFetch: false, wasmUrl: '/rk-wasm/', BinaryDataFactory: Dekoder }).promise;
+    } catch (e) {
+      if (e && e.name === 'PasswordException') throw new PdfFehler('Das PDF ist mit einem Kennwort geschützt.', 'kennwort');
+      throw new PdfFehler('Das PDF konnte nicht gelesen werden.', 'kaputt');
+    }
+    try {
+      const gesamt = doc.numPages, n = Math.min(gesamt, opts.max || 20), out = [];
+      const lang = opts.lang || 2600, MAX_PX = 12e6;
+      for (let i = 1; i <= n; i++) {
+        if (opts.abbruch && opts.abbruch()) break;
+        if (opts.fort) opts.fort(i, n);
+        const pg = await doc.getPage(i);
+        const v1 = pg.getViewport({ scale: 1 });
+        // so groß wie ein entzerrtes Foto (lang), höchstens 300 dpi und 12 Mio. Pixel
+        let sc = Math.min(lang / Math.max(v1.width, v1.height), 300 / 72);
+        sc = Math.min(sc, Math.sqrt(MAX_PX / (v1.width * v1.height)));
+        const vp = pg.getViewport({ scale: sc });
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(vp.width)); cv.height = Math.max(1, Math.round(vp.height));
+        const ctx = cv.getContext('2d');
+        if (!ctx) throw new PdfFehler('Zu wenig Speicher für das PDF – bitte weniger Seiten oder PDFs auf einmal wählen.', 'speicher');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+        await pg.render({ canvas: cv, canvasContext: ctx, viewport: vp, background: 'rgb(255,255,255)' }).promise;
+        let text = '';
+        try { text = seitenText(await pg.getTextContent()); } catch (e) { text = ''; }
+        const mm = pt => Math.round(pt * 25.4 / 72);
+        out.push({ cv, text, mm: [mm(v1.width), mm(v1.height)] });
+        pg.cleanup();
+      }
+      return { seiten: out, gesamt };
+    } catch (e) {
+      if (e instanceof PdfFehler) throw e;
+      throw new PdfFehler(/memory|speicher|allocation/i.test(String(e && e.message)) ? 'Zu wenig Speicher für das PDF – bitte weniger Seiten oder PDFs auf einmal wählen.' : 'Das PDF konnte nicht gelesen werden.', 'kaputt');
+    } finally { try { await doc.destroy(); } catch (e) { /* ignore */ } }
+  }
+  G.RKPdfLaden = { istPdf, seiten, laden, PdfFehler };
+})(typeof window !== 'undefined' ? window : globalThis);
