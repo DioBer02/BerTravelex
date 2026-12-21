@@ -61,6 +61,7 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     G.aufrufe++;
     if (G.modus === 'login') { res.writeHead(302, { Location: 'https://accounts.google.com/ServiceLogin?passive=1209600&continue=' + encodeURIComponent(GS.url + req.url) }); return res.end(); } // wie Google
     if (G.modus === 'login200') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html><a href="https://accounts.google.com/ServiceLogin?x=1">Anmelden</a></html>'); }
+    if (G.modus === 'drive401') { res.writeHead(401, { 'Content-Type': 'text/html' }); return res.end('<html><title>Seite nicht gefunden</title>Drive Datei kann derzeit nicht geöffnet werden.</html>'); } // so antwortet Google bei „Jeder mit Google-Konto“
     if (G.modus === 'stoerung') { res.writeHead(503, { 'Content-Type': 'text/html' }); return res.end('<html>Fehler <a href="https://accounts.google.com/ServiceLogin">Konto</a></html>'); }
     if (G.modus === 'langsam') await new Promise((f) => setTimeout(f, 1500));
     const ctx = G.skripte[m[1]];
@@ -112,6 +113,9 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     G.modus = 'login200';
     r = await post('/api/google/verbinden', { url: SURL });
     ok('… auch als Anmeldeseite', !r.ok && r.art === 'zugriff', r);
+    G.modus = 'drive401';
+    r = await post('/api/google/verbinden', { url: SURL });
+    ok('… auch als 401 „Drive-Datei kann nicht geöffnet werden“', !r.ok && r.art === 'zugriff' && /nicht „Jeder mit Google-Konto“/.test(r.text), r);
     G.modus = 'ok';
     r = await post('/api/google/verbinden', { url: GS.url + '/macros/s/AKfycbGibtEsNicht000000000000/exec' });
     ok('unbekannte Bereitstellung → nicht gefunden', !r.ok && /nicht \(mehr\) bereitgestellt/.test(r.text), r);

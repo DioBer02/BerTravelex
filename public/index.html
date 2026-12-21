@@ -8332,7 +8332,7 @@ ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwo
 <li><b>Skript kopieren:</b> <button type="button" class="btn sm primary" id="gkKopie">📋 Skript kopieren</button><details class="gkcode"><summary>Code anzeigen</summary><textarea id="gkCode" readonly rows="8" spellcheck="false" aria-label="Code des Google-Skripts"></textarea></details></li>
 <li><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener"><b>Google Apps Script öffnen</b></a> und mit dem Google-Konto anmelden, in dem der Kalender „${esc(st.name)}“ liegt – es öffnet sich ein neues Projekt.</li>
 <li>Im Editor den vorhandenen Text ganz löschen (Strg+A, Entf), das Skript einfügen (Strg+V) und <b>💾 Speichern</b>.</li>
-<li>Oben rechts <b>Bereitstellen</b> → <b>Neue Bereitstellung</b> → beim Zahnrad ⚙ neben „Typ auswählen“ <b>Web-App</b>. „Ausführen als“: <b>Ich</b>, „Zugriff“: <b>Jeder</b> → <b>Bereitstellen</b>.</li>
+<li>Oben rechts <b>Bereitstellen</b> → <b>Neue Bereitstellung</b> → beim Zahnrad ⚙ neben „Typ auswählen“ <b>Web-App</b>. „Ausführen als“: <b>Ich</b>, „Zugriff“: <b>Jeder</b> (nicht „Jeder mit Google-Konto“) → <b>Bereitstellen</b>.</li>
 <li><b>Zugriff autorisieren</b> → Ihr Google-Konto wählen. Bei „Google hat diese App nicht überprüft“ auf <b>Erweitert</b> → <b>… öffnen (unsicher)</b> → <b>Zulassen</b>. Es ist Ihr eigenes Skript – die Warnung kommt nur, weil Google es nicht geprüft hat.</li>
 <li>Die angezeigte <b>Web-App-URL</b> kopieren (endet auf „/exec“) und hier einfügen:</li></ol>
 <label for="gkUrl">Web-App-URL</label><input id="gkUrl" type="url" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://script.google.com/macros/s/…/exec">
