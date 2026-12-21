@@ -559,11 +559,12 @@ ${me && !me.local && !me.desktop ? `<a href="/einstellungen" data-a="einst" styl
   // Server-Einstellungen (ab v2.43/2.44): GET /api/einst bzw. POST /api/einst/<pfad>; Prüfung des Fahrzeugs bis 90 s
   async function einst(pfad, body) { return api(body === undefined ? 'GET' : 'POST', '/api/einst' + pfad, body, { timeout: /speichern/.test(pfad) ? 600000 : /fahrzeugTest|speicherTest/.test(pfad) ? 180000 : 40000 }); } // Server: Cloud-Prüfung bis ~80 s, Prüfen bis 90 s (+ Wiederholungen), Speichern = Prüfen + Render
   async function info() { return api('GET', '/api/me', undefined, { timeout: 8000 }); }
+  async function google(pfad, body) { return api(body === undefined ? 'GET' : 'POST', '/api/google' + pfad, body, { timeout: /zugang/.test(pfad) ? 120000 : 90000 }); } // ab v2.49: Urlaub → Google-Kalender
   // Zugangscode für die Desktop-Datei: neu = erzeugen (ersetzt den alten), sonst löschen
   async function kalSchluessel(neu) { return api(neu ? 'POST' : 'DELETE', '/api/kalender/schluessel', neu ? {} : undefined, { timeout: 20000 }); }
   // PDF für die E-Mail kurz auf dem Server bereitstellen (30 min) → Abholadresse für leoBerMail (ab v2.33)
   async function anhang(name, blob) { return api('POST', '/api/anhang?name=' + encodeURIComponent(name), blob, { type: 'application/pdf', timeout: 120000 }); }
-  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt, kalender, info, kalSchluessel, anhang, einst };
+  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt, kalender, info, kalSchluessel, anhang, einst, google };
 
   // Zugang zum Verbindungs-Fenster auch über die Fußzeile der App („Automatisch … gespeichert“)
   document.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('#saved'); if (t) openPanel(); });

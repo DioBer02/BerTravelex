@@ -443,6 +443,7 @@ async function handle(req, res) {
     return staticFile(res, 'index.html', { cache: 'no-cache' });
   }
   if (p === '/fahrzeug/rueckruf' && m === 'GET' && !DESK) return rueckruf(req, res, u); // Browser-Anmeldung (Ford, Volvo …), Geheimnis = state
+  if (p === '/google/rueckruf' && m === 'GET' && !DESK) return gkRueckruf(req, res, u); // Google-Anmeldung (ab v2.49), Geheimnis = state
   if (p === '/einstellungen' && m === 'GET' && !DESK) {
     if (!loggedIn(req)) return redirect(res, '/login');
     return staticFile(res, 'einstellungen.html', { cache: 'no-cache' });
@@ -473,7 +474,7 @@ async function handle(req, res) {
     return json(res, 200, { id, pfad: '/api/anhang/' + id, gueltigMin: ANHANG_MS / 60000 });
   }
   if (p === '/api/me') {
-    return json(res, 200, { version: VERSION, desktop: DESK, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), wach: (() => { const w = nachtwache(); return { nacht: w.an, grund: w.grund, std: Math.round(LZ.stunden(jetzt())), max: WACH_MAX_STD }; })(), renault: { configured: rnConfigured(), marke: MARKE(), grund: rnConfigured() ? undefined : RN_FEHLT(), status: store.get('odo/odo-status') || null } });
+    return json(res, 200, { version: VERSION, desktop: DESK, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), google: DESK ? null : { moeglich: gkMoeglich(), verbunden: gkVerbunden() }, kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), wach: (() => { const w = nachtwache(); return { nacht: w.an, grund: w.grund, std: Math.round(LZ.stunden(jetzt())), max: WACH_MAX_STD }; })(), renault: { configured: rnConfigured(), marke: MARKE(), grund: rnConfigured() ? undefined : RN_FEHLT(), status: store.get('odo/odo-status') || null } });
   }
   if (p === '/api/sync' && m === 'GET') {
     const since = u.searchParams.get('epoch') === store.epoch ? Number(u.searchParams.get('since')) || 0 : 0;
@@ -614,6 +615,7 @@ async function handle(req, res) {
   }
   if (p === '/api/renault/test' && m === 'POST') return json(res, 200, await rnTest());
   if (p.startsWith('/api/einst') && !DESK) return einstApi(req, res, p, m);
+  if ((p === '/api/google' || p.startsWith('/api/google/')) && !DESK) return googleApi(req, res, p, m);
   return json(res, 404, { error: 'Unbekannt', code: 'not_found' });
 }
 async function rnTest() {
@@ -856,6 +858,122 @@ async function einstApi(req, res, p, m) {
     if (e.login) { const L = LOGINS.get(String(e.login)); if (L) { L.ab = true; LOGINS.delete(String(e.login)); } }
     console.log('Einstellungen geändert (' + Object.keys(werte).join(', ') + ') – Neustart über Render ausgelöst');
     return json(res, 200, { ok: true, neustart: true, gestartet: GESTARTET, text: 'Gespeichert – der Server startet neu (ca. 1–3 Minuten).' }); // gestartet: Vergleichswert für die Neustart-Erkennung (Fund v2.44)
+  }
+  return json(res, 404, { error: 'Unbekannt', code: 'not_found' });
+}
+// ---------- Google-Kalender: Urlaub eintragen (ab v2.49, Wunsch des Nutzers; siehe lib/gkal.js) ----------
+// GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET bei Render (über die App per Render-API gesetzt), Refresh-Token in secrets.google
+// = { rt, clientId, kalId, kalName, at } (verschlüsselt, nie zurückgegeben). Abgleiche laufen nacheinander (GK.kette).
+const gkal = require('./lib/gkal');
+const GK = { cache: {}, kette: Promise.resolve(), logins: new Map(), zuletzt: null, fehler: '', ergebnis: null };
+const GK_NAME = () => String(env.GOOGLE_KALENDER || 'Familie').trim().slice(0, 100) || 'Familie';
+const gkMoeglich = () => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+const gkVerbunden = () => !!(gkMoeglich() && secrets.google && secrets.google.rt && secrets.google.kalId && !secrets.google.ab && secrets.google.clientId === env.GOOGLE_CLIENT_ID);
+const gkConf = () => ({ clientId: env.GOOGLE_CLIENT_ID || '', clientSecret: env.GOOGLE_CLIENT_SECRET || '', rt: (secrets.google && secrets.google.rt) || '' });
+function gkLoginsAufraeumen() { for (const [k, L] of GK.logins) if (Date.now() - L.at > 15 * 60000) GK.logins.delete(k); while (GK.logins.size > 5) GK.logins.delete(GK.logins.keys().next().value); }
+function gkSicht(req) {
+  return { moeglich: gkMoeglich(), verbunden: gkVerbunden(), kalender: gkVerbunden() ? secrets.google.kalName : null, name: GK_NAME(), seit: gkVerbunden() ? secrets.google.at : null,
+    rueckruf: herkunft(req) + '/google/rueckruf', api: renderApi.bereit(env), clientId: env.GOOGLE_CLIENT_ID || '', secretGesetzt: !!env.GOOGLE_CLIENT_SECRET,
+    zuletzt: GK.zuletzt, fehler: GK.fehler, ergebnis: GK.ergebnis, gestartet: GESTARTET, version: VERSION, anderer: !!(secrets.google && secrets.google.rt && secrets.google.clientId !== env.GOOGLE_CLIENT_ID),
+    abgelaufen: !!(secrets.google && secrets.google.ab) };
+}
+async function gkRueckruf(req, res, u) {
+  const seite = (ok, text) => send(res, ok ? 200 : 400, `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>leoBerTravelex – Google-Kalender</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:28px 20px;background:#f4f5f9;color:#1f2937}div{max-width:520px;margin:auto;background:#fff;border-radius:12px;padding:18px 20px;box-shadow:0 2px 10px rgba(30,41,59,.08)}a{display:inline-block;margin-top:12px;padding:9px 16px;border-radius:9px;background:#4338ca;color:#fff;text-decoration:none}</style></head><body><div><p>${ok ? '✓ ' : '✗ '}${esc(text)}</p><p style="font-size:14px;color:#475569">Dieses Fenster kann geschlossen werden – die App macht von selbst weiter.</p><a href="/">Zurück zur App</a></div></body></html>`, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Referrer-Policy': 'no-referrer' });
+  gkLoginsAufraeumen();
+  const state = String(u.searchParams.get('state') || '');
+  const L = /^[0-9a-f]{32}$/.test(state) ? GK.logins.get(state) : null;
+  if (!L) return seite(false, 'Diese Anmeldung ist unbekannt oder abgelaufen – bitte in der App erneut „Mit Google verbinden“.');
+  GK.logins.delete(state); // nur einmal verwendbar
+  if (u.searchParams.get('error')) return seite(false, u.searchParams.get('error') === 'access_denied' ? 'Die Erlaubnis wurde in Google nicht erteilt.' : 'Google hat die Anmeldung abgelehnt.');
+  const code = String(u.searchParams.get('code') || '');
+  if (!code || code.length > 2000) return seite(false, 'Google hat keinen Anmeldecode geliefert.');
+  if (!gkMoeglich() || L.clientId !== env.GOOGLE_CLIENT_ID) return seite(false, 'Die Google-Zugangsdaten wurden inzwischen geändert – bitte erneut verbinden.');
+  try {
+    const t = await gkal.codeTausch(gkConf(), code, L.rueckruf);
+    const k = await gkal.kalenderFinden(t.at, GK_NAME());
+    const alt = secrets.google && secrets.google.rt;
+    secrets.google = { rt: t.rt, clientId: env.GOOGLE_CLIENT_ID, kalId: k.id, kalName: k.name, at: new Date().toISOString() };
+    GK.cache = { at: t.at, bis: t.bis, rt: t.rt }; GK.fehler = ''; GK.zuletzt = null; GK.ergebnis = null;
+    await saveSecrets();
+    if (alt && alt !== t.rt) gkal.widerrufen(alt);
+    console.log('Google-Kalender verbunden („' + k.name + '“)');
+    return seite(true, `Verbunden mit dem Google-Kalender „${k.name}“. Urlaubstage werden jetzt dort eingetragen.`);
+  } catch (x) { console.log('Google-Kalender: Verbinden fehlgeschlagen – ' + (x && x.message)); return seite(false, (x && x.message) || String(x)); }
+}
+async function googleApi(req, res, p, m) {
+  const fehler = (t, extra) => json(res, 200, Object.assign({ ok: false, text: t, msg: t }, extra || {}));
+  if (p === '/api/google' && m === 'GET') return json(res, 200, gkSicht(req));
+  if (m !== 'POST') return json(res, 404, { error: 'Unbekannt', code: 'not_found' });
+  if (String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase() !== 'application/json') return json(res, 415, { ok: false, text: 'Nur JSON' });
+  const e = await readJson(req, 64 * 1024);
+  if (p === '/api/google/zugang') {
+    if (!renderApi.bereit(env)) return fehler('Zum Speichern braucht der Server einmalig einen Render-API-Schlüssel (RENDER_API_KEY) – siehe Server-Einstellungen.');
+    const id = txt(e.clientId, 300), sec = typeof e.clientSecret === 'string' ? e.clientSecret.trim().slice(0, 300) : '';
+    if (!id && !sec) { // entfernen
+      try { const ist = await renderApi.lesen(env); if (!ist.GOOGLE_CLIENT_ID && !ist.GOOGLE_CLIENT_SECRET) return json(res, 200, { ok: true, neustart: false, text: 'Keine Änderung.' }); await renderApi.setzen(env, { GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' }); await renderApi.neuStarten(env); }
+      catch (x) { return fehler(x.message); }
+      return json(res, 200, { ok: true, neustart: true, gestartet: GESTARTET, text: 'Google-Zugang entfernt – der Server startet neu (ca. 1–3 Minuten).' });
+    }
+    if (!/^[A-Za-z0-9._-]{3,200}\.apps\.googleusercontent\.com$/.test(id)) return fehler('Die Client-ID sieht nicht richtig aus – sie endet auf „.apps.googleusercontent.com“.');
+    const secret = sec || (id === env.GOOGLE_CLIENT_ID ? env.GOOGLE_CLIENT_SECRET || '' : '');
+    if (!secret) return fehler('Bitte das Client-Secret eintragen.');
+    if (!/^[\x21-\x7e]{8,300}$/.test(secret)) return fehler('Das Client-Secret ist ungültig.');
+    try {
+      const ist = await renderApi.lesen(env);
+      const werte = { GOOGLE_CLIENT_ID: id, GOOGLE_CLIENT_SECRET: secret };
+      for (const k of Object.keys(werte)) if ((ist[k] || '') === werte[k]) delete werte[k];
+      if (!Object.keys(werte).length) return json(res, 200, { ok: true, neustart: false, text: 'Keine Änderung.' });
+      // wie /api/einst/speichern (Fund der Prüfung v2.49): eine bei Render liegende, noch nicht aktive Änderung nur nach Rückfrage überschreiben
+      if (Object.keys(werte).some((k) => (ist[k] || '') !== (env[k] || '')) && !e.ausstehendOk) return json(res, 200, { ok: false, ausstehend: true, text: 'Eine gespeicherte Änderung wartet noch auf den Neustart des Servers (oder der Neustart ist gescheitert). Bitte 1–3 Minuten warten – oder trotzdem überschreiben?' });
+      await renderApi.setzen(env, werte); await renderApi.neuStarten(env);
+    } catch (x) { return fehler(x.message + ' (Teilweise gespeichert? Dann bitte erneut speichern.)'); }
+    console.log('Google-Zugang geändert – Neustart über Render ausgelöst');
+    return json(res, 200, { ok: true, neustart: true, gestartet: GESTARTET, text: 'Gespeichert – der Server startet neu (ca. 1–3 Minuten). Danach „Mit Google verbinden“.' });
+  }
+  if (p === '/api/google/anmelden') {
+    if (!gkMoeglich()) return fehler('Bitte zuerst Client-ID und Client-Secret von Google eintragen.');
+    gkLoginsAufraeumen();
+    const state = crypto.randomBytes(16).toString('hex'), rueckruf = herkunft(req) + '/google/rueckruf';
+    GK.logins.set(state, { at: Date.now(), clientId: env.GOOGLE_CLIENT_ID, rueckruf });
+    return json(res, 200, { ok: true, url: gkal.anmeldeUrl(gkConf(), rueckruf, state) });
+  }
+  if (p === '/api/google/trennen') {
+    const rt = secrets.google && secrets.google.rt;
+    if (!rt) return json(res, 200, { ok: true, text: 'Nicht verbunden.' });
+    secrets.google = null; GK.cache = {}; GK.fehler = ''; GK.zuletzt = null; GK.ergebnis = null;
+    try { await saveSecrets(); } catch (x) { return fehler('Speichern fehlgeschlagen – bitte erneut.'); }
+    gkal.widerrufen(rt);
+    console.log('Google-Kalender getrennt');
+    return json(res, 200, { ok: true, text: 'Verbindung zu Google getrennt. Bereits eingetragene Termine bleiben im Kalender.' });
+  }
+  if (p === '/api/google/urlaub') {
+    const ab = String(e.ab || ''), bis = String(e.bis || '');
+    if (!echtesDatum(ab) || !echtesDatum(bis) || ab > bis || Date.parse(bis) - Date.parse(ab) > 800 * 864e5) return json(res, 400, { ok: false, code: 'bad_request', msg: 'Ungültiger Zeitraum.' });
+    const unten = new Date(Date.parse(ab) - 62 * 864e5).toISOString().slice(0, 10);
+    if (!Array.isArray(e.tage) || e.tage.length > 1500 || !e.tage.every((d) => typeof d === 'string' && echtesDatum(d) && d >= unten && d <= bis)) return json(res, 400, { ok: false, code: 'bad_request', msg: 'Ungültige Urlaubstage.' });
+    const titel = txt(e.titel, 80).replace(/[\x00-\x1f\x7f]/g, ' ') || 'Urlaub';
+    if (!gkVerbunden()) return fehler(gkMoeglich() ? 'Noch nicht mit Google verbunden.' : 'Google-Kalender ist nicht eingerichtet.', { code: 'nicht_verbunden' });
+    const lauf = GK.kette.catch(() => {}).then(async () => {
+      if (!gkVerbunden()) throw new gkal.GkalFehler('Noch nicht mit Google verbunden.', 'abgemeldet');
+      const g = secrets.google;
+      const at = await gkal.zugriff(gkConf(), GK.cache);
+      return gkal.urlaubAbgleich(at, g.kalId, { ab, bis, tage: e.tage, titel });
+    });
+    GK.kette = lauf;
+    try {
+      const r = await lauf;
+      GK.zuletzt = new Date().toISOString(); GK.fehler = ''; GK.ergebnis = r;
+      if (r.neu || r.weg || r.geaendert) console.log(`Google-Kalender: Urlaub abgeglichen (${r.neu} neu, ${r.weg} entfernt, ${r.geaendert} geändert)`);
+      return json(res, 200, Object.assign({ ok: true }, r));
+    } catch (x) {
+      GK.fehler = (x && x.message) || String(x); GK.zuletzt = new Date().toISOString();
+      if (x && x.art === 'abgemeldet') { // Anmeldung widerrufen/abgelaufen: als abgemeldet merken, damit die App „erneut verbinden“ anbietet (Fund v2.49)
+        GK.cache = {};
+        if (secrets.google && secrets.google.rt && !secrets.google.ab) { secrets.google = Object.assign({}, secrets.google, { ab: true }); saveSecrets().catch(() => {}); }
+      }
+      console.log('Google-Kalender: Abgleich fehlgeschlagen – ' + GK.fehler);
+      return fehler(GK.fehler, { art: (x && x.art) || 'fehler' });
+    }
   }
   return json(res, 404, { error: 'Unbekannt', code: 'not_found' });
 }
