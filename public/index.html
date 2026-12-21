@@ -11108,9 +11108,10 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     const nr = N(`Nr. ${r.nr}`), kat = N(c.short || c.label), dat = N(r.date ? isoDe(r.date) : ''), betr = r.amt ? N(euro(r.amt)) : '';
     const rechts = N([it.seiten > 1 ? `Seite ${it.seite}/${it.seiten}` : '', parts > 1 ? `Teil ${part + 1}/${parts}` : ''].filter(Boolean).join(' · '));
     // ab v2.47.2 (Wunsch des Nutzers): links Spalte „Nr.“-Kästchen, darunter das Datum (schwarz); daneben „Rubrik: …“ und darunter „Bemerkung: …“
-    const wNr = txtMm(nr, BK.fNr, true) + 2.4, wKat = txtMm(kat, BK.fKat, true), wDat = dat ? txtMm(dat, BK.fKlein) : 0, wBetr = betr ? txtMm(betr, BK.fBetr, true) : 0, wRe = rechts ? txtMm(rechts, BK.fKlein) : 0;
+    const wNr = txtMm(nr, BK.fNr, true) + 2.4, wKat = txtMm(kat, BK.fKlein), wDat = dat ? txtMm(dat, BK.fKlein) : 0, wBetr = betr ? txtMm(betr, BK.fBetr, true) : 0, wRe = rechts ? txtMm(rechts, BK.fKlein) : 0;
     const labR = N('Rubrik:'), lab = N('Bemerkung:'), wLab = Math.max(txtMm(labR, BK.fKlein, true), txtMm(lab, BK.fKlein, true)) + 1.2;
-    const einzug = Math.max(wNr, wDat) + 2.4;
+    // ab v2.50.2 (Wunsch des Nutzers): mehr Abstand zwischen Datum und „Bemerkung:“ – die Bildschirmschrift ist breiter als die Messung
+    const einzug = Math.max(wNr, wDat * 1.12) + 4;
     const zeile1 = BK.pad + einzug + wLab + wKat + (betr ? 5 + wBetr : 0) + BK.pad;
     // Bemerkung umbrechen: Breite = Belegbreite bzw. Kopf, mind. 50 mm, abzüglich „Seite …“ rechts daneben
     // ab v2.47.1: Bemerkung bündig unter der Rubrik, davor fett „Bemerkung:“, Folgezeilen hängend eingerückt
@@ -11126,7 +11127,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
       texte.push({ x: x + BK.pad + 1.2, y: mitte + BK.fNr * 0.125, t: nr, sz: BK.fNr, b: true, col: '#ffffff' });
       const xk = x + BK.pad + einzug;
       texte.push({ x: xk, y: mitte + BK.fKat * 0.125, t: labR, sz: BK.fKlein, b: true, col: BK.dunkel });
-      texte.push({ x: xk + wLab, y: mitte + BK.fKat * 0.125, t: kat, sz: BK.fKat, b: true, col: BK.dunkel });
+      texte.push({ x: xk + wLab, y: mitte + BK.fKat * 0.125, t: kat, sz: BK.fKlein, col: BK.grau }); // ab v2.50.2: Rubrik in derselben Schrift wie der Bemerkungstext (Wunsch des Nutzers)
       if (betr) texte.push({ x: x + cw - BK.pad - wBetr, y: mitte + BK.fBetr * 0.125, t: betr, sz: BK.fBetr, b: true, col: BK.dunkel });
       const y2 = y + BK.top + BK.badgeH + 0.9 + BK.zeile - 0.8;
       if (dat) texte.push({ x: x + BK.pad, y: y2, t: dat, sz: BK.fKlein, col: BK.dunkel });
