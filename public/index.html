@@ -5805,7 +5805,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 <div class="grp"><div class="gl">Aufbau</div><div class="seg"><button class="${d === 'a' ? 'act' : ''}" data-des="a">▥ Seitenleiste</button><button class="${d === 'b' ? 'act' : ''}" data-des="b">▤ Leiste oben</button></div></div>
 <div class="grp"><div class="gl">Monate <span class="muted">(Aufbau „Leiste oben“)</span></div><div class="seg"><button class="${state.ui.mreiter !== 'aus' ? 'act' : ''}" data-mreiter="">▤ Reiterzeile + Auswahlfeld</button><button class="${state.ui.mreiter === 'aus' ? 'act' : ''}" data-mreiter="aus">▾ Nur Auswahlfeld (schmaler)</button></div></div>
 <div class="grp"><div class="gl">Reiter <span class="muted">(Reise · Kfz · Belege · Druck)</span></div><div class="seg"><button class="${state.ui.reiter !== 'rechts' ? 'act' : ''}" data-reiter="">▭ Eigene Zeile</button><button class="${state.ui.reiter === 'rechts' ? 'act' : ''}" data-reiter="rechts">⇥ Rechts neben der Tabelle, schmal</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Spart eine Zeile über der Tabelle (am Handy bleiben die Reiter wie gewohnt).</div></div>
-<div class="grp"><div class="gl">Tagesprotokoll <span class="muted">(Wartezeiten, Arbeit ohne Auftrag, Sonstiges – zum Ausprobieren, die Einträge bleiben bei jeder Variante gleich)</span></div><div class="seg">${[['a', '▤ A · Am Tag'], ['b', '⏱ B · Eigener Reiter'], ['c', '▶ C · Start/Stopp'], ['aus', 'Aus']].map(([k, t]) => `<button class="${protArt() === k ? 'act' : ''}" data-protart="${k}">${t}</button>`).join('')}</div><div class="muted" style="font-size:12.5px;margin-top:4px">${esc(PROT_INFO[protArt()])}</div></div>
+<div class="grp"><div class="gl">Offene Zeiten <span class="muted">(Wartezeiten, Arbeit ohne Auftrag, Sonstiges – zum Ausprobieren, die Einträge bleiben bei jeder Variante gleich)</span></div><div class="seg">${[['a', '▤ A · Am Tag'], ['b', '⏱ B · Eigener Reiter'], ['c', '▶ C · Start/Stopp'], ['aus', 'Aus']].map(([k, t]) => `<button class="${protArt() === k ? 'act' : ''}" data-protart="${k}">${t}</button>`).join('')}</div><div class="muted" style="font-size:12.5px;margin-top:4px">${esc(PROT_INFO[protArt()])}</div></div>
 <div class="grp"><div class="gl">Kennzahlen <span class="muted">(Karten unten mit der Maus ziehen, am Handy lange drücken und ziehen)</span></div><div class="seg"><button data-kpistd${state.ui.kpi ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
 <div class="grp"><div class="gl">Symbole der rechten Leiste <span class="muted">(mit der Maus ziehen, am Touchscreen lange drücken und ziehen)</span></div><div class="seg"><button data-railstd${state.ui.railOrd ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
 <div class="grp"><div class="gl">Farbprofil <span class="muted">(Seitenleiste, Kopfleiste, Kennzahlen, Reiter, Knöpfe)</span></div><div class="sws">${sw('prof', '', 'Standard', 'linear-gradient(135deg,#4f46e5 50%,#db2777 50%)', profOk(farben.prof))}${Object.entries(FARBPROFILE).map(([key, [n, a, b]]) => sw('prof', key, n, `linear-gradient(135deg,${a} 50%,${b} 50%)`, profOk(farben.prof))).join('')}</div></div>
@@ -5967,13 +5967,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   <button class="tact" id="btnScan" title="Beleg scannen">${ti('scan', '📷')}<span class="ts">Scannen</span></button>
   <button class="tact prim" id="btnPrint" title="${printLbl}">${ti('drucken', '🖨')}<span class="ts">${OWN_PAGE ? 'Drucken' : 'PDF'}</span></button>
   <button class="tact" id="btnMail" title="Ausdruck per E-Mail senden">${ti('mail', '✉️')}<span class="ts">E-Mail</span><i class="pt" aria-hidden="true"></i></button>${protArt() === 'a' || protArt() === 'c' ? `
-  <button class="tact" id="btnProt" title="Tagesprotokoll – alle Einträge des Monats">${ti('prot', '⏱')}<span class="ts">Protokoll</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>` : ''}`;
+  <button class="tact" id="btnProt" title="Offene Zeiten – alle Einträge des Monats">${ti('prot', '⏱')}<span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>` : ''}`;
     const tabsHtml = `<div class="tabs${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
   <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${ti('reise', '🗓')}<span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${ti('kfz', '🚗')}<span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
   <button data-tab="belege" class="t-belege ${tab === 'belege' ? 'act' : ''}" title="Belege">${ti('belege', '🧾')}<span class="tl">Belege</span><span class="ts">Belege</span>${nRec ? ` <span class="cnt">${nRec}</span>` : ''}</button>
   <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht">${ti('druck', '🖨')}<span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
-${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' ? 'act' : ''}" title="Tagesprotokoll">${ti('prot', '⏱')}<span class="tl">Tagesprotokoll</span><span class="ts">Protokoll</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>
+${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' ? 'act' : ''}" title="Offene Zeiten">${ti('prot', '⏱')}<span class="tl">Offene Zeiten</span><span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>
 ` : ''}${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
     // Handy: Zeitraum, Heute/Drucken und Reiter bleiben beim Scrollen oben stehen (ab v2.19)
     const kopf = isMobile() && !tabsR;
@@ -5986,7 +5986,7 @@ ${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' 
   </div>
   <div class="actions">
     ${tab === 'druck' ? `<label class="mhkm" title="${KM_FREI_TXT} – nur im Ausdruck, Werte und km-Summe bleiben"><input type="checkbox" id="pvKm" ${kmFreiAus() ? 'checked' : ''}><span>Tacho an freien Tagen nicht drucken</span></label>` : ''}
-    ${tab === 'druck' && protArt() !== 'aus' ? `<label class="mhkm" title="Tagesprotokoll des Monats als eigene Seite an den Ausdruck anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pvP" ${protDruckAn() ? 'checked' : ''}><span>Tagesprotokoll anhängen</span></label>` : ''}
+    ${tab === 'druck' && protArt() !== 'aus' ? `<label class="mhkm" title="Offene Zeiten des Monats als eigene Seite an den Ausdruck anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pvP" ${protDruckAn() ? 'checked' : ''}><span>Offene Zeiten anhängen</span></label>` : ''}
     ${protArt() === 'c' ? '<button class="btn ghost puhr" id="protUhr" type="button"></button>' : ''}
     ${kmHier ? `<button class="btn ghost kmjetzt" id="btnKm" title="${kmTip}">⟳ km-Stand</button>` : ''}
     <button class="btn ghost heute" id="btnHeute" title="Zum heutigen Tag springen">Heute</button>
@@ -7003,7 +7003,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 <h2>${CAN_PRINT ? 'Drucken / PDF' : 'PDF erstellen'}</h2>
 <div class="grp"><div class="gl">Monate</div><div class="mgrid">${MONTHS.map(x => `<label class="chk"><input type="checkbox" value="${esc(x)}" ${x === m ? 'checked' : ''}>${esc(x)}</label>`).join('')}</div>
 <div class="quick"><button class="link" data-q="cur">nur aktueller Monat</button> · <button class="link" data-q="filled">alle mit Einträgen</button> · <button class="link" data-q="all">alle</button></div></div>
-<div class="grp"><div class="gl">Seiten</div><label class="chk"><input type="checkbox" id="pg1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="pg2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="pgB" checked>Gescannte Belege anhängen (Originalgröße) <span class="muted" id="pgBn"></span></label><label class="chk"><input type="checkbox" id="pgKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label>${protArt() !== 'aus' || protDruckAn() ? `<label class="chk"><input type="checkbox" id="pgP" ${protDruckAn() ? 'checked' : ''}>Tagesprotokoll anhängen <span class="muted" id="pgPn"></span></label>` : ''}</div>
+<div class="grp"><div class="gl">Seiten</div><label class="chk"><input type="checkbox" id="pg1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="pg2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="pgB" checked>Gescannte Belege anhängen (Originalgröße) <span class="muted" id="pgBn"></span></label><label class="chk"><input type="checkbox" id="pgKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label>${protArt() !== 'aus' || protDruckAn() ? `<label class="chk"><input type="checkbox" id="pgP" ${protDruckAn() ? 'checked' : ''}>Offene Zeiten anhängen <span class="muted" id="pgPn"></span></label>` : ''}</div>
 <div class="note">${CAN_PRINT ? '<b>Drucken:</b> Im Druckdialog Papierformat <b>A4</b>, Skalierung <b>100 % / Standard</b>, Ränder <b>Standard</b>, <b>Hintergrundgrafiken an</b>.<br>' : ''}<b>PDF:</b> Seitenbild identisch zum Excel-Ausdruck (A4 hoch). Beim Drucken der PDF <b>„Tatsächliche Größe“ bzw. 100 %</b> wählen – nicht „An Seite anpassen“.</div>
 <div class="mact"><button class="btn ghost" data-x>Abbrechen</button>${canShare ? '<button class="btn" data-share>⇪ Teilen</button>' : ''}<button class="btn ${CAN_PRINT ? '' : 'primary'}" data-pdf>⤓ PDF speichern</button>${CAN_PRINT ? '<button class="btn primary" data-go>🖨 Drucken</button>' : ''}</div></div>`;
     modal.classList.remove('hidden');
@@ -7494,7 +7494,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
 ${MLED_HTML('ml')}</div>
 <div class="grp"><div class="gl">Monate</div><div class="mgrid">${MONTHS.map(x => `<label class="chk"><input type="checkbox" value="${esc(x)}" ${x === m ? 'checked' : ''}>${esc(x)}</label>`).join('')}</div>
 <div class="quick"><button class="link" data-q="cur">nur aktueller Monat</button> · <button class="link" data-q="filled">alle mit Einträgen</button> · <button class="link" data-q="all">alle</button></div></div>
-<div class="grp"><div class="gl">Inhalt (wie beim Drucken)</div><label class="chk"><input type="checkbox" id="ml1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="ml2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="mlB" checked>Gescannte Belege anhängen <span class="muted" id="mlBn"></span></label><label class="chk"><input type="checkbox" id="mlKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label>${protArt() !== 'aus' || protDruckAn() ? `<label class="chk"><input type="checkbox" id="mlP" ${protDruckAn() ? 'checked' : ''}>Tagesprotokoll anhängen</label>` : ''}</div>
+<div class="grp"><div class="gl">Inhalt (wie beim Drucken)</div><label class="chk"><input type="checkbox" id="ml1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="ml2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="mlB" checked>Gescannte Belege anhängen <span class="muted" id="mlBn"></span></label><label class="chk"><input type="checkbox" id="mlKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label>${protArt() !== 'aus' || protDruckAn() ? `<label class="chk"><input type="checkbox" id="mlP" ${protDruckAn() ? 'checked' : ''}>Offene Zeiten anhängen</label>` : ''}</div>
 <div class="grp"><div class="gl">Betreff</div><input type="text" id="mlBetr" class="mlfeld" maxlength="200" aria-label="Betreff"></div>
 <div class="grp"><div class="gl">Nachricht</div><textarea id="mlText" class="mlfeld" rows="4" maxlength="2000" aria-label="Nachricht"></textarea></div>
 <div class="mlres hidden" id="mlRes" aria-live="polite"></div>
@@ -11494,8 +11494,8 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   // Ende vor Beginn = über Mitternacht (+24 Std.), der Eintrag gehört zum Starttag. 🔒 ist nie vorausgewählt (ab v2.53.1, Wunsch des Nutzers). Druck: Haken je Gerät state.ui.protDruck = 'an'.
   const PROT_ART = { w: ['Wartezeit', '⏳'], o: ['Ohne Auftrag', '🛠'], s: ['Sonstiges', '📝'] };
   const PROT_INFO = {
-    a: 'A · Am Tag: an jedem Tag ein kleiner Knopf (＋ bzw. ⏱ mit Anzahl und Dauer) – Klick öffnet das Protokoll dieses Tages.',
-    b: 'B · Eigener Reiter „Protokoll“: alle Einträge des Monats nach Tagen, Summen je Art, Schnelleingabe oben.',
+    a: 'A · Am Tag: an jedem Tag ein kleiner Knopf (＋ bzw. ⏱ mit Anzahl und Dauer) – Klick öffnet die offenen Zeiten dieses Tages.',
+    b: 'B · Eigener Reiter „Offene Zeiten“: alle Einträge des Monats nach Tagen, Summen je Art, Schnelleingabe oben.',
     c: 'C · Start/Stopp: wie A, dazu oben ein Knopf „▶ Start“, der die Zeit mitlaufen lässt, „jetzt“-Knöpfe und Vorschläge aus früheren Gründen.',
     aus: 'Aus: keine Bedienung sichtbar – vorhandene Einträge bleiben gespeichert.' };
   const protArt = () => (['b', 'c', 'aus'].includes(state.ui && state.ui.protArt) ? state.ui.protArt : 'a');
@@ -11563,7 +11563,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
       const iso = serialIso(d), l = protTag(iso), sum = l.reduce((n, e) => n + (protDauer(e) || 0), 0);
       b.hidden = false; b.classList.toggle('hat', l.length > 0); b.classList.toggle('laeuft', l.some(e => e.l));
       b.innerHTML = l.length ? `<span aria-hidden="true">⏱</span>${l.length}${sum ? `<small> · ${protHM(sum)}</small>` : ''}` : '<span aria-hidden="true">＋</span>';
-      const tip = l.length ? 'Tagesprotokoll: ' + l.map(e => `${PROT_ART[e.a][0]} ${e.v || '?'}–${e.b || (e.l ? 'läuft' : 'offen')}${e.g ? ' ' + e.g.replace(/\n+/g, ' / ') : ''}`).join(' | ') : 'Tagesprotokoll: Eintrag hinzufügen (Wartezeit, ohne Auftrag, Sonstiges)';
+      const tip = l.length ? 'Offene Zeiten: ' + l.map(e => `${PROT_ART[e.a][0]} ${e.v || '?'}–${e.b || (e.l ? 'läuft' : 'offen')}${e.g ? ' ' + e.g.replace(/\n+/g, ' / ') : ''}`).join(' | ') : 'Offene Zeiten: Eintrag hinzufügen (Wartezeit, ohne Auftrag, Sonstiges)';
       b.title = tip; b.setAttribute('aria-label', tip);
       b.onclick = e => { e.stopPropagation(); e.preventDefault(); protDialog(iso); };
     }
@@ -11573,7 +11573,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     return `<div class="prz${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}${edit === e.id ? ' edit' : ''}"><span class="pra pa-${e.a}">${PROT_ART[e.a][1]} ${esc(PROT_ART[e.a][0])}</span><span class="prt">${esc(e.v || '?')}–${esc(e.b || (e.l ? 'läuft' : 'offen'))}</span><span class="prd">${d === null ? '' : protHM(d) + ' Std.'}</span><span class="prg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</span><span class="prk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✎</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></span></div>`;
   };
   function protLoeschen(iso, id, danach) {
-    askConfirm('Diesen Eintrag des Tagesprotokolls löschen?', 'Löschen').then(ok => { if (ok && protSetzen(iso, id, null) && danach) danach(); });
+    askConfirm('Diesen Eintrag der offenen Zeiten löschen?', 'Löschen').then(ok => { if (ok && protSetzen(iso, id, null) && danach) danach(); });
   }
   const protArtKnoepfe = cur => Object.entries(PROT_ART).map(([k, [n, ic]]) => `<button type="button" data-pa="${k}" class="${cur === k ? 'act' : ''}" aria-pressed="${cur === k}">${ic} ${esc(n)}</button>`).join('');
   // Protokoll eines Tages (Varianten A und C, in B über „✎“/„Tag öffnen“)
@@ -11586,7 +11586,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
       const l = protTag(tag), e0 = edit ? l.find(e => e.id === edit) : null; if (edit && !e0) edit = null;
       if (e0) art = e0.a;
       modal.innerHTML = `<div class="mbox prot" data-art="prot">
-<h2>Tagesprotokoll <span class="ptag"><button type="button" class="btn ghost sm" data-ptag="-1" title="Vortag" aria-label="Vortag">‹</button><b>${esc(isoDe(tag, true))}</b><button type="button" class="btn ghost sm" data-ptag="1" title="Folgetag" aria-label="Folgetag">›</button></span></h2>
+<h2>Offene Zeiten <span class="ptag"><button type="button" class="btn ghost sm" data-ptag="-1" title="Vortag" aria-label="Vortag">‹</button><b>${esc(isoDe(tag, true))}</b><button type="button" class="btn ghost sm" data-ptag="1" title="Folgetag" aria-label="Folgetag">›</button></span></h2>
 <div class="plist"></div>
 <div class="pform">
 <div class="gl">${edit ? 'Eintrag bearbeiten' : 'Neuer Eintrag'}</div>
@@ -11641,7 +11641,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const vor = tage.some(x => x.iso === heute) ? heute : (tage[0] || {}).iso;
     let art = PROT_ART[state.ui.protLetzte] ? state.ui.protLetzte : 'w';
     body.innerHTML = `<div class="card protb">
-<div class="pbkopf"><h3>⏱ Tagesprotokoll</h3><div class="pbsum" id="pbSum" role="group" aria-label="Filter"></div><label class="chk pbdr" title="Tagesprotokoll des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>Im Ausdruck anhängen</label></div>
+<div class="pbkopf"><h3>⏱ Offene Zeiten</h3><div class="pbsum" id="pbSum" role="group" aria-label="Filter"></div><label class="chk pbdr" title="Offene Zeiten des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>Im Ausdruck anhängen</label></div>
 <div class="pbneu">
 <select id="pbTag" aria-label="Tag">${tage.map(x => `<option value="${x.iso}" ${x.iso === vor ? 'selected' : ''}>${esc(isoDe(x.iso, true))}</option>`).join('')}</select>
 <div class="seg part" role="group" aria-label="Art">${protArtKnoepfe(art)}</div>
@@ -11695,11 +11695,11 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const modal = $('#modal'), m = state.ui.month; if (!Y() || !m) return;
     const n2 = val(m, 'N2'), r2 = val(m, 'R2');
     const zr = typeof n2 === 'number' && typeof r2 === 'number' ? `${E.formatValue(n2, 'dd.mm.yyyy').text} – ${E.formatValue(r2, 'dd.mm.yyyy').text}` : '';
-    modal.innerHTML = `<div class="mbox prot pmon" data-art="protmon" role="dialog" aria-label="Tagesprotokoll ${esc(m)}">
-<h2>⏱ Tagesprotokoll ${esc(m)} <span class="muted pmzr">${esc(zr)}</span></h2>
+    modal.innerHTML = `<div class="mbox prot pmon" data-art="protmon" role="dialog" aria-label="Offene Zeiten ${esc(m)}">
+<h2>⏱ Offene Zeiten ${esc(m)} <span class="muted pmzr">${esc(zr)}</span></h2>
 <div class="pbsum" id="pbSum" role="group" aria-label="Filter"></div>
 <div class="pbliste" id="pbListe"></div>
-<div class="mact"><label class="chk pbdr" title="Tagesprotokoll des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>An Ausdruck anhängen</label><button type="button" class="btn ghost" data-x>Schließen</button><button type="button" class="btn primary" data-pneu>＋ Neuer Eintrag</button></div></div>`;
+<div class="mact"><label class="chk pbdr" title="Offene Zeiten des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>An Ausdruck anhängen</label><button type="button" class="btn ghost" data-x>Schließen</button><button type="button" class="btn primary" data-pneu>＋ Neuer Eintrag</button></div></div>`;
     const box = $('.mbox', modal);
     box._neu = protListeNeu;
     // Druckansicht dahinter (Reiter „Druck“) gleich mitziehen – wie der Haken #pvP (Fund der Prüfung v2.53.3)
@@ -11715,7 +11715,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const b = $('#protUhr'); clearInterval(protUhrT); protUhrT = null; if (!b) return;
     const l = protLaeuft();
     b.classList.toggle('laeuft', !!l);
-    if (!l) { b.innerHTML = '▶<span class="pu2"> Start</span>'; b.title = 'Tagesprotokoll: Zeit jetzt starten (Wartezeit, ohne Auftrag, Sonstiges)'; b.setAttribute('aria-label', b.title); return; }
+    if (!l) { b.innerHTML = '▶<span class="pu2"> Start</span>'; b.title = 'Offene Zeiten: Zeit jetzt starten (Wartezeit, ohne Auftrag, Sonstiges)'; b.setAttribute('aria-label', b.title); return; }
     const tick = () => { if (!document.body.contains(b)) { clearInterval(protUhrT); protUhrT = null; return; } const d = protDauer(Object.assign({}, l.e, { b: jetztHM() })); b.innerHTML = `⏹<span class="pu2"> ${PROT_ART[l.e.a][1]}</span> ${protHM(d || 0)}`; b.title = `${PROT_ART[l.e.a][0]} läuft seit ${l.e.v} (${isoDe(l.iso)}) – klicken zum Stoppen`; b.setAttribute('aria-label', b.title); };
     tick(); protUhrT = setInterval(tick, 20000);
   }
@@ -11773,7 +11773,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const T = (x, yy, t, sz, b, col) => pg.texte.push({ x, y: yy, t: N(t), sz, b: !!b, col: col || '#111111' });
     const FL = (x, yy, w, h, color) => pg.fills.push({ x, y: yy, w, h, color, r: 0 });
     const kopf = () => { FL(L, y, W, 6.4, '#E5E7EB'); COL.forEach(([t], i) => T(xs[i] + 1.4, y + 4.4, t, F, true)); T(xG + 1.4, y + 4.4, 'Grund / Tätigkeit', F, true); y += 6.4; };
-    const neu = mitKopf => { pg = { fills: [], texte: [] }; seiten.push(pg); T(L, 20, `Tagesprotokoll ${m} ${state.current}`, 14, true); T(L, 26, [zr, name].filter(Boolean).join('   ·   '), 8.5, false, '#444444'); FL(L, 28.5, W, 0.35, '#111111'); y = 33; if (mitKopf) kopf(); };
+    const neu = mitKopf => { pg = { fills: [], texte: [] }; seiten.push(pg); T(L, 20, `Offene Zeiten ${m} ${state.current}`, 14, true); T(L, 26, [zr, name].filter(Boolean).join('   ·   '), 8.5, false, '#444444'); FL(L, 28.5, W, 0.35, '#111111'); y = 33; if (mitKopf) kopf(); };
     neu(true);
     let letzt = null, hell = false;
     const proSeite = Math.floor((UNTEN - 33 - 6.4 - 2.2) / ZH); // Grund-Zeilen auf einer leeren Seite
