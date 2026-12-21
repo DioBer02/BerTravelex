@@ -3945,14 +3945,18 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         const km = Math.round((sp.e - sp.s) * 10) / 10;
         if (km < 0) info.errors.push({ iso, t, msg: `Ende ${kmFmt(sp.e)} kleiner als Anfang ${kmFmt(sp.s)}` });
         else if (km > ODO_MAX) info.errors.push({ iso, t, msg: `${kmFmt(km)} km an einem Tag – bitte prüfen` });
-        else if (km > 0) want = { km, s: sp.s, e: sp.e };
+        // Tag ohne Fahrt (0 km): Anfang und Ende trotzdem eintragen (ab v2.45, Wunsch des Nutzers: „km immer eintragen, auch wenn
+        // nicht gefahren wurde“; vorher blieb der Tag leer). Nur wenn beide Stände bekannt sind und der Tag vorbei ist – mit km 0,
+        // damit Abweichungen zu eigenen Eingaben und „Ausgenommene Tage“ wie bei Fahrten gemeldet werden. Ist nur ein Stand
+        // bekannt (Ablesung verpasst), bleibt alles wie bisher (sonst landeten die km der Lücke still auf einem Tag).
+        else if (km > 0 || iso < today) want = { km, s: sp.s, e: sp.e };
       }
       // Heute (Tag läuft noch): Tacho Anfang schon zeigen, sobald er gelesen ist – auch vor der ersten Fahrt; ein (vorläufiges)
-      // Ende kommt dazu. Ist der Tag vorbei und es wurde nicht gefahren, verschwindet beides wieder (wie Excel: leer).
+      // Ende kommt dazu.
       if (!want && iso === today && sp.s !== null && !info.errors.some(x => x.iso === iso)) {
         want = { s: sp.s }; if (sp.e !== null && sp.e > sp.s) want.e = sp.e;
       }
-      if (sp.off) { if (want && want.km) info.off.push({ iso, t, want }); want = null; }
+      if (sp.off) { if (want && want.km !== undefined) info.off.push({ iso, t, want }); want = null; }
       const manual = {};
       // eigene Tachowerte der Zeile → die daraus berechneten km gelten als eigene Eingabe (Abweichung statt überschreiben)
       const eigenW = c => c !== undefined && !isAutoCell(c);
@@ -3966,7 +3970,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         if (w !== undefined) { if (!isOdoCell(cur) || cur.v !== w) { mo[ref] = Object.assign({ v: w, src: 'odo' }, w0); changed = true; } }
         else if (isOdoCell(cur)) { if (cur.was0) mo[ref] = { v: 0 }; else delete mo[ref]; changed = true; }
       }
-      if (want && want.km && Object.keys(manual).length) {
+      if (want && want.km !== undefined && Object.keys(manual).length) {
         const mv = c => c && typeof c.v === 'number' ? c.v : null;
         const diff = refs.filter(([, k]) => manual[k] && want[k] !== undefined && (manual[k].f || mv(manual[k]) !== want[k])).map(([, k]) => k);
         if (diff.length) info.conflicts.push({ iso, t, want, mine: { km: mv(manual.km), s: mv(manual.s), e: mv(manual.e) }, diff });
@@ -4052,7 +4056,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     let h = el.closest('.xpan') ? '' : zuKopf('odo', '⛽', 'Kilometerstand automatisch', ` <span class="muted" data-marke>${esc(markeKl().trim())}</span>`);
     if (st && st.msg) h += `<div class="ost ${st.ok ? 'ok' : 'bad'}">${esc(st.msg)}${st.at ? ` <span class="muted">· ${esc(when(st.at))}</span>` : ''}</div>`;
     else if (!st) h += `<div class="ost">${ARTIFACT && !window.BT_SERVER ? 'In dieser Ansicht gibt es keinen automatischen Abruf – km-Stand unten von Hand eintragen. Automatisch geht es mit der leoBerTravelex-App (eigener Server).' : 'Noch kein Abruf vom ' + esc(markeName || 'Hersteller') + '-Server.'}</div>`;
-    h += `<p class="muted small">Automatisch: der Stand um 05:00 ist Tacho Ende des Vortags und Tacho Anfang des Tages. Tagsüber holt der Knopf „⟳ km-Stand“ den aktuellen Stand als vorläufiges Tacho Ende (<span class="muted">≈</span>). Tage ohne Fahrt bleiben leer. Eigene Eingaben haben immer Vorrang. Felder mit <span class="odot">R</span> stammen aus dem km-Stand.</p>`;
+    h += `<p class="muted small">Automatisch: der Stand um 05:00 ist Tacho Ende des Vortags und Tacho Anfang des Tages. Tagsüber holt der Knopf „⟳ km-Stand“ den aktuellen Stand als vorläufiges Tacho Ende (<span class="muted">≈</span>). Auch an Tagen ohne Fahrt stehen Anfang und Ende da. Eigene Eingaben haben immer Vorrang. Felder mit <span class="odot">R</span> stammen aus dem km-Stand.</p>`;
     const cs = odoInfo.conflicts.filter(inMonth), es = odoInfo.errors.filter(inMonth), os = odoInfo.off.filter(inMonth);
     // Tachostand stimmig? (Ende < Anfang oder Rücksprung gegenüber dem Vortag)
     const tw = []; let lastE = null;
