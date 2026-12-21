@@ -6046,18 +6046,19 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     const newPage = () => { page = { items: [] }; pages.push(page); x = MG; y = MG; shelfH = 0; };
     newPage();
     for (const it of items) {
-      const LBL = labelHoeheMm(it), maxH = PHm - 2 * MG - LBL;
+      let LBL = belegKopf(it, 0, 1).lb, maxH = PHm - 2 * MG - LBL;
       let w = it.mm[0], h = it.mm[1];
       if (w > maxW) { const k = maxW / w; w *= k; h *= k; } // breiter als A4: auf Seitenbreite
       // Blätter (A4/A5/A6) und knapp zu lange Belege verkleinern statt teilen; nur lange Kassenrollen werden geteilt
       if (h > maxH && (h <= maxH * 1.12 || /^A\d$/.test((it.r && it.r.paper) || ''))) { const k = maxH / h; w *= k; h *= k; }
-      const parts = Math.min(30, Math.max(1, Math.ceil(h / maxH - 1e-6)));
+      let parts = Math.min(30, Math.max(1, Math.ceil(h / maxH - 1e-6)));
+      if (parts > 1) { LBL = Math.max(LBL, belegKopf(it, 0, 2).lb); maxH = PHm - 2 * MG - LBL; parts = Math.min(30, Math.max(1, Math.ceil(h / maxH - 1e-6))); } // „Teil k/n“ braucht ggf. die zweite Zeile
       const ph = h / parts;
       for (let p = 0; p < parts; p++) {
-        const cw = Math.min(maxW, Math.max(w, labelWidthMm(it, p, parts))); // Spalte mindestens so breit wie die Beschriftung
+        const cw = Math.min(maxW, Math.max(w, belegKopf(it, p, parts).minW)); // Spalte mindestens so breit wie der Kopf
         if (x + cw > PWm - MG + 0.01) { x = MG; y += shelfH + GAP; shelfH = 0; }
         if (y + LBL + ph > PHm - MG + 0.01) { newPage(); }
-        page.items.push({ it, x, y, w, h, part: p, parts, off: p * ph, ph, cw, lb: LBL, lw: Math.min(cw, labelWidthMm(it, p, parts)) });
+        page.items.push({ it, x, y, w, h, part: p, parts, off: p * ph, ph, cw, lb: LBL, lw: cw });
         x += cw + GAP; shelfH = Math.max(shelfH, LBL + ph);
       }
     }
@@ -6077,17 +6078,45 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     }
     return out;
   }
-  const RLBL = 8.5, RLZ = 3.3, RLFONT = { name: 'Arial', sz: 7.5, b: false };
-  function receiptLabel(it, part, parts) {
-    const r = it.r, c = rCat(r);
-    const z = [`Beleg Nr. ${r.nr} · ${isoDe(r.date)}${it.seiten > 1 ? ` · Seite ${it.seite}/${it.seiten}` : ''}`, `${c.short || c.label}${r.amt ? ' · ' + euro(r.amt) : ''}${parts > 1 ? ` (Teil ${part + 1}/${parts})` : ''}`].map(t => R.normText(t));
-    return z.concat(bemZeilen(it, z));
+  // Beleg-Kopf im Ausdruck/PDF (ab v2.47, Wunsch des Nutzers: „übersichtlich und moderne Optik“, gewählt: Variante A „Kopfleiste hell“):
+  // graue Karte über dem Beleg – links Kästchen „Nr. n“ (indigo), Kategorie fett · Datum, rechts der Betrag groß; darunter klein die
+  // Bemerkung (bis 3 Zeilen) und rechts „Seite k/n“ bzw. „Teil k/n“. Alle Maße in mm, Texte mit Grundlinie (y) – Druck (HTML) und PDF
+  // zeichnen dieselbe Liste (fills, texte), damit beide gleich aussehen.
+  const BK = { pad: 1.6, top: 1.3, badgeH: 4.2, zeile: 3.1, abst: 2, fKat: 8.5, fNr: 7, fBetr: 10.5, fKlein: 7,
+    grund: '#f1f5f9', nrGrund: '#4338ca', dunkel: '#111827', grau: '#6b7280' };
+  const txtMm = (t, sz, b) => { let w = 0; for (const ch of String(t)) w += R.linW(ch, { name: 'Arial', sz, b: !!b }); return w / MM; };
+  function belegKopf(it, part, parts) {
+    const r = it.r, c = rCat(r), N = t => R.normText(t);
+    const nr = N(`Nr. ${r.nr}`), kat = N(c.short || c.label), dat = N(r.date ? `· ${isoDe(r.date)}` : ''), betr = r.amt ? N(euro(r.amt)) : '';
+    const rechts = N([it.seiten > 1 ? `Seite ${it.seite}/${it.seiten}` : '', parts > 1 ? `Teil ${part + 1}/${parts}` : ''].filter(Boolean).join(' · '));
+    const wNr = txtMm(nr, BK.fNr, true) + 2.4, wKat = txtMm(kat, BK.fKat, true), wDat = dat ? txtMm(dat, BK.fKat) + 1 : 0, wBetr = betr ? txtMm(betr, BK.fBetr, true) : 0, wRe = rechts ? txtMm(rechts, BK.fKlein) : 0;
+    const zeile1 = BK.pad + wNr + 1.8 + wKat + wDat + (betr ? 5 + wBetr : 0) + BK.pad;
+    // Bemerkung umbrechen: Breite = Belegbreite bzw. Kopf, mind. 50 mm, abzüglich „Seite …“ rechts daneben
+    const breit = Math.min(190, Math.max(50, (it.mm && +it.mm[0]) || 0, zeile1)) - 2 * BK.pad - (wRe ? wRe + 4 : 0);
+    const bem = bemZeilen(it, breit);
+    const n2 = Math.max(bem.length, rechts ? 1 : 0);
+    const h = BK.top + BK.badgeH + (n2 ? 0.9 + n2 * BK.zeile : 0) + BK.top;
+    const zeile2 = n2 ? BK.pad + Math.max(0, ...bem.map(t => txtMm(t, BK.fKlein))) + (wRe ? 4 + wRe : 0) + BK.pad : 0;
+    // zeichnen ab (x, y), Spaltenbreite cw
+    const zeichne = (x, y, cw) => {
+      const fills = [{ x, y, w: cw, h, color: BK.grund, r: 1.2 }, { x: x + BK.pad, y: y + BK.top, w: wNr, h: BK.badgeH, color: BK.nrGrund, r: 0.7 }];
+      const mitte = y + BK.top + BK.badgeH / 2, texte = [];
+      texte.push({ x: x + BK.pad + 1.2, y: mitte + BK.fNr * 0.125, t: nr, sz: BK.fNr, b: true, col: '#ffffff' });
+      const xk = x + BK.pad + wNr + 1.8;
+      texte.push({ x: xk, y: mitte + BK.fKat * 0.125, t: kat, sz: BK.fKat, b: true, col: BK.dunkel });
+      if (dat) texte.push({ x: xk + wKat + 1, y: mitte + BK.fKat * 0.125, t: dat, sz: BK.fKat, col: BK.grau });
+      if (betr) texte.push({ x: x + cw - BK.pad - wBetr, y: mitte + BK.fBetr * 0.125, t: betr, sz: BK.fBetr, b: true, col: BK.dunkel });
+      const y2 = y + BK.top + BK.badgeH + 0.9 + BK.zeile - 0.8;
+      bem.forEach((t, i) => texte.push({ x: x + BK.pad, y: y2 + i * BK.zeile, t, sz: BK.fKlein, col: BK.grau }));
+      if (rechts) texte.push({ x: x + cw - BK.pad - wRe, y: y2, t: rechts, sz: BK.fKlein, col: BK.grau });
+      return { fills, texte };
+    };
+    return { h, lb: h + BK.abst, minW: Math.max(zeile1, zeile2), zeichne };
   }
-  // Bemerkung des Belegs unter Kategorie/Betrag, umbrochen auf die Spaltenbreite (Belegbreite, mind. 50 mm), höchstens 3 Zeilen
-  function bemZeilen(it, z) {
+  // Bemerkung des Belegs, umbrochen auf „breit“ (mm), höchstens 3 Zeilen
+  function bemZeilen(it, breit) {
     const b = R.normText(bemZeige(it.r)); if (!b) return [];
-    const mm = t => R.measure(t, RLFONT) / MM;
-    const breit = Math.min(190, Math.max(50, (it.mm && +it.mm[0]) || 0, ...z.map(mm))) - 1;
+    const mm = t => txtMm(t, BK.fKlein);
     const out = []; let cur = '';
     for (let w of b.split(' ')) {
       while (mm(w) > breit) { let k = w.length - 1; while (k > 1 && mm(w.slice(0, k)) > breit) k--; if (cur) { out.push(cur); cur = ''; } out.push(w.slice(0, k)); w = w.slice(k); }
@@ -6098,9 +6127,6 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     if (out.length > 3) { out.length = 3; let t = out[2]; while (t && mm(t + ' …') > breit) t = t.slice(0, -1); out[2] = t.trimEnd() + ' …'; }
     return out;
   }
-  // Höhe der Beschriftung (mm): 2 Zeilen = RLBL, jede Bemerkungszeile + RLZ
-  const labelHoeheMm = it => RLBL + Math.max(0, receiptLabel(it, 0, 1).length - 2) * RLZ;
-  const labelWidthMm = (it, part, parts) => Math.max(...receiptLabel(it, part, parts).map(t => R.measure(t, RLFONT))) / MM + 1;
   // je Seite ein Eintrag (ab v2.21 mehrseitige Belege); fehlende Bilder fallen weg
   function belegSeiten(list, bild) {
     const out = [];
@@ -6126,8 +6152,10 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   function receiptPageDl(pg) {
     const dl = { offX: 0, offY: 0, fills: [], texts: [], borders: [], img: null, rimgs: [], labels: [] };
     for (const p of pg.items) {
-      receiptLabel(p.it, p.part, p.parts).forEach((t, i) => dl.labels.push({ x: (p.lx === undefined ? p.x : p.lx) * MM, y: (p.y + 3.1 + i * RLZ) * MM, t, sz: 7.5 }));
-      const lb = p.lb || RLBL;
+      const k = belegKopf(p.it, p.part, p.parts).zeichne(p.lx === undefined ? p.x : p.lx, p.y, p.lw || p.w);
+      for (const f of k.fills) dl.fills.push({ x: f.x * MM, y: f.y * MM, w: f.w * MM, h: f.h * MM, color: f.color, r: f.r * MM });
+      for (const t of k.texte) dl.labels.push({ x: t.x * MM, y: t.y * MM, t: t.t, sz: t.sz, b: !!t.b, col: t.col });
+      const lb = p.lb;
       dl.rimgs.push({ src: p.it.url, x: p.x * MM, y: (p.y + lb) * MM - p.off * MM, w: p.w * MM, h: p.h * MM, clip: { x: p.x * MM, y: (p.y + lb) * MM, w: p.w * MM, h: p.ph * MM } });
     }
     return dl;
@@ -6135,8 +6163,10 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   function receiptPageHtml(pg) {
     let h = '<div class="xl-page rpage">';
     for (const p of pg.items) {
-      receiptLabel(p.it, p.part, p.parts).forEach((t, i) => { h += `<div class="rlbl" style="left:${((p.lx === undefined ? p.x : p.lx) * MM).toFixed(2)}pt;top:${((p.y + 3.1 + i * RLZ) * MM - 7.5 * 0.905).toFixed(2)}pt">${esc(t)}</div>`; });
-      h += `<div class="rclip" style="left:${(p.x * MM).toFixed(2)}pt;top:${((p.y + (p.lb || RLBL)) * MM).toFixed(2)}pt;width:${(p.w * MM).toFixed(2)}pt;height:${(p.ph * MM).toFixed(2)}pt"><img src="${p.it.url}" style="top:${(-p.off * MM).toFixed(2)}pt;width:${(p.w * MM).toFixed(2)}pt;height:${(p.h * MM).toFixed(2)}pt" alt=""></div>`;
+      const k = belegKopf(p.it, p.part, p.parts).zeichne(p.lx === undefined ? p.x : p.lx, p.y, p.lw || p.w), pt = v => (v * MM).toFixed(2) + 'pt';
+      for (const f of k.fills) h += `<div class="rkf" style="left:${pt(f.x)};top:${pt(f.y)};width:${pt(f.w)};height:${pt(f.h)};background:${f.color};border-radius:${pt(f.r)}"></div>`;
+      for (const t of k.texte) h += `<div class="rlbl" style="left:${pt(t.x)};top:${((t.y * MM) - t.sz * 0.905).toFixed(2)}pt;font-size:${t.sz}pt;color:${t.col};font-weight:${t.b ? 700 : 400}">${esc(t.t)}</div>`;
+      h += `<div class="rclip" style="left:${(p.x * MM).toFixed(2)}pt;top:${((p.y + p.lb) * MM).toFixed(2)}pt;width:${(p.w * MM).toFixed(2)}pt;height:${(p.ph * MM).toFixed(2)}pt"><img src="${p.it.url}" style="top:${(-p.off * MM).toFixed(2)}pt;width:${(p.w * MM).toFixed(2)}pt;height:${(p.h * MM).toFixed(2)}pt" alt=""></div>`;
     }
     return h + '</div>';
   }
