@@ -92,6 +92,14 @@ function server(h) {
     ok('/api/einst: Opel nur im Programm', e0.marken.find((m) => m.k === 'opel').nurProgramm === true && e0.marken.find((m) => m.k === 'ford').nurProgramm === false);
     ok('POST ohne JSON-Typ → 415', (await post('/api/einst/speichern', '{}', 'text/plain'))._st === 415);
 
+    console.log('Speichern ohne Rückfrage');
+    { // Fund der Prüfung v2.46.1: Werte bei Render = laufender Prozess → keine Rückfrage „wartet noch auf den Neustart“
+      const vorher = JSON.parse(JSON.stringify(RENDER.werte)); RENDER.log = [];
+      const r0 = await post('/api/einst/speichern', { fahrzeug: { marke: 'renault', email: 'alt@firma.test', vin: 'VF1RFB00X12345678', land: 'DE' }, geheim: {} });
+      ok('Render = laufender Prozess: ohne ausstehendOk gespeichert', r0.ok === true && r0.neustart === true && !r0.ausstehend && RENDER.werte.FAHRZEUG_VIN === 'VF1RFB00X12345678' && RENDER.log.some((x) => x.m === 'POST'), r0);
+      RENDER.werte = vorher; // Ausgangslage für die folgenden Fälle (der Server läuft ohne echten Neustart weiter)
+    }
+
     console.log('Speicher');
     const davU = DS.url;
     let r = await post('/api/einst/speicherTest', { speicher: { url: davU, benutzer: 'nutzer@firma.test', passwort: 'falsch', unterordner: 'BerTravelex' } });
@@ -120,7 +128,11 @@ function server(h) {
     ok('zweites Speichern: nichts mehr zu setzen, aber Neustart (Render ≠ laufende Instanz)', r.ok && r.neustart && !RENDER.log.some((x) => x.m === 'PUT' || x.m === 'DELETE') && RENDER.log.some((x) => x.m === 'POST'), RENDER.log.map((x) => x.m + ' ' + x.p));
     r = await post('/api/einst/speichern', { fahrzeug: { marke: 'renault', email: 'neu@firma.test', land: 'DE' }, geheim: {} });
     ok('E-Mail geändert ohne Passwort → abgelehnt (altes Passwort nicht übernehmen)', r.ok === false && /Passwort für die geänderte E-Mail/.test(r.text), r);
+    RENDER.log = [];
     r = await post('/api/einst/speichern', { fahrzeug: { marke: 'renault', email: 'alt@firma.test', vin: 'VF1RFB00X12345678', land: 'AT' }, geheim: {} });
+    ok('Neustart noch ausstehend: Rückfrage statt still zurückdrehen (Fund v2.44)', r.ok === false && r.ausstehend === true && !RENDER.log.some((x) => x.m !== 'GET') && RENDER.werte.WEBDAV_URL === davU + DAVPFAD, r);
+    r = await post('/api/einst/speichern', { fahrzeug: { marke: 'renault', email: 'alt@firma.test', vin: 'VF1RFB00X12345678', land: 'AT' }, geheim: {}, ausstehendOk: true });
+    ok('Antwort nennt die auslösende Instanz (gestartet, Fund v2.44)', r.ok && r.gestartet === e0.gestartet, r);
     ok('VIN und Land bei Renault gespeichert', r.ok && RENDER.werte.FAHRZEUG_VIN === 'VF1RFB00X12345678' && RENDER.werte.FAHRZEUG_LAND === 'AT', RENDER.werte);
 
     console.log('Fahrzeug');
@@ -148,8 +160,13 @@ function server(h) {
     r = await post('/api/einst/fahrzeugTest', { fahrzeug: { marke: 'ford', clientId: 'ford-id' }, geheim: { secret: 'ford-geheim' }, login: lid });
     ok('Verbindung prüfen nach Anmeldung', r.ok === true, r);
 
+    r = await post('/api/einst/speichern', { fahrzeug: { marke: 'ford', clientId: 'ford-id2' }, geheim: { secret: 'ford-geheim' }, login: lid, ausstehendOk: true });
+    ok('Anmeldung zu anderer Client-ID: eigene Meldung, nicht „abgelaufen“ (Fund v2.46.1)', r.ok === false && r.loginAb === true && /anderen Marke\/Client-ID/.test(r.text) && !/abgelaufen/.test(r.text) && RENDER.werte.FAHRZEUG_MARKE !== 'ford', r);
+    ok('… die Anmeldung selbst bleibt auf dem Server', (await (await get('/api/einst/anmelden/' + lid)).json()).status === 'ok');
+    r = await post('/api/einst/speichern', { fahrzeug: { marke: 'ford', clientId: 'ford-id' }, geheim: { secret: 'ford-geheim' }, login: 'f'.repeat(32), ausstehendOk: true });
+    ok('unbekannte (abgelaufene) Anmeldung: Fehler statt „Gespeichert“ (Fund v2.44)', r.ok === false && r.loginAb === true && /abgelaufen/.test(r.text) && RENDER.werte.FAHRZEUG_MARKE !== 'ford', r);
     RENDER.log = [];
-    r = await post('/api/einst/speichern', { fahrzeug: { marke: 'ford', clientId: 'ford-id' }, geheim: { secret: 'ford-geheim' }, login: lid });
+    r = await post('/api/einst/speichern', { fahrzeug: { marke: 'ford', clientId: 'ford-id' }, geheim: { secret: 'ford-geheim' }, login: lid, ausstehendOk: true });
     ok('Ford gespeichert', r.ok === true && r.neustart === true, r);
     const tok = put('FAHRZEUG_TOKEN') && JSON.parse(put('FAHRZEUG_TOKEN').body.value);
     ok('Token = zuletzt erneuerter Refresh-Token', tok && tok.rt === 'ford-rt' + FORD.tausch, tok);
@@ -158,7 +175,7 @@ function server(h) {
     ok('Anmeldung nach dem Speichern verbraucht', (await (await get('/api/einst/anmelden/' + lid)).json()).status === 'fehler');
 
     RENDER.log = [];
-    r = await post('/api/einst/speichern', { fahrzeug: { marke: 'skoda', vin: 'TMBZZZ1Z2Y3456789' }, geheim: { schluessel: 'sk-schluessel' } });
+    r = await post('/api/einst/speichern', { fahrzeug: { marke: 'skoda', vin: 'TMBZZZ1Z2Y3456789' }, geheim: { schluessel: 'sk-schluessel' }, ausstehendOk: true });
     ok('Škoda: VIN mit verbotenem Buchstaben? nein → gespeichert', r.ok === true && put('FAHRZEUG_SCHLUESSEL').body.value === 'sk-schluessel', r);
     r = await post('/api/einst/speichern', { fahrzeug: { marke: 'skoda', vin: 'IOQ' }, geheim: {} });
     ok('ungültige VIN abgelehnt', r.ok === false && /17 Zeichen/.test(r.text), r);
@@ -168,6 +185,20 @@ function server(h) {
     r = await post('/api/einst/speichern', { fahrzeug: { marke: 'toyota', email: 'neu@firma.test' }, geheim: { passwort: 'x' } });
     ok('Render-Fehler gemeldet', r.ok === false && /HTTP 500/.test(r.text), r);
     RENDER.status = 200;
+
+    console.log('Belegbild löschen, wenn das Speichern scheitert (Fund v2.46.1)');
+    {
+      const bid = 'tstbild01', db = path.join(TMP, 'daten', 'db', 'bilder.json');
+      const putB = await fetch(URL0 + '/api/beleg/' + bid, { method: 'PUT', headers: { Cookie: cookie, 'Content-Type': 'image/jpeg' }, body: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) });
+      const inDb = () => { try { return bid in JSON.parse(fs.readFileSync(db, 'utf8')).docs; } catch (_) { return null; } };
+      ok('Bild gespeichert', putB.status === 200 && inDb() === true, putB.status);
+      const sicher = fs.readFileSync(db); fs.rmSync(db); fs.mkdirSync(db); // Speichern scheitert (Datei ist ein Ordner)
+      const d1 = await fetch(URL0 + '/api/beleg/' + bid, { method: 'DELETE', headers: { Cookie: cookie } });
+      ok('erstes DELETE: Speicher scheitert → 503, Bild bleibt', d1.status === 503 && (await get('/api/beleg/' + bid)).status === 200, d1.status);
+      fs.rmdirSync(db); fs.writeFileSync(db, sicher);
+      const d2 = await fetch(URL0 + '/api/beleg/' + bid, { method: 'DELETE', headers: { Cookie: cookie } });
+      ok('zweites DELETE: offene Löschung erst gespeichert, dann Bild gelöscht', d2.status === 200 && inDb() === false && (await get('/api/beleg/' + bid)).status === 404, { st: d2.status, inDb: inDb() });
+    }
 
     console.log('Seite im Browser');
     const { chromium } = require('playwright');
@@ -225,10 +256,11 @@ function server(h) {
       await a.waitForFunction(() => /✓/.test(document.getElementById('seSMsg').textContent), null, { timeout: 20000 }).catch(() => {});
       ok('Speicher prüfen klappt, Adresse ergänzt', /klappt/.test(await a.textContent('#seSMsg')) && (await a.inputValue('#seUrl')).endsWith(DAVPFAD));
       RENDER.log = [];
-      a.once('dialog', (d) => d.accept());
+      const fragen = []; a.on('dialog', (d) => { fragen.push(d.message()); d.accept(); });
       await a.click('#seSpeichern');
       await a.waitForFunction(() => /startet neu|Keine|✗/.test(document.getElementById('seGMsg').textContent), null, { timeout: 30000 });
       ok('Speichern aus der App → Render + Neustart', /startet neu/.test(await a.textContent('#seGMsg')) && RENDER.log.some((x) => x.m === 'POST'), await a.textContent('#seGMsg'));
+      ok('App fragt bei ausstehendem Neustart nach (Fund v2.44)', fragen.some((t) => /wartet noch auf den Neustart/.test(t)), fragen);
       await a.click('.sebox [data-x]');
       ok('Fenster während des Neustarts schließbar', await a.isHidden('.sebox'));
       ok('keine Skriptfehler in der App', aerr.length === 0, aerr);

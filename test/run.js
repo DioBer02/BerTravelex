@@ -160,6 +160,17 @@ async function tippe(p, ref, text) { await p.click(`.in[data-ref="${ref}"]`); aw
   ok('nach dem Wiederverbinden hochgeladen', await bis(() => fs.existsSync(path.join(TMP, 'daten', 'belege', 'bel0002')), 30000));
   await A.p.evaluate(async () => { const db = await window.claude.use('db'); await db.collection('data/users/owner/lists/belege').doc('bel0002').delete(); });
   ok('Bild löschen löscht auf dem Server', await bis(() => !fs.existsSync(path.join(TMP, 'daten', 'belege', 'bel0002')), 15000));
+  // Fund der Prüfung: DELETE speichert die gelöschte Bildangabe, bevor die Datei weg ist (keine Bildangabe ohne Datei)
+  ok('Bild löschen: Bildangabe schon gespeichert gelöscht', !((dbDatei('bilder') || {}).bel0002));
+  // Fund der Prüfung: eine Bildangabe ohne Datei (404) stoppt das Vorladen der folgenden Bilder nicht
+  const vorgeladen = await bis(() => B.p.evaluate(async () => {
+    const S = BT_SHIM.state;
+    await new Promise((res) => { const r = indexedDB.open('bertravelex'); r.onsuccess = () => { const t = r.result.transaction('img', 'readwrite'); t.objectStore('img').delete('bel0001'); t.oncomplete = () => { r.result.close(); res(); }; }; });
+    const alt = S.imgMeta; S.imgMeta = Object.assign({ bel0009: { t: 'image/jpeg' } }, alt); // fehlendes Bild zuerst
+    S.online = true; await BT_SHIM.prefetchImages(); S.imgMeta = alt;
+    return new Promise((res) => { const r = indexedDB.open('bertravelex'); r.onsuccess = () => { const q = r.result.transaction('img').objectStore('img').get('bel0001'); q.onsuccess = () => { r.result.close(); res(q.result ? q.result.length : 0); }; }; r.onerror = () => res(0); });
+  }), 20000, 1000);
+  ok('Vorladen läuft nach einem fehlenden Bild weiter', vorgeladen > 1000, vorgeladen + ' Zeichen');
 
   // ---------- 4b. Sonderfälle der Warteschlange ----------
   console.log('4b. Zwei Fenster, Jahr neu anlegen, Schließen direkt nach dem Hochladen');
@@ -250,6 +261,11 @@ async function tippe(p, ref, text) { await p.click(`.in[data-ref="${ref}"]`); aw
   const leer = await bis(async () => A.p.evaluate(() => { const m = RKApp.state.years['2026'].months.Oktober || {}; return m.W33 && m.W34 && m.W33.src === 'odo' && m.W34.src === 'odo' ? { a: m.W33.v, e: m.W34.v, x: m.X33, w35: m.W35 || null, x35: m.X35 || null } : null; }), 15000);
   ok('nur ein Stand bekannt (06.10., Folgetag fehlt): Tag bleibt leer', leer && !leer.w35 && !leer.x35, leer);
   ok('Tag ohne Fahrt: Tacho Anfang und Ende eingetragen, 0 km', leer && leer.a === 50000 && leer.e === 50000 && (!leer.x || leer.x.v === 0), leer || await A.p.evaluate(() => JSON.stringify({ m: RKApp.state.years['2026'].months.Oktober, odo: (RKApp.state.odo || {})['2026-10'] })));
+  // vorläufiges Ende (Knopf) gleich dem Anfang, Folgetag fehlt (08.10. = Zeile 39): kein bekannter Endstand → Tag bleibt leer
+  await A.p.evaluate(async () => { const db = await window.claude.use('db'); const at = new Date().toISOString(); await db.collection('data/users/owner').doc('odo-2026-10').update({ d: { '08': { s: { km: 60000, at, src: 'renault' }, e: { km: 60000, at, src: 'renault', vorl: true } } } }); });
+  await A.p.reload(); await A.p.waitForSelector('#app');
+  const vorl0 = await bis(async () => A.p.evaluate(() => { const t = ((RKApp.state.odo || {})['2026-10'] || {})['08'], m = RKApp.state.years['2026'].months.Oktober || {}; return t && t.e && t.e.vorl && m.W33 && m.W33.src === 'odo' ? { w39: m.W39 || null, w40: m.W40 || null, x39: m.X39 || null } : null; }), 15000);
+  ok('vergangener Tag mit vorläufigem Ende = Anfang, ohne Folgetag: bleibt leer (keine 0 km)', vorl0 && !vorl0.w39 && !vorl0.w40 && !vorl0.x39, vorl0);
   // heute (echtes Datum des Geräts): Tacho Anfang steht schon drin, bevor gefahren wurde
   const heuteIso = await A.p.evaluate(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
   if (heuteIso.startsWith('2026-') && heuteIso < '2026-12-21') { // ab 21.12. gehört heute zum Abrechnungsjahr 2027 (im Test nicht angelegt)
@@ -309,6 +325,11 @@ async function tippe(p, ref, text) { await p.click(`.in[data-ref="${ref}"]`); aw
   ok('nicht nachgeholt, wenn das Auto gefahren ist', !odoT('20', 's') && !odoT('19', 'e') && status().ok === false && /verpasst.*von Hand/.test(status().msg || ''), status().msg);
   const ck20 = R.st.cockpit; await warte(1500);
   ok('verworfen: kein weiterer Abruf am selben Tag', R.st.cockpit === ck20, R.st.cockpit - ck20);
+  // Fund der Prüfung: die Entscheidung gilt auch nach einem Neustart am selben Tag (secrets.renault.nach)
+  await serverStop();
+  await serverStart({ BT_JETZT: '2026-12-20T11:00:00Z' });
+  await warte(3000);
+  ok('verworfen: auch nach Neustart kein weiterer Abruf am selben Tag', R.st.cockpit === ck20 && !odoT('20', 's'), R.st.cockpit - ck20);
   await serverStop(); R.st.km = 13400; R.st.parkedAt = '2026-12-20T17:30:00Z';
   await serverStart({ BT_JETZT: '2026-12-21T09:00:00Z' }); // gefahren, aber Auto steht seit gestern 18:30
   const n21 = await bis(() => odoT('21', 's'), 15000);

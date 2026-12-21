@@ -2469,10 +2469,13 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       meld('seGMsg', 'Speichere …');
       const daten = werte();
       let r = await api('/speichern', daten);
-      if (!r.ok && r.leer) {
+      // Rückfragen des Servers der Reihe nach: leerer neuer Speicher, noch nicht aktive Änderung bei Render (Fund v2.44)
+      for (const [frage, ja] of [['leer', 'leerOk'], ['ausstehend', 'ausstehendOk']]) {
+        if (r.ok || !r[frage]) continue;
         if (!confirm(r.text)) { meld('seGMsg', 'Nicht gespeichert.', 'no'); return; }
-        daten.leerOk = true; r = await api('/speichern', daten);
+        daten[ja] = true; r = await api('/speichern', daten);
       }
+      if (!r.ok && r.loginAb) loginWeg(true); // Anmeldung gibt es auf dem Server nicht mehr (Fund v2.44)
       if (!r.ok) { meld('seGMsg', '✗ ' + r.text, 'no'); return; }
       if (!r.neustart) { meld('seGMsg', r.text, 'ok'); return; }
       loginWeg(true); // auf dem neuen Server gibt es die Anmeldung nicht mehr
@@ -2481,7 +2484,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       neustart = true; KNOEPFE.forEach((id) => { q(id).disabled = true; }); q('seMarke').disabled = true;
       const frei = () => { neustart = false; KNOEPFE.forEach((id) => { q(id).disabled = id === 'seSpeichern' ? !(E && E.api) : false; }); q('seMarke').disabled = false; };
       // Warten auf den Neustart ohne Sperre: das Fenster darf geschlossen werden (die App gleicht danach von selbst neu ab)
-      const vorher = E.gestartet, ab = Date.now();
+      const vorher = r.gestartet || E.gestartet, ab = Date.now(); // Instanz, die den Neustart ausgelöst hat (Fund v2.44)
       (async () => {
         for (;;) {
           await new Promise((ok) => setTimeout(ok, 6000));
@@ -3949,7 +3952,13 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         // nicht gefahren wurde“; vorher blieb der Tag leer). Nur wenn beide Stände bekannt sind und der Tag vorbei ist – mit km 0,
         // damit Abweichungen zu eigenen Eingaben und „Ausgenommene Tage“ wie bei Fahrten gemeldet werden. Ist nur ein Stand
         // bekannt (Ablesung verpasst), bleibt alles wie bisher (sonst landeten die km der Lücke still auf einem Tag).
-        else if (km > 0 || iso < today) want = { km, s: sp.s, e: sp.e };
+        // Ein vorläufiges Ende (Knopf, noch kein Morgenstand des Folgetags) ist kein bekannter Endstand: danach kann noch gefahren
+        // worden sein – dann keine 0 km eintragen (gilt auch, wenn der Anfang das vorläufige Ende des Vortags ist).
+        else {
+          const tD = odoDay(iso) || {}, tV = odoDay(isoAddDays(iso, -1)) || {};
+          const unsicher = (sp.eFrom === 'e' && tD.e && tD.e.vorl) || (sp.sFrom === 'prev' && tV.e && tV.e.vorl);
+          if (km > 0 || (iso < today && !unsicher)) want = { km, s: sp.s, e: sp.e };
+        }
       }
       // Heute (Tag läuft noch): Tacho Anfang schon zeigen, sobald er gelesen ist – auch vor der ersten Fahrt; ein (vorläufiges)
       // Ende kommt dazu.
@@ -4180,6 +4189,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   function addReceipt(preset) {
     if (!canStore()) return;
     const el = scanEl(); el.classList.add('open'); document.body.classList.add('noscroll');
+    stapel = []; // kein Rest aus einem früheren Scan (z. B. nach „Zu wenig Speicher“)
     scan = { kind: 'manual', src: null, quad: null, auto: false, rot: 0, color: false, filter: filterStd(), extra: [], pi: 0, warped: null, out: null, paper: null, customW: 80, f: Object.assign(emptyFields(), preset || {}), touched: {}, read: null };
     assignStep();
   }
@@ -4188,10 +4198,12 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const r = receiptsOf(y)[rid]; if (!r) return;
     if (!canStore()) return;
     const el = scanEl(); el.classList.add('open'); document.body.classList.add('noscroll');
+    stapel = []; // kein Rest aus einem früheren Scan
     // Nr.-Feld leer = automatisch: im selben Monat bleibt die Nr., in einem anderen Monat gibt es die nächste freie
-    const f = { date: r.date || '', amt: r.amt ? E.formatValue(r.amt, '0.00').text : '', vendor: r.vendor || '', cat: CAT[r.cat] ? r.cat : 'sonst', kat: katGelesen(r), city: '', nr: '', bem: r.bem || (r.ap && r.ap.bem) || '' };
+    // Ort: der vom Beleg eingetragene Reiseweg (ap.ort) wandert beim Verschieben auf einen anderen Tag/eine andere Spalte mit
+    const f = { date: r.date || '', amt: r.amt ? E.formatValue(r.amt, '0.00').text : '', vendor: r.vendor || '', cat: CAT[r.cat] ? r.cat : 'sonst', kat: katGelesen(r), city: (r.ap && typeof r.ap.ort === 'string' && r.ap.ort) || '', nr: '', bem: r.bem || (r.ap && r.ap.bem) || '' };
     const filter = FILTER_NAMEN.some(x => x[0] === r.filter) ? r.filter : filterStd();
-    scan = { kind: 'edit', edit: { y, id: rid }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, filter, extra: [], pi: 0, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add', bemFrueher: f.bem && !r.bemHand && bemGleich(f.bem, bemName(r)) ? f.bem : null };
+    scan = { kind: 'edit', edit: { y, id: rid }, basis: { amt: r.amt, date: r.date, nr: r.nr, cat: r.cat }, hasImg: !r.noimg, src: null, quad: null, auto: false, rot: 0, color: false, filter, extra: [], pi: 0, warped: null, out: null, paper: r.paper || null, customW: 80, f, touched: { date: true, amt: true, vendor: true, cat: true, nr: false }, read: null, mode: 'add', bemFrueher: f.bem && !r.bemHand && bemGleich(f.bem, bemName(r)) ? f.bem : null };
     assignStep();
   }
   // Foto für den Beleg im Editor aufnehmen/ersetzen (mehrere Fotos = Seiten dieses Belegs)
@@ -4282,9 +4294,10 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   // PDF-Seiten (ab v2.46) kommen schon „entzerrt“ (warped = gerenderte Seite) und gehen am Zuschnitt vorbei direkt zum Zuordnen
   const neueSeite = p => ({ src: p.src || null, datei: p.datei || null, live: !!p.live, wh: p.wh || null, quad: p.quad, auto: !!p.auto, unscharf: !!p.unscharf, rot: 0, warped: p.warped || null, klar: 0, klarAus: false, out: null, size: null, mini: null, prev: null, pdf: !!p.pdf, pdfTxt: p.pdfTxt || '', pdfMm: p.pdfMm || null });
   // PDF → Seiten: Bild in der Größe eines entzerrten Fotos, eingebetteter Text (fürs Lesen), Seitenmaß in mm (Papierformat)
-  async function pdfSeiten(file, was, max) {
-    max = Math.max(1, Math.min(SEITEN_MAX, max || SEITEN_MAX));
-    const r = await window.RKPdfLaden.seiten(file, { max, lang: warpLang(), fort: (i, n) => { const z = $('#scLad'); if (z) z.textContent = `${was} wird gelesen …${n > 1 ? ` Seite ${i} von ${n}` : ''}`; } });
+  async function pdfSeiten(file, was, max, ab) {
+    max = Math.max(1, Math.min(SEITEN_MAX, max || SEITEN_MAX)); ab = ab || (() => false);
+    const r = await window.RKPdfLaden.seiten(file, { max, lang: warpLang(), abbruch: ab, fort: (i, n) => { if (ab()) return; const z = $('#scLad'); if (z) z.textContent = `${was} wird gelesen …${n > 1 ? ` Seite ${i} von ${n}` : ''}`; } });
+    if (ab()) return []; // abgebrochen: nichts mehr melden oder umwandeln
     if (r.gesamt > max) toast(`Das PDF hat ${r.gesamt} Seiten – übernommen ${max === 1 ? 'wird die erste' : `werden die ersten ${max}`}.`, true);
     const out = [];
     for (const t of r.seiten) {
@@ -4310,16 +4323,28 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   const pdfText = ps => ps.map(p => p.pdfTxt || '').filter(Boolean).join('\n');
   // Stapel: Seite(n) oder noch nicht geladene Datei (PDF/Foto – erst laden bzw. rendern, wenn der Beleg dran ist: iPhone-Grafikspeicher)
   let oeffnenNr = 0; // closeScan zählt hoch → ein noch ladender Beleg öffnet den Scanner nicht wieder
+  // Fund der Prüfung v2.46.1: „Abbrechen“ auf dem Ladebildschirm (großes PDF lädt lange) – zählt oeffnenNr hoch, damit das laufende
+  // Rendern danach nichts mehr öffnet; im Editor (keep) zurück zum Zuordnen, sonst Stapel verwerfen und schließen
+  const ladKnopf = pdf => pdf ? '<button class="btn ghost sm" data-ladab>Abbrechen</button>' : '';
+  function ladAbbruchAn(keep) {
+    const b = $('#scan [data-ladab]'); if (!b) return;
+    b.onclick = () => {
+      oeffnenNr++;
+      if (keep && scan === keep) { keep.laedt = false; try { naechsterZuschnitt(); } catch (e) { closeScan(); } } // wie „nichts geladen“: liest bei Bedarf neu
+      else { stapel = []; closeScan(); }
+    };
+  }
   async function stapelWeiter(nx) {
     if (!nx) return;
     if (!(nx instanceof Blob)) { openPages(Array.isArray(nx) ? nx : [nx], null, true); return; }
     const nr = ++oeffnenNr, pdf = !!(window.RKPdfLaden && window.RKPdfLaden.istPdf(nx));
     const el = scanEl(); el.classList.add('open'); document.body.classList.add('noscroll');
-    el.innerHTML = `<div class="scanbox"><div class="sbusy"><div class="spin"></div><div id="scLad">${pdf ? 'PDF wird geöffnet …' : 'Bild wird geladen …'}</div></div></div>`;
+    el.innerHTML = `<div class="scanbox"><div class="sbusy"><div class="spin"></div><div id="scLad">${pdf ? 'PDF wird geöffnet …' : 'Bild wird geladen …'}</div>${ladKnopf(pdf)}</div></div>`;
+    ladAbbruchAn(null);
     let ps = null;
-    try { ps = pdf ? await pdfSeiten(nx, 'PDF') : [await ladeSeite(nx)]; }
-    catch (e) { console.error(e); toast(pdf ? (e && e.code ? e.message : 'Das PDF konnte nicht gelesen werden.') : 'Bild konnte nicht gelesen werden.', true); }
-    if (nr !== oeffnenNr) return; // inzwischen geschlossen
+    try { ps = pdf ? await pdfSeiten(nx, 'PDF', 0, () => nr !== oeffnenNr) : [await ladeSeite(nx)]; }
+    catch (e) { console.error(e); if (nr === oeffnenNr) toast(pdf ? (e && e.code ? e.message : 'Das PDF konnte nicht gelesen werden.') : 'Bild konnte nicht gelesen werden.', true); }
+    if (nr !== oeffnenNr) return; // inzwischen geschlossen bzw. abgebrochen
     if (ps) openPages(ps, null, true);
     else if (stapel.length) stapelWeiter(stapel.shift());
     else closeScan();
@@ -4334,24 +4359,30 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       stapel = fs.slice(1); stapelWeiter(fs[0]); return;
     }
     const pages = []; // Editor bzw. ＋ Seite: alle Seiten gehören zu diesem einen Beleg
+    // ＋ Seite: nur so viele Seiten laden/rendern, wie am Beleg noch Platz ist (iPhone-Grafikspeicher, keine doppelte Meldung)
+    const grenze = zuSeiten && keep ? Math.max(0, SEITEN_MAX - 1 - keep.extra.length) : SEITEN_MAX;
     if (keep && scan === keep) { leseAbbruch(); keep.laedt = true; }
+    // Abbrechen (Ladebildschirm) bzw. Schließen zählt oeffnenNr hoch → dieses Laden öffnet danach nichts mehr (Fund der Prüfung v2.46.1)
+    const nr = ++oeffnenNr, weg = () => nr !== oeffnenNr || (keep && scan !== keep);
+    if (window.RKPdfLaden && files.some(f => window.RKPdfLaden.istPdf(f))) { const z = $('#scLad'); if (z) z.insertAdjacentHTML('afterend', ladKnopf(true)); ladAbbruchAn(keep); }
     try {
       for (let i = 0; i < files.length && i < SEITEN_MAX * 2; i++) {
+        if (zuSeiten && pages.length >= grenze) { toast(`Höchstens ${SEITEN_MAX} Seiten je Beleg – weitere Dateien nicht übernommen.`, true); break; }
         if (window.RKPdfLaden && window.RKPdfLaden.istPdf(files[i])) {
           if (pages.length >= SEITEN_MAX) { toast(`Höchstens ${SEITEN_MAX} Seiten je Beleg – weitere Dateien nicht übernommen.`, true); break; } // mehr nimmt openPages nicht – nicht erst rendern
           const was = files.length > 1 ? `PDF ${i + 1} von ${files.length}` : 'PDF';
           { const z = $('#scLad'); if (z) z.textContent = `${was} wird geöffnet …`; }
-          try { const ps = await pdfSeiten(files[i], was, SEITEN_MAX - pages.length); if (keep && scan !== keep) return; pages.push(...ps); }
-          catch (e) { console.error(e); toast((e && e.code ? e.message : 'Das PDF konnte nicht gelesen werden.') + (files.length > 1 ? ` (Datei ${i + 1})` : ''), true); }
-          if (keep && scan !== keep) return;
+          try { const ps = await pdfSeiten(files[i], was, grenze - pages.length, weg); if (weg()) return; pages.push(...ps); }
+          catch (e) { console.error(e); if (weg()) return; toast((e && e.code ? e.message : 'Das PDF konnte nicht gelesen werden.') + (files.length > 1 ? ` (Datei ${i + 1})` : ''), true); }
+          if (weg()) return;
           continue;
         }
         if (files.length > 1) { const z = $('#scLad'); if (z) z.textContent = `Bild ${i + 1} von ${files.length} wird geladen …`; }
         try { const p = await ladeSeite(files[i]); if (i > 0) p.src = null; pages.push(p); } // weitere Seiten: nur die Datei behalten
-        catch (e) { console.error(e); toast(files.length > 1 ? `Bild ${i + 1} konnte nicht gelesen werden.` : 'Bild konnte nicht gelesen werden.', true); }
-        if (keep && scan !== keep) return;
+        catch (e) { console.error(e); if (weg()) return; toast(files.length > 1 ? `Bild ${i + 1} konnte nicht gelesen werden.` : 'Bild konnte nicht gelesen werden.', true); }
+        if (weg()) return;
       }
-    } finally { if (keep) keep.laedt = false; }
+    } finally { if (keep && nr === oeffnenNr) keep.laedt = false; } // abgebrochen: hat ladAbbruchAn schon zurückgesetzt (evtl. lädt schon wieder Neues)
     if (!pages.length) { if (keep && scan === keep) naechsterZuschnitt(); else if (!keep) closeScan(); return; } // nichts geladen: zurück (und ggf. neu lesen)
     if (zuSeiten) seitenDazu(pages);
     else openPages(pages, keep);
@@ -4399,7 +4430,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     scan.lesen = true; // PDF: kein Zuschnitt
     try { naechsterZuschnitt(); } catch (e) { // z. B. Grafikspeicher voll (iPhone) – nicht am Lade-Kreis hängen bleiben
       console.error(e); toast('Zu wenig Speicher für das PDF – bitte weniger Seiten oder PDFs auf einmal wählen.', true);
-      if (keep && keep.prev) { const pv = keep.prev; keep.prev = null; Object.assign(keep, pv); try { assignStep(); } catch (e2) { closeScan(); } } else closeScan();
+      if (keep && keep.prev) { const pv = keep.prev; keep.prev = null; Object.assign(keep, pv); try { assignStep(); } catch (e2) { closeScan(); } }
+      else if (!keep && stapel.length) { const nx = stapel.shift(); closeScan(); stapelWeiter(nx); } // weiter mit der nächsten Datei (erst dann gerendert) – sonst bliebe der Stapel stehen
+      else closeScan();
     }
   }
   // nächste noch nicht zugeschnittene Seite – sonst Zuordnen (und neu lesen, wenn sich ein Bild geändert hat)
@@ -5172,7 +5205,10 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         const ctx = dayContext(t);
         h += `<div class="tday"><b>${esc(t.sheet)} ${esc(t.y)}</b> · ${esc(isoDe(iso, true))}${ctx.zeit ? ' · ' + esc(ctx.zeit) : ''}</div>`;
         h += `<div class="tplace">${ctx.orte ? 'Reiseweg: ' + esc(ctx.orte) : '<span class="muted">Kein Reiseweg eingetragen</span>'}</div>`;
-        const city = String(scan.f.city || '').trim();
+        // Fund der Prüfung v2.46.1: beim Bearbeiten ist der Ort mit dem eigenen Reiseweg (ap.ort) vorbelegt – Haken und Warnung nur,
+        // wenn sich die Zielzelle (Jahr/Tag/Kategorie) ändert; in derselben Zelle (wie sameCell in saveScan) bzw. ohne Verknüpfung wird kein Reiseweg eingetragen
+        const edZ = editRec(), gleicheZelle = !!(edZ && (unlinked(edZ) || (edZ.y === t.y && edZ.sheet === t.sheet && edZ.row === t.row && edZ.cat === scan.f.cat && edZ.ap && edZ.ap.ref)));
+        const city = gleicheZelle ? '' : String(scan.f.city || '').trim();
         if (city && ctx.orte && !ctx.orte.toLowerCase().includes(city.toLowerCase())) h += `<div class="tw soft">Belegort „${esc(city)}“ steht nicht im Reiseweg dieses Tages – Datum prüfen.</div>`;
         if (city && !ctx.orte) h += `<label class="chk"><input type="checkbox" id="scSetOrt" ${scan.setOrt !== false ? 'checked' : ''}>„${esc(city)}“ als Reiseweg eintragen</label>`;
         if (scan.f.cat) {
@@ -5484,11 +5520,15 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     let neuBilder = null;
     try {
       if (cloud && (!cloud.ready || cloud.readonly)) throw new Error('Speicher nicht verbunden');
-      const ed = scan.edit ? editRec() : null;
+      let ed = scan.edit ? editRec() : null;
       if (scan.edit && !ed) throw new Error('der Beleg wurde inzwischen gelöscht');
+      const ANDERS = () => Object.assign(new Error('Der Beleg wurde inzwischen auf einem anderen Gerät geändert – bitte erneut öffnen.'), { eigen: true });
+      const basis = scan.basis || ed; // Stand beim Öffnen des Editors – sonst überschriebe ein zweiter Klick auf „Speichern“ die fremde Änderung doch
+      const anders = x => !!(x && basis && ['amt', 'date', 'nr', 'cat'].some(k => String(x[k] === undefined || x[k] === null ? '' : x[k]) !== String(basis[k] === undefined || basis[k] === null ? '' : basis[k])));
+      if (ed && anders(ed)) throw ANDERS();
       const rid = ed ? ed.id : newRid();
       // Bild: nur der Beleg, Auflösung passend zur echten Größe (≈ 200 dpi)
-      let img = null; const seiten = [];
+      let img = null, altBild = null; const seiten = [];
       if (out) {
         // gewählte Auflösung; Folgeseiten unter neuen IDs (alte bleiben, bis der Beleg gespeichert ist), Seite 1 zuletzt
         const gen = Date.now().toString(36), pre = rid.length + gen.length + 2 <= 40 ? rid : rid.slice(0, 40 - gen.length - 2);
@@ -5499,8 +5539,22 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
             const j2 = S.toJpeg(ex[i].out, Object.assign({ mmW: ex[i].size.w }, imgQ())); neuBilder.push(id); await putImage(id, j2.url);
             seiten.push({ id, mm: [Math.round(ex[i].size.w), Math.round(ex[i].size.h)], px: [j2.w, j2.h] });
           }
+          if (ed && anders(editRec())) throw ANDERS(); // Fund der Prüfung v2.46.1: vor dem Überschreiben von Seite 1 prüfen (alte Seite 1 bleibt)
+          altBild = ed && !ed.noimg ? await getImage(rid) : null; // für den Abbruch unten: Seite 1 wird gleich überschrieben
           const jp = S.toJpeg(out, Object.assign({ mmW: size.w }, imgQ())); await putImage(rid, jp.url); img = jp;
         } catch (e) { for (const id of neuBilder) delImage(id); neuBilder = null; throw e; }
+      }
+      // während des Bild-Speicherns (await) kann ein anderes Gerät den Beleg geändert oder gelöscht haben: mit dem aktuellen Stand buchen
+      if (ed) {
+        const ed2 = editRec();
+        if (!ed2) { if (img) delImage(rid); throw new Error('der Beleg wurde inzwischen auf einem anderen Gerät gelöscht'); } // Seite 1 liegt schon unter der Beleg-ID – nicht verwaist liegen lassen
+        // Fund der Prüfung v2.46.1: Betrag/Datum/Nr./Kategorie inzwischen anders → nicht still mit den alten Werten des Editors zurücksetzen;
+        // neue Folgeseiten räumt catch weg, Seite 1 (Beleg-ID) gehört weiter zum Beleg und bleibt
+        if (anders(ed2)) {
+          if (img) { if (altBild) putImage(rid, altBild).catch(() => {}); else if (ed2.noimg) delImage(rid); } // Seite 1 passt sonst nicht zu thumb/mm/px
+          throw ANDERS();
+        }
+        ed = ed2;
       }
       const vendor = String(f.vendor || '').replace(/\s+/g, ' ').trim().slice(0, 80);
       let rec, warn = '';
@@ -5593,8 +5647,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     } catch (e) {
       if (neuBilder) for (const id of neuBilder) delImage(id); // Beleg nicht gespeichert: neue Folgeseiten wieder entfernen
       if (scan) scan.saving = false;
-      console.error(e);
-      toast('Beleg konnte nicht gespeichert werden' + (e && e.message ? ': ' + e.message : '') + '.', true);
+      if (!(e && e.eigen)) console.error(e);
+      toast(e && e.eigen ? e.message : 'Beleg konnte nicht gespeichert werden' + (e && e.message ? ': ' + e.message : '') + '.', true); // eigen: Meldung steht für sich
       entsperren();
       if (btn) { btn.disabled = false; btn.textContent = btnTxt; }
       if (scan && (lesAbgebr || (scan.readMsg && scan.readMsg.kind === 'busy'))) readStatus('Lesen wurde beim Speichern abgebrochen. <button class="link" data-again>Erneut lesen</button>', 'info');

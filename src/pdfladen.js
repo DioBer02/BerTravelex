@@ -11,14 +11,25 @@
   class PdfFehler extends Error { constructor(msg, code) { super(msg); this.code = code; } }
 
   let paket = null; // eigene App: { rkPdfW: base64, … } aus der Datei
+  const LEERLAUF_MS = 30000; // so lange ohne Antwort bzw. ohne neue Daten → abbrechen (sonst dreht „PDF wird geöffnet …“ bei hängendem Netz endlos)
   function paketHolen() {
     const q = document.getElementById('rkPdfQ');
     if (!q) return Promise.resolve(null);
     if (!paket) {
-      paket = fetch(q.textContent.trim(), { credentials: 'same-origin' }).then(r => {
+      const ctl = typeof AbortController === 'function' ? new AbortController() : null; let w = null;
+      const wecker = () => { clearTimeout(w); if (ctl) w = setTimeout(() => ctl.abort(), LEERLAUF_MS); };
+      wecker();
+      paket = fetch(q.textContent.trim(), { credentials: 'same-origin', signal: ctl ? ctl.signal : undefined }).then(async r => {
         if (!r.ok) throw new Error(String(r.status));
-        return r.json();
-      }).catch(() => { paket = null; throw new PdfFehler('PDF-Leser konnte nicht geladen werden – ohne Verbindung geht das erst, nachdem die App einmal online war.', 'netz'); });
+        if (!r.body || !r.body.getReader) return r.json();
+        // Inhalt stückweise lesen, jedes Stück stellt den Wecker neu (wie inhalt() in shim.js)
+        const rd = r.body.getReader(), teile = [];
+        for (;;) { wecker(); const { done, value } = await rd.read(); if (done) break; teile.push(value); }
+        return JSON.parse(await new Blob(teile).text());
+      }).finally(() => clearTimeout(w)).catch(() => {
+        paket = null;
+        throw new PdfFehler(ctl && ctl.signal.aborted ? 'PDF-Leser konnte nicht geladen werden – die Verbindung ist zu langsam. Bitte später erneut versuchen.' : 'PDF-Leser konnte nicht geladen werden – ohne Verbindung geht das erst, nachdem die App einmal online war.', 'netz');
+      });
     }
     return paket;
   }

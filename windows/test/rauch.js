@@ -15,7 +15,7 @@ const warte = (ms) => new Promise((r) => setTimeout(r, ms));
   const ORDNER = fs.mkdtempSync(path.join(os.tmpdir(), 'bt-rauch-daten-'));
   const RPORT = 40000 + Math.floor(Math.random() * 900);
   const R = await mock.start(RPORT);
-  const env = Object.assign({}, process.env, { BT_USERDATA: UD, RENAULT_GIGYA_URL: 'http://127.0.0.1:' + RPORT, RENAULT_KAMEREON_URL: 'http://127.0.0.1:' + RPORT, RENAULT_TAKT_MS: '400' });
+  const env = Object.assign({}, process.env, { BT_USERDATA: UD, RENAULT_GIGYA_URL: 'http://127.0.0.1:' + RPORT, RENAULT_KAMEREON_URL: 'http://127.0.0.1:' + RPORT, RENAULT_TAKT_MS: '400', BT_WARTE_MS: '500' });
   const starten = () => _electron.launch({ executablePath: require('electron'), args: [path.join(__dirname, '..', 'main.js'), '--test'], env });
   const fehler = [];
   const fenster = async (app, re) => { for (let i = 0; i < 100; i++) { for (const w of app.windows()) if (re.test(w.url())) return w; await warte(200); } throw new Error('Fenster fehlt: ' + re); };
@@ -185,6 +185,21 @@ const warte = (ms) => new Promise((r) => setTimeout(r, ms));
   await seite.waitForSelector('#app', { timeout: 60000 });
   assert.strictEqual(new URL(seite.url()).port, String(cfg.port), 'gleicher Port');
   console.log('Zweiter Start ohne Einrichtung ✓');
+  // ins Fenster gezogene Datei: das Hauptfenster navigiert nur auf Seiten des eigenen Servers, nie zu file:
+  const nav = await app.evaluate(() => { const t = global.btTest, b = t.basis(); return [t.serverSeite(b + '/'), t.serverSeite('file:///C:/beleg.pdf'), t.serverSeite('blob:' + b + '/x'), t.eigeneSeite('file:///C:/beleg.pdf')]; });
+  assert.deepStrictEqual(nav, [true, false, false, false], 'Navigation nur auf den eigenen Server');
+  // Datenordner beim Start noch nicht erreichbar (Cloud-Laufwerk nach der Anmeldung): nichts anlegen, selbst erneut versuchen
+  const WEG = ORDNER + '-noch-nicht-da';
+  await app.evaluate((_e, o) => { global.btTest.cfg().speicher.ordner = o; global.btTest.neuStarten(); }, WEG);
+  for (let i = 0; i < 100 && !(await app.evaluate(() => /nicht erreichbar/.test(global.btTest.status().text))); i++) await warte(200);
+  assert.ok(/nicht erreichbar/.test((await app.evaluate(() => global.btTest.status())).text), 'wartet auf den Datenordner');
+  await warte(1500);
+  assert.ok(!fs.existsSync(WEG), 'fehlender Datenordner wird nicht angelegt');
+  await app.evaluate((_e, o) => { global.btTest.cfg().speicher.ordner = o; }, ORDNER);
+  for (let i = 0; i < 100 && !(await app.evaluate(() => global.btTest.status().art === 'laeuft')); i++) await warte(300);
+  assert.strictEqual(await app.evaluate(() => global.btTest.status().art), 'laeuft', 'startet von selbst, sobald der Ordner da ist');
+  await seite.waitForSelector('#app', { timeout: 60000 });
+  console.log('Datenordner später erreichbar → Start von selbst ✓');
   // anderer PC übernimmt während des Betriebs (z. B. nach dem Ruhezustand) → Rückfrage; „Trotzdem weiterarbeiten“ (BT_DIALOG=1)
   const SP = path.join(ORDNER, 'leoBerTravelex', 'programm-sperre.json');
   fs.writeFileSync(SP, JSON.stringify({ id: 'anderer', pc: 'ANDERER-PC', zeit: new Date(Date.now() + 1000).toISOString() }));

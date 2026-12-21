@@ -109,6 +109,61 @@ function bildPdf(bilder) {
     await p.click('[data-x]').catch(() => {});
     await p.waitForTimeout(300);
 
+    console.log('Beleg im Editor auf einen anderen Tag: eingetragener Reiseweg wandert mit');
+    await p.evaluate((id) => { const x = RKApp.state.years['2026'].receipts[id]; x.ap = Object.assign({}, x.ap, { ort: 'Teststadt' }); RKApp.editReceipt('2026', id); }, r.id);
+    await p.waitForSelector('#scDate', { timeout: 10000 });
+    ok('Editor: Ort des Belegs vorbelegt', await p.evaluate(() => RKApp.scan && RKApp.scan.f.city === 'Teststadt'));
+    // Fund der Prüfung v2.46.1: am selben Tag/in derselben Spalte kein Haken „als Reiseweg eintragen“ und keine Ort-Warnung
+    ok('gleiche Zelle: kein Haken/keine Ort-Warnung', await p.evaluate(() => !document.querySelector('#scSetOrt') && !/Belegort/.test(document.querySelector('#scTarget').textContent)));
+    await p.fill('#scDate', '2026-12-07'); await p.waitForTimeout(200);
+    ok('anderer Tag: Haken „als Reiseweg eintragen“ da', await p.evaluate(() => !!document.querySelector('#scSetOrt')));
+    await p.click('[data-save]'); await p.waitForFunction(() => !RKApp.scan, null, { timeout: 30000 });
+    const ort = await p.evaluate((id) => { const x = RKApp.state.years['2026'].receipts[id]; return { datum: x.date, ort: x.ap && x.ap.ort, c: RKApp.wb.value(x.sheet, 'C' + x.row) }; }, r.id);
+    ok('Reiseweg am neuen Tag eingetragen (C und ap.ort)', ort.datum === '2026-12-07' && ort.ort === 'Teststadt' && ort.c === 'Teststadt', ort);
+
+    console.log('Beleg während des Speicherns auf einem anderen Gerät geändert (Fund v2.46.1)');
+    {
+      // Bilder auf dem Gerät (IndexedDB „img“; zum Server gehen sie im Hintergrund): Schlüssel und Seite 1
+      const bilder = () => p.evaluate((id) => new Promise((res) => { const o = indexedDB.open('bertravelex'); o.onsuccess = () => { const st = o.result.transaction('img').objectStore('img'); const k = st.getAllKeys(), s1 = st.get(id); k.onerror = () => res(null); s1.onsuccess = () => { o.result.close(); res({ keys: k.result.sort().join(','), s1: s1.result ? s1.result.length + ':' + s1.result.slice(-40) : '' }); }; }; o.onerror = () => res(null); }), r.id);
+      await p.evaluate((id) => RKApp.editReceipt('2026', id), r.id);
+      await p.waitForSelector('#scDate', { timeout: 10000 });
+      await p.evaluate(async (b64) => { await RKApp.openFiles([new File([Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))], 'rechnung.pdf', { type: 'application/pdf' })], RKApp.scan); }, A4.toString('base64'));
+      await p.waitForSelector('#scCats', { timeout: 60000 });
+      const vorB = await bilder();
+      await p.evaluate((id) => {
+        document.querySelector('#toast').textContent = '';
+        const S = window.RKScan, orig = S.toJpeg; let n = 0;
+        S.toJpeg = function (...a) { if (RKApp.scan && RKApp.scan.saving && !n++) { const R = RKApp.state.years['2026'].receipts; R[id] = Object.assign({}, R[id], { amt: 99 }); } return orig.apply(this, a); }; // wie ein Abgleich vom anderen Gerät
+        window.__tj = () => { S.toJpeg = orig; };
+      }, r.id);
+      await p.click('[data-save]');
+      await p.waitForFunction(() => document.querySelector('#toast').textContent.trim() || !RKApp.scan || RKApp.scan.fertig, null, { timeout: 30000 }).catch(() => {});
+      const g = await p.evaluate((id) => { window.__tj(); return { toast: document.querySelector('#toast').textContent, amt: RKApp.state.years['2026'].receipts[id].amt, offen: !!RKApp.scan && !RKApp.scan.saving }; }, r.id);
+      ok('Speichern abgebrochen mit Meldung, Änderung des anderen Geräts bleibt', /^Der Beleg wurde inzwischen auf einem anderen Gerät geändert – bitte erneut öffnen\.$/.test(g.toast.trim()) && g.amt === 99 && g.offen, g);
+      let nachB = null; for (let i = 0; i < 25; i++) { nachB = await bilder(); if (JSON.stringify(nachB) === JSON.stringify(vorB)) break; await warte(200); }
+      ok('neue Folgeseite wieder entfernt, alte Seite 1 unverändert', vorB && vorB.s1 && JSON.stringify(nachB) === JSON.stringify(vorB), { vorB, nachB });
+      await p.click('.scanbox [data-x]'); await p.click('#dlg [data-y]').catch(() => {});
+      await p.waitForFunction(() => !RKApp.scan, null, { timeout: 10000 }).catch(() => {});
+    }
+
+    console.log('PDF laden abbrechen (Fund v2.46.1)');
+    const ab = await p.evaluate(async ([id, b64]) => {
+      const datei = () => new File([Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))], 'rechnung.pdf', { type: 'application/pdf' });
+      RKApp.editReceipt('2026', id); const ed = RKApp.scan;
+      const pr = RKApp.openFiles([datei()], ed);
+      const knopf = document.querySelector('#scan [data-ladab]'); if (knopf) knopf.click();
+      await pr; await new Promise((ok) => setTimeout(ok, 300));
+      const editor = { knopf: !!knopf, gleich: RKApp.scan === ed, laedt: !!ed.laedt, out: !!ed.out, datum: !!document.querySelector('#scDate') };
+      document.querySelector('#scan [data-x]').click(); await new Promise((ok) => setTimeout(ok, 300));
+      RKApp.openFiles([datei(), datei()]);
+      await new Promise((ok) => setTimeout(ok, 50));
+      const k2 = document.querySelector('#scan [data-ladab]'); if (k2) k2.click();
+      await new Promise((ok) => setTimeout(ok, 4000));
+      return { editor, neu: { knopf: !!k2, scan: !!RKApp.scan, stapel: RKApp.stapel.length, offen: document.querySelector('#scan').classList.contains('open') } };
+    }, [r.id, A4.toString('base64')]);
+    ok('Editor: Abbrechen → zurück zum Zuordnen, altes Bild bleibt', ab.editor.knopf && ab.editor.gleich && !ab.editor.laedt && !ab.editor.out && ab.editor.datum, ab.editor);
+    ok('neuer Scan: Abbrechen → Stapel verworfen, nichts geöffnet', ab.neu.knopf && !ab.neu.scan && ab.neu.stapel === 0 && !ab.neu.offen, ab.neu);
+
     console.log('Kassenbon-PDF (80 mm) und kaputtes PDF zusammen');
     await p.setInputFiles('body > input[type=file]', [path.join(TMP, 'kaputt.pdf'), path.join(TMP, 'bon.pdf')]);
     await p.waitForSelector('#scCats', { timeout: 60000 });
@@ -145,6 +200,15 @@ function bildPdf(bilder) {
     }));
     ok('JPEG 2000 dargestellt', px[0] && px[0].mitte < 60 && px[0].rand > 200, px[0]);
     ok('CCITT (Fax-Scan) dargestellt', px[1] && px[1].mitte < 60 && px[1].rand > 200, px[1]);
+
+    console.log('＋ Seite: nur so viele PDF-Seiten rendern, wie noch Platz ist');
+    const plus = await p.evaluate(async (b64) => {
+      const sc = RKApp.scan; while (1 + sc.extra.length < 19) sc.extra.push(Object.assign({}, sc.extra[0])); // 19 Seiten → 1 frei
+      document.querySelector('#toast').textContent = '';
+      await RKApp.openFiles([new File([Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))], 'rechnung.pdf', { type: 'application/pdf' })], sc, true);
+      return { seiten: 1 + sc.extra.length, toast: document.querySelector('#toast').textContent };
+    }, A4.toString('base64')).catch((e) => ({ fehler: String(e) }));
+    ok('＋ Seite: eine Seite übernommen, Meldung „übernommen wird die erste“', plus.seiten === 20 && /übernommen wird die erste/.test(plus.toast) && !/nicht übernommen/.test(plus.toast), plus);
     ok('keine Skriptfehler (gesamt)', !perr.length, perr);
   } catch (e) { fehler++; console.log('  ✗ Abbruch: ' + (e && e.stack || e)); }
   await browser.close();
