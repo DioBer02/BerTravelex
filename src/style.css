@@ -1605,3 +1605,11 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
   .pbsum{flex:1 0 100%}
 }
 @media print{.pz,.puhr{display:none!important}}
+
+/* v2.53.3: Tagesprotokoll – Monatsliste als Fenster (Kachel „Protokoll“) */
+.mbox.pmon{width:min(760px,94vw)}
+.pmon h2 .pmzr{font-size:13px;font-weight:400}
+.pmon .pbsum{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
+.pmon .pbliste{max-height:min(62vh,600px);overflow:auto;padding-right:4px}
+.pmon .mact{align-items:center;flex-wrap:wrap}
+.pmon .mact .pbdr{margin-right:auto;font-size:14px}

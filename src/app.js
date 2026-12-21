@@ -856,7 +856,7 @@
   function drawer(open) { $('#app').classList.toggle('drawer', !!open); }
   // Welches Fenster gerade in #modal offen ist ('data' = Import/Export, 'look' = Aussehen), sonst ''
   function modalArt() { const m = $('#modal'), b = m && !m.classList.contains('hidden') && m.firstElementChild; return (b && b.dataset.art) || ''; }
-  const NAV_ART = { btnData: 'data', btnDesign: 'look' };
+  const NAV_ART = { btnData: 'data', btnDesign: 'look', btnProt: 'protmon' };
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
@@ -1102,7 +1102,7 @@
   <button class="tact" id="btnScan" title="Beleg scannen">${ti('scan', '📷')}<span class="ts">Scannen</span></button>
   <button class="tact prim" id="btnPrint" title="${printLbl}">${ti('drucken', '🖨')}<span class="ts">${OWN_PAGE ? 'Drucken' : 'PDF'}</span></button>
   <button class="tact" id="btnMail" title="Ausdruck per E-Mail senden">${ti('mail', '✉️')}<span class="ts">E-Mail</span><i class="pt" aria-hidden="true"></i></button>${protArt() === 'a' || protArt() === 'c' ? `
-  <button class="tact" id="btnProt" title="Tagesprotokoll – heute eintragen">${ti('prot', '⏱')}<span class="ts">Protokoll</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>` : ''}`;
+  <button class="tact" id="btnProt" title="Tagesprotokoll – alle Einträge des Monats">${ti('prot', '⏱')}<span class="ts">Protokoll</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>` : ''}`;
     const tabsHtml = `<div class="tabs${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
   <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${ti('reise', '🗓')}<span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${ti('kfz', '🚗')}<span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
@@ -1142,7 +1142,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     kopfBeobachten();
     $('#btnPrint').onclick = () => openPrintDialog();
     $('#btnMail').onclick = () => mailSchnell(); mailNeu();
-    if ($('#btnProt')) $('#btnProt').onclick = () => { const isos = monatIsos(m).map(x => x.iso), h = protHeuteIso(); protDialog(isos.includes(h) ? h : isos[0]); };
+    if ($('#btnProt')) $('#btnProt').onclick = () => protMonatDialog();
     $('#btnHeute').onclick = goToday;
     if ($('#btnKm')) $('#btnKm').onclick = e => kmHolen(e.currentTarget);
     if ($('#protUhr')) { $('#protUhr').onclick = () => (protLaeuft() ? protStopp() : protStart()); protUhrNeu(); }
@@ -6651,7 +6651,6 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     return Object.entries(d).filter(([, e]) => protOk(e) && e.t === dd).map(([id, e]) => Object.assign({}, e, { id, iso }))
       .sort((x, y) => (protMin(x.v) === null ? 9999 : protMin(x.v)) - (protMin(y.v) === null ? 9999 : protMin(y.v)) || (x.z || 0) - (y.z || 0));
   }
-  const protHeuteIso = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
   function monatIsos(m) { const out = []; if (!wb || !m) return out; for (const r of DAY_ROWS) { const d = val(m, 'A' + r); if (typeof d === 'number') out.push({ r, iso: serialIso(d) }); } return out; }
   const protMonat = m => monatIsos(m).flatMap(x => protTag(x.iso));
   const protDruckListe = m => protMonat(m).filter(e => !e.i);
@@ -6689,7 +6688,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     if (body) { if (state.ui.tab === 'prot') protListeNeu(); else if (state.ui.tab === 'druck') { if (protDruckAn()) renderPreview(); } else protKnoepfeNeu(body); }
     for (const tb of $$('.tabs button[data-tab="prot"], #btnProt')) { let c = $('.cnt', tb); const n = protMonat(state.ui.month).length; if (!n) { if (c) c.remove(); } else { if (!c) { c = document.createElement('span'); c.className = 'cnt'; tb.append(' ', c); } c.textContent = n; } }
     protUhrNeu();
-    const md = $('#modal .mbox[data-art="prot"]'); if (md && md._neu && !$('#modal').classList.contains('hidden')) md._neu();
+    const md = $('#modal .mbox[data-art="prot"], #modal .mbox[data-art="protmon"]'); if (md && md._neu && !$('#modal').classList.contains('hidden')) md._neu();
   }
   const protTagKnopf = r => (protArt() === 'a' || protArt() === 'c' ? `<button type="button" class="pz" data-pz="${r}" hidden></button>` : '');
   function protKnoepfeNeu(root) {
@@ -6763,7 +6762,8 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
       $('#pG', box).onkeydown = ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey) && !ev.isComposing) { ev.preventDefault(); eintragen(); } }; // Enter allein = neue Zeile (Wunsch des Nutzers)
       $('#pG', box).oninput = ev => mzHoehe([ev.target]); requestAnimationFrame(() => mzHoehe([$('#pG', box)]));
       const ab = $('[data-pab]', box); if (ab) ab.onclick = () => { edit = null; draw('pV'); };
-      $('[data-x]', box).onclick = () => modal.classList.add('hidden');
+      $('[data-x]', box).onclick = () => (opts.zurueck ? protMonatDialog() : modal.classList.add('hidden'));
+      if (opts.zurueck) $('[data-x]', box).textContent = '‹ Zur Monatsliste';
       if (fokus) { const f = $('#' + fokus, box); if (f) setTimeout(() => f.focus(), 0); }
     };
     draw(opts.grund ? 'pG' : 'pV'); modal.classList.remove('hidden');
@@ -6813,11 +6813,36 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     $('#pbSum').innerHTML = chip('', 'Alle', alle) + Object.entries(PROT_ART).filter(([k]) => alle.some(e => e.a === k)).map(([k, [n, ic]]) => chip(k, ic + ' ' + esc(n), alle.filter(e => e.a === k))).join('');
     $$('[data-pf]', $('#pbSum')).forEach(b => b.onclick = () => { protFilter = b.dataset.pf; protListeNeu(); const f = $(`#pbSum [data-pf="${protFilter}"]`); if (f) f.focus(); });
     const tage = []; for (const e of l) { const t = tage[tage.length - 1]; if (t && t.iso === e.iso) t.l.push(e); else tage.push({ iso: e.iso, l: [e] }); }
+    const imFenster = !!box.closest('#modal'), zur = imFenster ? { zurueck: true } : {}, warDrin = box.contains(document.activeElement);
     box.innerHTML = tage.length ? tage.map(t => `<div class="pbtag"><div class="pbtk"><b>${esc(isoDe(t.iso, true))}</b><span class="muted">${t.l.length === 1 ? '1 Eintrag' : t.l.length + ' Einträge'} · ${protHM(summe(t.l))} Std.</span><button type="button" class="link" data-pdtag="${t.iso}">Tag öffnen</button></div>${t.l.map(e => protZeile(e, null)).join('')}</div>`).join('')
-      : `<div class="muted pleer">Noch keine Einträge${protFilter ? ' dieser Art' : ''} in diesem Monat – oben Tag, Art, Zeit und Grund eintragen.</div>`;
-    $$('[data-pdtag]', box).forEach(b => b.onclick = () => protDialog(b.dataset.pdtag));
-    $$('[data-pedit]', box).forEach(b => b.onclick = () => protDialog(b.dataset.piso, { edit: b.dataset.pedit }));
+      : `<div class="muted pleer">Noch keine Einträge${protFilter ? ' dieser Art' : ''} in diesem Monat – ${imFenster ? 'über „＋ Neuer Eintrag“ eintragen' : 'oben Tag, Art, Zeit und Grund eintragen'}.</div>`;
+    $$('[data-pdtag]', box).forEach(b => b.onclick = () => protDialog(b.dataset.pdtag, zur));
+    $$('[data-pedit]', box).forEach(b => b.onclick = () => protDialog(b.dataset.piso, Object.assign({ edit: b.dataset.pedit }, zur)));
     $$('[data-pdel]', box).forEach(b => b.onclick = () => protLoeschen(b.dataset.piso, b.dataset.pdel));
+    // Neuaufbau (z. B. nach 🗑) entfernt den fokussierten Knopf – Fokus in der Liste bzw. im Fenster halten (Fund der Prüfung v2.53.3)
+    const ae = document.activeElement;
+    if (warDrin && (!ae || ae === document.body || !ae.isConnected)) { const f = $('[data-pedit]', box) || (imFenster ? $('#modal [data-pneu]') : $('#pbAdd')); if (f) f.focus(); }
+  }
+  // Monatsliste als Fenster (ab v2.53.3, Wunsch des Nutzers: „bei Klick auf den Button soll es eine Auflistung aller Tageseinträge im
+  // aktuellen Monat anzeigen“): Kachel „Protokoll“ (#btnProt, Varianten A/C) – Filter-Chips mit Summen, Liste nach Tagen wie Reiter B,
+  // Haken „an Ausdruck anhängen“, „＋ Neuer Eintrag“; Tag/✎ öffnen das Tagesfenster, dessen „Zur Monatsliste“ wieder hierher führt
+  function protMonatDialog() {
+    const modal = $('#modal'), m = state.ui.month; if (!Y() || !m) return;
+    const n2 = val(m, 'N2'), r2 = val(m, 'R2');
+    const zr = typeof n2 === 'number' && typeof r2 === 'number' ? `${E.formatValue(n2, 'dd.mm.yyyy').text} – ${E.formatValue(r2, 'dd.mm.yyyy').text}` : '';
+    modal.innerHTML = `<div class="mbox prot pmon" data-art="protmon" role="dialog" aria-label="Tagesprotokoll ${esc(m)}">
+<h2>⏱ Tagesprotokoll ${esc(m)} <span class="muted pmzr">${esc(zr)}</span></h2>
+<div class="pbsum" id="pbSum" role="group" aria-label="Filter"></div>
+<div class="pbliste" id="pbListe"></div>
+<div class="mact"><label class="chk pbdr" title="Tagesprotokoll des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>An Ausdruck anhängen</label><button type="button" class="btn ghost" data-x>Schließen</button><button type="button" class="btn primary" data-pneu>＋ Neuer Eintrag</button></div></div>`;
+    const box = $('.mbox', modal);
+    box._neu = protListeNeu;
+    // Druckansicht dahinter (Reiter „Druck“) gleich mitziehen – wie der Haken #pvP (Fund der Prüfung v2.53.3)
+    $('#pbDruck', box).onchange = e => { protDruckSetzen(e.target.checked); const pv = $('#pvP'); if (pv) pv.checked = e.target.checked; if (state.ui.tab === 'druck') renderPreview(); };
+    $('[data-x]', box).onclick = () => modal.classList.add('hidden');
+    $('[data-pneu]', box).onclick = () => { const isos = monatIsos(m).map(x => x.iso), h = isoLocal(new Date()); protDialog(isos.includes(h) ? h : isos[0], { zurueck: true }); };
+    protListeNeu(); modal.classList.remove('hidden');
+    setTimeout(() => { const f = $('[data-pneu]', box); if (f && !box.contains(document.activeElement)) f.focus(); }, 0);
   }
   // Variante C: Start/Stopp im Monatskopf
   let protUhrT = null;
@@ -7008,7 +7033,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
         const rand = e.target === el && downRand; downRand = false;
         if (!rand || modalBusy(el)) return;
         // Klick auf den Rand genau über ⚙ / ⇅ / 🎨: gleiches Fenster → schließen, anderes → wechseln
-        const nav = (document.elementsFromPoint ? document.elementsFromPoint(e.clientX, e.clientY) : []).map(x => x.closest && x.closest('#btnInfo,#btnData,#btnDesign')).find(Boolean);
+        const nav = (document.elementsFromPoint ? document.elementsFromPoint(e.clientX, e.clientY) : []).map(x => x.closest && x.closest('#btnInfo,#btnData,#btnDesign,#btnProt')).find(Boolean);
         const art = modalArt();
         el.classList.add('hidden');
         if (nav && sichtbar(nav) && NAV_ART[nav.id] !== art) nav.click();
