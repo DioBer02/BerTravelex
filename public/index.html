@@ -5076,6 +5076,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       if (state.current) rebuild();
       render();
       if (legacy.length || allDocIds().some(id => localDirty(id))) cloudFlush();
+      bsAutoPlanen();
       return;
     }
     if (!changed) return;
@@ -5544,7 +5545,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.47';
+  const APP_VERSION = 'v2.48';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -7772,6 +7773,7 @@ ${window.BT_SERVER && !window.btDesktop ? `<div class="card form mlkarte" id="sr
     createYear(y);
     state.current = String(y); state.ui.month = MONTHS[0]; state.ui.view = 'month';
     rebuild(); applyOdo(); save(); render(); toast(ys.length ? `Jahr ${y} angelegt – Stammdaten übernommen.` : `Jahr ${y} angelegt – bitte Stammdaten eintragen.`);
+    if (bsAutoAn()) setTimeout(() => bsAutoLauf(true), 6000); // neues Jahr: Bereitschaft gleich abgleichen, nicht erst nach 3 Std.
     if (!ys.length) { state.ui.view = 'info'; render(); }
   }
   // Jahr anlegen (Stammdaten und Unterschrift vom aktuellen Jahr, Tachostand vom Dezember des Vorjahres)
@@ -8118,11 +8120,106 @@ ${bsGruppe()}
     const ext = lok ? bsExtLesen() : null;
     const last = state.ui && state.ui.bsZuletzt ? `<p class="muted small">Zuletzt abgeglichen: ${esc(new Date(state.ui.bsZuletzt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</p>` : '';
     return `<div class="grp"><div class="gl">Samstag-Bereitschaft aus dem Google-Kalender „Familie“</div>
-<p class="muted">Nur auf Knopfdruck: Samstage mit einem Termin „Bereitschaft“ kommen in die passende Abrechnung – Reiseanlass „Bereitschaft“, Beginn 7:15, Ende 12:15. Eigene Einträge werden nicht überschrieben; vor dem Eintragen sehen Sie alles in einer Vorschau.${srv ? '' : `<span id="bsHinweis">${lok ? (ext ? ' In dieser Datei über Ihren leoBerTravelex-Server (Zugangscode ist eingerichtet); alternativ die .ics-Datei wählen.' : ' In dieser Datei: einmal „Server-Verbindung einrichten“ mit dem Zugangscode aus der leoBerTravelex-App (dort Import/Export), oder Kalender in Google exportieren und die .ics-Datei wählen.') : mcpJa || mcpOffen ? ' In dieser Ansicht über den Google-Kalender-Konnektor Ihres Claude-Kontos (beim ersten Mal fragt claude.ai nach der Erlaubnis); alternativ die .ics-Datei wählen.' : ' In dieser Ansicht: Kalender in Google exportieren und die .ics-Datei wählen.'}</span>`}</p>
-<div class="row">${srv ? '<button class="btn" id="bsSync" type="button">📅 Mit Kalender abgleichen</button>' : lok ? `${ext ? '<button class="btn" id="bsExt" type="button">📅 Mit Kalender abgleichen</button>' : ''}<button class="btn ghost" id="bsExtSetup" type="button">🔗 ${ext ? 'Server-Verbindung ändern' : 'Server-Verbindung einrichten'}</button>` : `<button class="btn" id="bsMcp" type="button"${mcpJa ? '' : ' style="display:none"'}>📅 Mit Kalender abgleichen</button>`}<label class="btn ${srv || mcpJa || mcpOffen || ext ? 'ghost ' : ''}filebtn">⤒ Kalenderdatei (.ics) wählen<input type="file" accept=".ics,text/calendar" id="bsFile" hidden></label></div>${lok ? `<div class="bsext" id="bsExtPanel" style="display:none"><label class="bsextl">Zugangscode aus der leoBerTravelex-App (Import/Export → „Zugangscode für die Desktop-Datei“):<input class="in2" id="bsExtCode" type="text" autocomplete="off" spellcheck="false" placeholder="BTK1.…"></label><div class="row"><button class="btn primary" id="bsExtSave" type="button">Verbindung speichern</button>${ext ? '<button class="btn ghost" id="bsExtDel" type="button">Verbindung entfernen</button>' : ''}</div><p class="muted small">Der Code wird nur auf diesem PC in diesem Browser gespeichert, nicht in den Abrechnungsdaten.</p></div>` : ''}${srv && window.BT_SHIM.kalSchluessel ? `<div class="bsext"><p class="muted small" id="bsKeyInfo">🔑 Zugangscode für die Desktop-Datei (Kopie der Seite auf dem PC): Stand wird geladen …</p><div class="row"><button class="btn ghost" id="bsKey" type="button">🔑 Zugangscode erzeugen</button><button class="btn ghost" id="bsKeyDel" type="button" style="display:none">Zugangscode löschen</button></div><div id="bsKeyOut"></div></div>` : ''}${last}</div>`;
+<p class="muted">${srv ? 'Automatisch (ab v2.48) beim Öffnen der App und danach alle 3 Stunden, dazu jederzeit per Knopf' : 'Nur auf Knopfdruck'}: Samstage mit einem Termin „Bereitschaft“ kommen in die passende Abrechnung – Reiseanlass „Bereitschaft“, Beginn 7:15, Ende 12:15. Eigene Einträge werden nicht überschrieben${srv ? '; automatisch kommen nur neue Samstage dazu – nichts wird überschrieben oder entfernt, und ein von Ihnen gelöschter Bereitschafts-Samstag wird nicht erneut eingetragen. Per Knopf sehen Sie alles vorab in einer Vorschau' : '; vor dem Eintragen sehen Sie alles in einer Vorschau'}.${srv ? '' : `<span id="bsHinweis">${lok ? (ext ? ' In dieser Datei über Ihren leoBerTravelex-Server (Zugangscode ist eingerichtet); alternativ die .ics-Datei wählen.' : ' In dieser Datei: einmal „Server-Verbindung einrichten“ mit dem Zugangscode aus der leoBerTravelex-App (dort Import/Export), oder Kalender in Google exportieren und die .ics-Datei wählen.') : mcpJa || mcpOffen ? ' In dieser Ansicht über den Google-Kalender-Konnektor Ihres Claude-Kontos (beim ersten Mal fragt claude.ai nach der Erlaubnis); alternativ die .ics-Datei wählen.' : ' In dieser Ansicht: Kalender in Google exportieren und die .ics-Datei wählen.'}</span>`}</p>
+<div class="row">${srv ? '<button class="btn" id="bsSync" type="button">📅 Mit Kalender abgleichen</button>' : lok ? `${ext ? '<button class="btn" id="bsExt" type="button">📅 Mit Kalender abgleichen</button>' : ''}<button class="btn ghost" id="bsExtSetup" type="button">🔗 ${ext ? 'Server-Verbindung ändern' : 'Server-Verbindung einrichten'}</button>` : `<button class="btn" id="bsMcp" type="button"${mcpJa ? '' : ' style="display:none"'}>📅 Mit Kalender abgleichen</button>`}<label class="btn ${srv || mcpJa || mcpOffen || ext ? 'ghost ' : ''}filebtn">⤒ Kalenderdatei (.ics) wählen<input type="file" accept=".ics,text/calendar" id="bsFile" hidden></label></div>${lok ? `<div class="bsext" id="bsExtPanel" style="display:none"><label class="bsextl">Zugangscode aus der leoBerTravelex-App (Import/Export → „Zugangscode für die Desktop-Datei“):<input class="in2" id="bsExtCode" type="text" autocomplete="off" spellcheck="false" placeholder="BTK1.…"></label><div class="row"><button class="btn primary" id="bsExtSave" type="button">Verbindung speichern</button>${ext ? '<button class="btn ghost" id="bsExtDel" type="button">Verbindung entfernen</button>' : ''}</div><p class="muted small">Der Code wird nur auf diesem PC in diesem Browser gespeichert, nicht in den Abrechnungsdaten.</p></div>` : ''}${srv && window.BT_SHIM.kalSchluessel ? `<div class="bsext"><p class="muted small" id="bsKeyInfo">🔑 Zugangscode für die Desktop-Datei (Kopie der Seite auf dem PC): Stand wird geladen …</p><div class="row"><button class="btn ghost" id="bsKey" type="button">🔑 Zugangscode erzeugen</button><button class="btn ghost" id="bsKeyDel" type="button" style="display:none">Zugangscode löschen</button></div><div id="bsKeyOut"></div></div>` : ''}${srv ? `<label class="chk bsauto"><input type="checkbox" id="bsAuto"${bsAutoAn() ? ' checked' : ''}> Automatisch abgleichen (gilt für alle Geräte)</label>${bsAutoText()}` : ''}${last}</div>`;
+  }
+  // ---- Automatischer Abgleich (ab v2.48, Wunsch des Nutzers: „mach die Synchronisation der Bereitschaftstage am Samstag automatisch“) ----
+  // Nur eigene App (Server mit Kalender). Trägt nur neue Samstage ein bzw. ergänzt leere Zellen (wie die vorab angehakten Fälle
+  // der Vorschau) – nie überschreiben, nie entfernen. Jeder eingetragene/vorgefundene Tag wird in „einst“ als bsa_<Datum> gemerkt:
+  // löscht der Nutzer den Eintrag später, kommt er automatisch nicht wieder.
+  const BS_MERK = 'bsa_', BS_AUTO_MS = 3 * 3600e3, bsAutoSt = { laeuft: false, geplant: false };
+  const bsAutoMoeglich = () => !!(window.BT_SHIM && window.BT_SHIM.kalender);
+  const bsAutoAn = () => bsAutoMoeglich() && !(state.einst && state.einst.bsAuto === 'aus');
+  function bsAutoText() {
+    const z = state.ui && state.ui.bsAutoZuletzt, f = state.ui && state.ui.bsAutoFehler;
+    const zt = z ? new Date(z).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    const ohne = state.ui && state.ui.bsAutoOhne;
+    return `<p class="muted small" id="bsAutoInfo">Automatisch ab dem laufenden Abrechnungsmonat; ältere Samstage nur per Knopf. ${ohne ? 'Auf dem Server ist noch kein Kalender eingerichtet.' : zt ? `Zuletzt geprüft: ${esc(zt)}` : 'Auf diesem Gerät noch nicht geprüft.'}${f && !ohne ? ` · ⚠ ${esc(f)}` : ''}</p>`;
+  }
+  function bsSetzen(ay, mName, ref, v) {
+    const ys = state.years[ay]; ys.months = ys.months || {}; const mo = ys.months[mName] || (ys.months[mName] = {});
+    mo[ref] = { v };
+  }
+  // Beginn des laufenden Abrechnungsmonats (21. des Vormonats) – ältere Samstage nur per Knopf mit Vorschau,
+  // damit schon abgerechnete Monate nie nachträglich verändert werden (Fund der Prüfung)
+  function bsAutoAb() {
+    const t = bsBerlinTag.format(new Date()), y = +t.slice(0, 4), m = +t.slice(5, 7), d = +t.slice(8, 10);
+    if (d >= 21) return t.slice(0, 8) + '21';
+    return m === 1 ? `${y - 1}-12-21` : `${y}-${String(m - 1).padStart(2, '0')}-21`;
+  }
+  async function bsAutoLauf(sofort, testAb) {
+    if (bsAutoSt.laeuft || !bsAutoAn() || !cloud || !cloud.ready || cloud.readonly) return 'aus';
+    // nicht mitten in einer Eingabe oder bei offenem Fenster/Scanner eintragen – später erneut (Fund der Prüfung)
+    const a0 = document.activeElement, mo0 = $('#modal'), dl0 = $('#dlg');
+    if ((a0 && a0.matches && a0.matches('input, textarea, select, [contenteditable]')) || (mo0 && !mo0.classList.contains('hidden')) || (dl0 && !dl0.classList.contains('hidden')) || $('#scan.open')) { if (sofort) setTimeout(() => bsAutoLauf(true), 60e3); return 'spaeter'; }
+    const S = window.BT_SHIM.state || {};
+    // erst nach einem frischen, vollständigen Abgleich mit dem Server (nicht auf einem alten Offline-Stand eintragen)
+    if (!S.zuletztOk || Date.now() - S.zuletztOk > 120e3 || navigator.onLine === false) return 'warten';
+    const zul = Date.parse((state.ui && state.ui.bsAutoZuletzt) || '') || 0;
+    if (!sofort && Date.now() - zul < BS_AUTO_MS) return 'spaeter';
+    const ber0 = bsBereich(); if (!ber0) return 'keinjahr';
+    const ab = testAb || bsAutoAb(), ber = { von: ber0.von > ab ? ber0.von : ab, bis: ber0.bis };
+    if (ber.von > ber.bis) return 'keinjahr';
+    bsAutoSt.laeuft = true;
+    try {
+      let r;
+      try { r = await window.BT_SHIM.kalender(ber.von, ber.bis); } catch (e) { r = { ok: false, msg: (e && e.message) || 'Kalender nicht abrufbar' }; }
+      state.ui.bsAutoZuletzt = new Date().toISOString();
+      if (r && !r.ok && r.code === 'nicht_eingerichtet') { delete state.ui.bsAutoFehler; state.ui.bsAutoOhne = 1; bsAutoInfo(); return 'ohne'; } // kein Kalender eingerichtet: still
+      if (!r || !r.ok) { state.ui.bsAutoFehler = (r && r.msg) || 'Kalender nicht abrufbar.'; bsAutoInfo(); return 'fehler'; }
+      delete state.ui.bsAutoOhne;
+      delete state.ui.bsAutoFehler;
+      if (!cloud.ready || cloud.readonly || !bsAutoAn()) return 'aus';
+      const a1 = document.activeElement, mo1 = $('#modal'), dl1 = $('#dlg');
+      if ((a1 && a1.matches && a1.matches('input, textarea, select, [contenteditable]')) || (mo1 && !mo1.classList.contains('hidden')) || (dl1 && !dl1.classList.contains('hidden')) || $('#scan.open')) { state.ui.bsAutoZuletzt = null; return 'spaeter'; }
+      wbCache.clear(); if (Y()) rebuild(); // vom aktuellen Stand ausgehen
+      const merk = {}, done = {}; let n = 0;
+      for (const t of r.termine || []) {
+        if (!t || t.wd !== 6 || !/^\d{4}-\d{2}-\d{2}$/.test(t.iso || '') || t.iso < ber.von || t.iso > ber.bis) continue;
+        const key = BS_MERK + t.iso; if (state.einst && state.einst[key]) continue; // schon einmal da gewesen → nie wieder automatisch
+        const p = bsPlan(t.iso);
+        if (p.k === 'done') { merk[key] = 1; continue; }
+        if (p.k !== 'add' && p.k !== 'ergaenzen') continue; // anderer Eintrag, Jahr fehlt … → nur per Knopf
+        const w = wbOf(p.ay); if (!w) continue;
+        const leer = ref => bsLeer(w.value(p.mName, ref));
+        const c = String(w.value(p.mName, 'C' + p.r) == null ? '' : w.value(p.mName, 'C' + p.r)).trim();
+        if (!c) bsSetzen(p.ay, p.mName, 'C' + p.r, BS_TXT);
+        if (leer('B' + p.r)) bsSetzen(p.ay, p.mName, 'B' + p.r, BS_B);
+        if (leer('B' + (p.r + 1))) bsSetzen(p.ay, p.mName, 'B' + (p.r + 1), BS_E);
+        merk[key] = 1; done[p.lbl] = (done[p.lbl] || 0) + 1; n++; wbCache.clear();
+      }
+      if (!Object.keys(merk).length) { bsAutoInfo(); return 0; }
+      state.einst = Object.assign({}, state.einst || {}, merk);
+      if (n) { suchIdx = null; wbCache.clear(); if (Y()) rebuild(); }
+      save();
+      if (n) {
+        const a = document.activeElement;
+        if (a && a.classList && (a.classList.contains('in') || a.classList.contains('in2') || a.classList.contains('cein') || a.classList.contains('ulin') || (a.closest && a.closest('#mlEmpf')))) { refreshMonth(); renderSide(); }
+        else if (!$('#scan.open')) render(); else renderSide();
+        toast(`📅 ${n} Bereitschafts-Samstag${n > 1 ? 'e' : ''} automatisch eingetragen – ${Object.entries(done).map(([l, c]) => `${l}: ${c}`).join(', ')}`);
+      }
+      bsAutoInfo(); return n;
+    } finally { bsAutoSt.laeuft = false; }
+  }
+  function bsAutoInfo() { const el = $('#bsAutoInfo'); if (el) el.outerHTML = bsAutoText(); }
+  function bsAutoPlanen() {
+    if (bsAutoSt.geplant || !bsAutoMoeglich()) return;
+    bsAutoSt.geplant = true;
+    setTimeout(() => bsAutoLauf(), 8000);              // kurz nach dem Start (erster Abgleich ist dann durch)
+    setInterval(() => bsAutoLauf(), 10 * 60e3);         // prüft alle 10 min, ob 3 Std. um sind
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => bsAutoLauf(), 5000); });
   }
   const bsDialogOffen = (el, modal) => el.isConnected && !modal.classList.contains('hidden');
   function bsVerdrahten(modal) {
+    const ba = $('#bsAuto', modal);
+    if (ba) ba.onchange = () => {
+      if (cloud && (!cloud.ready || cloud.readonly)) { ba.checked = bsAutoAn(); toast('Speicher nicht verbunden – Einstellung nicht geändert.', true); return; }
+      state.einst = Object.assign({}, state.einst || {});
+      if (ba.checked) delete state.einst.bsAuto; else state.einst.bsAuto = 'aus';
+      save();
+      toast(ba.checked ? '📅 Bereitschaft wird automatisch abgeglichen.' : 'Automatischer Abgleich der Bereitschaft ist aus.');
+      if (ba.checked) bsAutoLauf(true);
+    };
     const b = $('#bsSync', modal);
     if (b) b.onclick = async () => {
       if (!canWrite()) return;
@@ -8262,7 +8359,7 @@ ${andere.length ? `<p class="muted small">Nicht übernommen (kein Samstag): ${es
       $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
       $('[data-go]', modal).onclick = () => {
         if (!canWrite()) return;
-        const done = {}; let nE = 0, nW = 0, nGeaendert = 0;
+        const done = {}, bsMerk = {}; let nE = 0, nW = 0, nGeaendert = 0;
         wbCache.clear(); if (Y()) rebuild();
         const setz = (ay, mName, ref, entry) => {
           const ys = state.years[ay]; ys.months = ys.months || {}; const mo = ys.months[mName] || (ys.months[mName] = {});
@@ -8294,7 +8391,11 @@ ${andere.length ? `<p class="muted small">Nicht übernommen (kein Samstag): ${es
           if (neu.k === 'conf' || bsLeer(w.value(neu.mName, 'B' + neu.r))) setz(neu.ay, neu.mName, 'B' + neu.r, { v: BS_B });
           if (neu.k === 'conf' || bsLeer(w.value(neu.mName, 'B' + (neu.r + 1)))) setz(neu.ay, neu.mName, 'B' + (neu.r + 1), { v: BS_E });
           done[neu.lbl] = (done[neu.lbl] || 0) + 1; nE++; wbCache.clear();
+          bsMerk[BS_MERK + p.iso] = 1;
         }
+        // auch bewusst abgewählte/vorhandene Samstage der Vorschau merken – die Automatik trägt sie dann nicht nachträglich ein
+        for (const p of plans) if (['add', 'ergaenzen', 'conf', 'done'].includes(p.k)) bsMerk[BS_MERK + p.iso] = 1;
+        if (Object.keys(bsMerk).some(k => !(state.einst && state.einst[k]))) state.einst = Object.assign({}, state.einst || {}, bsMerk);
         state.ui.bsZuletzt = new Date().toISOString();
         wbCache.clear(); if (Y()) rebuild();
         save(); modal.classList.add('hidden'); render();
@@ -10988,7 +11089,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { kmDruckLeer, bsVorschau, bsPlan, rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();
 </script>
 </body></html>

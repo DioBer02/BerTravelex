@@ -385,6 +385,39 @@ async function tippe(p, ref, text) { await p.click(`.in[data-ref="${ref}"]`); aw
   ok('Kalender: Bereitschafts-Termine vom Server', r.ok && r.termine.some((t) => t.iso === '2026-12-19' && t.wd === 6) && r.termine.some((t) => t.iso === '2026-12-18') && !r.termine.some((t) => t.iso === '2026-12-12'), JSON.stringify(r).slice(0, 200));
   r = await A.p.evaluate(async () => (await fetch('/api/kalender/bereitschaft')).status);
   ok('Kalender: ohne Zeitraum → 400', r === 400);
+  // automatischer Abgleich (ab v2.48): trägt neue Samstage ein, merkt sie (bsa_…), trägt einen gelöschten Tag nicht erneut ein
+  const bsZelle = () => A.p.evaluate(() => { const z = RKApp.bsPlan('2026-12-19'); return z.k; });
+  const bsAuto = (ab) => A.p.evaluate(async (ab) => { document.activeElement && document.activeElement.blur && document.activeElement.blur(); document.querySelector('#modal').classList.add('hidden'); await window.BT_SHIM.syncNow(); return RKApp.bsAutoLauf(true, ab); }, ab || '2026-11-21');
+  let ba = await bsAuto();
+  ok('Automatik: 19.12. eingetragen (oder schon vorher automatisch)', (await bsZelle()) === 'done' && await A.p.evaluate(() => RKApp.state.einst['bsa_2026-12-19'] === 1), String(ba) + ' ' + (await bsZelle()));
+  ok('Automatik: Freitag 18.12. nicht eingetragen', await A.p.evaluate(() => !RKApp.state.einst['bsa_2026-12-18']));
+  ok('Gerät B bekommt die automatische Bereitschaft', await bis(() => B.p.evaluate(() => { const m = RKApp.state.years['2026'].months.Dezember || {}; return Object.values(m).some((c) => c && c.v === 'Bereitschaft'); }), 40000));
+  // Nutzer löscht den Eintrag → Automatik trägt ihn nicht wieder ein
+  await A.p.evaluate(() => { const z = RKApp.bsPlan('2026-12-19'); const mo = RKApp.state.years['2026'].months[z.mName]; for (const ref of ['C' + z.r, 'B' + z.r, 'B' + (z.r + 1)]) mo[ref] = { v: null }; RKApp.rebuild(); RKApp.speichern(); });
+  ok('Gerät B sieht die Löschung', await bis(() => B.p.evaluate(() => RKApp.bsPlan('2026-12-19').k === 'add'), 40000));
+  ba = await bsAuto();
+  ok('Automatik: gelöschter Tag bleibt leer', (await bsZelle()) === 'add' && ba === 0, String(ba));
+  ok('Automatik auf Gerät B: gelöschter Tag bleibt leer', (await B.p.evaluate(async () => { document.querySelector('#modal').classList.add('hidden'); await window.BT_SHIM.syncNow(); const r = await RKApp.bsAutoLauf(true, '2026-11-21'); return RKApp.bsPlan('2026-12-19').k + '|' + r; })) === 'add|0');
+  // in der Vorschau abgewählter Samstag wird gemerkt: Merker entfernen, Vorschau öffnen, abwählen, übernehmen → Automatik trägt nicht ein
+  await A.p.evaluate(() => { delete RKApp.state.einst['bsa_2026-12-19']; });
+  await A.p.click('#btnData'); await A.p.click('#bsSync'); await A.p.waitForSelector('.bstab', { timeout: 20000 });
+  await A.p.click('.bstab input[data-iso="2026-12-19"]');
+  ok('Vorschau: nach Abwählen nichts zu ändern', await A.p.$eval('.bsim [data-go]', (b) => b.disabled));
+  await A.p.click('.bsim [data-x]');
+  await A.p.click('#btnData'); await A.p.click('#bsSync'); await A.p.waitForSelector('.bstab', { timeout: 20000 });
+  await A.p.click('.bstab input[data-iso="2026-12-19"]');
+  await A.p.evaluate(() => { const b = document.querySelector('.bsim [data-go]'); b.disabled = false; b.click(); });
+  ok('abgewählter Samstag gemerkt', await A.p.evaluate(() => RKApp.state.einst['bsa_2026-12-19'] === 1 && RKApp.bsPlan('2026-12-19').k === 'add'));
+  ba = await bsAuto();
+  ok('Automatik: abgewählter Samstag bleibt leer', (await bsZelle()) === 'add', String(ba));
+  await A.p.evaluate(() => { delete RKApp.state.einst['bsa_2026-12-19']; });
+  // ältere Samstage (vor dem laufenden Abrechnungsmonat) nie automatisch
+  ba = await bsAuto('2026-12-20');
+  ok('Automatik: Samstag vor dem laufenden Abrechnungsmonat bleibt leer', (await bsZelle()) === 'add' && !(await A.p.evaluate(() => RKApp.state.einst['bsa_2026-12-19'])), String(ba));
+  // Automatik aus: kein Abruf
+  await A.p.evaluate(() => { RKApp.state.einst.bsAuto = 'aus'; });
+  ok('Automatik aus → läuft nicht', (await bsAuto()) === 'aus');
+  await A.p.evaluate(() => { delete RKApp.state.einst.bsAuto; });
   const bsVor = await A.p.evaluate(() => RKApp.bsPlan('2026-12-19'));
   ok('19.12. ist frei', bsVor.k === 'add', JSON.stringify(bsVor));
   await A.p.click('#btnData'); await A.p.click('#bsSync'); await A.p.waitForSelector('.bstab', { timeout: 20000 });
