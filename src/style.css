@@ -1442,3 +1442,8 @@ textarea.in2.mz{width:100%}
   :root:not([data-theme=light]) .sebox .semsg.ok{background:#064e3b;color:#a7f3d0}:root:not([data-theme=light]) .sebox .semsg.no{background:#450a0a;color:#fecaca}:root:not([data-theme=light]) .sebox .semsg.lauf,:root:not([data-theme=light]) .sebox .secode{background:#312e81;color:#c7d2fe}
   :root:not([data-theme=light]) .sebox .segesetzt{color:#6ee7b7}
 }
+/* Urlaub → Google-Kalender (ab v2.49) */
+.gkbox .gkanl{margin:10px 0}.gkbox .gkanl summary{cursor:pointer;font-weight:600;font-size:13.5px}
+.gkbox .gkanl ol{margin:6px 0 4px;padding-left:20px;font-size:13.5px}.gkbox .gkanl li{margin:4px 0}
+.gkbox .gkerr{color:#b91c1c}.gkbox #gkTit{width:100%;box-sizing:border-box;margin:3px 0 6px}
+.gkbox .grp label[for=gkTit]{display:block;margin-top:8px;font-weight:600;font-size:13.5px}

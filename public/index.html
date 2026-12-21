@@ -1454,6 +1454,11 @@ textarea.in2.mz{width:100%}
   :root:not([data-theme=light]) .sebox .semsg.ok{background:#064e3b;color:#a7f3d0}:root:not([data-theme=light]) .sebox .semsg.no{background:#450a0a;color:#fecaca}:root:not([data-theme=light]) .sebox .semsg.lauf,:root:not([data-theme=light]) .sebox .secode{background:#312e81;color:#c7d2fe}
   :root:not([data-theme=light]) .sebox .segesetzt{color:#6ee7b7}
 }
+/* Urlaub → Google-Kalender (ab v2.49) */
+.gkbox .gkanl{margin:10px 0}.gkbox .gkanl summary{cursor:pointer;font-weight:600;font-size:13.5px}
+.gkbox .gkanl ol{margin:6px 0 4px;padding-left:20px;font-size:13.5px}.gkbox .gkanl li{margin:4px 0}
+.gkbox .gkerr{color:#b91c1c}.gkbox #gkTit{width:100%;box-sizing:border-box;margin:3px 0 6px}
+.gkbox .grp label[for=gkTit]{display:block;margin-top:8px;font-weight:600;font-size:13.5px}
 </style>
 <script>try{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}catch(e){}</script>
 <script>window.RK_SERVER=true</script>
@@ -4782,6 +4787,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   let suchIdx = null; // Suchindex (v2.17), wird bei jeder Datenänderung verworfen
   function save() {
     suchIdx = null;
+    if (gkSt && gkSt.verbunden) gkBald();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(persist, cloud ? 700 : 250);
   }
@@ -5545,7 +5551,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.48';
+  const APP_VERSION = 'v2.49';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -8121,7 +8127,7 @@ ${bsGruppe()}
     const last = state.ui && state.ui.bsZuletzt ? `<p class="muted small">Zuletzt abgeglichen: ${esc(new Date(state.ui.bsZuletzt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</p>` : '';
     return `<div class="grp"><div class="gl">Samstag-Bereitschaft aus dem Google-Kalender „Familie“</div>
 <p class="muted">${srv ? 'Automatisch (ab v2.48) beim Öffnen der App und danach alle 3 Stunden, dazu jederzeit per Knopf' : 'Nur auf Knopfdruck'}: Samstage mit einem Termin „Bereitschaft“ kommen in die passende Abrechnung – Reiseanlass „Bereitschaft“, Beginn 7:15, Ende 12:15. Eigene Einträge werden nicht überschrieben${srv ? '; automatisch kommen nur neue Samstage dazu – nichts wird überschrieben oder entfernt, und ein von Ihnen gelöschter Bereitschafts-Samstag wird nicht erneut eingetragen. Per Knopf sehen Sie alles vorab in einer Vorschau' : '; vor dem Eintragen sehen Sie alles in einer Vorschau'}.${srv ? '' : `<span id="bsHinweis">${lok ? (ext ? ' In dieser Datei über Ihren leoBerTravelex-Server (Zugangscode ist eingerichtet); alternativ die .ics-Datei wählen.' : ' In dieser Datei: einmal „Server-Verbindung einrichten“ mit dem Zugangscode aus der leoBerTravelex-App (dort Import/Export), oder Kalender in Google exportieren und die .ics-Datei wählen.') : mcpJa || mcpOffen ? ' In dieser Ansicht über den Google-Kalender-Konnektor Ihres Claude-Kontos (beim ersten Mal fragt claude.ai nach der Erlaubnis); alternativ die .ics-Datei wählen.' : ' In dieser Ansicht: Kalender in Google exportieren und die .ics-Datei wählen.'}</span>`}</p>
-<div class="row">${srv ? '<button class="btn" id="bsSync" type="button">📅 Mit Kalender abgleichen</button>' : lok ? `${ext ? '<button class="btn" id="bsExt" type="button">📅 Mit Kalender abgleichen</button>' : ''}<button class="btn ghost" id="bsExtSetup" type="button">🔗 ${ext ? 'Server-Verbindung ändern' : 'Server-Verbindung einrichten'}</button>` : `<button class="btn" id="bsMcp" type="button"${mcpJa ? '' : ' style="display:none"'}>📅 Mit Kalender abgleichen</button>`}<label class="btn ${srv || mcpJa || mcpOffen || ext ? 'ghost ' : ''}filebtn">⤒ Kalenderdatei (.ics) wählen<input type="file" accept=".ics,text/calendar" id="bsFile" hidden></label></div>${lok ? `<div class="bsext" id="bsExtPanel" style="display:none"><label class="bsextl">Zugangscode aus der leoBerTravelex-App (Import/Export → „Zugangscode für die Desktop-Datei“):<input class="in2" id="bsExtCode" type="text" autocomplete="off" spellcheck="false" placeholder="BTK1.…"></label><div class="row"><button class="btn primary" id="bsExtSave" type="button">Verbindung speichern</button>${ext ? '<button class="btn ghost" id="bsExtDel" type="button">Verbindung entfernen</button>' : ''}</div><p class="muted small">Der Code wird nur auf diesem PC in diesem Browser gespeichert, nicht in den Abrechnungsdaten.</p></div>` : ''}${srv && window.BT_SHIM.kalSchluessel ? `<div class="bsext"><p class="muted small" id="bsKeyInfo">🔑 Zugangscode für die Desktop-Datei (Kopie der Seite auf dem PC): Stand wird geladen …</p><div class="row"><button class="btn ghost" id="bsKey" type="button">🔑 Zugangscode erzeugen</button><button class="btn ghost" id="bsKeyDel" type="button" style="display:none">Zugangscode löschen</button></div><div id="bsKeyOut"></div></div>` : ''}${srv ? `<label class="chk bsauto"><input type="checkbox" id="bsAuto"${bsAutoAn() ? ' checked' : ''}> Automatisch abgleichen (gilt für alle Geräte)</label>${bsAutoText()}` : ''}${last}</div>`;
+<div class="row">${srv ? '<button class="btn" id="bsSync" type="button">📅 Mit Kalender abgleichen</button>' : lok ? `${ext ? '<button class="btn" id="bsExt" type="button">📅 Mit Kalender abgleichen</button>' : ''}<button class="btn ghost" id="bsExtSetup" type="button">🔗 ${ext ? 'Server-Verbindung ändern' : 'Server-Verbindung einrichten'}</button>` : `<button class="btn" id="bsMcp" type="button"${mcpJa ? '' : ' style="display:none"'}>📅 Mit Kalender abgleichen</button>`}<label class="btn ${srv || mcpJa || mcpOffen || ext ? 'ghost ' : ''}filebtn">⤒ Kalenderdatei (.ics) wählen<input type="file" accept=".ics,text/calendar" id="bsFile" hidden></label></div>${lok ? `<div class="bsext" id="bsExtPanel" style="display:none"><label class="bsextl">Zugangscode aus der leoBerTravelex-App (Import/Export → „Zugangscode für die Desktop-Datei“):<input class="in2" id="bsExtCode" type="text" autocomplete="off" spellcheck="false" placeholder="BTK1.…"></label><div class="row"><button class="btn primary" id="bsExtSave" type="button">Verbindung speichern</button>${ext ? '<button class="btn ghost" id="bsExtDel" type="button">Verbindung entfernen</button>' : ''}</div><p class="muted small">Der Code wird nur auf diesem PC in diesem Browser gespeichert, nicht in den Abrechnungsdaten.</p></div>` : ''}${srv && window.BT_SHIM.kalSchluessel ? `<div class="bsext"><p class="muted small" id="bsKeyInfo">🔑 Zugangscode für die Desktop-Datei (Kopie der Seite auf dem PC): Stand wird geladen …</p><div class="row"><button class="btn ghost" id="bsKey" type="button">🔑 Zugangscode erzeugen</button><button class="btn ghost" id="bsKeyDel" type="button" style="display:none">Zugangscode löschen</button></div><div id="bsKeyOut"></div></div>` : ''}${srv ? `<label class="chk bsauto"><input type="checkbox" id="bsAuto"${bsAutoAn() ? ' checked' : ''}> Automatisch abgleichen (gilt für alle Geräte)</label>${bsAutoText()}` : ''}${last}${srv && window.BT_SHIM.google && !window.btDesktop ? '<div class="row gkrow"><button class="btn ghost" id="gkAuf" type="button">🏖 Urlaub → Google-Kalender …</button></div>' : ''}</div>`;
   }
   // ---- Automatischer Abgleich (ab v2.48, Wunsch des Nutzers: „mach die Synchronisation der Bereitschaftstage am Samstag automatisch“) ----
   // Nur eigene App (Server mit Kalender). Trägt nur neue Samstage ein bzw. ergänzt leere Zellen (wie die vorab angehakten Fälle
@@ -8206,11 +8212,208 @@ ${bsGruppe()}
     if (bsAutoSt.geplant || !bsAutoMoeglich()) return;
     bsAutoSt.geplant = true;
     setTimeout(() => bsAutoLauf(), 8000);              // kurz nach dem Start (erster Abgleich ist dann durch)
-    setInterval(() => bsAutoLauf(), 10 * 60e3);         // prüft alle 10 min, ob 3 Std. um sind
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => bsAutoLauf(), 5000); });
+    setTimeout(() => gkLauf(), 15000);                 // Urlaub → Google-Kalender (ab v2.49)
+    setInterval(() => { bsAutoLauf(); gkLauf(); }, 10 * 60e3); // prüft alle 10 min, ob 3 bzw. 6 Std. um sind
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => { bsAutoLauf(); gkLauf(); }, 5000); });
+  }
+  // ---- Urlaub → Google-Kalender „Familie“ (ab v2.49, Wunsch des Nutzers: „Urlaubstage, welche in der Reisekostenabrechnung
+  // eingegeben werden, sollen im Google-Kalender ‚Familie‘ ebenfalls eingegeben werden“; gewählt: Google-Anmeldung, automatisch).
+  // Nur eigene App. Die App schickt die Urlaubstage (Reiseanlass „Urlaub…“) ab dem laufenden Abrechnungsmonat an den Server,
+  // der gleicht die eigenen Termine (Blöcke zusammenhängender Tage) ab: fehlende anlegen, nicht mehr vorhandene löschen.
+  // Ältere Monate und fremde Termine bleiben unangetastet. Läuft nur nach frischem Abgleich mit dem Server.
+  let gkSt = null, gkStZeit = 0, gkTimer = 0;
+  const gkLaeuft = { an: false };
+  const GK_MS = 6 * 3600e3;
+  const gkAus = () => !!(state.einst && state.einst.gkAuto === 'aus');
+  const gkTitel = () => { const t = state.einst && typeof state.einst.gkTitel === 'string' ? state.einst.gkTitel.trim() : ''; return t || 'Urlaub'; };
+  async function gkStatus(neu) {
+    const sh = window.BT_SHIM; if (!sh || !sh.google || window.btDesktop) return null;
+    if (!neu && gkSt && Date.now() - gkStZeit < 10 * 60e3) return gkSt;
+    try { gkSt = await sh.google(''); gkStZeit = Date.now(); } catch (e) { /* offline: alten Stand behalten */ }
+    return gkSt;
+  }
+  // Urlaubstage (ISO) zwischen von und bis aus allen angelegten Abrechnungsjahren; null, wenn ein Jahr nicht lesbar ist.
+  // Liegen zwischen zwei Urlaubstagen nur Wochenende/Feiertage, kommen diese dazu – ein Urlaub bleibt ein Termin (Fund der Prüfung v2.49)
+  function gkTage(von, bis) {
+    const out = [], frei = new Set();
+    for (const y of Object.keys(state.years).filter(y => /^\d{4}$/.test(y))) {
+      if (`${y}-12-20` < von || `${+y - 1}-12-21` > bis) continue;
+      const w = wbOf(y); if (!w) return null;
+      for (const mName of MONTHS) for (const r of DAY_ROWS) {
+        let d, c, h; try { d = w.value(mName, 'A' + r); c = w.value(mName, 'C' + r); h = w.value(mName, 'E' + (r + 1)); } catch (e) { return null; }
+        if (typeof d !== 'number') continue;
+        const iso = serialIso(d); if (!iso || iso < von || iso > bis) continue;
+        if (typeof h === 'string' && h.trim()) frei.add(iso); // Feiertag (Name in E r+1)
+        if (typeof c === 'string' && /^urlaub/i.test(c.trim())) out.push(iso);
+      }
+    }
+    const tage = [...new Set(out)].sort(), plus = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+    const istFrei = iso => { const wd = new Date(iso + 'T00:00:00Z').getUTCDay(); return wd === 0 || wd === 6 || frei.has(iso); };
+    const erg = [];
+    for (let i = 0; i < tage.length; i++) {
+      erg.push(tage[i]);
+      const n = tage[i + 1]; if (!n) break;
+      const luecke = []; let d = plus(tage[i], 1);
+      while (d < n && luecke.length < 6 && istFrei(d)) { luecke.push(d); d = plus(d, 1); }
+      if (d === n) erg.push(...luecke);
+    }
+    return erg;
+  }
+  function gkBald() { clearTimeout(gkTimer); gkTimer = setTimeout(() => gkLauf(), 20000); }
+  async function gkLauf(sofort, testAb) {
+    const sh = window.BT_SHIM;
+    if (!sh || !sh.google || window.btDesktop || !cloud || !cloud.ready || cloud.readonly) return 'aus';
+    if (gkLaeuft.an) return 'laeuft';
+    if (gkAus() && !sofort) return 'aus';
+    const S = sh.state || {};
+    if (!S.zuletztOk || Date.now() - S.zuletztOk > 120e3 || navigator.onLine === false) { if (sofort) return 'warten'; return 'warten'; }
+    const ber0 = bsBereich(); if (!ber0) return 'keinjahr';
+    const ab = testAb || bsAutoAb(), bis = ber0.bis; if (ab > bis) return 'keinjahr';
+    const unten = new Date(Date.parse(ab + 'T00:00:00Z') - 60 * 864e5).toISOString().slice(0, 10);
+    gkLaeuft.an = true;
+    try {
+      const st = await gkStatus(!!sofort); if (!st || !st.verbunden) return 'ohne';
+      // unmittelbar vorher mit dem Server abgleichen: ein Gerät mit altem Stand würde sonst frische Termine eines anderen Geräts
+      // löschen bzw. gelöschte wieder anlegen (Fund der Prüfung v2.49); offene eigene Änderungen müssen erst gesendet sein
+      if (sh.syncNow) { try { await sh.syncNow(); } catch (e) { return 'warten'; } }
+      if (cloud.readonly || !cloud.ready) return 'aus';
+      if (S.queue && S.queue.length) { gkBald(); return 'warten'; }
+      if (!S.zuletztOk || Date.now() - S.zuletztOk > 30e3) return 'warten';
+      wbCache.clear(); if (Y()) rebuild();
+      const tage = gkTage(unten, bis); if (!tage) return 'fehler'; // ein Jahr nicht lesbar: lieber nichts löschen
+      const titel = gkTitel(), hash = JSON.stringify([ab, bis, tage, titel, st.kalender]);
+      const zul = Date.parse((state.ui && state.ui.gkZuletzt) || '') || 0;
+      if (!sofort && hash === state.ui.gkHash && Date.now() - zul < GK_MS) return 'gleich';
+      let r; try { r = await sh.google('/urlaub', { ab, bis, tage, titel }); } catch (e) { r = { ok: false, msg: (e && e.message) || 'Google nicht erreichbar' }; }
+      state.ui.gkZuletzt = new Date().toISOString();
+      if (!r || !r.ok) {
+        state.ui.gkFehler = (r && (r.msg || r.text)) || 'Abgleich fehlgeschlagen.'; delete state.ui.gkHash;
+        if (r && (r.code === 'nicht_verbunden' || r.art === 'abgemeldet')) gkStatus(true);
+        gkInfo(); return 'fehler';
+      }
+      delete state.ui.gkFehler; state.ui.gkHash = hash;
+      if (r.neu || r.weg) toast(`🏖 Google-Kalender „${st.kalender}“: ${[r.neu ? `${r.neu} Urlaubstermin${r.neu > 1 ? 'e' : ''} eingetragen` : '', r.weg ? `${r.weg} entfernt` : ''].filter(Boolean).join(', ')}`);
+      gkInfo(); return r;
+    } finally { gkLaeuft.an = false; }
+  }
+  function gkInfoText() {
+    const z = state.ui && state.ui.gkZuletzt, f = state.ui && state.ui.gkFehler;
+    const zt = z ? new Date(z).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    return `${zt ? `Zuletzt abgeglichen: ${esc(zt)}` : 'Auf diesem Gerät noch nicht abgeglichen.'}${f ? ` · <span class="gkerr">⚠ ${esc(f)}</span>` : ''}`;
+  }
+  function gkInfo() { const el = $('#gkInfo'); if (el) el.innerHTML = gkInfoText(); }
+  // Fenster „Urlaub → Google-Kalender“
+  async function openGkal() {
+    const sh = window.BT_SHIM; if (!sh || !sh.google) { toast('Nur in der eigenen App mit Server möglich.', true); return; }
+    const modal = $('#modal');
+    if (!modal.classList.contains('hidden') && modalBusy(modal)) { toast('Bitte warten, bis der laufende Vorgang fertig ist.', true); return; }
+    modal.innerHTML = `<div class="mbox sebox gkbox" data-art="gkal"><h2>🏖 Urlaub → Google-Kalender</h2><div id="gkInhalt"><p class="muted">wird geladen …</p></div><div class="mact"><button class="btn ghost" data-x>Schließen</button></div></div>`;
+    modal.classList.remove('hidden');
+    const box = $('.gkbox', modal), inh = $('#gkInhalt', box);
+    let poll = 0, zu = false, warteNeu = null;
+    const offen = () => !zu && box.isConnected && !modal.classList.contains('hidden');
+    const wacht = new MutationObserver(() => { if (!offen()) { zu = true; clearTimeout(poll); wacht.disconnect(); } });
+    wacht.observe(modal, { attributes: true, attributeFilter: ['class'], childList: true });
+    $('[data-x]', box).onclick = () => modal.classList.add('hidden');
+    const meld = (text, art) => { const m = $('#gkMsg', box); if (m) { m.textContent = text || ''; m.className = 'semsg' + (text ? ' ' + (art || 'lauf') : ''); } };
+    const anleitung = (st) => `<details class="gkanl"${st.moeglich ? '' : ' open'}><summary>Einmalig bei Google einrichten (ca. 10 Minuten)</summary><ol>
+<li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud Console</a> mit dem Google-Konto öffnen, dem der Kalender „${esc(st.name)}“ gehört → neues Projekt anlegen (Name z. B. „leoBerTravelex“).</li>
+<li><b>APIs &amp; Dienste → Bibliothek</b> → „Google Calendar API“ → <b>Aktivieren</b>.</li>
+<li><b>Google Auth Platform</b> (bzw. „OAuth-Zustimmungsbildschirm“) → <b>Erste Schritte</b>: App-Name, eigene E-Mail, Zielgruppe <b>Extern</b> → Erstellen.</li>
+<li>Unter <b>Zielgruppe</b> auf <b>App veröffentlichen</b> („In Produktion“) – sonst läuft die Anmeldung nach 7 Tagen ab. Eine Prüfung durch Google ist nicht nötig; beim Verbinden erscheint dann „Google hat diese App nicht überprüft“ → <b>Erweitert</b> → <b>Weiter</b>.</li>
+<li><b>Clients</b> → <b>Client erstellen</b> → Anwendungstyp <b>Webanwendung</b> → bei <b>Autorisierte Weiterleitungs-URIs</b> diese Adresse eintragen:<div class="seurlz"><span class="seurl" id="gkRueck">${esc(st.rueckruf)}</span><button type="button" class="btn sm ghost" id="gkKopie">Kopieren</button></div></li>
+<li>Client-ID und Clientschlüssel (Secret) hier eintragen → <b>Speichern</b>. Danach <b>Mit Google verbinden</b>.</li></ol></details>`;
+    const zugangForm = (st) => `<div class="grp seform"><div class="gl">🔑 Google-Zugang (Client)</div>
+${st.api ? '' : '<p class="sehinw">Zum Speichern braucht der Server einmalig den Render-API-Schlüssel – siehe Stammdaten → „⚙ Server-Einstellungen“.</p>'}
+<label for="gkId">Client-ID</label><input id="gkId" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="….apps.googleusercontent.com" value="${esc(st.clientId || '')}">
+<label for="gkSec">Clientschlüssel (Secret) ${st.secretGesetzt ? '<span class="segesetzt">✓ gespeichert</span>' : ''}</label><input id="gkSec" type="password" autocomplete="new-password" placeholder="${st.secretGesetzt ? 'unverändert' : ''}">
+<div class="row"><button type="button" class="btn sm primary" id="gkZSp"${st.api ? '' : ' disabled'}>Speichern und neu starten</button>${st.moeglich ? '<button type="button" class="btn sm ghost seweg" id="gkZWeg">Zugang entfernen</button>' : ''}</div></div>`;
+    const zeichne = async (neu) => {
+      const st = await gkStatus(neu !== false);
+      if (!offen()) return;
+      if (!st) { inh.innerHTML = '<p class="sehinw">Server nicht erreichbar – bitte später erneut.</p>'; return; }
+      let lang = false;
+      if (warteNeu && st.gestartet === warteNeu.alt) {
+        if (Date.now() - warteNeu.ab < 8 * 60e3) { inh.innerHTML = '<p class="muted">Der Server startet neu … (ca. 1–3 Minuten)</p>'; poll = setTimeout(() => zeichne(), 6000); return; }
+        lang = true;
+      } else if (warteNeu && sh.syncNow) sh.syncNow().catch(() => {});
+      warteNeu = null;
+      const intro = `<p class="muted">Tage mit Reiseanlass „Urlaub“ werden automatisch als ganztägige Termine in den Google-Kalender „${esc(st.kalender || st.name)}“ eingetragen (zusammenhängende Tage als ein Termin) – ab dem laufenden Abrechnungsmonat. Wird der Urlaub hier gelöscht oder geändert, passt die App ihre Termine an. Andere Termine im Kalender werden nie verändert.</p>`;
+      if (!st.moeglich) { inh.innerHTML = intro + anleitung(st) + zugangForm(st) + '<div class="semsg" id="gkMsg" aria-live="polite"></div>'; verdrahte(st); if (lang) meld('Der Neustart dauert ungewöhnlich lange – bitte bei Render nachsehen oder später erneut öffnen.', 'no'); return; }
+      if (!st.verbunden) {
+        inh.innerHTML = intro + `<div class="grp"><div class="gl">Google-Konto</div><p>${st.abgelaufen ? '⚠ Die Google-Anmeldung ist abgelaufen oder wurde widerrufen – bitte erneut verbinden.' : st.anderer ? 'Die gespeicherte Anmeldung gehört zu einem anderen Google-Client – bitte neu verbinden.' : 'Noch nicht verbunden.'}</p><div class="row"><button type="button" class="btn primary" id="gkVerb">Mit Google verbinden</button></div><p class="muted small">Es öffnet sich die Anmeldeseite von Google. Bitte das Konto wählen, dem der Kalender „${esc(st.name)}“ gehört, und beide Erlaubnisse bestätigen.</p></div><div class="semsg" id="gkMsg" aria-live="polite"></div>` + anleitung(st) + zugangForm(st);
+        verdrahte(st); return;
+      }
+      inh.innerHTML = intro + `<div class="grp"><div class="gl">✓ Verbunden</div><p>Kalender „<b>${esc(st.kalender)}</b>“${st.seit ? ` · seit ${esc(new Date(st.seit).toLocaleDateString('de-DE'))}` : ''}</p>
+<label class="chk"><input type="checkbox" id="gkAuto"${gkAus() ? '' : ' checked'}> Urlaubstage automatisch eintragen (gilt für alle Geräte)</label>
+<label for="gkTit">Titel der Termine</label><input id="gkTit" class="in2" type="text" maxlength="80" value="${esc(gkTitel())}" placeholder="Urlaub">
+<p class="muted small" id="gkInfo">${gkInfoText()}</p>
+<div class="row"><button type="button" class="btn sm primary" id="gkJetzt">Jetzt abgleichen</button><button type="button" class="btn sm ghost seweg" id="gkTrenn">Verbindung trennen</button></div></div><div class="semsg" id="gkMsg" aria-live="polite"></div>
+<details class="gkanl"><summary>Google-Zugang ändern</summary>${zugangForm(st)}</details>`;
+      verdrahte(st);
+    };
+    const knopf = async (b, fn) => { if (!b || b.dataset.busy) return; b.dataset.busy = '1'; b.disabled = true; try { await fn(); } finally { delete b.dataset.busy; if (b.isConnected) b.disabled = false; } };
+    const verdrahte = (st) => {
+      const k = $('#gkKopie', box); if (k) k.onclick = () => { try { navigator.clipboard.writeText(st.rueckruf); meld('Adresse kopiert.', 'ok'); } catch (e) { meld('Bitte die Adresse von Hand kopieren.', 'no'); } };
+      const zs = $('#gkZSp', box); if (zs) zs.onclick = () => knopf(zs, async () => {
+        meld('Wird gespeichert …');
+        const daten = { clientId: $('#gkId', box).value.trim(), clientSecret: $('#gkSec', box).value };
+        let r = await sh.google('/zugang', daten).catch(e => ({ ok: false, text: e.message }));
+        if (!offen()) return;
+        if (!r.ok && r.ausstehend) { if (!(await askConfirm(r.text, 'Überschreiben'))) { meld('Nicht gespeichert.', 'no'); return; } r = await sh.google('/zugang', Object.assign({ ausstehendOk: true }, daten)).catch(e => ({ ok: false, text: e.message })); if (!offen()) return; }
+        if (!r.ok) { meld(r.text || 'Fehler', 'no'); return; }
+        meld(r.text, 'ok'); if (r.neustart) { warteNeu = { alt: r.gestartet, ab: Date.now() }; clearTimeout(poll); poll = setTimeout(() => zeichne(), 8000); }
+      });
+      const zw = $('#gkZWeg', box); if (zw) zw.onclick = () => knopf(zw, async () => {
+        if (!(await askConfirm('Google-Zugang (Client-ID/Secret) entfernen? Die App trägt dann keinen Urlaub mehr ein.', 'Entfernen'))) return;
+        const r = await sh.google('/zugang', { clientId: '', clientSecret: '' }).catch(e => ({ ok: false, text: e.message }));
+        if (!offen()) return; if (!r.ok) { meld(r.text, 'no'); return; }
+        meld(r.text, 'ok'); if (r.neustart) { warteNeu = { alt: r.gestartet, ab: Date.now() }; clearTimeout(poll); poll = setTimeout(() => zeichne(), 8000); }
+      });
+      const vb = $('#gkVerb', box); if (vb) vb.onclick = () => knopf(vb, async () => {
+        const fenster = window.open('', '_blank'); // noch im Klick öffnen (sonst blockiert der Browser das Fenster)
+        const r = await sh.google('/anmelden', {}).catch(e => ({ ok: false, text: e.message }));
+        if (!r.ok || !r.url) { if (fenster) fenster.close(); meld(r.text || 'Fehler', 'no'); return; }
+        if (fenster && !fenster.closed) { try { fenster.opener = null; } catch (e) {} fenster.location.href = r.url; }
+        else { meld(''); const m = $('#gkMsg', box); if (m) { m.innerHTML = `<a href="${esc(r.url)}" target="_blank" rel="noopener">Anmeldeseite von Google öffnen</a>`; m.className = 'semsg lauf'; } }
+        if (fenster && !fenster.closed) meld('Warte auf die Anmeldung bei Google …');
+        const t0 = Date.now();
+        const warte = async () => { if (!offen()) return; const s2 = await gkStatus(true); if (!offen()) return; if (s2 && s2.verbunden) { toast('✓ Mit Google-Kalender verbunden.'); state.ui.gkHash = null; zeichne(false); gkLauf(true).then(() => offen() && gkInfo()); return; } if (Date.now() - t0 < 15 * 60e3) poll = setTimeout(warte, 3000); };
+        clearTimeout(poll); poll = setTimeout(warte, 3000);
+      });
+      const au = $('#gkAuto', box); if (au) au.onchange = () => {
+        if (cloud && (!cloud.ready || cloud.readonly)) { au.checked = !gkAus(); toast('Speicher nicht verbunden – Einstellung nicht geändert.', true); return; }
+        state.einst = Object.assign({}, state.einst || {}); if (au.checked) delete state.einst.gkAuto; else state.einst.gkAuto = 'aus'; save();
+        if (au.checked) { state.ui.gkHash = null; gkBald(); }
+      };
+      const ti = $('#gkTit', box); if (ti) ti.onchange = () => {
+        const t = ti.value.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 80);
+        if (cloud && (!cloud.ready || cloud.readonly)) { ti.value = gkTitel(); return; }
+        state.einst = Object.assign({}, state.einst || {}); if (!t || t === 'Urlaub') delete state.einst.gkTitel; else state.einst.gkTitel = t; save();
+      };
+      const jt = $('#gkJetzt', box); if (jt) jt.onclick = () => knopf(jt, async () => {
+        meld('Wird abgeglichen …');
+        if (window.BT_SHIM.syncNow) await window.BT_SHIM.syncNow().catch(() => {});
+        const r = await gkLauf(true);
+        if (!offen()) return;
+        if (r && r.ok) meld(`Abgeglichen: ${r.termine} Urlaubstermin(e) ab dem laufenden Abrechnungsmonat${r.neu ? `, ${r.neu} neu eingetragen` : ''}${r.weg ? `, ${r.weg} entfernt` : ''}.`, 'ok');
+        else if (r === 'keinjahr') meld('Für den laufenden Abrechnungsmonat ist noch kein Jahr angelegt.', 'no');
+        else if (r === 'laeuft') meld('Ein Abgleich läuft gerade schon – bitte gleich erneut.', 'no');
+        else if (r === 'warten' || r === 'aus') meld('Gerade keine Verbindung zum Server (oder Änderungen werden noch gesendet) – bitte gleich erneut.', 'no');
+        else meld((state.ui && state.ui.gkFehler) || 'Abgleich fehlgeschlagen.', 'no');
+      });
+      const tr = $('#gkTrenn', box); if (tr) tr.onclick = () => knopf(tr, async () => {
+        if (!(await askConfirm('Verbindung zu Google trennen? Bereits eingetragene Termine bleiben im Kalender.', 'Trennen'))) return;
+        const r = await sh.google('/trennen', {}).catch(e => ({ ok: false, text: e.message }));
+        if (!offen()) return; if (!r.ok) { meld(r.text, 'no'); return; }
+        delete state.ui.gkHash; toast(r.text); zeichne();
+      });
+    };
+    zeichne();
   }
   const bsDialogOffen = (el, modal) => el.isConnected && !modal.classList.contains('hidden');
   function bsVerdrahten(modal) {
+    const gka = $('#gkAuf', modal); if (gka) gka.onclick = () => openGkal();
     const ba = $('#bsAuto', modal);
     if (ba) ba.onchange = () => {
       if (cloud && (!cloud.ready || cloud.readonly)) { ba.checked = bsAutoAn(); toast('Speicher nicht verbunden – Einstellung nicht geändert.', true); return; }
@@ -10882,28 +11085,31 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   const txtMm = (t, sz, b) => { let w = 0; for (const ch of String(t)) w += R.linW(ch, { name: 'Arial', sz, b: !!b }); return w / MM; };
   function belegKopf(it, part, parts) {
     const r = it.r, c = rCat(r), N = t => R.normText(t);
-    const nr = N(`Nr. ${r.nr}`), kat = N(c.short || c.label), dat = N(r.date ? `· ${isoDe(r.date)}` : ''), betr = r.amt ? N(euro(r.amt)) : '';
+    const nr = N(`Nr. ${r.nr}`), kat = N(c.short || c.label), dat = N(r.date ? isoDe(r.date) : ''), betr = r.amt ? N(euro(r.amt)) : '';
     const rechts = N([it.seiten > 1 ? `Seite ${it.seite}/${it.seiten}` : '', parts > 1 ? `Teil ${part + 1}/${parts}` : ''].filter(Boolean).join(' · '));
-    const wNr = txtMm(nr, BK.fNr, true) + 2.4, wKat = txtMm(kat, BK.fKat, true), wDat = dat ? txtMm(dat, BK.fKat) + 1 : 0, wBetr = betr ? txtMm(betr, BK.fBetr, true) : 0, wRe = rechts ? txtMm(rechts, BK.fKlein) : 0;
-    const zeile1 = BK.pad + wNr + 1.8 + wKat + wDat + (betr ? 5 + wBetr : 0) + BK.pad;
+    // ab v2.47.2 (Wunsch des Nutzers): links Spalte „Nr.“-Kästchen, darunter das Datum (schwarz); daneben „Rubrik: …“ und darunter „Bemerkung: …“
+    const wNr = txtMm(nr, BK.fNr, true) + 2.4, wKat = txtMm(kat, BK.fKat, true), wDat = dat ? txtMm(dat, BK.fKlein) : 0, wBetr = betr ? txtMm(betr, BK.fBetr, true) : 0, wRe = rechts ? txtMm(rechts, BK.fKlein) : 0;
+    const labR = N('Rubrik:'), lab = N('Bemerkung:'), wLab = Math.max(txtMm(labR, BK.fKlein, true), txtMm(lab, BK.fKlein, true)) + 1.2;
+    const einzug = Math.max(wNr, wDat) + 2.4;
+    const zeile1 = BK.pad + einzug + wLab + wKat + (betr ? 5 + wBetr : 0) + BK.pad;
     // Bemerkung umbrechen: Breite = Belegbreite bzw. Kopf, mind. 50 mm, abzüglich „Seite …“ rechts daneben
-    // ab v2.47.1: Bemerkung bündig unter der Kategorie, davor fett „Bemerkung:“, Folgezeilen hängend eingerückt
-    const einzug = wNr + 1.8, lab = N('Bemerkung:'), wLab = txtMm(lab, BK.fKlein, true) + 1;
+    // ab v2.47.1: Bemerkung bündig unter der Rubrik, davor fett „Bemerkung:“, Folgezeilen hängend eingerückt
     const breit = Math.min(190, Math.max(50, (it.mm && +it.mm[0]) || 0, zeile1)) - 2 * BK.pad - einzug - wLab - (wRe ? wRe + 4 : 0);
     const bem = bemZeilen(it, breit);
-    const n2 = Math.max(bem.length, rechts ? 1 : 0);
+    const n2 = Math.max(bem.length, rechts || dat ? 1 : 0);
     const h = BK.top + BK.badgeH + (n2 ? 0.9 + n2 * BK.zeile : 0) + BK.top;
-    const zeile2 = n2 ? BK.pad + (bem.length ? einzug + wLab : 0) + Math.max(0, ...bem.map(t => txtMm(t, BK.fKlein))) + (wRe ? 4 + wRe : 0) + BK.pad : 0;
+    const zeile2 = n2 ? BK.pad + (bem.length ? einzug + wLab : wDat) + Math.max(0, ...bem.map(t => txtMm(t, BK.fKlein))) + (wRe ? 4 + wRe : 0) + BK.pad : 0;
     // zeichnen ab (x, y), Spaltenbreite cw
     const zeichne = (x, y, cw) => {
       const fills = [{ x, y, w: cw, h, color: BK.grund, r: 1.2 }, { x: x + BK.pad, y: y + BK.top, w: wNr, h: BK.badgeH, color: BK.nrGrund, r: 0.7 }];
       const mitte = y + BK.top + BK.badgeH / 2, texte = [];
       texte.push({ x: x + BK.pad + 1.2, y: mitte + BK.fNr * 0.125, t: nr, sz: BK.fNr, b: true, col: '#ffffff' });
-      const xk = x + BK.pad + wNr + 1.8;
-      texte.push({ x: xk, y: mitte + BK.fKat * 0.125, t: kat, sz: BK.fKat, b: true, col: BK.dunkel });
-      if (dat) texte.push({ x: xk + wKat + 1, y: mitte + BK.fKat * 0.125, t: dat, sz: BK.fKat, col: BK.grau });
+      const xk = x + BK.pad + einzug;
+      texte.push({ x: xk, y: mitte + BK.fKat * 0.125, t: labR, sz: BK.fKlein, b: true, col: BK.dunkel });
+      texte.push({ x: xk + wLab, y: mitte + BK.fKat * 0.125, t: kat, sz: BK.fKat, b: true, col: BK.dunkel });
       if (betr) texte.push({ x: x + cw - BK.pad - wBetr, y: mitte + BK.fBetr * 0.125, t: betr, sz: BK.fBetr, b: true, col: BK.dunkel });
       const y2 = y + BK.top + BK.badgeH + 0.9 + BK.zeile - 0.8;
+      if (dat) texte.push({ x: x + BK.pad, y: y2, t: dat, sz: BK.fKlein, col: BK.dunkel });
       if (bem.length) texte.push({ x: xk, y: y2, t: lab, sz: BK.fKlein, b: true, col: BK.dunkel });
       bem.forEach((t, i) => texte.push({ x: xk + wLab, y: y2 + i * BK.zeile, t, sz: BK.fKlein, col: BK.grau }));
       if (rechts) texte.push({ x: x + cw - BK.pad - wRe, y: y2, t: rechts, sz: BK.fKlein, col: BK.grau });
@@ -11089,7 +11295,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();
 </script>
 </body></html>
