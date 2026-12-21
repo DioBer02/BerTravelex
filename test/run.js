@@ -243,13 +243,20 @@ async function tippe(p, ref, text) { await p.click(`.in[data-ref="${ref}"]`); aw
   await anmelden(A.p); await A.p.click('.mbtn[data-m="Dezember"]').catch(() => {});
   const km = await bis(async () => A.p.evaluate(() => { const m = RKApp.state.years['2026'].months.Dezember || {}; const r = 5 + 2 * 24; return m['X' + r] && m['X' + r].v; }), 20000);
   ok('App trägt 115 km am 15.12. ein (X53)', km === 115, km);
+  // Tag ohne Fahrt (ab v2.45): Tacho Anfang und Ende stehen trotzdem drin (05.10. = Blatt Oktober, Zeile 33; eigener Monat,
+  // damit der Teststand die Dezember-Prüfungen nicht berührt)
+  await A.p.evaluate(async () => { const db = await window.claude.use('db'); const c = db.collection('data/users/owner'); const at = new Date().toISOString(); const d = { '05': { s: { km: 50000, at, src: 'renault' } }, '06': { s: { km: 50000, at, src: 'renault' } } }; try { await c.doc('odo-2026-10').update({ d }); } catch (e) { await c.doc('odo-2026-10').set({ v: 1, d }); } });
+  await A.p.reload(); await A.p.waitForSelector('#app');
+  const leer = await bis(async () => A.p.evaluate(() => { const m = RKApp.state.years['2026'].months.Oktober || {}; return m.W33 && m.W34 && m.W33.src === 'odo' && m.W34.src === 'odo' ? { a: m.W33.v, e: m.W34.v, x: m.X33, w35: m.W35 || null, x35: m.X35 || null } : null; }), 15000);
+  ok('nur ein Stand bekannt (06.10., Folgetag fehlt): Tag bleibt leer', leer && !leer.w35 && !leer.x35, leer);
+  ok('Tag ohne Fahrt: Tacho Anfang und Ende eingetragen, 0 km', leer && leer.a === 50000 && leer.e === 50000 && (!leer.x || leer.x.v === 0), leer || await A.p.evaluate(() => JSON.stringify({ m: RKApp.state.years['2026'].months.Oktober, odo: (RKApp.state.odo || {})['2026-10'] })));
   // heute (echtes Datum des Geräts): Tacho Anfang steht schon drin, bevor gefahren wurde
   const heuteIso = await A.p.evaluate(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
-  if (heuteIso.startsWith('2026-')) {
+  if (heuteIso.startsWith('2026-') && heuteIso < '2026-12-21') { // ab 21.12. gehört heute zum Abrechnungsjahr 2027 (im Test nicht angelegt)
     await A.p.evaluate(async (iso) => { const db = await window.claude.use('db'); const c = db.collection('data/users/owner'); const id = 'odo-' + iso.slice(0, 7); const d = { [iso.slice(8, 10)]: { s: { km: 40000, at: new Date().toISOString(), src: 'renault', vorl: false } } }; try { await c.doc(id).update({ d }); } catch (e) { await c.doc(id).set({ v: 1, d }); } }, heuteIso);
     await A.p.reload(); await A.p.waitForSelector('#app');
     const h = await bis(async () => A.p.evaluate(() => { for (const m of Object.values(RKApp.state.years['2026'].months || {})) for (const [k, v] of Object.entries(m)) if (/^W\d+$/.test(k) && v && v.src === 'odo' && v.v === 40000) return k; return null; }), 15000);
-    ok('heute: Tacho Anfang steht schon vor der ersten Fahrt drin', !!h, h);
+    ok('heute: Tacho Anfang steht schon vor der ersten Fahrt drin', !!h, h || await A.p.evaluate((iso) => JSON.stringify({ odo: (RKApp.state.odo || {})[iso.slice(0, 7)], info: RKApp.odoInfo, d: Object.fromEntries(Object.entries(RKApp.state.years['2026'].months.Dezember || {}).filter(([k]) => /^[WX](5\d|6\d)$/.test(k))) }), heuteIso));
     // wieder entfernen (sonst stört der Teststand die folgenden Tage, wenn heute zufällig einer davon ist)
     await A.p.evaluate(async (iso) => { const db = await window.claude.use('db'); await db.collection('data/users/owner').doc('odo-' + iso.slice(0, 7)).update({ d: { [iso.slice(8, 10)]: { s: null } } }); }, heuteIso);
     await bis(() => { const d = dbDatei('odo'), doc = d && d['odo-' + heuteIso.slice(0, 7)], t = doc && doc.d && doc.d[heuteIso.slice(8, 10)]; return !t || !t.s; }, 10000);
