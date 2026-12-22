@@ -384,6 +384,39 @@
       }
     }
 
+    // opts.vermerk (ab v2.53.8, Wunsch des Nutzers: Vermerk zu den offenen Zeiten am Reiseweg, „es muss halt alles in die Zeile passen“):
+    // [{ r, c, texte: [lang, …, kurz] }] – kleiner kursiver Zusatz rechts in der Zelle; gewählt wird der längste Text in der größten Schrift,
+    // der neben dem vorhandenen Text frei Platz hat, sonst bleibt der Vermerk weg (nie über dem Text, nie über den Zellrand)
+    // vm.orte: weitere Plätze [[r, c], …], falls er am ersten nicht passt (z. B. zweite Zeile des Tages bei langem Reiseweg)
+    const vermerke = []; for (const vm of (opts.vermerk || [])) for (const [r0, c0] of [[vm.r, vm.c], ...(vm.orte || [])]) vermerke.push(Object.assign({}, vm, { r: r0, c: c0, gruppe: vm }));
+    const vmFertig = new Set();
+    for (const vm of vermerke) {
+      if (vmFertig.has(vm.gruppe)) continue;
+      const mo = layout.mergeOf[vm.r + ',' + vm.c]; const r = mo ? mo.r1 : vm.r, c = mo ? mo.c1 : vm.c;
+      if (!inPage(c) || layout.rowH[r] === 0) continue;
+      const ref = E.refName(r, c), st = layout.styleOf(ref), rc = rectOf(r, c);
+      const v = leer(ref) ? null : wb.value(sheet, ref);
+      let belegt = 0, ha = st.align.h;
+      if (v !== null && v !== undefined && v !== '' && v !== 0) {
+        belegt = measure(normText(typeof v === 'string' ? v : E.formatValue(v, st.fmt).text), qfont(st.font));
+        if (!ha || ha === 'general') ha = typeof v === 'number' ? 'right' : 'left';
+      }
+      const LUECKE = 6; // pt Abstand zum vorhandenen Text
+      const frei = !belegt ? rc.w - 2 * PAD : ha === 'center' || ha === 'centerContinuous' ? (rc.w - belegt) / 2 - PAD - LUECKE : ha === 'right' ? 0 : rc.w - 2 * PAD - belegt - LUECKE;
+      if (frei <= 0) continue;
+      const bsz = st.font.sz || 10, texte = vm.texte || [];
+      const proben = [...texte.flatMap(t => [bsz - 2, bsz - 3].map(sz => [t, sz])), ...texte.flatMap(t => [bsz - 4, 5.5].map(sz => [t, sz]))];
+      let wahl = null;
+      for (const [t, sz] of proben) {
+        const f = qfont(Object.assign({}, st.font, { sz: Math.max(5.5, sz), i: true, b: false, u: false, color: '#000000' }));
+        if (measure(normText(t), f) <= frei) { wahl = { t, f }; break; }
+      }
+      if (!wahl) continue;
+      vmFertig.add(vm.gruppe);
+      dl.texts.push({ ref, rich: false, wrap: false, ha: 'right', va: st.align.v || 'bottom', font: wahl.f, runs: [{ t: normText(wahl.t), f: wahl.f }],
+        y: rc.y, h: rc.h, cx: rc.x, cw: rc.w, x: rc.x, w: rc.w, rowMaxSz: rowMax[rc.r2], merged: !!layout.mergeTL[ref], vermerk: true });
+    }
+
     // Rahmenlinien: mittig auf der Gitterlinie; Linienenden reichen nur so weit über den Gitterpunkt,
     // wie die dort querende Linie breit ist (wie im Excel-Druck, freie Enden enden am Gitterpunkt)
     const sideOf = (r, c, side) => (r < 1 || r > NROWS) ? null : layout.styleOf(E.refName(r, c)).border[side];

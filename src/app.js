@@ -2093,7 +2093,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const m = state.ui.month; const body = $('#tabbody');
     const sig = sigSrc();
     body.innerHTML = `<div class="prevbar"><span>Exakte Druckausgabe (A4, 100 %). Klick auf eine Zelle bearbeitet sie direkt – wie in Excel.</span></div>
-<div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${protDruckAn() ? (pvProt = protSeiten(m)).map(pg => protPageHtml(pg, true)).join('') : ''}<div class="pvbel" hidden></div></div>`;
+<div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig, leer: kmDruckLeer(m), vermerk: protVermerk(m, 0) })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${protDruckAn() ? (pvProt = protSeiten(m)).map(pg => protPageHtml(pg, true)).join('') : ''}<div class="pvbel" hidden></div></div>`;
     fitPreview();
     const pk = $('#pvKm'); if (pk) pk.onchange = e => { kmFreiSetzen(e.target.checked); renderPreview(); }; // Schalter im Monatskopf (ab v2.28.1)
     const pp = $('#pvP'); if (pp) pp.onchange = e => { protDruckSetzen(e.target.checked); renderPreview(); };
@@ -3017,7 +3017,7 @@ ${MLED_HTML('ml')}</div>
   function pdfName(months) { const t = monTeil(months, true); return `RK-${t ? t + '-' : ''}${state.current}.pdf`; }
   async function makePdf(months, pages, withReceipts) {
     const sig = sigSrc();
-    const dls = []; for (const m of months) for (const p of pages) dls.push(R.buildPage(layout, wb, m, p, { signature: sig, leer: kmDruckLeer(m) }));
+    const dls = []; for (const m of months) for (const p of pages) dls.push(R.buildPage(layout, wb, m, p, { signature: sig, leer: kmDruckLeer(m), vermerk: protVermerk(m, p) }));
     if (protDruckAn()) for (const m of months) for (const pg of protSeiten(m)) dls.push(protPageDl(pg)); // Tagesprotokoll (ab v2.53, Haken wie beim Tacho)
     if (withReceipts) {
       const items = await receiptItems(months);
@@ -3053,7 +3053,7 @@ ${MLED_HTML('ml')}</div>
   async function doPrint(months, pages, withReceipts) {
     suchZu(); ddClose(); // offene Jahres-/Monatsauswahl nicht mitdrucken
     const root = $('#print-root'); const sig = sigSrc();
-    let h = months.map(m => pages.map(p => R.renderPage(layout, wb, m, p, { signature: sig, leer: kmDruckLeer(m) })).join('')).join('');
+    let h = months.map(m => pages.map(p => R.renderPage(layout, wb, m, p, { signature: sig, leer: kmDruckLeer(m), vermerk: protVermerk(m, p) })).join('')).join('');
     if (protDruckAn()) h += months.map(m => protSeiten(m).map(pg => protPageHtml(pg)).join('')).join('');
     if (withReceipts) {
       const items = await receiptItems(months); const cnt = months.reduce((n, m) => n + monthReceipts(state.current, m).reduce((k, r) => k + bildZahl(r), 0), 0);
@@ -3089,7 +3089,7 @@ ${MLED_HTML('ml')}</div>
       const items = Y() ? belegSeiten(monthReceipts(state.current, m), id => imgCache.get(id) || null) : [];
       const soll = Y() ? monthReceipts(state.current, m).reduce((n, r) => n + bildZahl(r), 0) : 0;
       druckFehlt = soll - items.length; if (druckFehlt > 0) receiptItems([m]).catch(() => {}); // fürs nächste Mal nachladen
-      root.innerHTML = [0, 1].map(p => R.renderPage(layout, wb, m, p, { signature: sigSrc(), leer: kmDruckLeer(m) })).join('') + (protDruckAn() ? protSeiten(m).map(pg => protPageHtml(pg)).join('') : '') + planReceiptPages(items).map(receiptPageHtml).join('');
+      root.innerHTML = [0, 1].map(p => R.renderPage(layout, wb, m, p, { signature: sigSrc(), leer: kmDruckLeer(m), vermerk: protVermerk(m, p) })).join('') + (protDruckAn() ? protSeiten(m).map(pg => protPageHtml(pg)).join('') : '') + planReceiptPages(items).map(receiptPageHtml).join('');
     }
   });
   window.addEventListener('afterprint', () => {
@@ -6697,6 +6697,18 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   function monatIsos(m) { const out = []; if (!wb || !m) return out; for (const r of DAY_ROWS) { const d = val(m, 'A' + r); if (typeof d === 'number') out.push({ r, iso: serialIso(d) }); } return out; }
   const protMonat = m => monatIsos(m).flatMap(x => protTag(x.iso));
   const protDruckListe = m => protMonat(m).filter(e => !e.i);
+  // v2.53.8 (Wunsch des Nutzers): Vermerk am Reiseweg (Seite 1, Spalte C der Tageszeile), nur wenn die offenen Zeiten mitgedruckt werden;
+  // Einträge mit 🔒 zählen nicht. render.js wählt den längsten Text, der in die Zeile passt.
+  function protVermerk(m, p) {
+    if (p !== 0 || !protDruckAn()) return null;
+    const out = [];
+    for (const x of monatIsos(m)) {
+      const l = protTag(x.iso).filter(e => !e.i); if (!l.length) continue;
+      const s = l.reduce((n, e) => n + (protDauer(e) || 0), 0), z = s ? ` ${protHM(s)} Std.` : '';
+      out.push({ r: x.r, c: 3, orte: [[x.r + 1, 3]], texte: [`Offene Zeiten${z} (s. Anlage)`, `Offene Zeiten${z}`, s ? `Off. Zeiten ${protHM(s)}` : 'Off. Zeiten'] });
+    }
+    return out;
+  }
   function protZahlText(ms) {
     const l = ms.flatMap(protDruckListe); if (!l.length) return '– keine Einträge in den gewählten Monaten';
     const s = l.reduce((n, e) => n + (protDauer(e) || 0), 0);
