@@ -5611,7 +5611,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       const S = window.RKScan;
       try {
         const w = S.rotateCanvas(scaleFor(scan.warped, 240), scan.rot);
-        $$('#scFilt [data-f]').forEach(b => { const img = $('img', b); if (img) img.src = S.enhance(w, b.dataset.f).toDataURL('image/jpeg', 0.7); });
+        const ca = {}; // eine Beleuchtungskarte für alle Vorschauen
+        $$('#scFilt [data-f]').forEach(b => { const img = $('img', b); if (img) img.src = S.enhance(w, b.dataset.f, ca).toDataURL('image/jpeg', 0.7); });
       } catch (e) { /* nur Vorschau */ }
     }, 40);
   }
