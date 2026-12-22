@@ -289,11 +289,26 @@
     // in Originalkoordinaten (etwas nach außen, damit der Rand nicht abgeschnitten wird)
     const cx = best.q.reduce((s, p) => s + p.x, 0) / 4, cy = best.q.reduce((s, p) => s + p.y, 0) / 4;
     let quad = best.q.map(p => ({ x: Math.max(0, Math.min(W, (p.x + (p.x - cx) * 0.004) / k)), y: Math.max(0, Math.min(H, (p.y + (p.y - cy) * 0.004) / k)) }));
-    // ab v2.54: Papierfläche (gewölbte/gefaltete Belege) – nicht im schnellen Modus der Live-Kamera (Takt bleibt gleich)
+    // ab v2.54: Papierfläche (gewölbte/gefaltete Belege) – nicht im schnellen Modus der Live-Kamera (Takt bleibt gleich) und
+    // nicht mit papier: false (Schalter „Wölbung und Falten ausgleichen“ aus → Ecken genau wie bisher)
     let papier = null, method = best.method;
-    if (!opts.fast) try { papier = papierFlaeche(cv, quad); } catch (e) { papier = null; }
+    if (!opts.fast && opts.papier !== false) try { papier = papierFlaeche(cv, quad); } catch (e) { papier = null; }
     if (!opts.fast) try { quad = refineQuad(cv, quad); } catch (e) { /* grobe Ecken behalten */ }
-    if (papier && papierBesser(quad, papier)) { quad = papier.quad; method = 'papier'; }
+    if (papier && papierBesser(quad, papier)) {
+      let nein = '';
+      // Viereck der Papierfläche beschreibt die Fläche schlecht (> 15 % daneben, z. B. eingerolltes Bon-Ende, S-Form) und das
+      // bisherige deutlich besser → bisheriges Viereck behalten (sonst schiefe, abgeschnittene Scans)
+      const sp = papier.passt(papier.quad), sa = papier.passt(quad); papier.info.passt = [+sa.toFixed(3), +sp.toFixed(3)];
+      if (sp > 0.15 && sa < 0.6 * sp) nein = 'Viereck beschreibt die Fläche schlecht';
+      // Papierfläche nur, wenn sie nicht bloß ungenauer auf denselben Rand fällt: rücken ihre Ecken beim Feinabgleich auf die
+      // geraden Kanten (refineQuad) wieder genau auf das erkannte Viereck, ist der Beleg flach und das Viereck genauer
+      // (schmaler Bon, Schlagschatten, Finger, bogenförmiger Abriss). Linien-Vierecke ausgenommen (können auf Druck liegen).
+      if (!nein && best.method !== 'linie') try {
+        const rq = refineQuad(cv, papier.quad), L = Math.min(...[0, 1, 2, 3].map(i => Math.hypot(quad[i].x - quad[(i + 1) % 4].x, quad[i].y - quad[(i + 1) % 4].y))) || 1;
+        if (rq !== papier.quad && Math.max(...[0, 1, 2, 3].map(i => Math.hypot(rq[i].x - quad[i].x, rq[i].y - quad[i].y))) < 0.006 * L) nein = 'Kanten wie erkanntes Viereck';
+      } catch (e) { /* Feinabgleich nicht möglich → Papierfläche zählt */ }
+      if (nein) papier.info.verworfen = nein; else { quad = papier.quad; method = 'papier'; }
+    }
     // minimal nach innen, damit keine Kante des Untergrunds mit in den Scan kommt
     const mx = quad.reduce((s, p) => s + p.x, 0) / 4, my = quad.reduce((s, p) => s + p.y, 0) / 4;
     quad = quad.map(p => ({ x: p.x + (mx - p.x) * 0.008, y: p.y + (my - p.y) * 0.008 }));
@@ -405,9 +420,16 @@
     const ha = Math.abs(polyArea(hull)), qq = maxAreaQuad(hull); if (!qq) return null;
     const Q = orderQuad(qq), qa = Math.abs(polyArea(Q.map(p => [p.x, p.y])));
     const info = { rand: +(rand / (2 * (w + h))).toFixed(3), convex: +(comp.n / ha).toFixed(3), fit: +(qa / ha).toFixed(3), frac: +(qa / N).toFixed(3) };
+    // Wie gut beschreibt ein Viereck (Originalkoordinaten) diese Fläche? Anteil Untergrund im Viereck + Anteil Papier außerhalb
+    const passt = Qo => {
+      const Qk = orderQuad(Qo).map(p => ({ x: p.x * k, y: p.y * k })); let bgIn = 0, inQ = 0, papOut = 0;
+      const innen = (X, Y) => { for (let e = 0; e < 4; e++) { const A = Qk[e], B = Qk[(e + 1) % 4]; if ((B.x - A.x) * (Y - A.y) - (B.y - A.y) * (X - A.x) < 0) return false; } return true; };
+      for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) { const i = y * w + xx; if (innen(xx + 0.5, y + 0.5)) { inQ++; if (!comp.mask[i]) bgIn++; } else if (comp.mask[i]) papOut++; }
+      return bgIn / Math.max(1, inQ) + papOut / Math.max(1, comp.n);
+    };
     // wie detectQuad: minimal nach innen (kein Streifen Untergrund im Scan; die Entzerrung legt die Ecken selbst auf den Rand)
     const mx = (Q[0].x + Q[1].x + Q[2].x + Q[3].x) / 4, my = (Q[0].y + Q[1].y + Q[2].y + Q[3].y) / 4;
-    return { quad: Q.map(p => ({ x: Math.max(0, Math.min(W, (p.x + (mx - p.x) * 0.008) / k)), y: Math.max(0, Math.min(H, (p.y + (my - p.y) * 0.008) / k)) })), info };
+    return { passt, quad: Q.map(p => ({ x: Math.max(0, Math.min(W, (p.x + (mx - p.x) * 0.008) / k)), y: Math.max(0, Math.min(H, (p.y + (my - p.y) * 0.008) / k)) })), info };
   }
 
   // Papierfläche statt erkanntem Viereck? Nur wenn sie deutlich anders liegt (flache Belege: Ecken wie bisher, Abstand meist
@@ -1069,8 +1091,9 @@
       let qw = q.map(p => ({ x: p.x * k, y: p.y * k })), M = null, seiten = null, roh = null;
       const fein = [0, 0, 0, 0];
       // Randsuche; danach Ecken-Feinlage: liegt eine Ecke neben dem Papier (beide Nachbarseiten springen dort), rückt sie auf
-      // den Schnitt der Randgeraden – automatisch erkannte Ecken bis 4 %, vom Nutzer gesetzte bis 1 % der kürzeren Seite.
+      // den Schnitt der Randgeraden – automatisch erkannte Ecken bis 6 % (EZ_ECK_AUTO), vom Nutzer gesetzte bis 1 % der kürzeren Seite.
       const fest = [false, false, false, false]; // Ecken, die nicht nachgeführt werden können (bleiben, wie sie sind)
+      const festNeben = [false, false, false, false]; // davon: beide Nachbarseiten springen (Ecke liegt neben dem Rand)
       for (let runde = 0; runde < 4; runde++) {
         const len = i => ezHyp(qw[i], qw[(i + 1) % 4]);
         seiten = [0, 1, 2, 3].map(i => ezSeite(qw[i], qw[(i + 1) % 4], Math.min(len((i + 1) % 4), len((i + 3) % 4))));
@@ -1080,12 +1103,14 @@
         // Nachbarseiten gleichsinnig, liegt die Ecke neben dem Rand; springt nur eine deutlich (≥ 1 %), liegt sie vor oder
         // hinter dem Papierende entlang der anderen Seite. Kleine einseitige Sprünge kommen auch von stark gekrümmten Rändern.
         const eckRef = i => Math.min(seiten[i].L, seiten[(i + 3) % 4].L);
+        const beidseits = [false, false, false, false];
         const eck = [0, 1, 2, 3].map(i => {
           if (fest[i]) return 0;
           const a = roh[i].sprung[0], b = roh[(i + 3) % 4].sprung[1], r = 100 / eckRef(i);
           const pa = Math.abs(a) > 0.7 ? a * r : 0, pb = Math.abs(b) > 0.7 ? b * r : 0;
           const beide = Math.sign(pa) === Math.sign(pb) ? Math.sign(pa) * Math.min(Math.abs(pa), Math.abs(pb)) : 0, einzeln = Math.abs(pa) > Math.abs(pb) ? pa : pb;
-          return Math.abs(beide) > EZ_ECK_TOL ? beide : Math.abs(einzeln) >= EZ_ECK_EINZELN ? einzeln : 0;
+          if (Math.abs(beide) > EZ_ECK_TOL) { beidseits[i] = true; return beide; }
+          return Math.abs(einzeln) >= EZ_ECK_EINZELN ? einzeln : 0;
         });
         if (runde === 0) info.ecksprung = eck.map(v => +v.toFixed(2));
         if (!eck.some(v => Math.abs(v) > EZ_ECK_MAX)) break;
@@ -1098,7 +1123,7 @@
           const den = L1.dx * L2.dy - L1.dy * L2.dx, t = Math.abs(den) < 0.2 ? NaN : ((L2.px - L1.px) * L2.dy - (L2.py - L1.py) * L2.dx) / den;
           const P = { x: L1.px + L1.dx * t, y: L1.py + L1.dy * t }, qi = q[i];
           const dd = ezHyp(P, { x: qi.x * k, y: qi.y * k }) / eckRef(i) * 100; // Abstand zur ursprünglichen Ecke
-          if (!(dd <= (frei[i] ? EZ_ECK_AUTO : EZ_ECK_NUTZER))) { fest[i] = true; neu[i] = { x: qi.x * k, y: qi.y * k }; fein[i] = 0; continue; }
+          if (!(dd <= (frei[i] ? EZ_ECK_AUTO : EZ_ECK_NUTZER))) { fest[i] = true; festNeben[i] = beidseits[i]; neu[i] = { x: qi.x * k, y: qi.y * k }; fein[i] = 0; continue; }
           neu[i] = P; fein[i] = +dd.toFixed(2);
         }
         qw = neu;
@@ -1113,10 +1138,30 @@
         if (r.anteil < 0.45) o = o.map(() => 0); // Seite nicht sicher gefunden → gerade
         let P = []; for (let j = 0; j < o.length; j++) { const p = ezStelle(Sg, j - 1, o[j]); P.push({ x: p.x / k, y: p.y / k }); }
         let dv = ezAbweichung(P);
+        // Seite liegt am oder jenseits des Bildrands (Beleg ragt hinaus, Ecke an den Rand geklemmt): dort ist der gefundene
+        // „Rand“ der Bildrand – keine Aussage über die Wölbung → gerade
+        const bm = 0.01 * Math.max(W, H); let amRand = 0;
+        for (let j = 0; j < P.length; j++) { const p = P[j], s = ezStelle(Sg, j - 1, 0), sx = s.x / k, sy = s.y / k; if (p.x < bm || p.y < bm || p.x > W - bm || p.y > H - bm || sx < bm || sy < bm || sx > W - bm || sy > H - bm) amRand++; }
+        if (amRand > 0.3 * P.length) { (info.bildrand = info.bildrand || []).push(si); dv = 0; }
         if (dv * Sg.L < 1.0 || dv < 0.004) { P = P.map((p, j) => { const s = ezStelle(Sg, j - 1, 0); return { x: s.x / k, y: s.y / k }; }); dv = 0; }
         kurven.push(P); abw.push(+dv.toFixed(4));
       }
       info.abw = abw; info.sicher = roh.map(r => +r.anteil.toFixed(2));
+      // Liegt eine feste Ecke neben dem Rand, biegt die an sie gebundene Randkurve nur scheinbar (Rand flach, Ecke daneben):
+      // dann zählt, ob der Rand selbst gerade ist – Ausgleichsgerade durch die sicheren Stellen, 95-%-Wert der Reste
+      if (festNeben.some(Boolean) && Math.max(...abw) > 0) {
+        const eigen = roh.map((r, si) => {
+          const L = seiten[si].L; let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0; const xs = [], ys = [];
+          if (r.anteil < 0.45) return 0;
+          for (let j = 0; j < EZ_ST; j++) if (r.sicher[j]) { const x = (j + 1) / (EZ_ST + 1) * L; xs.push(x); ys.push(r.off[j]); n++; sx += x; sy += r.off[j]; sxx += x * x; sxy += x * r.off[j]; }
+          const den = n * sxx - sx * sx; if (n < 8 || !den) return 1;
+          const b = (n * sxy - sx * sy) / den, a = (sy - b * sx) / n;
+          const res = xs.map((x, t) => Math.abs(ys[t] - a - b * x)).sort((u, v) => u - v), r95 = res[Math.floor(0.95 * (res.length - 1))];
+          return r95 < 1.5 || r95 / L < 0.008 ? 0 : +(r95 / L).toFixed(4);
+        });
+        info.abw_eigen = eigen;
+        if (Math.max(...eigen) === 0) return rueck('flach', 'Ränder gerade (Ecke neben dem Rand)');
+      }
       if (Math.max(...abw) === 0) return rueck('flach', 'Ränder gerade');
       // Leitkurven: oben TL→TR, rechts TR→BR, unten BL→BR, links TL→BL
       const kT = kurven[0], kR = kurven[1], kB = kurven[2].slice().reverse(), kL = kurven[3].slice().reverse();
@@ -1158,6 +1203,11 @@
         info.zeilen = [+zW[ri].krumm.toFixed(3), +zM[ri].krumm.toFixed(3)];
         if (zM[ri].krumm > 1.5 * zW[ri].krumm + 0.3) return rueck('rueckfall', 'Zeilen krummer als ohne Ausgleich');
       }
+      // Nur eine Leitkurve gekrümmt, die gegenüberliegende exakt gerade, und die gekrümmte ist die kurze Seite des Belegs:
+      // typisch für einen flachen Beleg mit bogenförmigem Abriss (Bon) – nur annehmen, wenn die Zeilen deutlich gerader werden
+      const vO = info.zylinder.o === 'v', leit = vO ? [abw[0], abw[2]] : [abw[1], abw[3]];
+      const lLeit = vO ? seiten[0].L + seiten[2].L : seiten[1].L + seiten[3].L, lErz = vO ? seiten[1].L + seiten[3].L : seiten[0].L + seiten[2].L;
+      if (Math.min(leit[0], leit[1]) === 0 && lLeit < lErz && !(zW[ri] && zM[ri] && zM[ri].krumm <= 0.75 * zW[ri].krumm)) return rueck('rueckfall', 'nur der kurze Rand gekrümmt');
       A = null; // Arbeitsbild freigeben (Speicher) vor der Abtastung in voller Größe
       // Ausgabegröße wie warp: Bogenlängen der Ränder, Seitenverhältnis aus dem Modell
       const nW = (ezBogen(kT).pop() + ezBogen(kB).pop()) / 2, nH = (ezBogen(kL).pop() + ezBogen(kR).pop()) / 2;

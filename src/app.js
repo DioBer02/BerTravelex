@@ -4754,12 +4754,15 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const S = window.RKScan;
     const src = await S.loadImageFile(file);
     await new Promise(r => setTimeout(r, 20));
-    const det = S.detectQuad(src);
-    return { src, datei: file, wh: [src.width, src.height], quad: det.quad, auto: det.auto };
+    const det = S.detectQuad(src, { papier: flachAn() });
+    return { src, datei: file, wh: [src.width, src.height], quad: det.quad, auto: det.auto, papier: det.method === 'papier' };
   }
   // automatisch erkannte Ecken merken (ab v2.54): nur diese darf die Entzerrung weiter auf den Papierrand rücken – vom Nutzer
   // im Zuschnitt verschobene Ecken haben Vorrang (nur kleiner Umkreis)
-  const autoEcken = p => p && p.auto && p.quad && !p.pdf && p.wh ? { q: p.quad.map(t => ({ x: t.x, y: t.y })), wh: p.wh.slice() } : null;
+  // papier: Ecken stammen aus der Papierfläche (nur mit Schalter an) – beim Ausschalten neu erkennen
+  const autoEcken = (p, papier) => p && p.auto && p.quad && !p.pdf && p.wh ? { q: p.quad.map(t => ({ x: t.x, y: t.y })), wh: p.wh.slice(), papier: !!(papier === undefined ? p.papier : papier) } : null;
+  // alle Ecken noch dort, wo die Erkennung sie hingesetzt hat (0,4 % der Diagonale)?
+  const eckenFrei = (p, q, w, h) => { if (!(p.quadAuto && p.quadAuto.q)) return [false, false, false, false]; const kx = w / p.quadAuto.wh[0], ky = h / p.quadAuto.wh[1], tol = 0.004 * Math.hypot(w, h); return q.map(t => p.quadAuto.q.some(a => Math.hypot(a.x * kx - t.x, a.y * ky - t.y) <= tol)); };
   // Seiten halten nur die Datei (JPEG/Foto); das große Arbeitsbild gibt es nur während des Zuschnitts (iPhone: wenig Grafikspeicher)
   // PDF-Seiten (ab v2.46) kommen schon „entzerrt“ (warped = gerenderte Seite) und gehen am Zuschnitt vorbei direkt zum Zuordnen
   const neueSeite = p => ({ src: p.src || null, datei: p.datei || null, live: !!p.live, wh: p.wh || null, quad: p.quad, quadAuto: autoEcken(p), auto: !!p.auto, unscharf: !!p.unscharf, rot: 0, warped: p.warped || null, klar: 0, klarAus: false, flach: '', out: null, size: null, mini: null, prev: null, pdf: !!p.pdf, pdfTxt: p.pdfTxt || '', pdfMm: p.pdfMm || null });
@@ -5040,8 +5043,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     });
     const up = () => { if (drag < 0) return; drag = -1; loupe = null; start = null; pg.quad = window.RKScan.orderQuad(pg.quad); draw(); };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-    $('[data-rot]', el).onclick = () => { pg.src = window.RKScan.rotateCanvas(pg.src, 1); pg.datei = null; pg.wh = [pg.src.width, pg.src.height]; const d = window.RKScan.detectQuad(pg.src); pg.quad = d.quad; pg.auto = d.auto; pg.quadAuto = autoEcken(pg); $('#scHint').textContent = hintTxt(); layoutCv(); };
-    $('[data-auto]', el).onclick = () => { const d = window.RKScan.detectQuad(pg.src); pg.quad = d.quad; pg.auto = d.auto; pg.quadAuto = autoEcken(pg); $('#scHint').textContent = d.auto ? 'Kanten erkannt' : 'Kanten nicht sicher erkannt – Ecken bitte von Hand setzen'; draw(); };
+    $('[data-rot]', el).onclick = () => { pg.src = window.RKScan.rotateCanvas(pg.src, 1); pg.datei = null; pg.wh = [pg.src.width, pg.src.height]; const d = window.RKScan.detectQuad(pg.src, { papier: flachAn() }); pg.quad = d.quad; pg.auto = d.auto; pg.quadAuto = autoEcken(pg, d.method === 'papier'); $('#scHint').textContent = hintTxt(); layoutCv(); };
+    $('[data-auto]', el).onclick = () => { const d = window.RKScan.detectQuad(pg.src, { papier: flachAn() }); pg.quad = d.quad; pg.auto = d.auto; pg.quadAuto = autoEcken(pg, d.method === 'papier'); $('#scHint').textContent = d.auto ? 'Kanten erkannt' : 'Kanten nicht sicher erkannt – Ecken bitte von Hand setzen'; draw(); };
     $('[data-full]', el).onclick = () => { const W = pg.src.width, H = pg.src.height; pg.quad = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }]; pg.quadAuto = null; draw(); };
     $('[data-next]', el).onclick = () => {
       el.querySelector('.scanbox').insertAdjacentHTML('beforeend', '<div class="sbusy over"><div class="spin"></div><div>Beleg wird entzerrt …</div></div>');
@@ -5084,7 +5087,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   }
   // Wölbung und Falten ausgleichen (ab v2.54, Wunsch des Nutzers: „Ein Scan soll immer flach und ohne Verzerrungen sein.“):
   // RKScan.entzerren (Randkurven) statt reiner Perspektive; je Gerät abschaltbar (state.ui.scanFlach = 'aus'). Flache Belege
-  // und alles, was nicht sicher erkannt wird, kommen genau wie bisher heraus (warp). PDF-Seiten bleiben unverändert.
+  // und alles, was nicht sicher erkannt wird, kommen als warp mit den Ecken des Zuschnitts heraus (bei automatischen Ecken
+  // die Erkennung mit Papierfläche – im Mittel genauer als bisher). Aus: auch die Ecken genau wie bisher (detectQuad ohne
+  // Papierfläche, unverschobene automatische Ecken werden beim Umlegen neu erkannt). PDF-Seiten bleiben unverändert.
   // Seite merkt das Ergebnis in flach: 'zylinder' (begradigt), 'flach' (nicht nötig), 'rueckfall' (wie fotografiert), 'aus'
   const flachAn = () => state.ui.scanFlach !== 'aus';
   function entzerrenSeite(p, src, q) {
@@ -5092,11 +5097,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (p.pdf) return { cv: S.warp(src, q, warpLang()), flach: '' };
     if (!flachAn()) return { cv: S.warp(src, q, warpLang()), flach: 'aus' };
     // je Ecke: noch dort, wo die Erkennung sie hingesetzt hat? (sonst vom Nutzer gesetzt → Vorrang)
-    let frei = [false, false, false, false];
-    if (p.quadAuto && p.quadAuto.q) {
-      const kx = src.width / p.quadAuto.wh[0], ky = src.height / p.quadAuto.wh[1], tol = 0.004 * Math.hypot(src.width, src.height);
-      frei = q.map(t => p.quadAuto.q.some(a => Math.hypot(a.x * kx - t.x, a.y * ky - t.y) <= tol));
-    }
+    const frei = eckenFrei(p, q, src.width, src.height);
     try { const r = S.entzerren(src, q, warpLang(), { frei }); return { cv: r.cv, flach: r.info.art }; }
     catch (e) { console.error(e); return { cv: S.warp(src, q, warpLang()), flach: 'rueckfall' }; }
   }
@@ -5108,12 +5109,19 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (!src && p.datei) { try { src = await S.loadImageFile(p.datei); geladen = true; } catch (e) { src = null; } }
     if (!src || !p.quad) return false;
     let q = p.quad; if (p.wh && (p.wh[0] !== src.width || p.wh[1] !== src.height)) { const kx = src.width / p.wh[0], ky = src.height / p.wh[1]; q = q.map(t => ({ x: t.x * kx, y: t.y * ky })); }
+    // Ecken noch alle automatisch (nicht verschoben) und Erkennung passt nicht zum Schalter → neu erkennen (aus = Ecken wie bisher)
+    let neuQ = null;
+    if (p.auto && p.quadAuto && !!p.quadAuto.papier !== flachAn() && p.wh && p.wh[0] === src.width && p.wh[1] === src.height && eckenFrei(p, q, src.width, src.height).every(Boolean)) {
+      try { const d = S.detectQuad(src, { papier: flachAn() }); if (d.auto) { neuQ = { quad: d.quad, quadAuto: autoEcken(Object.assign({}, p, { quad: d.quad, auto: true }), d.method === 'papier') }; q = d.quad; } } catch (e) { neuQ = null; }
+    }
     const lang = Math.max(src.width, src.height);
-    let ez; try { ez = entzerrenSeite(p, src, q); } finally { if (geladen) { src.width = 0; src.height = 0; } }
+    let ez; try { ez = entzerrenSeite(neuQ ? Object.assign({}, p, { quadAuto: neuQ.quadAuto }) : p, src, q); } finally { if (geladen) { src.width = 0; src.height = 0; } }
     const k = await klaeren(ez.cv, lang, fort, abbruch), alt = { warped: p.warped, klar: p.klar, klarAus: p.klarAus, flach: p.flach, out: p.out, size: p.size, mini: p.mini };
     if (abbruch && abbruch()) { if (k.cv !== alt.warped) { k.cv.width = 0; k.cv.height = 0; } return false; }
+    const altQ = { quad: p.quad, quadAuto: p.quadAuto };
     p.warped = k.cv; p.klar = k.klar; p.klarAus = k.aus; p.flach = ez.flach;
-    try { processOut(p); } catch (e) { Object.assign(p, alt); if (k.cv !== alt.warped) { k.cv.width = 0; k.cv.height = 0; } throw e; }
+    if (neuQ) { p.quad = neuQ.quad; p.quadAuto = neuQ.quadAuto; }
+    try { processOut(p); } catch (e) { Object.assign(p, alt, altQ); if (k.cv !== alt.warped) { k.cv.width = 0; k.cv.height = 0; } throw e; }
     if (alt.warped && alt.warped !== p.warped && !(p.prev && p.prev.warped === alt.warped)) { alt.warped.width = 0; alt.warped.height = 0; }
     return true;
   }
@@ -5238,7 +5246,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         L.serie = serie;
         await new Promise(r => setTimeout(r, 30));
         if (L.closed) { frei(cv); return; }
-        const det = S.detectQuad(cv);
+        const det = S.detectQuad(cv, { papier: flachAn() });
         let unscharf = false;
         try { const mx = Math.max(0, ...L.scharf.map(s => s.v)); const sv = S.sharpness(cv, bbox(det.quad, cv.width, cv.height)); unscharf = art !== 'auto' && mx > 0 && sv < mx * 0.45; } catch (e) { unscharf = false; }
         let fp = null; try { fp = S.fingerprint(cv, det.quad); } catch (e) { fp = null; }
@@ -5246,7 +5254,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         // als JPEG ablegen statt als Rohbild (iPhone: Grafikspeicher reicht sonst nur für wenige Fotos)
         let datei = null; try { datei = await S.canvasBlob(cv, 0.92); } catch (e) { datei = null; }
         if (L.closed) { frei(cv); return; }
-        L.pages.push({ src: datei ? null : cv, datei, wh: [cv.width, cv.height], quad: det.quad, auto: det.auto, unscharf, mini, fp }); drin = !datei;
+        L.pages.push({ src: datei ? null : cv, datei, wh: [cv.width, cv.height], quad: det.quad, auto: det.auto, papier: det.method === 'papier', unscharf, mini, fp }); drin = !datei;
         if (datei) frei(cv); // Seite hält nur die JPEG-Datei
         L.entsch = { bekannt: true, foto: true }; L.folge = 0; streifen(); // der Beleg im Bild ist gerade aufgenommen – bekannt bis zu deutlicher Bewegung
       } catch (e) { console.error(e); if (!drin) frei(cv); toast('Aufnahme fehlgeschlagen.', true); }
@@ -5315,7 +5323,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         try {
           // Bild und Rahmen aus demselben Moment, Rahmen genau wie bei der Aufnahme erkannt (sonst passt der Vergleich nicht)
           const kk = Math.min(1, 1280 / Math.max(vw, vh)), fc = S.mkCanvas(vw * kk, vh * kk); fc.getContext('2d').drawImage(video, 0, 0, fc.width, fc.height);
-          const d2 = S.detectQuad(fc), fp = S.fingerprint(fc, d2.auto ? d2.quad : q.map(p => ({ x: p.x * kk, y: p.y * kk })));
+          const d2 = S.detectQuad(fc, { papier: flachAn() }), fp = S.fingerprint(fc, d2.auto ? d2.quad : q.map(p => ({ x: p.x * kk, y: p.y * kk })));
           bekannt = L.pages.some(p => p.fp && S.fpSim(fp, p.fp) >= FP_GLEICH);
         } catch (e) { console.error(e); bekannt = false; }
         L.entsch = { bekannt };
@@ -5517,8 +5525,11 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (fl) fl.onchange = () => {
         state.ui.scanFlach = fl.checked ? '' : 'aus'; save();
         const an = fl.checked, alle = [scan, ...scan.extra].filter(p => p.warped && !p.pdf);
+        // aus: Seiten mit Ecken aus der Papierfläche (noch nicht verschoben) bekommen wieder die bisherige Erkennung
+        const papierEcken = p => p.auto && p.quadAuto && p.quadAuto.papier && p.wh && eckenFrei(p, p.quad, p.wh[0], p.wh[1]).every(Boolean);
+        const neu = alle.filter(p => an ? p.flach === 'aus' : p.flach === 'zylinder' || papierEcken(p));
         if (!an) alle.forEach(p => { if (p.flach === 'flach' || p.flach === 'rueckfall') p.flach = 'aus'; });
-        return neuBerechnen(alle.filter(p => an ? p.flach === 'aus' : p.flach === 'zylinder'), 'Unschärfe wird korrigiert');
+        return neuBerechnen(neu, 'Unschärfe wird korrigiert');
       };
       klarInfo(); flachInfo();
       $$('#scPaper .chip').forEach(b => b.onclick = () => { scan.paper = b.dataset.p; scan.touched.paper = true; alleGroesse(); showOut(); });

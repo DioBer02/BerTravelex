@@ -132,6 +132,7 @@ window.__streuung = function (out, linien) {
     const oeffne = async (R) => {
       await p.evaluate(async (R) => {
         const b = window.__beleg(R, 0.18, 0.05), blob = await new Promise((r) => b.cv.toBlob(r, 'image/jpeg', 0.92));
+        window.__blob = blob;
         RKApp.openFiles([new File([blob], 'beleg.jpg', { type: 'image/jpeg' })]);
       }, R);
       await p.waitForSelector('#scCv', { timeout: 30000 });
@@ -151,8 +152,20 @@ window.__streuung = function (out, linien) {
     });
     ok('aus: während der Berechnung gesperrt (Speichern/Esc warten)', a2.waehrend.klaert && a2.waehrend.inert, a2);
     ok('aus: neu entzerrt wie bisher (warp), je Gerät gemerkt', a2.flach === 'aus' && a2.ui === 'aus' && !a2.klaert && a2.info === '' && (a2.w !== a1.w || a2.h !== a1.h), { a1, a2 });
+    // Ecken bei „aus“ genau wie bisher (Erkennung ohne Papierfläche), bei „an“ mit Papierfläche
+    const eckVergleich = () => p.evaluate(async () => {
+      const S = window.RKScan, src = await S.loadImageFile(new File([window.__blob], 'b.jpg', { type: 'image/jpeg' }));
+      const ohne = S.detectQuad(src, { papier: false }), mit = S.detectQuad(src), q = RKApp.scan.quad;
+      const abst = (a) => Math.max(...a.map((t, i) => Math.hypot(t.x - q[i].x, t.y - q[i].y)));
+      return { ohne: abst(ohne.quad), mit: abst(mit.quad), methode: [ohne.method, mit.method] };
+    });
+    const e2 = await eckVergleich();
+    console.log(`    (Erkennung ohne/mit Papierfläche: ${e2.methode.join(' / ')})`);
+    ok('aus: Ecken wie die Erkennung ohne Papierfläche (bisher)', e2.ohne < 0.01, e2);
     const a3 = await p.evaluate(async () => { const k = document.querySelector('#scFlach'); k.checked = true; await k.onchange(); return { flach: RKApp.scan.flach, ui: RKApp.state.ui.scanFlach, info: document.querySelector('#scFlachInfo').textContent, w: RKApp.scan.warped.width, h: RKApp.scan.warped.height }; });
     ok('wieder an: wieder begradigt (gleiches Bild wie vorher)', a3.flach === 'zylinder' && a3.ui === '' && /✓ begradigt/.test(a3.info) && a3.w === a1.w && a3.h === a1.h, a3);
+    const e3 = await eckVergleich();
+    ok('wieder an: Ecken wie die Erkennung mit Papierfläche', e3.mit < 0.01, e3);
     await p.click('#scCats [data-c="sprit"]').catch(async () => { await p.click('#scCats .cat'); });
     await p.fill('#scDate', '2026-12-04'); await p.fill('#scAmt', '12,34'); await p.waitForTimeout(150);
     await p.click('[data-save]'); await p.waitForSelector('.scanbox.done', { timeout: 30000 });
