@@ -4156,32 +4156,180 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   }
 
   // ---------------- Bildverbesserung (Schatten ausgleichen, Kontrast, Schärfe) ----------------
+  // Maximum- (max = true) bzw. Minimumfilter über ein Quadrat mit Radius r (getrennt, gleitendes Fenster mit Deque, O(n)).
+  // Eigener Name: morph() oben ist der binäre Filter der Kantenerkennung.
+  function minmax(src, w, h, r, max, pad) {
+    const t = new Float32Array(w * h), o = new Float32Array(w * h), q = new Int32Array(Math.max(w, h));
+    const pass = (a, b, len, cnt, step, ls) => {
+      for (let l = 0; l < cnt; l++) {
+        const base = l * ls; let hd = 0, tl = 0;
+        for (let i = 0; i < len + r; i++) {
+          if (i < len) {
+            const v = a[base + i * step];
+            if (max) while (tl > hd && a[base + q[tl - 1] * step] <= v) tl--;
+            else while (tl > hd && a[base + q[tl - 1] * step] >= v) tl--;
+            q[tl++] = i;
+          }
+          const c = i - r; if (c < 0) continue;
+          while (q[hd] < c - r) hd++;
+          b[base + c * step] = pad !== undefined && (c < r || c + r >= len) ? Math.max(pad, a[base + q[hd] * step]) : a[base + q[hd] * step];
+        }
+      }
+    };
+    pass(src, t, w, h, 1, w); pass(t, o, h, w, w, 1); return o;
+  }
+  // Schließen = erst Maximum, dann Minimum: entfernt dunkle Strukturen schmaler als 2r (Schrift, Linien),
+  // lässt hellere Flächen und Verläufe (auch scharfe Schattenränder) an ihrem Platz
+  const schliessen = (a, w, h, r, pad) => minmax(minmax(a, w, h, r, true, pad), w, h, r, false);
+  const glatt = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // Beleuchtungskarte (ab v2.53.10, Wunsch des Nutzers: Schatten im Beleg so weit wie möglich entfernen) auf einem
+  // verkleinerten Bild (längste Seite ≤ 384): Papierhelligkeit fein (Radius 2,5 % der kurzen Seite – folgt Schattenrändern, auch scharfen,
+  // denn Kanten und Verläufe übersteht das Schließen unverändert; schmale Flächen wie hellgraue Tabellenbalken fallen heraus und bleiben im Bild)
+  // und grob (Radius 6 % der langen Seite – übergeht Logos, schwarze Balken, Stempel). Die feine Karte gilt nur für Schatten:
+  // nicht, wo sie viel dunkler ist als die grobe (dunkle Fläche), eine andere Farbe hat als das Papier ringsum (farbige Fläche –
+  // Schatten ändern die Farbe kaum), und nicht für zusammenhängende Stellen mit scharfem Rand ohne Berührung des Bildrands (gedruckte Fläche –
+  // ein Schatten fällt von außen aufs Papier) oder ohne Papier darin (Foto).
+  function beleuchtung(d, gray, w, h) {
+    const k = Math.max(1, Math.max(w, h) / 384), sw = Math.floor((w - 1) / k) + 1, sh = Math.floor((h - 1) / k) + 1, n = sw * sh;
+    // Helligkeit je Zelle = hellstes (leicht geglättetes) Pixel: so ist auch in dichter, blasser Schrift fast jede Zelle Papier
+    // (ein Mittelwert läge dort zu tief, die Schrift würde mit „weggerechnet“); dazu die Farbanteile dieses Pixels
+    const g = new Float32Array(n), gmin = new Float32Array(n).fill(1e9), ar = new Float32Array(n), ag = new Float32Array(n), pi = new Int32Array(n).fill(-1);
+    const sm = boxBlur(gray, w, h, 1);
+    for (let y = 0; y < h; y++) {
+      const o = Math.min(sh - 1, Math.floor(y / k)) * sw;
+      for (let x = 0; x < w; x++) { const i = y * w + x, j = o + Math.min(sw - 1, Math.floor(x / k)); if (sm[i] > g[j]) { g[j] = sm[i]; pi[j] = i; } if (sm[i] < gmin[j]) gmin[j] = sm[i]; }
+    }
+    for (let j = 0; j < n; j++) { const p = Math.max(0, pi[j]) * 4, su = d[p] + d[p + 1] + d[p + 2] + 1e-3; ar[j] = d[p] / su; ag[j] = d[p + 1] / su; }
+    const L = Math.max(sw, sh), rs = Math.max(2, Math.round(Math.min(sw, sh) * 0.025)), rl = Math.max(3 * rs, Math.round(L * 0.06));
+    const fz = schliessen(g, sw, sh, rs), fein = boxBlur(fz, sw, sh, 1), gmax = g.reduce((p, v) => Math.max(p, v), 0);
+    // grob mit hellem Papier jenseits des Bildrands (sonst bleiben Flächen am Rand – Kopfbalken, Seitenleisten – in der groben Karte
+    // und verschwinden), dazu ohne (grobI) für die Zerlegung unten
+    const grob = boxBlur(schliessen(g, sw, sh, rl, gmax), sw, sh, rs), grobI = boxBlur(schliessen(g, sw, sh, rl), sw, sh, rs);
+    // Farbe je Zelle gegenüber der Papierfarbe ringsum (Mittel der Farbanteile heller Papierzellen im Umkreis der groben Karte)
+    const pw = new Float32Array(n), pr = new Float32Array(n), pg = new Float32Array(n); let sw0 = 0, sr0 = 0, sg0 = 0;
+    for (let j = 0; j < n; j++) if (g[j] >= 0.9 * grob[j]) { pw[j] = 1; pr[j] = ar[j]; pg[j] = ag[j]; sw0++; sr0 += ar[j]; sg0 += ag[j]; }
+    const bw = boxBlur(pw, sw, sh, rl), br = boxBlur(pr, sw, sh, rl), bgr = boxBlur(pg, sw, sh, rl);
+    const r0 = sw0 ? sr0 / sw0 : 1 / 3, g0 = sw0 ? sg0 / sw0 : 1 / 3;
+    const wt = new Float32Array(n);
+    for (let j = 0; j < n; j++) {
+      const q = fein[j] / Math.max(1, grob[j]);
+      const rr = bw[j] > 1e-3 ? br[j] / bw[j] : r0, rg = bw[j] > 1e-3 ? bgr[j] / bw[j] : g0;
+      const dr = ar[j] - rr, dg = ag[j] - rg, dc = Math.abs(dr) + Math.abs(dg) + Math.abs(dr + dg);
+      wt[j] = glatt(0.25, 0.42, q) * (1 - glatt(0.06, 0.14, dc));
+    }
+    // Fläche, Foto oder Schatten? Jede zusammenhängende Stelle, an der die feine Karte dunkler ist als die grobe, wird geprüft:
+    // gedruckte Flächen (graue Kästen, Tabellenköpfe) haben einen scharfen Rand – der ganze Helligkeitssprung liegt innerhalb
+    // weniger Pixel –, Schatten einen weichen (Halbschatten); in einem Schatten liegt Papier (Zellen so hell wie die feine Karte),
+    // in einem Foto kaum. Flächen und Fotos bleiben im Bild (grobe Karte).
+    const sp = minmax(fz, sw, sh, 1, true), sn = minmax(fz, sw, sh, 1, false);
+    for (let j = 0; j < n; j++) sp[j] = (sp[j] - sn[j]) / Math.max(1, grob[j]);
+    const spr = minmax(sp, sw, sh, 3, true), M = new Uint8Array(n), lab = new Uint8Array(n), st = new Int32Array(n), glied = new Int32Array(n);
+    // an scharfen Kanten (Sprung ≥ 12 % auf 3 × 3 Zellen) getrennt: ein Balken im Schatten wird eine eigene Stelle.
+    // M = 2: dunkler auch gegenüber der groben Karte ohne hellen Rand (grobI)
+    for (let j = 0; j < n; j++) M[j] = sp[j] >= 0.12 || !(fz[j] < 0.97 * grob[j]) ? 0 : fz[j] < 0.97 * grobI[j] ? 2 : 1;
+    // Stelle ab j0 sammeln (Zellen mit mind. M = mind, Marke lab = mk) und prüfen: true = Fläche/Foto (grobe Karte behalten)
+    let ng = 0, leer = false; const rx0 = new Int32Array(sh), rx1 = new Int32Array(sh);
+    const pruefe = (j0, mind, mk) => {
+      let top = 0, papier = 0, amBild = 0, tinte = 0; ng = 0; rx0.fill(sw); rx1.fill(-1); st[top++] = j0; lab[j0] = mk; const tief = [], rand = [];
+      while (top) {
+        const j = st[--top], x = j % sw, yj = (j - x) / sw; glied[ng++] = j; if (x < rx0[yj]) rx0[yj] = x; if (x > rx1[yj]) rx1[yj] = x;
+        tief.push(1 - fz[j] / Math.max(1, grob[j]));
+        if (g[j] >= 0.95 * fz[j]) papier++;
+        if (gmin[j] < 0.9 * g[j]) tinte++;
+        if (x === 0 || x === sw - 1 || j < sw || j + sw >= n) amBild++;
+        let amRand = false;
+        for (let r = 0; r < 4; r++) {
+          const m = r === 0 ? (x > 0 ? j - 1 : -1) : r === 1 ? (x < sw - 1 ? j + 1 : -1) : r === 2 ? j - sw : j + sw;
+          if (m < 0 || m >= n) continue;
+          if (M[m] < mind) amRand = true; else if (lab[m] < mk) { lab[m] = mk; st[top++] = m; }
+        }
+        if (amRand) rand.push(spr[j]);
+      }
+      leer = tinte < 0.1 * ng;
+      if (!rand.length) return false;
+      // Füllgrad des umschreibenden Rechtecks (Zeilen von links bis rechts gefüllt, Löcher wie weiße Schrift zählen mit): gedruckte Flächen ~1, runde/schräge Schatten weniger
+      let span = 0, xa = sw, xb = -1, ya = sh, yb = -1;
+      for (let y = 0; y < sh; y++) if (rx1[y] >= 0) { span += rx1[y] - rx0[y] + 1; if (rx0[y] < xa) xa = rx0[y]; if (rx1[y] > xb) xb = rx1[y]; if (y < ya) ya = y; yb = y; }
+      // Schatten in einer Bildecke (berührt zwei Bildränder), nicht rechteckig und über Schrift: kein gedrucktes Feld
+      const eckSchatten = (xa === 0 || xb === sw - 1) && (ya === 0 || yb === sh - 1) && span < 0.9 * (xb - xa + 1) * (yb - ya + 1) && tinte >= 0.1 * ng;
+      tief.sort((p, q) => p - q); rand.sort((p, q) => p - q);
+      const t90 = tief[Math.floor(tief.length * 0.9)], scharf = rand[rand.length >> 1], q25 = rand[rand.length >> 2], kurz = Math.min(sw, sh);
+      // Randstellen: klein (< 10 % des Bildes) oder dünn (Zellen je Randzelle < 10 % der kurzen Seite: L-Form, Rahmen) – harte Schatten sind dick
+      return (t90 > 0.04 && (scharf >= 0.65 * t90 || (q25 >= 0.5 * t90 && scharf >= 0.65 * tief[tief.length >> 1])) && (amBild < 3 || (q25 >= 0.5 * t90 && (ng < 0.1 * n || ng < 0.1 * kurz * rand.length) && !eckSchatten))) || papier < 0.5 * ng ||
+        (t90 > 0.04 && (amBild === 0 || amBild >= 0.5 * kurz) && tinte < 0.03 * ng); // (c) auch für Verläufe, die den Bildrand breit berühren (Briefkopf)
+    };
+    // geschützte Flächen: 2 = ohne Schrift am Rand (Kasten), 1 = mit (z. B. harter Schatten über Text)
+    const flaeche = new Uint8Array(n), schuetze = () => { for (let e = 0; e < ng; e++) { wt[glied[e]] = 0; flaeche[glied[e]] = leer ? 2 : 1; } };
+    for (let j0 = 0; j0 < n; j0++) {
+      if (!M[j0] || lab[j0]) continue;
+      if (pruefe(j0, 1, 1)) { schuetze(); continue; }
+      // als Schatten erkannt: steckt darin eine Fläche, die erst durch den hellen Rand mit einem Randschatten verwachsen ist?
+      // Dann die Teile mit M = 2 einzeln prüfen (so wie ohne hellen Rand)
+      const teil = glied.slice(0, ng);
+      for (const j1 of teil) if (M[j1] === 2 && lab[j1] < 2 && pruefe(j1, 2, 2)) schuetze();
+    }
+    // Trennkanten neben einer Fläche gehören zur Fläche
+    for (let j = 0; j < n; j++) {
+      if (M[j] || !(fz[j] < 0.97 * grob[j])) continue;
+      const x = j % sw;
+      if ((x > 0 && M[j - 1] && !wt[j - 1]) || (x < sw - 1 && M[j + 1] && !wt[j + 1]) || (j >= sw && M[j - sw] && !wt[j - sw]) || (j + sw < n && M[j + sw] && !wt[j + sw])) wt[j] = 0;
+    }
+    // Große Kästen: ist ein Kasten breiter als das Fenster der groben Karte, folgt diese innen dem Kasten – als Stelle bleibt nur
+    // sein Rand, das Innere würde weiß. Inneres einer Fläche (von ihr umschlossen, dunkler als die Papierhelligkeit des doppelt
+    // so groben Fensters, < 30 % des Bildes) gehört zur Fläche und nimmt diese Papierhelligkeit.
+    const aussen = new Uint8Array(n);
+    let nfl = 0;
+    for (let j = 0; j < n; j++) if (flaeche[j] === 2) nfl++;
+    let innen = null, grobW = null;
+    if (nfl) {
+      let top = 0;
+      for (let j = 0; j < n; j++) { const x = j % sw; if ((x === 0 || x === sw - 1 || j < sw || j + sw >= n) && !flaeche[j]) { aussen[j] = 1; st[top++] = j; } }
+      while (top) {
+        const j = st[--top], x = j % sw;
+        if (x > 0 && !aussen[j - 1] && !flaeche[j - 1]) { aussen[j - 1] = 1; st[top++] = j - 1; }
+        if (x < sw - 1 && !aussen[j + 1] && !flaeche[j + 1]) { aussen[j + 1] = 1; st[top++] = j + 1; }
+        if (j >= sw && !aussen[j - sw] && !flaeche[j - sw]) { aussen[j - sw] = 1; st[top++] = j - sw; }
+        if (j + sw < n && !aussen[j + sw] && !flaeche[j + sw]) { aussen[j + sw] = 1; st[top++] = j + sw; }
+      }
+      for (let j0 = 0; j0 < n; j0++) {
+        if (aussen[j0] || flaeche[j0]) continue;
+        // ein Loch: sammeln (aussen = 2 als Marke)
+        let tp = 0, nl = 0, schrift = false; st[tp++] = j0; aussen[j0] = 2;
+        while (tp) {
+          const j = st[--tp], x = j % sw; glied[nl++] = j;
+          for (let r = 0; r < 4; r++) {
+            const m = r === 0 ? (x > 0 ? j - 1 : -1) : r === 1 ? (x < sw - 1 ? j + 1 : -1) : r === 2 ? j - sw : j + sw;
+            if (m < 0 || m >= n) continue;
+            if (flaeche[m]) { if (flaeche[m] === 1) schrift = true; } else if (!aussen[m]) { aussen[m] = 2; st[tp++] = m; }
+          }
+        }
+        if (nl >= 0.3 * n || schrift) continue;
+        if (!grobW) { grobW = boxBlur(schliessen(g, sw, sh, 2 * rl, gmax), sw, sh, rs); innen = new Uint8Array(n); }
+        for (let e = 0; e < nl; e++) { const j = glied[e]; if (fz[j] < 0.97 * grobW[j]) { innen[j] = 1; wt[j] = 0; } }
+      }
+    }
+    const ws = boxBlur(wt, sw, sh, 1), karte = new Float32Array(n);
+    for (let j = 0; j < n; j++) { const gb = innen && innen[j] ? grobW[j] : grob[j]; karte[j] = gb + ws[j] * (fein[j] - gb); }
+    return { karte, sw, sh, k };
+  }
   // Filter (ab v2.21, nach Vorbild Scanner Pro): dok = Dokument (Papier rein weiß, Schrift kräftig schwarz), grau = Graustufen,
   // farbe = Farbe (Schatten ausgeglichen), orig = Original (nur entzerrt). Alte Aufrufe: true = Farbe, false = Graustufen.
   const FILTER = ['dok', 'grau', 'farbe', 'orig'];
-  function enhance(cv, mode) {
+  // cache (optional, ab v2.53.10): gleiches Bild mit mehreren Filtern (Filter-Vorschau) – Beleuchtungskarte nur einmal rechnen
+  function enhance(cv, mode, cache) {
     if (mode === true) mode = 'farbe'; else if (!FILTER.includes(mode)) mode = 'grau';
     const w = cv.width, h = cv.height, N = w * h;
     if (mode === 'orig') { const o = mkCanvas(w, h); o.getContext('2d').drawImage(cv, 0, 0); return o; }
     const id = ctx2d(cv).getImageData(0, 0, w, h); const d = id.data;
     const gray = new Float32Array(N);
     for (let i = 0, j = 0; i < N; i++, j += 4) gray[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
-    // Papierhelligkeit je Block (Maximum nach leichter Glättung) → glatte Beleuchtungskarte
     const bs = Math.max(8, Math.round(Math.min(w, h) / 20));
-    const gw = Math.ceil(w / bs), gh = Math.ceil(h / bs);
-    const sm = boxBlur(gray, w, h, 1);
-    let grid = new Float32Array(gw * gh);
-    for (let by = 0; by < gh; by++) for (let bx = 0; bx < gw; bx++) {
-      const vals = [];
-      for (let y = by * bs; y < Math.min(h, (by + 1) * bs); y += 2) for (let x = bx * bs; x < Math.min(w, (bx + 1) * bs); x += 2) vals.push(sm[y * w + x]);
-      vals.sort((a, b) => a - b); grid[by * gw + bx] = vals[Math.floor(vals.length * 0.9)] || 255;
-    }
-    // Ausreißer (dunkle Blöcke voller Schrift) durch Nachbarmaximum ersetzen, dann glätten
-    const g2 = new Float32Array(gw * gh);
-    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { let m = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < gh && xx >= 0 && xx < gw) m = Math.max(m, grid[yy * gw + xx]); } g2[y * gw + x] = m; }
-    grid = boxBlur(g2, gw, gh, 1);
+    // Papierhelligkeit (Beleuchtung, Schatten) → Faktor je Pixel
+    const BL = cache && cache.cv === cv && cache.w === w && cache.h === h && cache.bl ? cache.bl : beleuchtung(d, gray, w, h);
+    if (cache) { cache.cv = cv; cache.w = w; cache.h = h; cache.bl = BL; }
+    const grid = BL.karte, gw = BL.sw, gh = BL.sh, kk = BL.k;
     const bgAt = (x, y) => {
-      const fx = Math.max(0, Math.min(gw - 1, x / bs - 0.5)), fy = Math.max(0, Math.min(gh - 1, y / bs - 0.5));
+      const fx = Math.max(0, Math.min(gw - 1, (x + 0.5) / kk - 0.5)), fy = Math.max(0, Math.min(gh - 1, (y + 0.5) / kk - 0.5));
       const x0 = fx | 0, y0 = fy | 0, x1 = Math.min(gw - 1, x0 + 1), y1 = Math.min(gh - 1, y0 + 1), ax = fx - x0, ay = fy - y0;
       return (grid[y0 * gw + x0] * (1 - ax) + grid[y0 * gw + x1] * ax) * (1 - ay) + (grid[y1 * gw + x0] * (1 - ax) + grid[y1 * gw + x1] * ax) * ay;
     };
@@ -10539,7 +10687,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       const S = window.RKScan;
       try {
         const w = S.rotateCanvas(scaleFor(scan.warped, 240), scan.rot);
-        $$('#scFilt [data-f]').forEach(b => { const img = $('img', b); if (img) img.src = S.enhance(w, b.dataset.f).toDataURL('image/jpeg', 0.7); });
+        const ca = {}; // eine Beleuchtungskarte für alle Vorschauen
+        $$('#scFilt [data-f]').forEach(b => { const img = $('img', b); if (img) img.src = S.enhance(w, b.dataset.f, ca).toDataURL('image/jpeg', 0.7); });
       } catch (e) { /* nur Vorschau */ }
     }, 40);
   }
