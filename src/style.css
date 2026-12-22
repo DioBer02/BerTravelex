@@ -1572,7 +1572,7 @@ tr:hover .pz,.dcard .pz,.pz:focus-visible,.pz.hat{opacity:1}
 .seg.part button.act{background:var(--card);color:var(--ink);font-weight:600;box-shadow:var(--sh)}
 .pzeit{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pzeit label,.pbneu label:not(.chk){display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:var(--ink2)}
-.pform input[type=time],.pform input[type=text],.pbneu input,.pbneu select{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:9px;padding:6px 9px;background:var(--surf);color:var(--ink)}
+.pform input[type=time],.pform input.zt,.pform input[type=text],.pbneu input,.pbneu select{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:9px;padding:6px 9px;background:var(--surf);color:var(--ink)}
 .pdauer{font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
 .pgr{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2)}
 .pgr input,.pgr textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;border:1px solid var(--line);border-radius:9px;padding:7px 10px;background:var(--surf);color:var(--ink)}
@@ -1604,11 +1604,22 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
   .prz .pra{grid-area:a}.prz .prk{grid-area:k;align-self:center}.prz .prt{grid-area:t}.prz .prd{grid-area:d}.prz .prg{grid-area:g}
   .pstart{grid-template-columns:1fr}
   .pbneu>*{flex:1 1 auto}
+  /* v2.53.7: Rubriken in einer Reihe, Grund-Feld über die ganze Breite */
+  .seg.part{display:flex;flex-wrap:nowrap;align-self:stretch;width:100%;box-sizing:border-box}
+  .seg.part button{flex:1 1 0;min-width:0;white-space:nowrap;padding:7px 3px;font-size:12.5px;text-align:center}
+  .pbneu #pbG{flex:1 0 100%;order:1;min-width:0;min-height:44px;font-size:16px;box-sizing:border-box}
+  .pbneu>.chk{flex:0 0 auto;order:2}
+  .pbneu #pbAdd{order:2}
+  .pform textarea.pmz{font-size:16px}
   .pbdr{margin-left:0}
   .pbkopf h3{flex:1 0 100%}
   .mhead .actions .btn.puhr{flex:0 0 auto;padding-left:12px;padding-right:12px}
   .btn.puhr .pu2{display:none}
   .pbsum{flex:1 0 100%}
+}
+@media (max-width:370px){
+  .seg.part .pai{display:none}
+  .seg.part button{font-size:12px;padding:7px 1px;letter-spacing:-.1px}
 }
 @media print{.pz,.puhr{display:none!important}}
 
@@ -1628,3 +1639,7 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
 .pzed textarea.cein{min-height:4.2em;line-height:1.4;font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;width:100%}
 .pzed .seg{flex-wrap:wrap}
 @media print{.pprot .phit{display:none}}
+
+/* v2.53.7: Uhrzeit als Zahlenfeld */
+input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
+@media (max-width:760px){input.zt{font-size:16px!important}}

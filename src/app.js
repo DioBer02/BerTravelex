@@ -6667,6 +6667,19 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   const protDruckAn = () => !!(state.ui && state.ui.protDruck === 'an');
   function protDruckSetzen(an) { if (an) state.ui.protDruck = 'an'; else delete state.ui.protDruck; save(); }
   const PROT_ZEIT = /^([01]\d|2[0-3]):[0-5]\d$/;
+  // v2.53.7: Uhrzeit als Zahlenfeld („845“ = 08:45, „1830“ = 18:30, „8“ = 08:00; „8:45“/„8.45“ geht auch)
+  const zeitNorm = s => {
+    const t = String(s || '').trim(); if (!t) return '';
+    let h, mi; const g = t.match(/^(\d{1,2})[:.,h](\d{1,2})$/);
+    if (g) { h = g[1]; mi = g[2].length === 1 ? g[2] + '0' : g[2]; }
+    else if (/^\d{1,4}$/.test(t)) { if (t.length <= 2) { h = t; mi = '0'; } else { h = t.slice(0, t.length - 2); mi = t.slice(-2); } }
+    else return t;
+    if (+h > 23 || +mi > 59) return t;
+    return String(+h).padStart(2, '0') + ':' + String(+mi).padStart(2, '0');
+  };
+  const ZEIT_EIN = 'type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" placeholder="hhmm" class="zt"';
+  document.addEventListener('focusout', e => { const t = e.target; if (t && t.classList && t.classList.contains('zt')) { const n = zeitNorm(t.value); if (n !== t.value) { t.value = n; t.dispatchEvent(new Event('input', { bubbles: true })); } } });
+  document.addEventListener('focusin', e => { const t = e.target; if (t && t.classList && t.classList.contains('zt') && t.value) setTimeout(() => { try { t.select(); } catch (x) {} }, 0); });
   const protMin = t => (PROT_ZEIT.test(t || '') ? +t.slice(0, 2) * 60 + +t.slice(3, 5) : null);
   function protDauer(e) { const a = protMin(e && e.v), b = protMin(e && e.b); if (a === null || b === null) return null; let d = b - a; if (d < 0) d += 1440; return d; }
   const protHM = n => `${Math.floor(n / 60)}:${pad2(n % 60)}`;
@@ -6740,7 +6753,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   function protLoeschen(iso, id, danach) {
     askConfirm('Diesen Eintrag der offenen Zeiten löschen?', 'Löschen').then(ok => { if (ok && protSetzen(iso, id, null) && danach) danach(); });
   }
-  const protArtKnoepfe = cur => Object.entries(PROT_ART).map(([k, [n, ic]]) => `<button type="button" data-pa="${k}" class="${cur === k ? 'act' : ''}" aria-pressed="${cur === k}">${ic} ${esc(n)}</button>`).join('');
+  const protArtKnoepfe = cur => Object.entries(PROT_ART).map(([k, [n, ic]]) => `<button type="button" data-pa="${k}" class="${cur === k ? 'act' : ''}" aria-pressed="${cur === k}"><span class="pai">${ic} </span>${esc(n)}</button>`).join('');
   // Protokoll eines Tages (Varianten A und C, in B über „✎“/„Tag öffnen“)
   function protDialog(iso, opts) {
     opts = opts || {};
@@ -6756,7 +6769,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
 <div class="pform">
 <div class="gl">${edit ? 'Eintrag bearbeiten' : 'Neuer Eintrag'}</div>
 <div class="seg part" role="group" aria-label="Art">${protArtKnoepfe(art)}</div>
-<div class="pzeit"><label>von <input type="time" id="pV" value="${esc(e0 ? e0.v || '' : '')}"></label>${C ? '<button type="button" class="btn ghost sm" data-jetzt="pV">jetzt</button>' : ''}<label>bis <input type="time" id="pB" value="${esc(e0 ? e0.b || '' : '')}"></label>${C ? '<button type="button" class="btn ghost sm" data-jetzt="pB">jetzt</button>' : ''}<span class="pdauer" id="pD"></span></div>
+<div class="pzeit"><label>von <input ${ZEIT_EIN} id="pV" value="${esc(e0 ? e0.v || '' : '')}"></label>${C ? '<button type="button" class="btn ghost sm" data-jetzt="pV">jetzt</button>' : ''}<label>bis <input ${ZEIT_EIN} id="pB" value="${esc(e0 ? e0.b || '' : '')}"></label>${C ? '<button type="button" class="btn ghost sm" data-jetzt="pB">jetzt</button>' : ''}<span class="pdauer" id="pD"></span></div>
 <label class="pgr">Grund / Tätigkeit <span class="muted">(Enter = neue Zeile, Strg+Enter = eintragen)</span><textarea id="pG" class="pmz" rows="2" maxlength="1000" autocomplete="off" placeholder="z. B. Warten auf Ersatzteil, Kunde nicht vor Ort …">${esc(e0 ? e0.g || '' : '')}</textarea></label>
 ${C ? '<div class="psug" id="pS"></div>' : ''}
 <label class="chk"><input type="checkbox" id="pI" ${e0 && e0.i ? 'checked' : ''}>🔒 Nur für mich – nicht drucken</label>
@@ -6770,14 +6783,14 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
         $$('[data-pdel]', box).forEach(b => b.onclick = () => protLoeschen(tag, b.dataset.pdel, () => { if (edit === b.dataset.pdel) { edit = null; draw(); } }));
       };
       box._neu = liste; liste();
-      const dauer = () => { const d = protDauer({ v: $('#pV', box).value.slice(0, 5), b: $('#pB', box).value.slice(0, 5) }); $('#pD', box).textContent = d === null ? '' : `= ${protHM(d)} Std. (${protDez(d)})${protMin($('#pB', box).value.slice(0, 5)) < protMin($('#pV', box).value.slice(0, 5)) ? ' · über Mitternacht' : ''}`; };
+      const dauer = () => { const d = protDauer({ v: zeitNorm($('#pV', box).value), b: zeitNorm($('#pB', box).value) }); $('#pD', box).textContent = d === null ? '' : `= ${protHM(d)} Std. (${protDez(d)})${protMin(zeitNorm($('#pB', box).value)) < protMin(zeitNorm($('#pV', box).value)) ? ' · über Mitternacht' : ''}`; };
       const vorschl = () => { const s = $('#pS', box); if (!s) return; const v = protVorschlaege(art); s.innerHTML = v.map(g => `<button type="button" class="chip" data-psg="${esc(g)}">${esc(g)}</button>`).join(''); $$('[data-psg]', s).forEach(b => b.onclick = () => { $('#pG', box).value = b.dataset.psg; mzHoehe([$('#pG', box)]); $('#pG', box).focus(); }); };
       $$('[data-pa]', box).forEach(b => b.onclick = () => { art = b.dataset.pa; $$('[data-pa]', box).forEach(x => { x.classList.toggle('act', x === b); x.setAttribute('aria-pressed', x === b); }); vorschl(); });
       $$('[data-jetzt]', box).forEach(b => b.onclick = () => { $('#' + b.dataset.jetzt, box).value = jetztHM(); dauer(); });
       $('#pV', box).oninput = dauer; $('#pB', box).oninput = dauer; dauer(); vorschl();
       $$('[data-ptag]', box).forEach(b => b.onclick = () => { const d = new Date(tag + 'T12:00:00'); d.setDate(d.getDate() + +b.dataset.ptag); tag = isoLocal(d); edit = null; draw(); const n = $(`[data-ptag="${b.dataset.ptag}"]`, modal); if (n) n.focus(); });
       const eintragen = () => {
-        const v = $('#pV', box).value.slice(0, 5), b = $('#pB', box).value.slice(0, 5);
+        const v = zeitNorm($('#pV', box).value), b = zeitNorm($('#pB', box).value);
         if (!PROT_ZEIT.test(v)) { toast('Bitte die Uhrzeit „von“ eingeben.', true); $('#pV', box).focus(); return; }
         if (b && !PROT_ZEIT.test(b)) { toast('Die Uhrzeit „bis“ ist ungültig.', true); $('#pB', box).focus(); return; }
         const alt = edit ? protTag(tag).find(e => e.id === edit) : null;
@@ -6810,7 +6823,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
 <div class="pbneu">
 <select id="pbTag" aria-label="Tag">${tage.map(x => `<option value="${x.iso}" ${x.iso === vor ? 'selected' : ''}>${esc(isoDe(x.iso, true))}</option>`).join('')}</select>
 <div class="seg part" role="group" aria-label="Art">${protArtKnoepfe(art)}</div>
-<label>von <input type="time" id="pbV"></label><label>bis <input type="time" id="pbB"></label>
+<label>von <input ${ZEIT_EIN} id="pbV"></label><label>bis <input ${ZEIT_EIN} id="pbB"></label>
 <textarea id="pbG" class="pmz" rows="1" maxlength="1000" autocomplete="off" placeholder="Grund / Tätigkeit" aria-label="Grund / Tätigkeit – Enter = neue Zeile, Strg+Enter = eintragen"></textarea>
 <label class="chk" title="Nur für mich – wird nicht gedruckt"><input type="checkbox" id="pbI">🔒</label>
 <button type="button" class="btn primary" id="pbAdd">＋ Eintragen</button>
@@ -6819,7 +6832,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     $$('[data-pa]', body).forEach(b => b.onclick = () => { art = b.dataset.pa; $$('[data-pa]', body).forEach(x => { x.classList.toggle('act', x === b); x.setAttribute('aria-pressed', x === b); }); });
     $('#pbDruck').onchange = e => protDruckSetzen(e.target.checked);
     const add = () => {
-      const iso = $('#pbTag').value, v = $('#pbV').value.slice(0, 5), b = $('#pbB').value.slice(0, 5);
+      const iso = $('#pbTag').value, v = zeitNorm($('#pbV').value), b = zeitNorm($('#pbB').value);
       if (!iso) return;
       if (!PROT_ZEIT.test(v)) { toast('Bitte die Uhrzeit „von“ eingeben.', true); $('#pbV').focus(); return; }
       if (b && !PROT_ZEIT.test(b)) { toast('Die Uhrzeit „bis“ ist ungültig.', true); $('#pbB').focus(); return; }
@@ -7013,7 +7026,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const tage = monatIsos(m).map(x => x.iso);
     if (hit.f === 't') feld = `<input class="cein" type="date" value="${esc(hit.iso)}"${tage.length ? ` min="${tage[0]}" max="${tage[tage.length - 1]}"` : ''}>`;
     else if (hit.f === 'a') feld = `<div class="seg part" role="group" aria-label="Art">${protArtKnoepfe(e0.a)}</div>`;
-    else if (hit.f === 'v' || hit.f === 'b') feld = `<input class="cein" type="time" value="${esc(e0[hit.f] || '')}">`;
+    else if (hit.f === 'v' || hit.f === 'b') feld = `<input ${ZEIT_EIN.replace('class="zt"', 'class="cein zt"')} value="${esc(e0[hit.f] || '')}">`;
     else if (hit.f === 'g') feld = `<textarea class="cein pmz" rows="3" maxlength="1000">${esc(e0.g || '')}</textarea>`;
     else feld = `<input class="cein" type="date" value="${esc(typeof pv === 'string' ? pv : isoLocal(new Date()))}">`;
     const ed = document.createElement('div'); ed.className = 'menu celled pzed';
@@ -7044,7 +7057,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
       const neu = protRein(e);
       if (hit.f === 'a') neu.a = wert;
       else if (hit.f === 'v' || hit.f === 'b') {
-        const t = inp.value.slice(0, 5);
+        const t = zeitNorm(inp.value);
         if (hit.f === 'v' && !PROT_ZEIT.test(t)) { toast('Bitte die Uhrzeit „von“ eingeben.', true); inp.focus(); return; }
         if (t && !PROT_ZEIT.test(t)) { toast('Die Uhrzeit ist ungültig.', true); inp.focus(); return; }
         neu[hit.f] = t; if (hit.f === 'b' && t) delete neu.l;
