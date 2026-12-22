@@ -1535,7 +1535,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   function wireInputs(body, nurFelder) {
     const m = state.ui.month;
     $$('.in', body).forEach(inp => {
-      inp.addEventListener('focus', () => { if (inp.tagName !== 'SELECT') { inp.value = editString(m, inp.dataset.ref); inp.dataset.orig = inp.value; if (inp.classList.contains('mz')) mzHoehe([inp]); } inp.classList.add('editing'); if (inp.select && (inp.tagName === 'INPUT' || inp.classList.contains('mz'))) inp.select(); });
+      inp.addEventListener('focus', () => { if (inp.tagName !== 'SELECT') { inp.value = editString(m, inp.dataset.ref); inp.dataset.orig = inp.value; if (inp.classList.contains('mz')) mzHoehe([inp]); } inp.classList.add('editing'); if (inp.select && (inp.tagName === 'INPUT' || inp.classList.contains('mz')) && !perZeiger(inp)) inp.select(); });
       inp.addEventListener('blur', () => { if (inp.tagName !== 'SELECT') commitInput(inp); inp.classList.remove('editing'); });
       inp.addEventListener('change', () => { if (inp.tagName === 'SELECT') commitInput(inp); });
       inp.addEventListener('keydown', e => {
@@ -2020,7 +2020,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     wireInputs(k, true);
     $$('.ulin', k).forEach(inp => {
       // ganzen Wert markieren (Eintippen ersetzt ihn); das Loslassen der Maus nach dem Fokus würde die Markierung sonst aufheben
-      inp.addEventListener('focus', () => { inp.dataset.orig = inp.value; inp.dataset.neu = '1'; try { inp.select(); } catch (e) { /* ignore */ } });
+      inp.addEventListener('focus', () => { inp.dataset.orig = inp.value; inp.dataset.neu = '1'; if (!perZeiger(inp)) try { inp.select(); } catch (e) { /* ignore */ } });
       inp.addEventListener('mouseup', e => { if (inp.dataset.neu) { e.preventDefault(); delete inp.dataset.neu; } });
       inp.addEventListener('input', () => { delete inp.dataset.neu; });
       inp.addEventListener('keydown', e => {
@@ -6679,6 +6679,20 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   };
   const ZEIT_EIN = 'type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" placeholder="hhmm" class="zt"';
   document.addEventListener('focusout', e => { const t = e.target; if (t && t.classList && t.classList.contains('zt')) { const n = zeitNorm(t.value); if (n !== t.value) { t.value = n; t.dispatchEvent(new Event('input', { bubbles: true })); } } });
+  // v2.53.9 (Wunsch des Nutzers: „wenn ich in einem Feld den Text markiere und dabei zu weit gehe, wird der Text ins Feld daneben gezogen“):
+  // Textfelder ziehen nie Text per Drag & Drop. Ursache war das Markieren beim Fokus (select()): Klick ins Feld markierte alles, und das
+  // Weiterziehen startete dann ein Verschieben der Markierung. Jetzt: Fokus per Maus markiert nicht alles (`perZeiger`; am Handy markiert Tippen weiter alles zum Überschreiben, Zeitfelder `zt` immer), ein Druck in
+  // eine bestehende Markierung hebt sie vorher auf (Ziehen markiert neu), und `dragstart` aus Textfeldern wird verworfen.
+  const TEXTFELD = t => !!t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && /^(text|search|email|url|tel|password|number|)$/i.test(t.getAttribute('type') || '')));
+  let zeigerAuf = null;
+  document.addEventListener('pointerdown', e => {
+    const t = e.target;
+    if (!TEXTFELD(t) || e.button !== 0) { zeigerAuf = null; return; }
+    zeigerAuf = { el: t, z: performance.now(), maus: e.pointerType === 'mouse' };
+    if (zeigerAuf.maus && document.activeElement === t && !e.shiftKey) { try { if (t.selectionStart !== t.selectionEnd) t.setSelectionRange(t.selectionEnd, t.selectionEnd); } catch (x) {} }
+  }, true);
+  const perZeiger = el => !!(zeigerAuf && zeigerAuf.maus && zeigerAuf.el === el && performance.now() - zeigerAuf.z < 800);
+  document.addEventListener('dragstart', e => { if (TEXTFELD(e.target)) e.preventDefault(); }, true);
   document.addEventListener('focusin', e => { const t = e.target; if (t && t.classList && t.classList.contains('zt') && t.value) setTimeout(() => { try { t.select(); } catch (x) {} }, 0); });
   const protMin = t => (PROT_ZEIT.test(t || '') ? +t.slice(0, 2) * 60 + +t.slice(3, 5) : null);
   function protDauer(e) { const a = protMin(e && e.v), b = protMin(e && e.b); if (a === null || b === null) return null; let d = b - a; if (d < 0) d += 1440; return d; }
