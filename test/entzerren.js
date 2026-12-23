@@ -1,8 +1,11 @@
 'use strict';
-// Wölbung und Falten ausgleichen (ab v2.54): node test/entzerren.js
+// Wölbung und Falten ausgleichen (ab v2.54; Nachbessern ab v2.54.1): node test/entzerren.js
 // Im Browser (nur künstliche Belege, in JS auf ein Canvas gezeichnet): gewölbter Beleg (Zylinder, Perspektive) → nach
 // RKScan.entzerren sind die Linien gerade, mit warp gebogen; flacher Beleg → pixelgleich zu warp; Papierfläche der
-// Kantenerkennung findet den ganzen gewölbten Beleg; kaputte Ecken → kein Absturz. Dann in der App: Schalter
+// Kantenerkennung findet den ganzen gewölbten Beleg; kaputte Ecken → kein Absturz. Nachbessern (v2.54.1): schiefes Trapez
+// mit Tabellenlinien → waagrecht, Untergrundkeil am Rand → entfernt, gedruckter Kopfbalken/Seitenleiste → bleiben, flacher
+// gerader Beleg → dasselbe Bild; Nachprüfung: Schwunglinien biegen die Tabelle nicht, gedruckte Bänder mit heller Schrift in
+// Untergrundfarbe bleiben, flache Liste mit Flatterrand bleibt unverändert. Dann in der App: Schalter
 // „Wölbung und Falten ausgleichen“ (an/aus, Seite wird neu entzerrt, Anzeige), Speichern.
 const { spawn } = require('child_process');
 const fs = require('fs'); const path = require('path');
@@ -57,6 +60,65 @@ window.__streuung = function (out, linien) {
   }
   return m;
 };`;
+
+// läuft im Browser (ab v2.54.1): schon entzerrter künstlicher Beleg für RKScan.nachbessern.
+// __dok({keil, balken}) → { cv (600×860), linien (Anteil der Höhe) }: Kopf, Tabelle mit 8 langen Linien und Textzeilen;
+// keil: Untergrund (Holzton) als Keil am linken Rand (ungenaue Ecke); balken: gedruckter Kopfbalken über die ganze Breite
+// (mit weißer Schrift) und farbige Seitenleiste links. __verzerre(doc, Winkel, Trapez) → schief gedrehtes Trapez.
+// __foto(cv) → Foto mit Holz-Untergrund rund um den Beleg + Ecken. __neigung: größte Neigung (°) der Linien;
+// __spalte/__zeile: mittlere Helligkeit der Randspalten/-zeilen a…b (ohne die Ecken).
+const NACH = `window.__dok = function (o) {
+  const W = 600, H = 860, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'); x.fillStyle = '#f7f5ef'; x.fillRect(0, 0, W, H);
+  if (o.balken) { x.fillStyle = '#34495e'; x.fillRect(0, 0, W, 64); x.fillStyle = '#c0392b'; x.fillRect(0, 64, 26, H - 64); x.fillStyle = '#fff'; x.font = 'bold 30px sans-serif'; x.fillText('MUSTER RECHNUNG', 150, 44); }
+  else { x.fillStyle = '#222'; x.font = 'bold 30px sans-serif'; x.fillText('MUSTER RECHNUNG', 150, 60); }
+  x.fillStyle = '#222'; x.font = '17px sans-serif';
+  x.fillText('Kunde Muster  ·  Musterweg 1  ·  12345 Musterstadt', 60, 110); x.fillText('Datum 01.01.2026      Beleg 4711', 60, 136);
+  const linien = [0.2, 0.26, 0.32, 0.38, 0.44, 0.5, 0.56, 0.62];
+  for (let i = 0; i < linien.length; i++) {
+    const y = Math.round(linien[i] * H); x.fillStyle = '#111'; x.fillRect(50, y - 1, W - 100, 2);
+    if (i < linien.length - 1) { x.fillStyle = '#222'; x.fillText('Pos ' + (i + 1) + '   Artikel Muster ' + (i * 7 + 3), 60, y + 32); x.fillText((i * 3.17 + 1).toFixed(2) + ' EUR', 430, y + 32); }
+  }
+  for (let i = 0; i < 6; i++) x.fillText('Hinweistext Zeile ' + (i + 1) + '  zum Muster  ·  bitte aufbewahren', 60, 600 + i * 30);
+  x.fillText('Summe   24,68 EUR', 380, 790);
+  if (o.keil) { x.fillStyle = '#5a3d24'; x.beginPath(); x.moveTo(0, 0); x.lineTo(16, 0); x.lineTo(5, H); x.lineTo(0, H); x.closePath(); x.fill(); }
+  return { cv, linien };
+};
+window.__verzerre = function (doc, a, k) {
+  const W = doc.cv.width, H = doc.cv.height, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d'); c.fillStyle = '#f7f5ef'; c.fillRect(0, 0, W, H);
+  const ta = Math.tan(a), P = (u, v) => ({ x: W / 2 + (u - W / 2) * (1 - k * (1 - v / H)), y: v + ta * (u - W / 2) });
+  const dx = 4, dy = 4;
+  for (let u = 0; u < W; u += dx) for (let v = 0; v < H; v += dy) {
+    const p = P(u, v), b = P(u + dx, v), d = P(u, v + dy);
+    c.setTransform((b.x - p.x) / dx, (b.y - p.y) / dx, (d.x - p.x) / dy, (d.y - p.y) / dy, p.x, p.y);
+    c.drawImage(doc.cv, u, v, dx + 0.6, dy + 0.6, 0, 0, dx + 0.6, dy + 0.6);
+  }
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  return { cv };
+};
+window.__foto = function (doc) {
+  const m = 120, cv = document.createElement('canvas'); cv.width = doc.width + 2 * m; cv.height = doc.height + 2 * m;
+  const c = cv.getContext('2d'); c.fillStyle = '#5a3d24'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(doc, m, m);
+  return { cv, quad: [{ x: m, y: m }, { x: m + doc.width, y: m }, { x: m + doc.width, y: m + doc.height }, { x: m, y: m + doc.height }] };
+};
+window.__neigung = function (cv, linien) {
+  const w = cv.width, h = cv.height, d = cv.getContext('2d').getImageData(0, 0, w, h).data; let m = 0;
+  for (const l of linien) {
+    const xs = [], ys = [];
+    for (let i = 0; i < 12; i++) {
+      const xx = Math.round(w * (0.15 + 0.7 * i / 11)); let best = 1e9, by = 0;
+      for (let y = Math.max(0, Math.round((l - 0.025) * h)); y < Math.min(h, Math.round((l + 0.025) * h)); y++) { const j = (y * w + xx) * 4, v = d[j] + d[j + 1] + d[j + 2]; if (v < best) { best = v; by = y; } }
+      xs.push(xx); ys.push(by);
+    }
+    const n = xs.length, mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n;
+    let sxy = 0, sxx = 0; for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) * (xs[i] - mx); }
+    m = Math.max(m, Math.abs(Math.atan(sxy / sxx) * 180 / Math.PI));
+  }
+  return +m.toFixed(2);
+};
+window.__spalte = function (cv, a, b) { const h = cv.height, d = cv.getContext('2d').getImageData(a, Math.round(0.1 * h), b - a, Math.round(0.8 * h)).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += (d[i] + d[i + 1] + d[i + 2]) / 3; return Math.round(s / (d.length / 4)); };
+window.__zeile = function (cv, a, b) { const w = cv.width, d = cv.getContext('2d').getImageData(Math.round(0.1 * w), a, Math.round(0.8 * w), b - a).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += (d[i] + d[i + 1] + d[i + 2]) / 3; return Math.round(s / (d.length / 4)); };`;
 
 (async () => {
   fs.rmSync(TMP, { recursive: true, force: true }); fs.mkdirSync(TMP, { recursive: true });
@@ -126,6 +188,84 @@ window.__streuung = function (out, linien) {
       return r;
     });
     ok('kaputte Ecken / winziges Bild: kein Absturz, immer ein Bild', kaputt.every((t) => !/FEHLER|false|undefined/.test(t)), kaputt);
+
+    // Nachbessern (ab v2.54.1): Restkorrektur + Randbereinigung auf einem schon entzerrten Bild (künstlich, in JS gezeichnet)
+    console.log('Nachbessern (RKScan.nachbessern: Restkorrektur, Randbereinigung)');
+    await p.evaluate(NACH);
+    const nb = await p.evaluate(() => {
+      const S = window.RKScan, r = {};
+      // schiefes Trapez (2° gedreht, oben 4 % schmaler) mit Tabellenlinien → nachher waagrecht
+      const d0 = window.__dok({}), sch = window.__verzerre(d0, 2 * Math.PI / 180, 0.04);
+      let t0 = performance.now(); const n1 = S.nachbessern(sch.cv, {}); r.ms = Math.round(performance.now() - t0);
+      r.schief = { vorher: window.__neigung(sch.cv, d0.linien), nachher: window.__neigung(n1.cv, d0.linien), info: n1.info.begradigt, stufe: n1.info.rest && n1.info.rest.stufe };
+      // Untergrundstreifen (Keil links in der Farbe des Untergrunds, Foto mit diesem Untergrund) → entfernt
+      const d1 = window.__dok({ keil: true }), f1 = window.__foto(d1.cv);
+      const n2 = S.nachbessern(d1.cv, { foto: f1.cv, quad: f1.quad });
+      r.keil = { vorher: window.__spalte(d1.cv, 0, 4), nachher: window.__spalte(n2.cv, 0, 4), geaendert: n2.info.geaendert, rand: n2.info.randInfo && n2.info.randInfo.teile };
+      // gedruckter Randbalken (Kopfbalken über die ganze Breite, farbige Seitenleiste) → bleibt; mit und ohne Foto
+      const d2 = window.__dok({ balken: true }), f2 = window.__foto(d2.cv), gleich = (a, b) => {
+        if (a.width !== b.width || a.height !== b.height) return false;
+        const x = a.getContext('2d').getImageData(0, 0, a.width, a.height).data, y = b.getContext('2d').getImageData(0, 0, b.width, b.height).data;
+        for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false; return true;
+      };
+      const ref2 = document.createElement('canvas'); ref2.width = d2.cv.width; ref2.height = d2.cv.height; ref2.getContext('2d').drawImage(d2.cv, 0, 0);
+      const n3 = S.nachbessern(d2.cv, {}), n4 = S.nachbessern(d2.cv, { foto: f2.cv, quad: f2.quad });
+      r.balken = { ohne: n3.cv === d2.cv && !n3.info.geaendert, mit: n4.cv === d2.cv && !n4.info.geaendert, pixel: gleich(d2.cv, ref2), oben: window.__zeile(n4.cv, 0, 30), links: window.__spalte(n4.cv, 0, 20) };
+      // flacher, gerader Beleg → dasselbe Bild, pixelgleich
+      const d3 = window.__dok({}), f3 = window.__foto(d3.cv), ref3 = document.createElement('canvas'); ref3.width = d3.cv.width; ref3.height = d3.cv.height; ref3.getContext('2d').drawImage(d3.cv, 0, 0);
+      const n5 = S.nachbessern(d3.cv, { foto: f3.cv, quad: f3.quad });
+      r.flach = { gleich: n5.cv === d3.cv && !n5.info.geaendert && gleich(d3.cv, ref3), stufe: n5.info.rest && n5.info.rest.stufe, grund: n5.info.rest && n5.info.rest.grund };
+      // Nachprüfung v2.54.1 – Gerades bleibt gerade: flacher Beleg mit 3 bzw. 2 parallelen Schwunglinien (Briefkopf) über
+      // gerader Tabelle → Tabellenlinien biegen sich nicht durch (≤ vorher + 1 px), nichts kippt
+      const kopie = (c) => { const k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); return k; };
+      const bogen = (cv, l) => { // größter Abstand der Linienmitte von der Sehne an 12 Stellen (px)
+        const w = cv.width, h = cv.height, d = cv.getContext('2d').getImageData(0, 0, w, h).data, ys = [];
+        for (let i = 0; i < 12; i++) {
+          const xx = Math.round(w * (0.12 + 0.76 * i / 11)); let s = 0, sy = 0;
+          for (let y = Math.round((l - 0.02) * h); y < Math.round((l + 0.02) * h); y++) { const j = (y * w + xx) * 4, v = 765 - d[j] - d[j + 1] - d[j + 2]; if (v > 300) { s += v; sy += v * y; } }
+          ys.push(s ? sy / s : NaN);
+        }
+        let m = 0; for (let i = 0; i < 12; i++) m = Math.max(m, Math.abs(ys[i] - (ys[0] + (ys[11] - ys[0]) * i / 11)));
+        return +m.toFixed(2);
+      };
+      r.schwung = {};
+      for (const n of [3, 2]) {
+        const d = window.__dok({}), x = d.cv.getContext('2d'), W = d.cv.width;
+        x.fillStyle = '#f7f5ef'; x.fillRect(0, 66, W, 40);
+        for (let k = 0; k < n; k++) { x.strokeStyle = k % 2 ? '#3c8cc8' : '#145aa0'; x.lineWidth = [4, 3, 2][k]; x.beginPath(); for (let u = 0; u <= W; u += 4) { const y = 86 + k * 11 - 16 * Math.sin(Math.PI * u / W); if (u) x.lineTo(u, y); else x.moveTo(u, y); } x.stroke(); }
+        const f = window.__foto(d.cv), vor = Math.max(...d.linien.map((l) => bogen(d.cv, l))), n1 = S.nachbessern(d.cv, { foto: f.cv, quad: f.quad });
+        r.schwung[n] = { vor, nach: Math.max(...d.linien.map((l) => bogen(n1.cv, l))), neigung: window.__neigung(n1.cv, d.linien), stufe: n1.info.rest && n1.info.rest.stufe, grund: n1.info.rest && n1.info.rest.grund };
+      }
+      // Nachprüfung v2.54.1 – gedrucktes Kopf-/Fußband mit heller Schrift in genau der Untergrundfarbe (Ecken exakt) → bleibt
+      r.band = {};
+      const hell = (cv, y0, y1) => { const d = cv.getContext('2d').getImageData(0, y0, cv.width, y1 - y0).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += (d[i] + d[i + 1] + d[i + 2]) / 3; return Math.round(s / (d.length / 4)); };
+      for (const [fall, oben, hoehe, farbe, text] of [['Fußband schmal', false, 28, '#2a2a2c', 'Bankverbindung DE00 0000 0000 0000  Muster'], ['Fußband „Seite 1“', false, 44, '#2d2d30', 'Seite 1'], ['Kopfleiste holzfarben', true, 32, '#5a3d24', 'MUSTER  Telefon 0000 000000']]) {
+        const d = window.__dok({}), x = d.cv.getContext('2d'), W = d.cv.width, H = d.cv.height, y0 = oben ? 0 : H - hoehe;
+        x.fillStyle = farbe; x.fillRect(0, y0, W, hoehe); x.fillStyle = '#f5f5f5'; x.font = '15px sans-serif'; x.fillText(text, text.length < 10 ? W - 90 : 40, y0 + hoehe / 2 + 5);
+        const vor = hell(d.cv, y0, y0 + hoehe), f = window.__foto(d.cv), fx = f.cv.getContext('2d'), m = 120;
+        fx.fillStyle = farbe; fx.fillRect(0, 0, f.cv.width, m); fx.fillRect(0, m + H, f.cv.width, m); fx.fillRect(0, 0, m, f.cv.height); fx.fillRect(m + W, 0, m, f.cv.height);
+        const nb2 = S.nachbessern(d.cv, { foto: f.cv, quad: f.quad }), ny0 = oben ? 0 : nb2.cv.height - hoehe;
+        r.band[fall] = { gleich: nb2.cv === d.cv && !nb2.info.geaendert, rand: nb2.info.rest && nb2.info.rest.rand, teile: nb2.info.randInfo && nb2.info.randInfo.teile, vor, nach: hell(nb2.cv, ny0, ny0 + hoehe) };
+      }
+      // Nachprüfung v2.54.1 – flache, gerade Liste mit Flatterrand (gleich aufgebaute Zeilen, eine Linie oben, A4 bei 150 dpi):
+      // die Profil-Korrelation misst das Schriftbild mit (Schein-Trapez) → Zweitmessung über die Grundlinie sperrt → dasselbe Canvas
+      const L = document.createElement('canvas'); L.width = 1240; L.height = 1754; const lx = L.getContext('2d');
+      lx.fillStyle = '#f6f5f0'; lx.fillRect(0, 0, 1240, 1754); lx.fillStyle = '#222'; lx.font = '26px sans-serif';
+      for (let i = 0; i < 40; i++) lx.fillText('Position ' + (i + 1) + '  Muster Artikel Text ' + i, 140, 200 + i * 36);
+      lx.fillRect(120, 150, 1000, 3);
+      const fL = window.__foto(L), refL = kopie(L), n6 = S.nachbessern(L, { foto: fL.cv, quad: fL.quad });
+      r.liste = { gleich: n6.cv === L && !n6.info.geaendert && gleich(L, refL), stufe: n6.info.rest && n6.info.rest.stufe, grund: n6.info.rest && n6.info.rest.grund };
+      return r;
+    });
+    ok('schiefes Trapez: Tabellenlinien vorher schief (> 1,5°)', nb.schief.vorher > 1.5, nb.schief);
+    ok('schiefes Trapez: nachher waagrecht (< 0,3°), als begradigt gemeldet', nb.schief.nachher < 0.3 && nb.schief.info, nb.schief);
+    ok('Untergrundstreifen am Rand entfernt (Randspalten so hell wie Papier)', nb.keil.vorher < 150 && nb.keil.nachher > 225 && nb.keil.geaendert, nb.keil);
+    ok('gedruckter Kopfbalken/Seitenleiste bleiben (ohne und mit Foto: dasselbe Bild, pixelgleich)', nb.balken.ohne && nb.balken.mit && nb.balken.pixel && nb.balken.oben < 90 && nb.balken.links < 160, nb.balken);
+    ok('flacher, gerader Beleg: unverändert (dasselbe Canvas, pixelgleich)', nb.flach.gleich, nb.flach);
+    for (const [n, v] of Object.entries(nb.schwung)) ok(`flacher Beleg mit ${n} Schwunglinien: Tabellenlinien bleiben gerade (≤ vorher + 1 px), nichts kippt`, v.nach <= v.vor + 1 && v.neigung < 0.3, v);
+    for (const [n, v] of Object.entries(nb.band)) ok(`${n} mit heller Schrift in Untergrundfarbe bleibt (nicht abgeschnitten, nicht gefüllt)`, v.gleich && !v.rand && Math.abs(v.nach - v.vor) < 15, v);
+    ok('flache Liste mit Flatterrand: unverändert (dasselbe Canvas, pixelgleich)', nb.liste.gleich, nb.liste);
+    console.log(`    (Neigung ${nb.schief.vorher}° → ${nb.schief.nachher}° (Stufe ${nb.schief.stufe}); Rand ${nb.keil.vorher} → ${nb.keil.nachher}; nachbessern 600×860: ${nb.ms} ms)`);
 
     console.log('App: Schalter „Wölbung und Falten ausgleichen“');
     await p.evaluate(() => { RKApp.state.ui.month = 'Dezember'; RKApp.state.ui.tab = 'belege'; RKApp.state.ui.view = 'month'; delete RKApp.state.ui.scanFlach; RKApp.render(); });

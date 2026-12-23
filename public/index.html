@@ -4790,6 +4790,1268 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     }
   }
 
+  // ---------------- Restkorrektur nach dem Entzerren (ab v2.54.1) ----------------
+  // Anlass: echter A4-Beleg des Nutzers kam nach dem Entzerren schief (Tabellenlinien 2–3°, uneinheitlich) und mit dunklem
+  // Randstreifen heraus („Das muss viel besser gehen.“). Korrigiert auf dem entzerrten Bild verbleibende Schräglage, Trapez
+  // (Perspektive aus ungenauen Ecken) und leichte Wölbung/Knicke aus dem Inhalt; schneidet Untergrund am Rand ab.
+  // Merkmale (Arbeitsbild ≤ 1400 px): lange dünne Linien (stärkstes Signal), Textzeilen (Streifenprofile, Lage benachbarter
+  // Streifen per Korrelation), senkrechte Linien, Papierkanten neben Untergrund. Modell gestuft, das Einfachste, das passt:
+  //   Stufe 1 Neigung (waagrecht/senkrecht getrennt), Stufe 2 Trapez (Homographie 1. Ordnung), Stufe 3 glattes schwaches Feld
+  //   (kubischer B-Spline, 7 Felder über die kürzere Seite, Glättung + Bindung nicht beobachtbarer Anteile).
+  // Eine Stufe gilt nur, wenn die Gegenprobe (2-fache Kreuzvalidierung über abwechselnde Zeilen) die Geradheit deutlich
+  // verbessert (< 0,8 × und ≥ 0,12 px), das Feld begrenzt ist (≤ 5 % der Breite, Flächenänderung 0,8…1,25, Scherung ≤ 0,2)
+  // und schon gerade Zeilen nicht schief werden (Schonung). Sonst bleibt das Bild unverändert (dasselbe Canvas, pixelgleich).
+  // Untergrund am Rand wird nur abgeschnitten (≤ 3 % je Seite), wenn seine Farbe der Untergrundfarbe aus dem Foto entspricht
+  // (`untergrund(foto, ecken)`); ohne sie wird nichts abgeschnitten (bedruckte Randstreifen bleiben).
+  const RKRest = (function () {
+    const P = {
+      ARB: 1400,            // lange Seite des Arbeitsbildes (1200 misst schlechter)
+      LINIE_KONTRAST: 0.2,  // Linie: so viel dunkler als oben UND unten (relativ zum Papier)
+      LINIE_MIN: 0.035,     // Mindestlauf einer Linie (Anteil der Breite)
+      LINIE_SPANNE: 0.1,    // Mindestspanne einer Linie (Anteil der Achse)
+      TINTE: 0.62,          // Text: dunkler als 62 % des Papiers
+      RAND: 0.02,           // Linien/Zeilen so nah am Bildrand zählen nicht
+      RAND_MAX: 0.03,       // Untergrund am Rand: höchstens so viel abschneiden (Anteil der Seite)
+      RAND_KONTRAST: 0.12,  // Untergrund mindestens so viel dunkler als das Papier (relativ), mit scharfer Kante
+      RAND_BREIT: 0.05,     // breiterer Streifen ist kein Rest einer ungenauen Ecke
+      RAND_TINTE: 0.004,    // Anteil dunkler Punkte (Schrift) im Streifen, ab dem er zum Blatt gehört
+      RAND_ANTEIL: 0.3,     // Untergrund mindestens auf diesem Anteil der Seite (Keil bei falscher Ecke)
+      UG_TOL: 50,           // Farbabstand Streifen ↔ Untergrundfarbe aus dem Foto (RGB)
+      MAXVERS: 0.05,        // größte Verschiebung (Anteil der Breite)
+      DET: [0.8, 1.25], SCHER: 0.2, // erlaubte lokale Flächenänderung / Scherung des Feldes
+      MINWIRK: 0.6,         // kleinste Wirkung in px (Arbeitsbild): darunter unverändert
+      ZWEIT: 1, ZWEIT_MIN: 5, // Zweitmessung der Zeilen (Grundlinie, ab 5 Zeilen): darf durch das Modell nicht krummer werden
+      GEWINN: 0.8,          // neue Stufe nur, wenn Gegenprobe-Fehler < GEWINN × bisher …
+      GEWINN_ABS: 0.12,     // … und um mindestens so viel px besser
+      LAMBDA: 0.3,          // Glätte des Feldes (relativ zum Datengewicht)
+      FELDER: 7,            // B-Spline-Felder über die kürzere Seite (Koeffizienten = Felder + 3)
+      PW_LINIE: 1, PW_PAPIER: 0.4, // Gewicht je Punkt (Linie: alle 8 px, Text: je Streifen = 1)
+      ANKER: 0.005, ANKER_GEW: 4, // schon waagrechte Merkmale (|Steigung| < 0,3°) zählen 4-fach
+      S_GRAT: 0.0001, G_GRAT: 1e-5, // Grate für Neigung senkrecht / Trapezglieder
+      SCHONUNG: 0.7, SCHON_GEW: 5, SCHON_RUNDEN: 2, // Zeile würde um > 0,7° schiefer → 5-fach binden, neu anpassen
+      IRLS_MIN: 1, IRLS_IT: 2, // robuste Gewichte: Streuung mindestens 1 px; Durchgänge
+      GERADE_SPANNE: 0.25, GERADE_VOR: 0.8, GERADE_LINIE: 1.35, GERADE_ZEILE: 2.5, // Stufe 3 gesperrt, wenn sie Gerades biegt (px)
+    };
+    // Satzkanten (Zeilenanfänge/-enden) sind bewusst keine Merkmale: Einzüge täuschten auf fehlerfreien Belegen 0,4–4° vor.
+
+    const median = a => { if (!a.length) return 0; const s = Float64Array.from(a).sort(); const m = s.length >> 1; return s.length % 2 ? s[m] : 0.5 * (s[m - 1] + s[m]); };
+
+    // Papierhelligkeit (lokal, Blöcke 24 px: Maximum, 3×3-Maximum, 3×3-Mittel) → n = Grau / Papier (0…1, 1 = Papier)
+    function normiere(g, w, h) {
+      const B = 24, bw = Math.ceil(w / B), bh = Math.ceil(h / B);
+      const m = new Float32Array(bw * bh);
+      for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+        let mx = 0;
+        const y1 = Math.min(h - 1, (by + 1) * B), x1 = Math.min(w - 1, (bx + 1) * B);
+        for (let y = by * B; y < y1; y += 2) for (let x = bx * B; x < x1; x += 2) {
+          const i = y * w + x, v = (g[i] + g[i + 1] + g[i + w] + g[i + w + 1]) * 0.25;
+          if (v > mx) mx = v;
+        }
+        m[by * bw + bx] = mx;
+      }
+      const m2 = new Float32Array(bw * bh), m3 = new Float32Array(bw * bh);
+      for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+        let mx = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const yy = by + dy, xx = bx + dx; if (yy < 0 || xx < 0 || yy >= bh || xx >= bw) continue;
+          if (m[yy * bw + xx] > mx) mx = m[yy * bw + xx];
+        }
+        m2[by * bw + bx] = mx;
+      }
+      for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+        let s = 0, c = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const yy = by + dy, xx = bx + dx; if (yy < 0 || xx < 0 || yy >= bh || xx >= bw) continue;
+          s += m2[yy * bw + xx]; c++;
+        }
+        m3[by * bw + bx] = s / c;
+      }
+      const n = new Float32Array(w * h);
+      for (let y = 0; y < h; y++) {
+        const fy = Math.min(bh - 1, Math.max(0, (y + 0.5) / B - 0.5)), y0 = Math.min(bh - 2, fy | 0), ty = fy - y0;
+        for (let x = 0; x < w; x++) {
+          const fx = Math.min(bw - 1, Math.max(0, (x + 0.5) / B - 0.5)), x0 = Math.min(bw - 2, fx | 0), tx = fx - x0;
+          let bg;
+          if (bw < 2 || bh < 2) bg = m3[0];
+          else bg = (m3[y0 * bw + x0] * (1 - tx) + m3[y0 * bw + x0 + 1] * tx) * (1 - ty) + (m3[(y0 + 1) * bw + x0] * (1 - tx) + m3[(y0 + 1) * bw + x0 + 1] * tx) * ty;
+          const v = g[y * w + x] / Math.max(40, bg);
+          n[y * w + x] = v > 1 ? 1 : v;
+        }
+      }
+      return n;
+    }
+
+    // Robuste Polynomanpassung c(a) = p0 + p1 (a − am) + p2 (a − am)² → { p, am, rms }
+    function polyFit(as, cs, grad) {
+      const n = as.length, am = as.reduce((s, v) => s + v, 0) / n;
+      let sk = 1; for (const a of as) sk = Math.max(sk, Math.abs(a - am));
+      let wt = new Float64Array(n).fill(1), p = [0, 0, 0], rms = 0;
+      for (let it = 0; it < 4; it++) {
+        const k = grad + 1, M = new Float64Array(k * k), b = new Float64Array(k);
+        for (let i = 0; i < n; i++) {
+          const a = (as[i] - am) / sk, f = [1, a, a * a];
+          for (let r = 0; r < k; r++) { b[r] += wt[i] * f[r] * cs[i]; for (let c = 0; c < k; c++) M[r * k + c] += wt[i] * f[r] * f[c]; }
+        }
+        const s = loese(M, b, k, 1e-9); if (!s) return null;
+        p = [s[0], (s[1] || 0) / sk, (s[2] || 0) / (sk * sk)];
+        const res = as.map((a, i) => cs[i] - (p[0] + p[1] * (a - am) + p[2] * (a - am) * (a - am)));
+        const sig = Math.max(0.3, 1.4826 * median(res.map(Math.abs)));
+        wt = Float64Array.from(res, r => Math.abs(r) < 2 * sig ? 1 : 2 * sig / Math.abs(r));
+        let s2 = 0, sw = 0; res.forEach((r, i) => { s2 += wt[i] * r * r; sw += wt[i]; }); rms = Math.sqrt(s2 / Math.max(1e-9, sw));
+      }
+      return { p, am, rms };
+    }
+
+    // Cholesky für symmetrische positiv definite Systeme (mit kleinem Grat)
+    function loese(M, b, n, grat) {
+      const L = new Float64Array(n * n);
+      let spur = 0; for (let i = 0; i < n; i++) spur += M[i * n + i];
+      const eps = (spur / n) * (grat || 1e-10) + 1e-12;
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j <= i; j++) {
+          let s = M[i * n + j] + (i === j ? eps : 0);
+          for (let k = 0; k < j; k++) s -= L[i * n + k] * L[j * n + k];
+          if (i === j) { if (!(s > 0)) return null; L[i * n + i] = Math.sqrt(s); } else L[i * n + j] = s / L[j * n + j];
+        }
+      }
+      const y = new Float64Array(n);
+      for (let i = 0; i < n; i++) { let s = b[i]; for (let k = 0; k < i; k++) s -= L[i * n + k] * y[k]; y[i] = s / L[i * n + i]; }
+      const x = new Float64Array(n);
+      for (let i = n - 1; i >= 0; i--) { let s = y[i]; for (let k = i + 1; k < n; k++) s -= L[k * n + i] * x[k]; x[i] = s / L[i * n + i]; }
+      return x;
+    }
+
+    // Merkmal 1: lange dünne Linien (waagrecht oder senkrecht) → [{ pts: [[x, y], …], lage, spanne }] (Arbeitsbild-Pixel);
+    // maske: Linienpixel (für die Textzeilen ausgeblendet)
+    function linien(n, w, h, horiz, maske) {
+      const A = horiz ? w : h, C = horiz ? h : w, sa = horiz ? 1 : w, sc = horiz ? w : 1;
+      const lr = new Float32Array(A * C), T = P.LINIE_KONTRAST;
+      for (let c = 4; c < C - 4; c++) {
+        for (let a = 0; a < A; a++) {
+          const i = a * sa + c * sc, v0 = n[i];
+          if (v0 > 1 - T) continue;
+          let up = n[i - 2 * sc]; if (n[i - 3 * sc] > up) up = n[i - 3 * sc]; if (n[i - 4 * sc] > up) up = n[i - 4 * sc];
+          let dn = n[i + 2 * sc]; if (n[i + 3 * sc] > dn) dn = n[i + 3 * sc]; if (n[i + 4 * sc] > dn) dn = n[i + 4 * sc];
+          const v = Math.min(up, dn) - v0;
+          if (v > T) lr[c * A + a] = v;
+        }
+      }
+      // Läufe (quer um ±1 aufgeweitet, Lücken ≤ 2) mit Mindestlänge
+      const Lmin = Math.max(24, Math.round(P.LINIE_MIN * (horiz ? w : Math.min(w, h))));
+      const laeufe = []; // [c, a0, a1]
+      for (let c = 1; c < C - 1; c++) {
+        let a0 = -1, last = -10;
+        const r0 = (c - 1) * A, r1 = c * A, r2 = (c + 1) * A;
+        for (let a = 0; a <= A; a++) {
+          const an = a < A && (lr[r0 + a] > 0 || lr[r1 + a] > 0 || lr[r2 + a] > 0);
+          if (an) { if (a0 < 0 || a - last > 3) { if (a0 >= 0 && last - a0 + 1 >= Lmin) laeufe.push([c, a0, last]); a0 = a; } last = a; }
+        }
+        if (a0 >= 0 && last - a0 + 1 >= Lmin) laeufe.push([c, a0, last]);
+      }
+      // Läufe verbinden (Union-Find): Zeilen bis 2 auseinander, überlappend oder Lücke ≤ 6
+      const par = laeufe.map((_, i) => i);
+      const f = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+      const proZeile = new Map();
+      laeufe.forEach((l, i) => { if (!proZeile.has(l[0])) proZeile.set(l[0], []); proZeile.get(l[0]).push(i); });
+      laeufe.forEach((l, i) => {
+        for (let d = 1; d <= 2; d++) {
+          const z = proZeile.get(l[0] - d); if (!z) continue;
+          for (const j of z) { const m = laeufe[j]; if (m[1] <= l[2] + 6 && l[1] <= m[2] + 6) { const a = f(i), b = f(j); if (a !== b) par[a] = b; } }
+        }
+      });
+      const komp = new Map();
+      laeufe.forEach((l, i) => { const r = f(i); if (!komp.has(r)) komp.set(r, []); komp.get(r).push(l); });
+      const erg = [], minSpanne = P.LINIE_SPANNE * A;
+      for (const ls of komp.values()) {
+        let amin = 1e9, amax = -1;
+        ls.forEach(l => { if (l[1] < amin) amin = l[1]; if (l[2] > amax) amax = l[2]; });
+        if (amax - amin < minSpanne) continue;
+        const span = amax - amin + 1, sw = new Float64Array(span), swc = new Float64Array(span);
+        let pix = 0;
+        for (const l of ls) {
+          const c = l[0];
+          for (let a = l[1]; a <= l[2]; a++) { const v = lr[c * A + a]; if (v > 0) { sw[a - amin] += v; swc[a - amin] += v * (c + 0.5); pix++; } }
+        }
+        let besetzt = 0; for (let i = 0; i < span; i++) if (sw[i] > 0) besetzt++;
+        if (besetzt < 0.6 * span || pix / besetzt > 7) continue; // lückenhaft oder dick (Fläche, Schrift)
+        const as = [], cs = []; // Punkte je 8 Spalten
+        for (let i = 0; i + 8 <= span; i += 8) {
+          let s = 0, sc2 = 0; for (let k = i; k < i + 8; k++) { s += sw[k]; sc2 += swc[k]; }
+          if (s > 0) { as.push(amin + i + 4); cs.push(sc2 / s); }
+        }
+        if (as.length < 5) continue;
+        const fit = polyFit(as, cs, 2);
+        if (!fit || fit.rms > 0.9 || Math.abs(fit.p[1]) > 0.18) continue;
+        const lage = fit.p[0];
+        if (lage < P.RAND * C || lage > (1 - P.RAND) * C) continue; // Papierkante/Untergrund am Bildrand
+        const pts = []; // Ausreißerpunkte (angehängte Buchstaben) weg
+        as.forEach((a, i) => {
+          const d = cs[i] - (fit.p[0] + fit.p[1] * (a - fit.am) + fit.p[2] * (a - fit.am) * (a - fit.am));
+          if (Math.abs(d) < Math.max(1.2, 3 * fit.rms)) pts.push(horiz ? [a + 0.5, cs[i]] : [cs[i], a + 0.5]);
+        });
+        erg.push({ pts, lage, spanne: span / A });
+        for (const l of ls) for (let a = l[1]; a <= l[2]; a++) {
+          if (lr[l[0] * A + a] <= 0) continue;
+          for (let d = -2; d <= 2; d++) { const c = l[0] + d; if (c >= 0 && c < C) maske[a * sa + c * sc] = 1; }
+        }
+      }
+      return erg;
+    }
+
+    // Merkmal 2: Textzeilen aus Profilen in Streifen (~1/28 der Breite), Kern des Bandes über die Halbwertsgrenzen, Ketten
+    // über die Streifen; Lage benachbarter Streifen zusätzlich über die Korrelation ihrer Profile verfeinert
+    // grundlinie: Lage = untere Halbwertsgrenze (Grundlinie) je Streifen, ohne Korrelation – unabhängige Zweitmessung, die vom
+    // Schriftbild (Großbuchstaben, Oberlängen, gleich aufgebaute Zeilen) kaum abhängt, aber gröber ist
+    function textzeilen(n, w, h, maske, grundlinie) {
+      const sw = Math.max(12, Math.round(w / 28)), ns = Math.floor(w / sw);
+      const tinte = new Uint8Array(w * h);
+      for (let i = 0; i < w * h; i++) tinte[i] = n[i] < P.TINTE && !maske[i] ? 1 : 0;
+      const prof = [];
+      for (let s = 0; s < ns; s++) {
+        const p = new Float32Array(h), x0 = s * sw;
+        for (let y = 0; y < h; y++) { let c = 0; const b = y * w + x0; for (let x = 0; x < sw; x++) c += tinte[b + x]; p[y] = c; }
+        prof.push(p);
+      }
+      // Bänder je Streifen
+      const baender = [], hoehen = [];
+      for (let s = 0; s < ns; s++) {
+        const p = prof[s], bs = [];
+        let y0 = -1, leer = 0;
+        for (let y = 0; y <= h; y++) {
+          const an = y < h && p[y] >= 1;
+          if (an) { if (y0 < 0) y0 = y; leer = 0; } else if (y0 >= 0) { leer++; if (leer > 1 || y === h) { bs.push([y0, y - leer]); y0 = -1; leer = 0; } }
+        }
+        const liste = [];
+        for (const [a, b] of bs) {
+          const hb = b - a + 1; if (hb < 3) continue;
+          let mx = 0, masse = 0; for (let y = a; y <= b; y++) { masse += p[y]; if (p[y] > mx) mx = p[y]; }
+          if (masse < 0.08 * sw * hb || mx < 3) continue;
+          let o = a, u = b; const hm = 0.5 * mx;
+          while (p[o] < hm) o++;
+          while (p[u] < hm) u--;
+          // Unterpixel an der Halbwertsgrenze
+          const oo = o > a ? o - (p[o] - hm) / Math.max(1e-6, p[o] - p[o - 1]) + 0.5 : o;
+          const uu = u < b ? u + 1 - (p[u] - hm) / Math.max(1e-6, p[u] - p[u + 1]) - 0.5 + 1 : u + 1;
+          liste.push({ s, a, b, hb, o: oo, u: uu, m: grundlinie ? uu : 0.5 * (oo + uu), kern: uu - oo, masse });
+          hoehen.push(uu - oo);
+        }
+        baender.push(liste);
+      }
+      if (hoehen.length < 10) return { zeilen: [], lh: 0 };
+      const lh = Math.max(4, median(hoehen));
+      // Ketten über die Streifen (Vorhersage aus der bisherigen Steigung, nächstes passendes Band)
+      const ketten = [], offen = [];
+      for (let s = 0; s < ns; s++) {
+        const neu = [], genutzt = new Set(), kand = [];
+        for (const k of offen) {
+          if (s - k.letzt.s > 3) continue;
+          let pred = k.letzt.m;
+          if (k.pts.length >= 2) { const a = k.pts[Math.max(0, k.pts.length - 4)]; const sl = (k.letzt.m - a.m) / Math.max(1, (k.letzt.s - a.s) * sw); pred += Math.max(-0.14, Math.min(0.14, sl)) * (s - k.letzt.s) * sw; }
+          for (let j = 0; j < baender[s].length; j++) {
+            const b = baender[s][j];
+            if (b.kern < 0.45 * lh || b.kern > 2.6 * lh) continue;
+            const d = Math.abs(b.m - pred);
+            if (d < 0.4 * Math.min(b.kern, k.letzt.kern) + 0.5 && Math.abs(b.kern - k.letzt.kern) < 0.5 * Math.max(b.kern, k.letzt.kern)) kand.push([d, k, j]);
+          }
+        }
+        kand.sort((x, y) => x[0] - y[0]);
+        const kGenutzt = new Set();
+        for (const [, k, j] of kand) { if (genutzt.has(j) || kGenutzt.has(k)) continue; genutzt.add(j); kGenutzt.add(k); k.pts.push(baender[s][j]); k.letzt = baender[s][j]; }
+        for (let j = 0; j < baender[s].length; j++) {
+          if (genutzt.has(j)) continue;
+          const b = baender[s][j]; if (b.kern < 0.45 * lh || b.kern > 2.6 * lh) continue;
+          const k = { pts: [b], letzt: b }; neu.push(k); ketten.push(k);
+        }
+        for (const k of neu) offen.push(k);
+      }
+      // Lage benachbarter Streifen relativ über die Korrelation ihrer Profile (genauer als Halbwertsgrenzen je Streifen)
+      const gcache = new Map();
+      const gp = s => {
+        if (!gcache.has(s)) { const p = prof[s], o = new Float32Array(h); for (let y = 1; y < h - 1; y++) o[y] = 0.25 * p[y - 1] + 0.5 * p[y] + 0.25 * p[y + 1]; gcache.set(s, o); }
+        return gcache.get(s);
+      };
+      const verfeinern = (bs, ys) => {
+        const nb = bs.length, c = new Float64Array(nb);
+        for (let i = 0; i + 1 < nb; i++) {
+          const a = bs[i], b = bs[i + 1], pa = gp(a.s), pb = gp(b.s);
+          const kh = 0.5 * (a.kern + b.kern), y0 = Math.max(4, Math.floor(Math.min(a.o, b.o) - 0.6 * kh)), y1 = Math.min(h - 5, Math.ceil(Math.max(a.u, b.u) + 0.6 * kh));
+          const R = Math.min(4, Math.max(2, Math.ceil(0.4 * kh)));
+          const vor = b.m - a.m, d0 = Math.round(vor); // grobe Verschiebung aus den Halbwertsgrenzen
+          let ma = 0, na = 0; for (let y = y0; y <= y1; y++) { ma += pa[y]; na++; } ma /= na;
+          const kk = [];
+          for (let d = d0 - R; d <= d0 + R; d++) {
+            let sab = 0, sbb = 0, saa = 0, mb = 0;
+            for (let y = y0; y <= y1; y++) mb += pb[Math.min(h - 1, Math.max(0, y + d))];
+            mb /= na;
+            for (let y = y0; y <= y1; y++) { const va = pa[y] - ma, vb = pb[Math.min(h - 1, Math.max(0, y + d))] - mb; sab += va * vb; saa += va * va; sbb += vb * vb; }
+            kk.push(sab / Math.sqrt(saa * sbb + 1e-9));
+          }
+          let bi = 0; for (let j = 1; j < kk.length; j++) if (kk[j] > kk[bi]) bi = j;
+          let d = d0 - R + bi;
+          if (bi > 0 && bi < kk.length - 1) { const l = kk[bi - 1], m = kk[bi], r = kk[bi + 1], den = l - 2 * m + r; if (den < 0) d += Math.max(-0.5, Math.min(0.5, 0.5 * (l - r) / den)); }
+          if (kk[bi] < 0.5 || Math.abs(d - vor) > 0.5 * kh) d = vor; // unsicher → Halbwertsgrenzen
+          c[i + 1] = c[i] + d;
+        }
+        let mc = 0, my = 0; for (let i = 0; i < nb; i++) { mc += c[i]; my += ys[i]; }
+        const off = (my - mc) / nb;
+        return Array.from(c, v => v + off);
+      };
+      const zeilen = [];
+      for (const k of ketten) {
+        if (k.pts.length < 3) continue;
+        const xs = k.pts.map(b => (b.s + 0.5) * sw), ys = grundlinie ? k.pts.map(b => b.m) : verfeinern(k.pts, k.pts.map(b => b.m));
+        const fit = polyFit(xs, ys, 1);
+        if (!fit) continue;
+        const kh = median(k.pts.map(b => b.kern));
+        if (fit.rms > 0.16 * kh + 0.35 || Math.abs(fit.p[1]) > 0.14) continue;
+        const pts = [];
+        k.pts.forEach((b, i) => { const d = ys[i] - (fit.p[0] + fit.p[1] * (xs[i] - fit.am)); if (Math.abs(d) < Math.max(1, 0.3 * kh)) pts.push([xs[i], ys[i]]); });
+        if (pts.length < 3) continue;
+        const lage = fit.p[0];
+        if (lage < P.RAND * h || lage > (1 - P.RAND) * h) continue;
+        zeilen.push({ pts, lage });
+      }
+      return { zeilen, lh };
+    }
+
+    // ---- Modell ----
+    // Vorwärtsabbildung Eingabe → Ausgabe: u = x + A(x,y), v = y + B(x,y); normierte Koordinaten X = (x − w/2)/S, Y = (y − h/2)/S.
+    // Parameter θ: Stufe 1 [t, s], Stufe 2 [t, s, g, q], Stufe 3 zusätzlich Spline-Koeffizienten δB (nb) und ggf. δA (nb).
+    // B = −t·X + g·X·Y + q·Y² + δB,   A = s·Y + g·X² + q·X·Y + δA   (Werte in Einheiten von S)
+    function Modell(w, h, stufe, nx, ny, mitA) {
+      const m = { w, h, S: Math.max(w, h) / 2, stufe, nx, ny, np: stufe === 1 ? 2 : stufe === 2 ? 4 : 4 + (mitA ? 2 : 1) * nx * ny, theta: null, mitA: !!mitA };
+      m.nb = stufe === 3 ? nx * ny : 0;
+      return m;
+    }
+    // kubische B-Spline-Gewichte: Koordinate t ∈ [0, 1] auf n Koeffizienten (n − 3 Intervalle), am Rand geklemmt
+    function bsp(t, n, out) {
+      const k = n - 3; let f = t * k; if (f < 0) f = 0; if (f > k - 1e-9) f = k - 1e-9;
+      const i = f | 0, u = f - i, u2 = u * u, u3 = u2 * u;
+      out[0] = i; out[1] = (1 - 3 * u + 3 * u2 - u3) / 6; out[2] = (4 - 6 * u2 + 3 * u3) / 6; out[3] = (1 + 3 * u + 3 * u2 - 3 * u3) / 6; out[4] = u3 / 6;
+    }
+    const _bx = new Float64Array(5), _by = new Float64Array(5);
+    // dünn besetzte Zeile der Entwurfsmatrix für B (welche = 'B') oder A an (x, y): idx/val (höchstens 20 Einträge) → Anzahl
+    function zeile(m, x, y, welche, idx, val) {
+      const X = (x - m.w / 2) / m.S, Y = (y - m.h / 2) / m.S;
+      let n = 0;
+      if (welche === 'B') {
+        idx[n] = 0; val[n++] = -X;
+        if (m.stufe >= 2) { idx[n] = 2; val[n++] = X * Y; idx[n] = 3; val[n++] = Y * Y; }
+      } else {
+        idx[n] = 1; val[n++] = Y;
+        if (m.stufe >= 2) { idx[n] = 2; val[n++] = X * X; idx[n] = 3; val[n++] = X * Y; }
+      }
+      if (m.stufe === 3) {
+        bsp(x / m.w, m.nx, _bx); bsp(y / m.h, m.ny, _by);
+        const off = 4 + (welche === 'B' ? 0 : m.nb);
+        for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { idx[n] = off + (_by[0] + j) * m.nx + (_bx[0] + i); val[n++] = _by[1 + j] * _bx[1 + i]; }
+      }
+      return n;
+    }
+    // Verschiebung (Arbeitsbild-px) an (x, y) → o = [A, B]
+    function feld(m, x, y, o) {
+      const th = m.theta, X = (x - m.w / 2) / m.S, Y = (y - m.h / 2) / m.S;
+      let B = -th[0] * X, A = th[1] * Y;
+      if (m.stufe >= 2) { B += th[2] * X * Y + th[3] * Y * Y; A += th[2] * X * X + th[3] * X * Y; }
+      if (m.stufe === 3) {
+        bsp(x / m.w, m.nx, _bx); bsp(y / m.h, m.ny, _by);
+        let sb = 0, sa = 0;
+        for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const k = (_by[0] + j) * m.nx + (_bx[0] + i), wv = _by[1 + j] * _bx[1 + i]; sb += th[4 + k] * wv; if (m.mitA) sa += th[4 + m.nb + k] * wv; }
+        B += sb; A += sa;
+      }
+      if (m.aModell) { feld(m.aModell, x, y, o); o[1] = B * m.S; return o; } // waagrechte Verschiebung aus Stufe 2
+      o[0] = A * m.S; o[1] = B * m.S;
+      return o;
+    }
+
+    // Anpassen (gewichtete kleinste Quadrate, robust nachgewichtet): merk = [{ pts, h: waagrecht?, pw }], sel = Merkmalsindizes.
+    // Jedes Merkmal soll nach der Abbildung auf einer Geraden quer zur eigenen Richtung liegen (Lage frei).
+    function anpassen(m, merk, sel, gesamtGew) {
+      const np = m.np, M = new Float64Array(np * np), b = new Float64Array(np);
+      const idx = new Int32Array(24), val = new Float64Array(24), mr = new Float64Array(np), mark = new Uint8Array(np), S2 = m.S * m.S;
+      const rw = merk.map(f => new Float64Array(f.pts.length).fill(1)), nz = [];
+      for (let it = 0; it < P.IRLS_IT; it++) {
+        M.fill(0); b.fill(0);
+        for (const fi of sel) {
+          const f = merk[fi], wf = f.pw, rr = rw[fi], wo = f.h ? 'B' : 'A';
+          // Σ w (r − r̄)(r − r̄)ᵀ = Σ w r rᵀ − W r̄ r̄ᵀ;  b = −Σ w r (v − v̄)
+          let sw = 0, sv = 0;
+          for (let k = 0; k < f.pts.length; k++) { const wk = rr[k] * wf; if (wk > 0) { sw += wk; sv += wk * (f.h ? f.pts[k][1] : f.pts[k][0]); } }
+          if (sw <= 0) continue;
+          const vm = sv / sw;
+          nz.length = 0;
+          for (let k = 0; k < f.pts.length; k++) {
+            const wk = rr[k] * wf; if (wk <= 0) continue;
+            const p = f.pts[k], n = zeile(m, p[0], p[1], wo, idx, val), v = (f.h ? p[1] : p[0]) - vm;
+            for (let a = 0; a < n; a++) {
+              const ia = idx[a], va = val[a] * wk;
+              if (!mark[ia]) { mark[ia] = 1; nz.push(ia); }
+              mr[ia] += va;
+              b[ia] -= va * v * m.S;
+              const row = ia * np;
+              for (let c = 0; c < n; c++) M[row + idx[c]] += va * val[c] * S2;
+            }
+          }
+          for (const ia of nz) { const ma = mr[ia]; for (const ic of nz) M[ia * np + ic] -= ma * mr[ic] / sw * S2; }
+          for (const ia of nz) { mr[ia] = 0; mark[ia] = 0; }
+        }
+        // Vorwissen (Einheiten: px² · Gewicht)
+        const lam = gesamtGew * m.S * m.S;
+        // Neigung senkrechter Strukturen s nur aus senkrechten Merkmalen (sonst 0: keine Drehung, die Senkrechtes kippen würde)
+        M[1 * np + 1] += P.S_GRAT * lam;
+        if (m.stufe >= 2) { M[2 * np + 2] += P.G_GRAT * lam; M[3 * np + 3] += (m.mitA ? P.G_GRAT : 0.01) * lam; } // q ohne Senkrechtes nicht beobachtbar
+        if (m.stufe === 3) {
+          const nx = m.nx, ny = m.ny, L = P.LAMBDA * lam * 1e-3, N0 = 2 * lam * 1e-2;
+          for (const off of (m.mitA ? [4, 4 + m.nb] : [4])) {
+            const add = (ks, ws, gw) => { for (let a = 0; a < ks.length; a++) for (let c = 0; c < ks.length; c++) M[(off + ks[a]) * np + off + ks[c]] += gw * ws[a] * ws[c]; };
+            // Krümmungsenergie (zweite Differenzen in x, y und gemischt) + kleiner Grat
+            for (let j = 0; j < ny; j++) for (let i = 0; i + 2 < nx; i++) add([j * nx + i, j * nx + i + 1, j * nx + i + 2], [1, -2, 1], L);
+            for (let j = 0; j + 2 < ny; j++) for (let i = 0; i < nx; i++) add([j * nx + i, (j + 1) * nx + i, (j + 2) * nx + i], [1, -2, 1], L);
+            for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) add([j * nx + i, j * nx + i + 1, (j + 1) * nx + i, (j + 1) * nx + i + 1], [1, -1, -1, 1], 2 * L);
+            for (let k = 0; k < m.nb; k++) M[(off + k) * np + off + k] += 0.02 * L;
+            // nicht beobachtbar: δB nur als Funktion von y (bzw. δA nur von x) → Zeilen-/Spaltenmittel der Koeffizienten an 0 binden
+            if (off === 4) for (let j = 0; j < ny; j++) { const ks = [], ws = []; for (let i = 0; i < nx; i++) { ks.push(j * nx + i); ws.push(1 / nx); } add(ks, ws, N0); }
+            else for (let i = 0; i < nx; i++) { const ks = [], ws = []; for (let j = 0; j < ny; j++) { ks.push(j * nx + i); ws.push(1 / ny); } add(ks, ws, N0); }
+          }
+        }
+        const s = loese(M, b, np, 1e-9);
+        if (!s) return null;
+        m.theta = s;
+        // Residuen → Robustgewichte
+        const alle = [];
+        const resF = sel.map(fi => { const r = residuen(m, merk[fi], rw[fi]); for (const v of r) if (isFinite(v)) alle.push(Math.abs(v)); return r; });
+        const sig = Math.max(P.IRLS_MIN, 1.4826 * median(alle));
+        sel.forEach((fi, q) => { const r = resF[q], rr = rw[fi]; for (let k = 0; k < r.length; k++) { const a = Math.abs(r[k]); rr[k] = a < 2.5 * sig ? 1 : a < 6 * sig ? 2.5 * sig / a : 0; } });
+      }
+      return m;
+    }
+    // Residuen eines Merkmals unter m (Abweichung von der eigenen Mittellage), px
+    const _o = new Float64Array(2);
+    function residuen(m, f, rw) {
+      const v = f.pts.map(p => { if (m && m.theta) feld(m, p[0], p[1], _o); else { _o[0] = 0; _o[1] = 0; } return f.h ? p[1] + _o[1] : p[0] + _o[0]; });
+      let sw = 0, s = 0; v.forEach((x, k) => { const wk = rw ? rw[k] : 1; sw += wk; s += wk * x; });
+      const mm = sw > 0 ? s / sw : 0;
+      return v.map(x => x - mm);
+    }
+    // Neigung (Grad) eines Merkmals nach Anwendung von m (Ausgleichsgerade)
+    function neigung(m, f) {
+      const o = new Float64Array(2), a = [], c = [];
+      for (const p of f.pts) { if (m) feld(m, p[0], p[1], o); else { o[0] = 0; o[1] = 0; } a.push(f.h ? p[0] + o[0] : p[1] + o[1]); c.push(f.h ? p[1] + o[1] : p[0] + o[0]); }
+      const n = a.length, am = a.reduce((x, y) => x + y, 0) / n, cm = c.reduce((x, y) => x + y, 0) / n;
+      let sxy = 0, sxx = 0; for (let i = 0; i < n; i++) { sxy += (a[i] - am) * (c[i] - cm); sxx += (a[i] - am) * (a[i] - am); }
+      return Math.atan(sxy / Math.max(1e-9, sxx)) * 180 / Math.PI;
+    }
+    // Gegenprobe-Fehler: gestutzter mittlerer quadratischer Fehler (px) auf den Merkmalen sel (Lage robust: Median)
+    function fehler(m, merk, sel) {
+      let s = 0, sw = 0;
+      for (const fi of sel) {
+        const f = merk[fi], r = residuen(m, f, null), md = median(r), g = f.gew / f.pts.length;
+        for (const x of r) { const d = x - md; s += g * Math.min(d * d, 16); sw += g; }
+      }
+      return sw > 0 ? Math.sqrt(s / sw) : 0;
+    }
+
+    // Untergrund an den Bildrändern (Papierkante neben dem Blatt): Breite je Seite in Arbeitsbild-px → { l, r, o, u, kanten, seiten }.
+    // farbe: { rgb, ug } – nur ein Streifen in der Farbe des Untergrunds aus dem Foto zählt; nurSeiten: nur diese Seiten prüfen
+    function randSuche(g, w, h, farbe, nurSeiten) {
+      const erg = { l: 0, r: 0, o: 0, u: 0, kanten: [], seiten: {} };
+      for (const seite of ['l', 'r', 'o', 'u']) {
+        if (nurSeiten && !nurSeiten[seite]) continue;
+        const lr = seite === 'l' || seite === 'r', L = lr ? h : w, Q = lr ? w : h;
+        const D = Math.max(6, Math.round(0.08 * Q)), maxC = Math.round(P.RAND_MAX * Q);
+        const wert = (a, d) => { // Wert an (a längs, d quer vom Rand), Mittel über 3 längs
+          let s = 0;
+          for (let k = -1; k <= 1; k++) {
+            const aa = Math.min(L - 1, Math.max(0, a + k));
+            const x = lr ? (seite === 'l' ? d : w - 1 - d) : aa, y = lr ? aa : (seite === 'o' ? d : h - 1 - d);
+            s += g[y * w + x];
+          }
+          return s / 3;
+        };
+        const as = [], es = [];
+        let n = 0, nbg = 0;
+        for (let a = Math.round(0.03 * L); a < 0.97 * L; a += 2) {
+          n++;
+          // Papierhelligkeit hier (weiter innen, Beleuchtung ändert sich längs des Randes)
+          let ref = 0; for (let d = Math.round(0.5 * D); d < D; d++) { const v = wert(a, d); if (v > ref) ref = v; }
+          if (ref < 90) continue;
+          const thr = ref - Math.max(18, 0.1 * ref);
+          let e = -1;
+          for (let d = 0; d < D - 2; d++) if (wert(a, d) >= thr && wert(a, d + 1) >= thr && wert(a, d + 2) >= thr) { e = d; break; }
+          if (e < 0) continue; // dunkler Inhalt/zu breit
+          if (e <= 2) { as.push(a); es.push(0); continue; } // Papier bis an den Rand (1–2 px Kantensaum zählen nicht)
+          // Untergrund: deutlich dunkler als das Papier und scharfe Kante (Schatten/Wölbung laufen weich aus)
+          let bm = 0; for (let d = 0; d < e; d++) bm += wert(a, d); bm /= e;
+          const kontrast = ref - bm;
+          if (kontrast < Math.max(P.RAND_KONTRAST * ref, 22)) continue;
+          if (wert(a, e + 1) - wert(a, Math.max(0, e - 3)) < 0.5 * kontrast) continue;
+          const v0 = wert(a, e - 1), v1 = wert(a, e); // Unterpixel: Schwellendurchgang
+          as.push(a); es.push(e - 1 + Math.max(0, Math.min(1, (thr - v0) / Math.max(1e-3, v1 - v0)))); nbg++;
+        }
+        if (nbg < P.RAND_ANTEIL * n || nbg < 8) continue;
+        // Gerade durch die Untergrund-Breiten (Keil erlaubt), robust
+        const aa = [], ee = [];
+        as.forEach((a, i) => { if (es[i] > 0) { aa.push(a); ee.push(es[i]); } });
+        const fit = polyFit(aa, ee, 1);
+        if (!fit) continue;
+        const tol = Math.max(2.5, 0.25 * median(ee));
+        let inl = 0; aa.forEach((a, i) => { if (Math.abs(ee[i] - (fit.p[0] + fit.p[1] * (a - fit.am))) < tol) inl++; });
+        if (inl < 0.75 * aa.length) continue;
+        if (median(ee) > P.RAND_BREIT * Q) continue; // zu breit für ungenaue Ecken
+        { // Schrift im Streifen (Schatten über dem Blatt) → kein Untergrund
+          let nPix = 0, nTinte = 0;
+          aa.forEach((a, i) => {
+            if (i % 2) return;
+            const e = Math.floor(ee[i]) - 5, vs = []; // Schattenlinie an der Papierkante zählt nicht als Schrift
+            for (let d = 0; d < e; d++) vs.push(g[(lr ? a : (seite === 'o' ? d : h - 1 - d)) * w + (lr ? (seite === 'l' ? d : w - 1 - d) : a)]);
+            const md = median(vs);
+            for (const v of vs) { nPix++; if (v < md - 40 || v > md + 40) nTinte++; } // auch helle Schrift auf dunklem Band
+          });
+          if (nPix && nTinte > P.RAND_TINTE * nPix) continue;
+        }
+        if (farbe) { // Farbe des Streifens = Untergrund aus dem Foto? (sonst bedruckter Randstreifen → nicht anfassen)
+          let sr = 0, sg = 0, sb = 0, sn = 0;
+          aa.forEach((a, i) => {
+            if (i % 3) return;
+            const e = Math.floor(ee[i]) - 1;
+            for (let d = 0; d < e; d++) {
+              const x = lr ? (seite === 'l' ? d : w - 1 - d) : a, y = lr ? a : (seite === 'o' ? d : h - 1 - d), j = (y * w + x) * 4;
+              sr += farbe.rgb[j]; sg += farbe.rgb[j + 1]; sb += farbe.rgb[j + 2]; sn++;
+            }
+          });
+          if (!sn) continue;
+          if (Math.hypot(sr / sn - farbe.ug[0], sg / sn - farbe.ug[1], sb / sn - farbe.ug[2]) > P.UG_TOL) continue;
+        }
+        erg.seiten[seite] = true;
+        const amin = aa[0], amax = aa[aa.length - 1];
+        const sortE = ee.slice().sort((x, y) => x - y), q95 = sortE[Math.floor(0.95 * (sortE.length - 1))];
+        const c = Math.max(q95, fit.p[0] + fit.p[1] * (amin - fit.am), fit.p[0] + fit.p[1] * (amax - fit.am));
+        const cc = Math.ceil(Math.min(maxC, c + 1));
+        if (cc >= 2) erg[seite] = cc;
+        // Papierkante als Merkmal (gerade im Original): Punkte der Kante, die zur Geraden passen
+        const pts = [];
+        aa.forEach((a, i) => {
+          if (i % 2 || Math.abs(ee[i] - (fit.p[0] + fit.p[1] * (a - fit.am))) >= tol) return;
+          const e = ee[i];
+          pts.push(seite === 'l' ? [e, a + 0.5] : seite === 'r' ? [w - e, a + 0.5] : seite === 'o' ? [a + 0.5, e] : [a + 0.5, h - e]);
+        });
+        if (pts.length >= 10 && (amax - amin) > 0.4 * L) erg.kanten.push({ seite, pts, h: !lr });
+      }
+      return erg;
+    }
+
+    // Geometrie: Merkmale → Gegenprobe je Stufe → bestes plausibles Modell (oder null). Rückgabe { modell, info, randSeiten }
+    function geometrie(g, w, h, farbe) {
+      const t0 = performance.now(), info = { stufe: 0, grund: '' };
+      let randSeiten = {};
+      const fertig = o => { o.randSeiten = randSeiten; info.ms = Math.round(performance.now() - t0); return o; };
+      const n = normiere(g, w, h), maske = new Uint8Array(w * h);
+      const lh = linien(n, w, h, true, maske), lv = linien(n, w, h, false, maske);
+      const tz = textzeilen(n, w, h, maske);
+      // gew: Gewicht in der Gegenprobe; pw: Gewicht je Punkt in der Anpassung (Linie: Punkt alle 8 px, Text: je Streifen)
+      const merk = [];
+      for (const l of lh) merk.push({ pts: l.pts, h: true, gew: 3 * Math.min(1, l.spanne / 0.5) + 1, pw: P.PW_LINIE, lage: l.lage, linie: l.spanne });
+      for (const z of tz.zeilen) merk.push({ pts: z.pts, h: true, gew: Math.min(1.5, 0.3 + z.pts.length * 0.08), pw: 1, lage: z.lage });
+      for (const l of lv) merk.push({ pts: l.pts, h: false, gew: 3 * Math.min(1, l.spanne / 0.5) + 1, pw: P.PW_LINIE, lage: l.lage, linie: l.spanne });
+      // Papierkanten (Untergrund neben dem Blatt sichtbar): gerade wie lange Linien
+      const rk = farbe && farbe.ug ? randSuche(g, w, h, farbe) : { kanten: [], seiten: {} };
+      randSeiten = rk.seiten;
+      for (const k of rk.kanten) merk.push({ pts: k.pts, h: k.h, gew: 1, pw: P.PW_PAPIER, lage: k.h ? k.pts[0][1] : k.pts[0][0], kante: true });
+      // Anker: schon gerade, waagrecht/senkrecht liegende Merkmale zählen mehr – „Gerades bleibt gerade“
+      for (const f of merk) {
+        if (f.pts.length < 3) continue;
+        const fit = polyFit(f.pts.map(p => f.h ? p[0] : p[1]), f.pts.map(p => f.h ? p[1] : p[0]), 1);
+        if (fit && Math.abs(fit.p[1]) < P.ANKER) f.pw *= P.ANKER_GEW;
+      }
+      info.merkmale = { linien_w: lh.length, linien_s: lv.length, zeilen: tz.zeilen.length, papier: rk.kanten.length };
+      const hor = [], ver = [];
+      merk.forEach((f, i) => (f.h ? hor : ver).push(i));
+      let xmin = 1e9, xmax = -1e9, ymin = 1e9, ymax = -1e9;
+      for (const i of hor) for (const p of merk[i].pts) { if (p[0] < xmin) xmin = p[0]; if (p[0] > xmax) xmax = p[0]; if (p[1] < ymin) ymin = p[1]; if (p[1] > ymax) ymax = p[1]; }
+      if (hor.length < 3 || xmax - xmin < 0.3 * w) { info.grund = 'zu wenig waagrechte Struktur'; return fertig({ modell: null, info }); }
+      // Gegenprobe nur über waagrechte Merkmale (nach Lage sortiert, abwechselnd), senkrechte immer mit angepasst
+      const s = hor.slice().sort((a, b) => merk[a].lage - merk[b].lage), h0 = s.filter((_, k) => k % 2 === 0), h1 = s.filter((_, k) => k % 2 === 1);
+      const F = [h0.concat(ver), h1.concat(ver)], E = [h0, h1], alle = hor.concat(ver);
+      const iv = P.FELDER, nx = w <= h ? iv + 3 : Math.max(4, Math.min(20, Math.round(3 + iv * w / h))), ny = w <= h ? Math.max(4, Math.min(20, Math.round(3 + iv * h / w))) : iv + 3;
+      const bau = (stufe, sel) => {
+        const gw = sel.reduce((a, i) => a + merk[i].pw * merk[i].pts.length, 0), mitA = sel.some(i => !merk[i].h);
+        const m = anpassen(Modell(w, h, stufe, nx, ny, mitA), merk, sel, gw);
+        // Stufe 3 ohne senkrechte Merkmale: waagrechte Verschiebung wie in Stufe 2 (Trapez), nicht aus dem freien Feld
+        if (m && stufe === 3 && !mitA) m.aModell = anpassen(Modell(w, h, 2, nx, ny, false), merk, sel, gw);
+        return m;
+      };
+      const gegenprobe = stufe => {
+        if (stufe === 0) return fehler(null, merk, hor);
+        let su = 0, n2 = 0;
+        for (let k = 0; k < 2; k++) {
+          const m = bau(stufe, F[k]); if (!m) return Infinity;
+          const sel = E[1 - k], e = fehler(m, merk, sel), we = sel.reduce((a, i) => a + merk[i].gew, 0);
+          su += e * e * we; n2 += we;
+        }
+        return Math.sqrt(su / Math.max(1e-9, n2));
+      };
+      const e = [gegenprobe(0)];
+      info.gegenprobe = [+e[0].toFixed(3)];
+      let best = 0;
+      const genug = [true, hor.length >= 3, hor.length >= 6 && ymax - ymin > 0.4 * h, hor.length >= 10 && ymax - ymin > 0.5 * h];
+      for (let st = 1; st <= 3; st++) {
+        if (!genug[st]) { info.gegenprobe.push(null); e.push(Infinity); continue; }
+        const es = gegenprobe(st); e.push(es); info.gegenprobe.push(+es.toFixed(3));
+        if (es < P.GEWINN * e[best] && e[best] - es > P.GEWINN_ABS) best = st;
+      }
+      if (!best) { info.grund = 'keine Stufe verbessert die Geradheit'; return fertig({ modell: null, info }); }
+      // endgültig mit allen Merkmalen; Feld unplausibel → nächst einfachere Stufe (wenn auch sie die Gegenprobe besteht)
+      let m = null;
+      for (let st = best; st >= 1; st--) {
+        if (st < best && !(e[st] < P.GEWINN * e[0] && e[0] - e[st] > P.GEWINN_ABS)) continue;
+        let mm = bau(st, alle); if (!mm) continue;
+        // Schonung: Merkmale, die vorher gerade lagen und durch das Feld deutlich schiefer würden, binden stärker (bis 2 Runden)
+        let geschont = 0;
+        for (let runde = 0; runde < P.SCHON_RUNDEN; runde++) {
+          let neu = 0;
+          for (const i of alle) {
+            const f = merk[i];
+            if (f.pts.length < 3 || f.geschont) continue;
+            const n0 = neigung(null, f), n1 = neigung(mm, f);
+            if (Math.abs(n1) > Math.abs(n0) + P.SCHONUNG && Math.abs(n1) > 1.5 * P.SCHONUNG) { f.pw *= P.SCHON_GEW; f.geschont = true; neu++; }
+          }
+          if (!neu) break;
+          geschont += neu;
+          const m2 = bau(st, alle); if (!m2) break; mm = m2;
+        }
+        if (geschont) info.geschont = geschont;
+        // Gerades bleibt gerade (Nachprüfung v2.54.1): eine lange, vorher gerade Linie darf das Feld nicht durchbiegen
+        // (gebogene Zierlinien bestanden die Gegenprobe gegenseitig und bogen die gerade Tabellenlinie daneben)
+        if (st === 3) { const db = durchbiegung(mm, merk, alle); if (db) { info.grund += `Stufe 3: biegt gerade Linie (${db.toFixed(1)} px); `; continue; } }
+        const pr = pruefeFeld(mm);
+        if (!pr.ok) { info.grund += `Stufe ${st}: ${pr.grund}; `; continue; }
+        m = mm; info.stufe = st; info.maxvers = +pr.max.toFixed(2); break;
+      }
+      if (!m) return fertig({ modell: null, info });
+      if (info.maxvers < P.MINWIRK) { info.grund = 'Wirkung zu klein'; info.stufe = 0; return fertig({ modell: null, info }); }
+      // Zweitmessung: Textzeilen noch einmal über die Grundlinie (ohne Profil-Korrelation) gemessen. Die Korrelation misst bei
+      // gleich aufgebauten Zeilen das Schriftbild mit (flache Seiten: 0,2–0,4° Schein-Neigung, das Modell machte daraus ein Trapez).
+      // Wird die Zweitmessung durch das Modell nicht gerader, ist die Abweichung keine Lage → unverändert lassen.
+      {
+        const tzB = textzeilen(n, w, h, maske, true), mB = [];
+        for (const z of tzB.zeilen) mB.push({ pts: z.pts, h: true, gew: Math.min(1.5, 0.3 + z.pts.length * 0.08) });
+        if (mB.length >= P.ZWEIT_MIN) {
+          const sel = mB.map((_, i) => i), z0 = fehler(null, mB, sel), z1 = fehler(m, mB, sel);
+          info.zweit = [+z0.toFixed(3), +z1.toFixed(3)];
+          if (!(z1 < P.ZWEIT * z0)) { info.grund = 'Zweitmessung der Zeilen wird nicht gerader'; info.stufe = 0; return fertig({ modell: null, info }); }
+        }
+      }
+      info.fehler = [+fehler(null, merk, alle).toFixed(3), +fehler(m, merk, alle).toFixed(3)];
+      info.neigung_grad = [+(Math.atan(m.theta[0]) * 180 / Math.PI).toFixed(2), +(Math.atan(m.theta[1]) * 180 / Math.PI).toFixed(2)];
+      return fertig({ modell: m, info });
+    }
+    // Gerades bleibt gerade (Nachprüfung v2.54.1): größte zusätzliche Durchbiegung (Arbeitsbild-px), die das Feld einem
+    // vorher geraden Merkmal gibt, wenn sie über der Grenze liegt (sonst 0). Durchbiegung = größter Abstand der robusten
+    // Parabel von ihrer Sehne. Lange Linien (≥ 25 % der Achse, vorher ≤ 0,8 px krumm): > 1,35 px mehr; Textzeilen (≥ 8
+    // Streifen, Lage verrauscht): > 2,5 px mehr. Echte Wölbung/Knicke/Knitter der Testbänke: Linien ≤ 1,02, Zeilen ≤ 1,53.
+    function durchbiegung(m, merk, sel) {
+      const o = new Float64Array(2);
+      const sag = (a, cs) => {
+        const ft = polyFit(a, cs, 2); if (!ft) return 0;
+        let lo = 1e9, hi = -1e9; for (const x of a) { if (x < lo) lo = x; if (x > hi) hi = x; }
+        const q = x => ft.p[2] * (x - ft.am) * (x - ft.am) + ft.p[1] * (x - ft.am), ql = q(lo), qh = q(hi);
+        let mx = 0; for (let t = 1; t < 20; t++) { const x = lo + (hi - lo) * t / 20; mx = Math.max(mx, Math.abs(q(x) - ql - (qh - ql) * t / 20)); }
+        return mx;
+      };
+      let max = 0;
+      for (const i of sel) {
+        const f = merk[i], linie = f.linie >= P.GERADE_SPANNE;
+        if (f.kante || (!linie && (f.linie || f.pts.length < 8))) continue; // Papierkanten, kurze Linien, kurze Zeilen nicht
+        const a = [], c0 = [], c1 = [];
+        for (const p of f.pts) { feld(m, p[0], p[1], o); a.push(f.h ? p[0] : p[1]); c0.push(f.h ? p[1] : p[0]); c1.push(f.h ? p[1] + o[1] : p[0] + o[0]); }
+        const s0 = sag(a, c0); if (linie && s0 > P.GERADE_VOR) continue; // gebogene Linie (Wölbung) darf gerader werden
+        const d = sag(a, c1) - s0, grenze = linie ? P.GERADE_LINIE : P.GERADE_ZEILE;
+        if (d > grenze && d > max) max = d;
+      }
+      return max;
+    }
+    // Feld prüfen (Raster 25 × 25): Betrag ≤ MAXVERS · Breite, Flächenänderung in DET, Scherung ≤ SCHER (keine Faltung)
+    function pruefeFeld(m) {
+      const w = m.w, h = m.h, o = new Float64Array(2), o2 = new Float64Array(2), o3 = new Float64Array(2), N = 24, d = Math.min(w, h) / 50;
+      let max = 0;
+      for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+        const x = i / N * w, y = j / N * h;
+        feld(m, x, y, o); const a = Math.hypot(o[0], o[1]); if (a > max) max = a;
+        feld(m, x + d, y, o2); feld(m, x, y + d, o3);
+        const jxx = 1 + (o2[0] - o[0]) / d, jyx = (o2[1] - o[1]) / d, jxy = (o3[0] - o[0]) / d, jyy = 1 + (o3[1] - o[1]) / d;
+        const det = jxx * jyy - jxy * jyx;
+        if (!(det > P.DET[0] && det < P.DET[1]) || Math.abs(jyx) > P.SCHER || Math.abs(jxy) > P.SCHER) return { ok: false, grund: `Feld zu stark verformt (det ${det.toFixed(2)})`, max };
+      }
+      if (!(max <= P.MAXVERS * w)) return { ok: false, grund: `Verschiebung ${max.toFixed(1)} px zu groß`, max };
+      return { ok: true, max };
+    }
+
+    // Umkehrgitter: für Ausgabe (u, v) die Eingabestelle (x, y) = (u, v) − D(x, y) (Fixpunkt), alle `schritt` px (volle Auflösung)
+    function umkehrGitter(m, k, W, H, schritt) {
+      const gw = Math.ceil(W / schritt) + 1, gh = Math.ceil(H / schritt) + 1;
+      const gx = new Float32Array(gw * gh), gy = new Float32Array(gw * gh), o = new Float64Array(2);
+      for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+        const u = Math.min(W, i * schritt) * k, v = Math.min(H, j * schritt) * k;
+        let x = u, y = v;
+        for (let it = 0; it < 5; it++) { feld(m, x, y, o); x = u - o[0]; y = v - o[1]; }
+        gx[j * gw + i] = x / k; gy[j * gw + i] = y / k;
+      }
+      return { gx, gy, gw, gh, schritt };
+    }
+    // Grauwerte über das Gitter umrechnen (korrigiertes Arbeitsbild für die zweite Randsuche)
+    function remapGrau(g, w, h, o, gr) {
+      const gw = gr.gw, gx = gr.gx, gy = gr.gy, inv = 1 / gr.schritt;
+      for (let v = 0; v < h; v++) {
+        const fj = (v + 0.5) * inv, j = Math.min(gr.gh - 2, fj | 0), ty = fj - j;
+        for (let u = 0; u < w; u++) {
+          const fi = (u + 0.5) * inv, i = Math.min(gw - 2, fi | 0), tx = fi - i, a = j * gw + i;
+          let x = (gx[a] * (1 - tx) + gx[a + 1] * tx) * (1 - ty) + (gx[a + gw] * (1 - tx) + gx[a + gw + 1] * tx) * ty - 0.5;
+          let y = (gy[a] * (1 - tx) + gy[a + 1] * tx) * (1 - ty) + (gy[a + gw] * (1 - tx) + gy[a + gw + 1] * tx) * ty - 0.5;
+          if (x < 0) x = 0; if (y < 0) y = 0; if (x > w - 1) x = w - 1; if (y > h - 1) y = h - 1;
+          const x0 = x | 0, y0 = y | 0, x1 = x0 + 1 < w ? x0 + 1 : x0, y1 = y0 + 1 < h ? y0 + 1 : y0, fx = x - x0, fy = y - y0;
+          o[v * w + u] = (g[y0 * w + x0] * (1 - fx) + g[y0 * w + x1] * fx) * (1 - fy) + (g[y1 * w + x0] * (1 - fx) + g[y1 * w + x1] * fx) * fy;
+        }
+      }
+    }
+    // Umrechnen in Bändern zu 256 Zeilen (spart Speicher: nie das ganze Bild doppelt): RGBA bilinear, außerhalb → Randpixel.
+    // cut = { l, r, o, u }: Zuschnitt gleich mit erledigen – die Ausgabe hat sofort die Endgröße (kein zweites volles Canvas,
+    // kein zusätzlicher Kopierdurchgang; Ergebnis pixelgleich zu „erst umrechnen, dann zuschneiden“)
+    function umrechnen(cv, gr, cut) {
+      const c = cut || { l: 0, r: 0, o: 0, u: 0 };
+      const W = cv.width, H = cv.height, w2 = W - c.l - c.r, h2 = H - c.o - c.u, out = mkCanvas(w2, h2), sx = ctx2d(cv), ox = out.getContext('2d');
+      const BAND = 256, s = gr.schritt, gw = gr.gw;
+      for (let v0 = c.o; v0 < H - c.u; v0 += BAND) {
+        const v1 = Math.min(H - c.u, v0 + BAND);
+        let ymin = 1e9, ymax = -1e9; // benötigte Quellzeilen
+        const j0 = Math.floor(v0 / s), j1 = Math.min(gr.gh - 1, Math.ceil(v1 / s));
+        for (let j = j0; j <= j1; j++) for (let i = 0; i < gw; i++) { const y = gr.gy[j * gw + i]; if (y < ymin) ymin = y; if (y > ymax) ymax = y; }
+        const q0 = Math.max(0, Math.floor(ymin) - 2), q1 = Math.min(H, Math.ceil(ymax) + 3), sh = Math.max(1, q1 - q0);
+        const sd = sx.getImageData(0, q0, W, sh).data, od = new ImageData(W, v1 - v0);
+        remapBand(sd, W, q0, sh, od.data, v0, v1, gr);
+        ox.putImageData(od, -c.l, v0 - c.o, c.l, 0, w2, v1 - v0); // nur der Teil innerhalb des Zuschnitts
+      }
+      return out;
+    }
+    function remapBand(sd, W, q0, sh, o, v0, v1, gr) {
+      const s = gr.schritt, gw = gr.gw, gx = gr.gx, gy = gr.gy, inv = 1 / s;
+      const rx = new Float32Array(gw), ry = new Float32Array(gw), W1 = W - 1, S1 = sh - 1;
+      for (let v = v0; v < v1; v++) {
+        const fj = (v + 0.5) * inv, j = Math.min(gr.gh - 2, fj | 0), ty = fj - j, a0 = j * gw, a1 = a0 + gw;
+        for (let i = 0; i < gw; i++) { rx[i] = gx[a0 + i] + (gx[a1 + i] - gx[a0 + i]) * ty - 0.5; ry[i] = gy[a0 + i] + (gy[a1 + i] - gy[a0 + i]) * ty - 0.5 - q0; }
+        let jo = (v - v0) * W * 4;
+        for (let i = 0; i < gw - 1; i++) {
+          const ua = Math.max(0, Math.ceil(i * s - 0.5)), ub = Math.min(W, Math.ceil((i + 1) * s - 0.5));
+          if (ub <= ua) continue;
+          const dx = (rx[i + 1] - rx[i]) * inv, dy = (ry[i + 1] - ry[i]) * inv;
+          let x = rx[i] + dx * (ua + 0.5 - i * s), y = ry[i] + dy * (ua + 0.5 - i * s);
+          for (let u = ua; u < ub; u++, jo += 4, x += dx, y += dy) {
+            const xx = x < 0 ? 0 : x > W1 ? W1 : x, yy = y < 0 ? 0 : y > S1 ? S1 : y;
+            const x0 = xx | 0, y0 = yy | 0, fx = xx - x0, fy = yy - y0;
+            const i00 = (y0 * W + x0) << 2, i10 = x0 < W1 ? i00 + 4 : i00, i01 = y0 < S1 ? i00 + (W << 2) : i00, i11 = x0 < W1 ? i01 + 4 : i01;
+            const w11 = fx * fy, w10 = fx - w11, w01 = fy - w11, w00 = 1 - fx - fy + w11;
+            o[jo] = sd[i00] * w00 + sd[i10] * w10 + sd[i01] * w01 + sd[i11] * w11;
+            o[jo + 1] = sd[i00 + 1] * w00 + sd[i10 + 1] * w10 + sd[i01 + 1] * w01 + sd[i11 + 1] * w11;
+            o[jo + 2] = sd[i00 + 2] * w00 + sd[i10 + 2] * w10 + sd[i01 + 2] * w01 + sd[i11 + 2] * w11;
+            o[jo + 3] = 255;
+          }
+        }
+      }
+    }
+
+    // Farbe des Untergrunds neben dem Blatt aus dem Foto: Median kleiner Flecken 4 % außerhalb der Seitenmitten (oder null)
+    function untergrund(foto, quad) {
+      try {
+        if (!foto || !quad || quad.length !== 4) return null;
+        const cx = quad.reduce((a, p) => a + p.x, 0) / 4, cy = quad.reduce((a, p) => a + p.y, 0) / 4;
+        const d1x = quad[2].x - quad[0].x, d1y = quad[2].y - quad[0].y, d2x = quad[3].x - quad[1].x, d2y = quad[3].y - quad[1].y;
+        const gr = Math.sqrt(Math.abs(d1x * d2y - d1y * d2x) / 2);
+        if (!(gr > 10)) return null;
+        const x = ctx2d(foto), W = foto.width, H = foto.height, proben = [];
+        for (let i = 0; i < 4; i++) {
+          const a = quad[i], b = quad[(i + 1) % 4];
+          for (const t of [0.25, 0.5, 0.75]) {
+            const px = a.x + (b.x - a.x) * t, py = a.y + (b.y - a.y) * t, vx = px - cx, vy = py - cy, l = Math.hypot(vx, vy) || 1;
+            const qx = Math.round(px + vx / l * 0.04 * gr), qy = Math.round(py + vy / l * 0.04 * gr);
+            if (qx < 3 || qy < 3 || qx > W - 4 || qy > H - 4) continue;
+            const d = x.getImageData(qx - 3, qy - 3, 7, 7).data, r = [], g = [], bl = [];
+            for (let j = 0; j < d.length; j += 4) { r.push(d[j]); g.push(d[j + 1]); bl.push(d[j + 2]); }
+            proben.push([median(r), median(g), median(bl)]);
+          }
+        }
+        if (proben.length < 3) return null;
+        return [0, 1, 2].map(c => median(proben.map(p => p[c])));
+      } catch (e) { return null; }
+    }
+
+    // korrigieren(cv, { untergrund: [r, g, b] | null }) → { cv, info }; unverändert = dasselbe Canvas
+    function korrigieren(cv, opts) {
+      opts = opts || {};
+      const t0 = performance.now();
+      if (!cv || !(cv.width >= 64 && cv.height >= 64)) return { cv, info: { stufe: 0, grund: 'Bild zu klein' } };
+      const W = cv.width, H = cv.height;
+      let r, k;
+      try {
+        // Arbeitsbild (grau + RGBA für den Farbvergleich am Rand)
+        k = Math.min(1, P.ARB / Math.max(W, H));
+        const w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k)), c = mkCanvas(w, h), x = ctx2d(c);
+        x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, 0, w, h);
+        const d = x.getImageData(0, 0, w, h).data; c.width = 0; c.height = 0;
+        const g = new Float32Array(w * h);
+        for (let i = 0, j = 0; i < w * h; i++, j += 4) g[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+        k = w / W;
+        r = geometrie(g, w, h, opts.untergrund ? { rgb: d, ug: opts.untergrund } : null);
+        // Untergrund am Rand: auf dem korrigierten Arbeitsbild nur an den Seiten, deren Farbe zum Untergrund passte
+        let gk = g;
+        if (r.modell && Object.keys(r.randSeiten).length) { gk = new Float32Array(w * h); remapGrau(g, w, h, gk, umkehrGitter(r.modell, 1, w, h, 16)); }
+        r.rand = randSuche(gk, w, h, null, r.randSeiten);
+      } catch (e) { return { cv, info: { stufe: 0, grund: 'Fehler: ' + (e && e.message || e) } }; }
+      const info = r.info, rd = r.rand;
+      const cut = { l: Math.round(rd.l / k), r: Math.round(rd.r / k), o: Math.round(rd.o / k), u: Math.round(rd.u / k) };
+      const schnitt = cut.l + cut.r + cut.o + cut.u > 0;
+      if (schnitt) info.rand = cut;
+      if (!r.modell && !schnitt) { info.ms_gesamt = Math.round(performance.now() - t0); return { cv, info }; }
+      // höchstens ein zusätzliches Canvas in Ausgabegröße (Zuschnitt beim Umrechnen eingerechnet)
+      let out;
+      if (r.modell) out = umrechnen(cv, umkehrGitter(r.modell, k, W, H, 16), cut);
+      else {
+        const w2 = W - cut.l - cut.r, h2 = H - cut.o - cut.u;
+        out = mkCanvas(w2, h2);
+        out.getContext('2d').drawImage(cv, cut.l, cut.o, w2, h2, 0, 0, w2, h2);
+      }
+      if (cv._skala) out._skala = cv._skala;
+      info.ms_gesamt = Math.round(performance.now() - t0);
+      return { cv: out, info };
+    }
+
+    return { korrigieren, untergrund };
+  })();
+
+  // ---------------- Randbereinigung nach dem Entzerren (ab v2.54.1) ----------------
+  // Entfernt Untergrund, Papierkanten, Keile ungenauer Ecken, Eselsohren und Randschatten am Rand des entzerrten Belegs
+  // (füllt sie mit der Papierfarbe daneben; die Bildgröße bleibt, nichts wird beschnitten). Arbeitsbild ≤ 1000 px.
+  // Papierhelligkeit als glatte quadratische Fläche (Schatten-Dellen zählen nicht) → „kein Papier“ = deutlich dunkler (< 85 %)
+  // oder andersfarbig → vom Bildrand her zusammenhängende Flächen; je Fläche Farbmodell aus den Pixeln direkt am Bildrand,
+  // nur was in diesen Farben zusammenhängt, zählt (Buchstaben/anderer Druck daneben bleiben). Je Fläche entscheidet die Form:
+  //   Keil/Ecke/Fleck (Tiefe ändert sich entlang der Kante)            → Untergrund, Eselsohr, Schatten → Papierfarbe
+  //   gleich tiefes Band (Rahmen, Kopfbalken, Seitenleiste, Fußfläche)  → gedruckt → bleibt
+  //   sehr dünne Linie am Rand (≤ 0,35 % bzw. 1,5 px tief)               → Papierkante/Schattenlinie → Papierfarbe
+  //   Fläche mit Schrift (Löcher) oder > 20 % tief                       → bleibt
+  //   gedruckter Block/Band (gleich tief ≥ 4 % der Kante) in einem Keil  → bleibt (ganze Fläche)
+  // Mit Foto und Ecken (Farbmodell des Untergrunds 3–6 % außerhalb der Ecken): Fläche ohne Schrift in der Farbe des
+  // Untergrunds → weg (auch gleich tiefe Bänder, z. B. bei Ecken außerhalb des Papiers). Ohne Foto ist ein solches Band von
+  // einem gedruckten Rahmen nicht zu unterscheiden und bleibt.
+  const RKRand = (function () {
+    const ANA = 1000;          // lange Seite des Arbeitsbildes
+    const T_HELL = 0.85;       // dunkler als 85 % der Papierhelligkeit = kein Papier
+    const T_FARBE = 24;        // Farbabstand (cb, cr) ab dem kein Papier
+    const T_SCHWACH = 0.95;    // schwach dunkler: nur beim Füllen mitnehmen, nicht für die Form
+    const KONST = 0.2;         // Band: Spannweite der Tiefe (p90 − p10) ≤ max(1,5 px, 20 % der mittleren Tiefe)
+    const DUENN = 0.0035;      // dünne Kantenlinie: Tiefe ≤ 0,35 % der Gegenrichtung …
+    const TIEF_MAX = 0.2;      // tiefer ins Bild als 20 % → ohne Foto nicht anfassen
+    const KONTAKT_MIN = 0.015; // Berührung mit dem Rand ≥ 1,5 % der Kante (sonst angeschnittener Buchstabe o. ä.)
+    const AUSGESCHL = 1 << 29; // Marke im Label-Bild: ausgeschlossene Pixel der Fläche L = AUSGESCHL + L
+
+    function merk(d, n) { // Y, cb, cr aus RGBA
+      const Y = new Float32Array(n), cb = new Float32Array(n), cr = new Float32Array(n);
+      for (let i = 0, j = 0; i < n; i++, j += 4) { const y = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2]; Y[i] = y; cb[i] = d[j + 2] - y; cr[i] = d[j] - y; }
+      return { Y, cb, cr };
+    }
+    function perzentil(hist, n, p) { let a = 0; for (let v = 0; v < hist.length; v++) { a += hist[v]; if (a >= n * p) return v; } return hist.length - 1; }
+
+    // Papierhelligkeit: Zellenwerte (85-%-Wert der papierartigen Pixel) → gewichtete quadratische Fläche, Dellen (Schatten,
+    // Untergrund in Randzellen) werden schrittweise abgewertet → { Yp, pcb, pcr, at(u, v ∈ 0…1) → Y }
+    function papierHell(F, w, h) {
+      const { Y, cb, cr } = F, x0 = Math.round(w * 0.08), x1 = Math.round(w * 0.92), y0 = Math.round(h * 0.08), y1 = Math.round(h * 0.92);
+      const hY = new Uint32Array(256); let n = 0;
+      for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) { const v = Y[y * w + x]; hY[v < 0 ? 0 : v > 255 ? 255 : v | 0]++; n++; }
+      const Yp = Math.max(40, perzentil(hY, n, 0.9));
+      const hb = new Uint32Array(512), hr = new Uint32Array(512); let m = 0;
+      for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) { const i = y * w + x; if (Y[i] >= 0.88 * Yp) { hb[Math.max(0, Math.min(511, Math.round(cb[i]) + 256))]++; hr[Math.max(0, Math.min(511, Math.round(cr[i]) + 256))]++; m++; } }
+      const pcb = m ? perzentil(hb, m, 0.5) - 256 : 0, pcr = m ? perzentil(hr, m, 0.5) - 256 : 0;
+      const cs = Math.max(8, Math.round(Math.max(w, h) / 20)), nx = Math.ceil(w / cs), ny = Math.ceil(h / cs);
+      const Z = [], hc = new Uint32Array(256);
+      for (let gy = 0; gy < ny; gy++) for (let gx = 0; gx < nx; gx++) {
+        hc.fill(0); let k = 0, all = 0;
+        for (let y = gy * cs; y < Math.min(h, (gy + 1) * cs); y++) for (let x = gx * cs; x < Math.min(w, (gx + 1) * cs); x++) {
+          const i = y * w + x; all++;
+          const db = cb[i] - pcb, dr = cr[i] - pcr; if (Y[i] >= 0.5 * Yp && db * db + dr * dr <= 900) { hc[Y[i] > 255 ? 255 : Y[i] | 0]++; k++; }
+        }
+        if (k >= 0.2 * all && k > 8) Z.push({ u: (Math.min(w, (gx + 0.5) * cs)) / w, v: (Math.min(h, (gy + 0.5) * cs)) / h, z: perzentil(hc, k, 0.85), g: k / all });
+      }
+      let c = [Yp, 0, 0, 0, 0, 0];
+      const f = (u, v, cc) => cc[0] + cc[1] * u + cc[2] * v + cc[3] * u * u + cc[4] * u * v + cc[5] * v * v;
+      if (Z.length >= 12) {
+        for (const z of Z) z.wt = z.g;
+        for (let it = 0; it < 5; it++) {
+          const A = []; for (let r = 0; r < 6; r++) A.push(new Float64Array(7));
+          for (const z of Z) { const b = [1, z.u, z.v, z.u * z.u, z.u * z.v, z.v * z.v]; for (let r = 0; r < 6; r++) { for (let s = 0; s < 6; s++) A[r][s] += z.wt * b[r] * b[s]; A[r][6] += z.wt * b[r] * z.z; } }
+          for (let r = 0; r < 6; r++) A[r][r] += 1e-6;
+          const sol = gauss(A); if (!sol) break; c = sol;
+          for (const z of Z) { const r = z.z - f(z.u, z.v, c); z.wt = z.g * (r < -0.05 * Yp ? 0.02 : r < -0.025 * Yp ? 0.3 : 1); }
+        }
+      }
+      const lo = 0.55 * Yp, hi = Math.min(255, 1.08 * Yp);
+      return { Yp, pcb, pcr, at: (u, v) => { const z = f(u, v, c); return z < lo ? lo : z > hi ? hi : z; } };
+    }
+    function gauss(A) {
+      const n = A.length;
+      for (let i = 0; i < n; i++) {
+        let p = i; for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r;
+        if (Math.abs(A[p][i]) < 1e-12) return null; const t = A[i]; A[i] = A[p]; A[p] = t;
+        for (let r = 0; r < n; r++) if (r !== i) { const q = A[r][i] / A[i][i]; for (let s = i; s <= n; s++) A[r][s] -= q * A[i][s]; }
+      }
+      return A.map((r, i) => r[n] / r[i]);
+    }
+
+    // Farbmodell aus dem Foto: Proben 3 und 6 % außerhalb der Ecken (Untergrund B) und im Inneren (Papier + Druck I)
+    function fotoModell(foto, quad) {
+      if (!foto || !quad || quad.length !== 4) return null;
+      const W = foto.width, H = foto.height, k = Math.min(1, 800 / Math.max(W, H)), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
+      const c = mkCanvas(w, h), x = ctx2d(c); x.imageSmoothingQuality = 'high'; x.drawImage(foto, 0, 0, w, h);
+      const d = x.getImageData(0, 0, w, h).data; c.width = c.height = 0;
+      let q = quad.map(p => ({ x: p.x * k, y: p.y * k }));
+      const cx = (q[0].x + q[1].x + q[2].x + q[3].x) / 4, cy = (q[0].y + q[1].y + q[2].y + q[3].y) / 4;
+      q = q.slice().sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+      const probe = (px, py, out) => {
+        const X = Math.round(px), Y0 = Math.round(py); if (X < 1 || Y0 < 1 || X >= w - 1 || Y0 >= h - 1) return false;
+        let r = 0, g = 0, b = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = ((Y0 + dy) * w + X + dx) * 4; r += d[j]; g += d[j + 1]; b += d[j + 2]; }
+        r /= 9; g /= 9; b /= 9; const y = 0.299 * r + 0.587 * g + 0.114 * b; out.push(y, b - y, r - y); return true;
+      };
+      const B = [], I = [];
+      const Lg = Math.min(...[0, 1, 2, 3].map(i => Math.hypot(q[i].x - q[(i + 1) % 4].x, q[i].y - q[(i + 1) % 4].y)));
+      for (let s = 0; s < 4; s++) {
+        const P0 = q[s], Q = q[(s + 1) % 4], L = Math.hypot(Q.x - P0.x, Q.y - P0.y) || 1, mx = (P0.x + Q.x) / 2, my = (P0.y + Q.y) / 2;
+        let nx = (Q.y - P0.y) / L, ny = -(Q.x - P0.x) / L; if (nx * (mx - cx) + ny * (my - cy) < 0) { nx = -nx; ny = -ny; }
+        for (let i = 0; i < 40; i++) { const t = 0.05 + 0.9 * i / 39; for (const o of [0.03, 0.06]) probe(P0.x + (Q.x - P0.x) * t + nx * o * Lg, P0.y + (Q.y - P0.y) * t + ny * o * Lg, B); }
+      }
+      for (let j = 0; j < 20; j++) for (let i = 0; i < 20; i++) {
+        const u = 0.1 + 0.8 * i / 19, v = 0.1 + 0.8 * j / 19;
+        const px = (1 - v) * ((1 - u) * q[0].x + u * q[1].x) + v * ((1 - u) * q[3].x + u * q[2].x), py = (1 - v) * ((1 - u) * q[0].y + u * q[1].y) + v * ((1 - u) * q[3].y + u * q[2].y);
+        probe(px, py, I);
+      }
+      if (B.length < 60 || I.length < 60) return null;
+      return { B: kMittel(B, 3), I: kMittel(I, 4) };
+    }
+    // k-means (10 Runden) auf Tripeln (Y, cb, cr); Cluster unter 4 % fallen weg
+    function kMittel(F, k) {
+      const n = F.length / 3, C = [];
+      for (let j = 0; j < k; j++) { const i = Math.floor((j + 0.5) * n / k) * 3; C.push([F[i], F[i + 1], F[i + 2]]); }
+      const lab = new Int32Array(n);
+      for (let it = 0; it < 10; it++) {
+        for (let i = 0; i < n; i++) { let b = 0, bd = 1e18; for (let j = 0; j < k; j++) { const d = abst2(F[i * 3], F[i * 3 + 1], F[i * 3 + 2], C[j]); if (d < bd) { bd = d; b = j; } } lab[i] = b; }
+        const S = C.map(() => [0, 0, 0, 0]); for (let i = 0; i < n; i++) { const s = S[lab[i]]; s[0] += F[i * 3]; s[1] += F[i * 3 + 1]; s[2] += F[i * 3 + 2]; s[3]++; }
+        S.forEach((s, j) => { if (s[3]) C[j] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; });
+      }
+      const cnt = C.map(() => 0); for (let i = 0; i < n; i++) cnt[lab[i]]++;
+      return C.filter((c, j) => cnt[j] >= Math.max(3, 0.04 * n));
+    }
+    const abst2 = (y, b, r, c) => { const dy = y - c[0], db = 1.5 * (b - c[1]), dr = 1.5 * (r - c[2]); return dy * dy + db * db + dr * dr; };
+    const minAbst = (C, y, b, r) => { let m = 1e18; for (const c of C) { const d = abst2(y, b, r, c); if (d < m) m = d; } return m; };
+
+    // Analyse: Klassen je Pixel (np: 1 = kein Papier, 2 = schwach dunkler), vom Rand her zusammenhängende Flächen (4er-Nachbarn),
+    // je Fläche Rahmen, Anteil in Untergrundfarbe (mit Foto) und Tiefenprofil je Kante (Lauflänge vom Rand nach innen)
+    function analyse(F, w, h, P, FM) {
+      const N = w * h, { Y, cb, cr } = F, np = new Uint8Array(N), refRow = new Float32Array(w);
+      for (let y = 0; y < h; y++) {
+        const v = (y + 0.5) / h; for (let x = 0; x < w; x++) refRow[x] = P.at((x + 0.5) / w, v);
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x, db = cb[i] - P.pcb, dr = cr[i] - P.pcr;
+          np[i] = (Y[i] < T_HELL * refRow[x] || db * db + dr * dr > T_FARBE * T_FARBE) ? 1 : Y[i] < T_SCHWACH * refRow[x] ? 2 : 0;
+        }
+      }
+      const lab = new Int32Array(N), stk = new Int32Array(N), comps = [null];
+      const flut = (s, L) => {
+        let sp = 0, n = 0; lab[s] = L; stk[sp++] = s;
+        while (sp) {
+          const p = stk[--sp], px = p % w; n++;
+          if (px > 0 && !lab[p - 1] && np[p - 1] === 1) { lab[p - 1] = L; stk[sp++] = p - 1; }
+          if (px < w - 1 && !lab[p + 1] && np[p + 1] === 1) { lab[p + 1] = L; stk[sp++] = p + 1; }
+          if (p >= w && !lab[p - w] && np[p - w] === 1) { lab[p - w] = L; stk[sp++] = p - w; }
+          if (p < N - w && !lab[p + w] && np[p + w] === 1) { lab[p + w] = L; stk[sp++] = p + w; }
+        }
+        return n;
+      };
+      const seed = i => { if (np[i] === 1 && !lab[i]) { const L = comps.length; comps.push({ L, n: flut(i, L) }); } };
+      for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
+      for (let y = 0; y < h; y++) { seed(y * w); seed(y * w + w - 1); }
+      const nK = comps.length;
+      if (nK === 1) return { lab, comps: [], np };
+      for (let c = 1; c < nK; c++) Object.assign(comps[c], { loecher: 0, lochN: 0, x0: w, y0: h, x1: -1, y1: -1, rand: [[], [], [], []], pos: [[], [], [], []], fotoBG: 0 });
+      for (let i = 0; i < N; i++) {
+        const L = lab[i]; if (L <= 0) continue;
+        const c = comps[L], x = i % w, y = (i - x) / w; if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
+        if (FM) { const dB = minAbst(FM.B, Y[i], cb[i], cr[i]), dI = minAbst(FM.I, Y[i], cb[i], cr[i]); if (dB < dI && dB < 900) c.fotoBG++; }
+      }
+      for (let x = 0; x < w; x++) {
+        let L = lab[x]; if (L > 0) { let d = 0; while (d < h && lab[d * w + x] === L) d++; comps[L].rand[0].push(d); comps[L].pos[0].push(x); }
+        L = lab[(h - 1) * w + x]; if (L > 0) { let d = 0; while (d < h && lab[(h - 1 - d) * w + x] === L) d++; comps[L].rand[2].push(d); comps[L].pos[2].push(x); }
+      }
+      for (let y = 0; y < h; y++) {
+        let L = lab[y * w]; if (L > 0) { let d = 0; while (d < w && lab[y * w + d] === L) d++; comps[L].rand[3].push(d); comps[L].pos[3].push(y); }
+        L = lab[y * w + w - 1]; if (L > 0) { let d = 0; while (d < w && lab[y * w + w - 1 - d] === L) d++; comps[L].rand[1].push(d); comps[L].pos[1].push(y); }
+      }
+      return { lab, comps: comps.slice(1), np };
+    }
+
+    // Maske um r Pixel erweitern (Quadrat, getrennt: Zeilen, dann Spalten)
+    function erweitern(m, w, h, r) {
+      const t = new Uint8Array(w * h), o = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) {
+        let last = -1e9; const b = y * w;
+        for (let x = 0; x < w; x++) { if (m[b + x]) last = x; if (x - last <= r) t[b + x] = 1; }
+        last = 1e9; for (let x = w - 1; x >= 0; x--) { if (m[b + x]) last = x; if (last - x <= r) t[b + x] = 1; }
+      }
+      for (let x = 0; x < w; x++) {
+        let last = -1e9;
+        for (let y = 0; y < h; y++) { if (t[y * w + x]) last = y; if (y - last <= r) o[y * w + x] = 1; }
+        last = 1e9; for (let y = h - 1; y >= 0; y--) { if (t[y * w + x]) last = y; if (last - y <= r) o[y * w + x] = 1; }
+      }
+      return o;
+    }
+    // Entscheidung je Fläche → { weg, grund, tiefe, … }
+    function entscheiden(c, w, h, mitFoto) {
+      const laenge = [w, h, w, h], quer = [h, w, h, w];
+      const kontakt = c.rand.map(r => r.length), sumK = kontakt.reduce((a, b) => a + b, 0);
+      const e = { flaeche: +(100 * c.n / (w * h)).toFixed(3), grund: '' };
+      if (!c.n || !kontakt.some((k, i) => k >= Math.max(5, KONTAKT_MIN * laenge[i]))) { e.grund = 'klein'; return e; }
+      const bg = mitFoto && c.fotoBG >= 0.6 * c.n;
+      // schmale Linie, die von einem dünnen Kantensaum aus ins Blatt läuft (gedruckte Zier-/Tabellenlinie, die über den Saum
+      // mit dem Rand zusammenhängt) → bleibt. Sonst ist die Fläche überall nur 1–2 px tief, tief nur an wenigen benachbarten
+      // Randstellen, nicht an einer Ecke (ein Streifen entlang der Nachbarkante sähe von der Ecke aus genauso aus).
+      // (Nachprüfung v2.54.1: zwei leicht gebogene farbige Linien im Briefkopf wurden sonst als „Ecke/Keil“ ganz gelöscht)
+      {
+        const alle = []; for (const r of c.rand) for (const v of r) alle.push(v);
+        alle.sort((p, q) => p - q);
+        const md = alle.length ? alle[alle.length >> 1] : 0, grenzeD = Math.max(4, 3 * md);
+        let nTief = 0, maxD = 0, ecke = false;
+        for (let i = 0; i < 4; i++) for (let q = 0; q < c.rand[i].length; q++) {
+          const v = c.rand[i][q]; if (v <= grenzeD) continue;
+          nTief++; if (v > maxD) maxD = v;
+          const t = c.pos[i][q]; if (Math.min(t, laenge[i] - 1 - t) <= v) ecke = true;
+        }
+        if (md <= 1.5 && !ecke && nTief >= 1 && nTief <= Math.max(8, 0.01 * (w + h)) && maxD >= 12 && maxD >= 4 * nTief) { e.grund = 'Linie ins Blatt – gedruckt'; return e; }
+      }
+      // Schrift in der Fläche → bleibt, auch in Untergrundfarbe (Nachprüfung v2.54.1: beschatteter Falz mit Text, grauer
+      // Formularkopf und Schattenflächen über Text wurden sonst „gereinigt“ und Schrift ging verloren)
+      if (c.loecher >= 3 && c.lochN >= 0.02 * c.n) { e.grund = 'Schrift/Druck (Löcher)'; return e; }
+      let konst = true, duenn = true, tief = 0;
+      for (let i = 0; i < 4; i++) {
+        const r = c.rand[i]; if (!r.length) continue;
+        if (r.length < 0.25 * sumK) continue; // Nebenkante (Ecke streift sie nur)
+        const s = Float32Array.from(r).sort(), q = p => s[Math.min(s.length - 1, Math.floor(p * s.length))];
+        const med = q(0.5), sp = q(0.9) - q(0.1);
+        tief = Math.max(tief, q(0.95) / quer[i]); // 95-%-Wert: eine Linie, die um die Ecke weiterläuft, zählt nicht als Tiefe
+        if (!(sp <= Math.max(1.5, KONST * med)) && !(r.length >= 0.8 * laenge[i] && q(0.1) >= 0.4 * med)) konst = false; // gleich tief oder Band über die ganze Kante
+        if (!(med <= Math.max(1.5, DUENN * quer[i]))) duenn = false;
+      }
+      e.tiefe = +(100 * tief).toFixed(2); e.loecher = c.loecher; e.bg = bg;
+      // gleich tiefes Band mit heller Schrift darin (dunkler Kopf-/Fußbalken) ist gedruckt, auch in Untergrundfarbe
+      // (Schattenflächen über dunkler Schrift haben nur wenig hellere Löcher: Papier zwischen den Buchstaben)
+      if (bg && konst && !duenn && c.loecher >= 3 && c.lochHell >= 80) { e.grund = 'gleich tiefes Band mit heller Schrift'; return e; }
+      if (bg) { e.weg = true; e.grund = 'Untergrund (Farbe wie im Foto außerhalb)'; return e; }
+      if (tief > TIEF_MAX) { e.grund = 'zu tief – ohne Foto unsicher'; return e; }
+      if (konst) { if (duenn) { e.weg = true; e.grund = 'dünne Kantenlinie'; } else e.grund = 'gleich tiefes Band – gedruckt?'; return e; }
+      e.weg = true; e.grund = c.rand.filter(r => r.length).length > 1 ? 'Ecke/Keil' : 'Keil/Fleck';
+      return e;
+    }
+
+    // Gedrucktes Randband in einer Fläche (z. B. Eselsohr an einer Kopfleiste)? Eine Tiefe (± 1 px bzw. 4 %) über ≥ 4 % der
+    // Kante, ≥ 4 px, ohne Steigung und an beiden Enden mit Sprung (ein Keil geht stufenweise weiter) → true: Fläche bleibt.
+    // (Der Prototyp entfernte dann den Rest neben dem Band; das hinterließ bei Untergrundbändern ohne passende Fotofarbe
+    // Treppenstufen – in v2.54.1 bleibt die ganze Fläche.)
+    function bandDarin(c, w, h) {
+      const laenge = [w, h, w, h];
+      for (let i = 0; i < 4; i++) {
+        const r = c.rand[i], Pp = c.pos[i], Lk = laenge[i], minN = Math.max(12, 0.04 * Lk); if (r.length < minN) continue;
+        const hist = new Map(); for (const d of r) hist.set(d, (hist.get(d) || 0) + 1);
+        const kand = [...hist.keys()].filter(d => d >= 4).sort((p, q) => hist.get(q) - hist.get(p)).slice(0, 4);
+        const tiefeBei = new Map(); for (let k = 0; k < r.length; k++) tiefeBei.set(Pp[k], r[k]);
+        for (const ds of kand) {
+          const tol = Math.max(1, 0.04 * ds), S = []; for (let k = 0; k < r.length; k++) if (Math.abs(r[k] - ds) <= tol) S.push(k);
+          if (S.length < minN) continue;
+          let best = null, st = 0; // größter Abschnitt (Lücken ≤ 5 % der Kante)
+          for (let k = 1; k <= S.length; k++) if (k === S.length || Pp[S[k]] - Pp[S[k - 1]] > 0.05 * Lk) { if (!best || k - st > best[1] - best[0]) best = [st, k]; st = k; }
+          const T = S.slice(best[0], best[1]); if (T.length < minN) continue;
+          const t0 = Pp[T[0]], t1 = Pp[T[T.length - 1]]; if (T.length < 0.6 * (t1 - t0 + 1)) continue;
+          const vq = Math.max(1, T.length >> 2); let a0 = 0, a1 = 0; for (let m = 0; m < vq; m++) { a0 += r[T[m]]; a1 += r[T[T.length - 1 - m]]; }
+          if (Math.abs(a0 - a1) / vq >= Math.max(0.6, 0.02 * ds)) continue; // Steigung → Keil
+          const weiter = t => { const d = tiefeBei.get(t); return d !== undefined && Math.abs(d - ds) <= tol + 1.5 && Math.abs(d - ds) > tol; };
+          let stufig = 0; for (let g = 1; g <= 3; g++) { if (weiter(t0 - g)) stufig++; if (weiter(t1 + g)) stufig++; }
+          if (stufig >= 2) continue;
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // Fläche verfeinern: Farbmodell aus den Pixeln direkt am Bildrand (das ist sicher Untergrund bzw. der Rand selbst);
+    // nur was vom Rand aus in diesen Farben zusammenhängt, gehört dazu. So bleiben Buchstaben, die den Untergrund berühren,
+    // und andersfarbiger Druck stehen. Danach Profile, Rahmen und Löcher (eingeschlossene fremde Pixel = Schrift) neu.
+    function verfeinern(A, c) {
+      const { lab, w, h } = A, { Y, cb, cr } = A.F, L = c.L, N = w * h;
+      const at = (i, t, d) => i === 0 ? d * w + t : i === 2 ? (h - 1 - d) * w + t : i === 3 ? t * w + d : t * w + w - 1 - d;
+      const S = [];
+      for (let i = 0; i < 4; i++) for (let k = 0; k < c.rand[i].length; k++) for (let d = 0; d < Math.min(2, c.rand[i][k]); d++) { const j = at(i, c.pos[i][k], d); S.push(Y[j], cb[j], cr[j]); }
+      if (S.length < 24) return;
+      const C = kMittel(S, 3); if (!C.length) return;
+      let q = 0; for (let k = 0; k < S.length; k += 3) q += minAbst(C, S[k], S[k + 1], S[k + 2]);
+      const T2 = Math.max(28 * 28, 6.25 * q / (S.length / 3));
+      // neu fluten (innerhalb der bisherigen Fläche)
+      const NEU = -(1 << 29), stk = [];
+      for (let i = 0; i < 4; i++) for (const t of c.pos[i]) { const j = at(i, t, 0); if (lab[j] === L && minAbst(C, Y[j], cb[j], cr[j]) <= T2) { lab[j] = NEU; stk.push(j); } }
+      while (stk.length) {
+        const p = stk.pop(), x = p % w;
+        for (const t of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p >= w ? p - w : -1, p < N - w ? p + w : -1]) if (t >= 0 && lab[t] === L && minAbst(C, Y[t], cb[t], cr[t]) <= T2) { lab[t] = NEU; stk.push(t); }
+      }
+      let n = 0, x0 = w, y0 = h, x1 = -1, y1 = -1;
+      for (let y = c.y0; y <= c.y1; y++) for (let x = c.x0; x <= c.x1; x++) {
+        const j = y * w + x;
+        if (lab[j] === NEU) { lab[j] = L; n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } else if (lab[j] === L) lab[j] = AUSGESCHL + L;
+      }
+      c.n = n; if (!n) { c.x0 = c.y0 = 0; c.x1 = c.y1 = -1; c.rand = [[], [], [], []]; c.pos = [[], [], [], []]; return; }
+      c.x0 = x0; c.y0 = y0; c.x1 = x1; c.y1 = y1;
+      for (let i = 0; i < 4; i++) {
+        const R = [], Pp = [], lang = i % 2 ? h : w, quer = i % 2 ? w : h;
+        for (let t = 0; t < lang; t++) { if (lab[at(i, t, 0)] !== L) continue; let d = 0; while (d < quer && lab[at(i, t, d)] === L) d++; R.push(d); Pp.push(t); }
+        c.rand[i] = R; c.pos[i] = Pp;
+      }
+      // Löcher im Rahmen (+1): von außen nicht erreichbare Nicht-Flächen-Pixel
+      const bx0 = Math.max(0, x0 - 1), by0 = Math.max(0, y0 - 1), bx1 = Math.min(w - 1, x1 + 1), by1 = Math.min(h - 1, y1 + 1), bw = bx1 - bx0 + 1, bh = by1 - by0 + 1;
+      const v = new Uint8Array(bw * bh), st = []; // 1 = von außen erreicht
+      const frei = k => { const xx = bx0 + k % bw, yy = by0 + ((k / bw) | 0); return lab[yy * w + xx] !== L; };
+      for (let k = 0; k < bw * bh; k++) { const xx = k % bw, yy = (k / bw) | 0; if ((xx === 0 || yy === 0 || xx === bw - 1 || yy === bh - 1) && frei(k)) { v[k] = 1; st.push(k); } }
+      while (st.length) {
+        const k = st.pop(), xx = k % bw;
+        for (const t of [xx > 0 ? k - 1 : -1, xx < bw - 1 ? k + 1 : -1, k >= bw ? k - bw : -1, k < bw * bh - bw ? k + bw : -1]) if (t >= 0 && !v[t] && frei(t)) { v[t] = 1; st.push(t); }
+      }
+      let loecher = 0, lochN = 0, lochY = 0, flY = 0;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (lab[y * w + x] === L) flY += Y[y * w + x];
+      for (let k = 0; k < bw * bh; k++) {
+        if (v[k] || !frei(k)) continue; let m = 0, my = 0; v[k] = 2; st.push(k);
+        while (st.length) {
+          const p = st.pop(), xx = p % bw; m++; my += Y[(by0 + ((p / bw) | 0)) * w + bx0 + xx];
+          for (const t of [xx > 0 ? p - 1 : -1, xx < bw - 1 ? p + 1 : -1, p >= bw ? p - bw : -1, p < bw * bh - bw ? p + bw : -1]) if (t >= 0 && !v[t] && frei(t)) { v[t] = 2; st.push(t); }
+        }
+        if (m >= 3) { loecher++; lochN += m; lochY += my; }
+      }
+      c.loecher = loecher; c.lochN = lochN; c.lochHell = lochN ? lochY / lochN - flY / n : 0; // helle Schrift: Löcher viel heller
+    }
+
+    // Füllen in voller Größe (nur der Bereich der Fläche wird gelesen): Auswahl Pixel für Pixel nachgeführt (kein Papier, dann
+    // eine Stufe fast-Papier als Kantensaum, nur bis 2 Arbeitsbild-px um die Fläche), gefüllt mit der Papierhelligkeit
+    // (Verhältnis zur Papierfläche im Ring daneben, 60-%-Wert) und der Papierfarbe aus dem Ring, 1 px Übergang → Anzahl Pixel
+    function fuellen(cv, A, P, c) {
+      const W = cv.width, H = cv.height, w = A.w, h = A.h, sx = W / w, sy = H / h, lab = A.lab, L = c.L;
+      const R = 3; // Rand um die Fläche (Arbeitsbild-Pixel)
+      const ax0 = Math.max(0, c.x0 - R), ay0 = Math.max(0, c.y0 - R), ax1 = Math.min(w - 1, c.x1 + R), ay1 = Math.min(h - 1, c.y1 + R);
+      const X0 = Math.floor(ax0 * sx), Y0 = Math.floor(ay0 * sy), X1 = Math.min(W, Math.ceil((ax1 + 1) * sx)), Y1 = Math.min(H, Math.ceil((ay1 + 1) * sy));
+      const rw = X1 - X0, rh = Y1 - Y0; if (rw < 1 || rh < 1) return 0;
+      // Nähe zur Fläche im Arbeitsbild (≤ 2 px: darf gefüllt werden; 3–6 px: Papier daneben für die Füllfarbe)
+      const aw = ax1 - ax0 + 1, ah = ay1 - ay0 + 1, m0 = new Uint8Array(aw * ah);
+      for (let y = ay0; y <= ay1; y++) for (let x = ax0; x <= ax1; x++) if (lab[y * w + x] === L) m0[(y - ay0) * aw + x - ax0] = 1;
+      const nah = erweitern(m0, aw, ah, 2), nah6 = erweitern(m0, aw, ah, 6);
+      const rq = [], rb = [], rr = [], Ya = A.F.Y;
+      for (let y = ay0; y <= ay1; y++) for (let x = ax0; x <= ax1; x++) {
+        const i = y * w + x, j = (y - ay0) * aw + x - ax0;
+        if (nah6[j] && !nah[j] && A.np[i] === 0) { rq.push(Ya[i] / P.at((x + 0.5) / w, (y + 0.5) / h)); rb.push(A.F.cb[i]); rr.push(A.F.cr[i]); }
+      }
+      const pz = (a, p) => { if (!a.length) return null; a.sort((u, v) => u - v); return a[Math.min(a.length - 1, Math.floor(p * a.length))]; };
+      let k = pz(rq, 0.6); k = k === null ? 1 : Math.max(0.85, Math.min(1.05, k));
+      const fcb = rb.length > 20 ? pz(rb, 0.5) : P.pcb, fcr = rr.length > 20 ? pz(rr, 0.5) : P.pcr;
+      const x = ctx2d(cv), id = x.getImageData(X0, Y0, rw, rh), d = id.data, n = rw * rh;
+      const ref = new Float32Array(n); for (let yy = 0; yy < rh; yy++) { const v = (Y0 + yy + 0.5) / H; for (let xx = 0; xx < rw; xx++) ref[yy * rw + xx] = k * P.at((X0 + xx + 0.5) / W, v); }
+      const Yv = i => 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+      const T2 = T_FARBE * T_FARBE, npV = (i, t) => { const y = Yv(i), db = d[i * 4 + 2] - y - fcb, dr = d[i * 4] - y - fcr; return y < t * ref[i] || db * db + dr * dr > T2; };
+      const sel = new Uint8Array(n), stk = new Int32Array(n); let sp = 0;
+      for (let yy = 0; yy < rh; yy++) for (let xx = 0; xx < rw; xx++) {
+        const i = yy * rw + xx, axp = Math.min(w - 1, Math.floor((X0 + xx + 0.5) / sx)), ayp = Math.min(h - 1, Math.floor((Y0 + yy + 0.5) / sy));
+        if (!nah[(ayp - ay0) * aw + axp - ax0]) { sel[i] = 2; continue; } // außerhalb: gesperrt
+        if (lab[ayp * w + axp] === L && npV(i, T_SCHWACH)) { sel[i] = 1; stk[sp++] = i; }
+      }
+      // wachsen über „kein Papier“ (in voller Größe), dann eine Stufe in fast-Papier (Kantensaum)
+      while (sp) {
+        const p = stk[--sp], px = p % rw;
+        const t = q => { if (!sel[q] && npV(q, T_HELL)) { sel[q] = 1; stk[sp++] = q; } };
+        if (px > 0) t(p - 1); if (px < rw - 1) t(p + 1); if (p >= rw) t(p - rw); if (p < n - rw) t(p + rw);
+      }
+      const nb1 = p => { const px = p % rw; return (px > 0 && sel[p - 1] === 1) || (px < rw - 1 && sel[p + 1] === 1) || (p >= rw && sel[p - rw] === 1) || (p < n - rw && sel[p + rw] === 1); };
+      const saum = [];
+      for (let p = 0; p < n; p++) if (!sel[p] && nb1(p) && npV(p, 0.97)) saum.push(p);
+      for (const p of saum) sel[p] = 1;
+      let z = 0;
+      for (let p = 0; p < n; p++) {
+        const a = sel[p] === 1 ? 1 : nb1(p) ? 0.5 : 0;
+        if (!a) continue;
+        const Yf = ref[p], r = Yf + fcr, b = Yf + fcb, g = (Yf - 0.299 * r - 0.114 * b) / 0.587, j = p * 4;
+        d[j] = d[j] * (1 - a) + r * a; d[j + 1] = d[j + 1] * (1 - a) + g * a; d[j + 2] = d[j + 2] * (1 - a) + b * a; z++;
+      }
+      x.putImageData(id, X0, Y0);
+      return z;
+    }
+
+    // bereinigen(cv, { foto, quad, inPlace }) → { cv, info }; unverändert = dasselbe Canvas. inPlace: cv selbst ändern (spart
+    // bei 12 MP eine Kopie), sonst Kopie nur, wenn sich etwas ändert. info.teile: je Fläche Entscheidung und Grund.
+    function bereinigen(cv, opts) {
+      opts = opts || {};
+      const t0 = performance.now(), info = { geaendert: false, teile: [], modus: 'bild' };
+      const W = cv.width, H = cv.height;
+      if (W < 32 || H < 32) { info.grund = 'zu klein'; return { cv, info }; }
+      const k = Math.min(1, ANA / Math.max(W, H)), w = Math.max(16, Math.round(W * k)), h = Math.max(16, Math.round(H * k));
+      let d;
+      { const c = mkCanvas(w, h), x = ctx2d(c); x.imageSmoothingQuality = 'medium'; x.drawImage(cv, 0, 0, w, h); d = x.getImageData(0, 0, w, h).data; c.width = c.height = 0; }
+      const F = merk(d, w * h); d = null;
+      const P = papierHell(F, w, h);
+      let FM = null; try { FM = fotoModell(opts.foto, opts.quad); } catch (e) { FM = null; }
+      if (FM) info.modus = 'foto';
+      const A = analyse(F, w, h, P, FM); A.F = F; A.w = w; A.h = h;
+      const weg = [];
+      for (const c of A.comps) {
+        if (c.rand.some((r, i) => r.length >= Math.max(5, KONTAKT_MIN * [w, h, w, h][i]))) verfeinern(A, c);
+        const e = entscheiden(c, w, h, !!FM); if (e.grund !== 'klein') info.teile.push(e);
+        // Keil/Ecke/Fleck mit gedrucktem Randband darin → bleibt (Flächen „zu tief“ werden gar nicht angefasst: der Prototyp
+        // prüfte auch sie so und zerschnitt flache Belege mit Schlagschatten in harte Stufen)
+        if (e.weg && !e.grund.startsWith('Untergrund') && e.grund !== 'dünne Kantenlinie' && bandDarin(c, w, h)) { e.weg = false; e.grund = 'gedrucktes Band (vorher: ' + e.grund + ')'; }
+        if (e.weg) weg.push(c);
+      }
+      info.ms_analyse = Math.round(performance.now() - t0);
+      let out = cv;
+      if (weg.length) {
+        if (!opts.inPlace) { out = mkCanvas(W, H); out.getContext('2d').drawImage(cv, 0, 0); if (cv._skala) out._skala = cv._skala; }
+        let z = 0; for (const c of weg) z += fuellen(out, A, P, c);
+        info.geaendert = z > 0; info.pixel_anteil = +(100 * z / (W * H)).toFixed(3);
+      }
+      info.ms = Math.round(performance.now() - t0);
+      return { cv: out, info };
+    }
+
+    return { bereinigen };
+  })();
+
+  // ---------------- Nachbessern nach dem Entzerren (ab v2.54.1): Restkorrektur, dann Randbereinigung ----------------
+  // Reihenfolge: erst die Geometrie (nutzt Papierkanten neben Untergrund als Merkmal, schneidet Untergrundstreifen ab),
+  // dann der Rand (Keile, Eselsohren, Randschatten und was beim Umrechnen am Rand nachgezogen wurde). Läuft vor klären und
+  // den Filtern (Farben noch wie im Foto). opts: foto + quad (Untergrundfarbe aus dem Foto; ohne sie wird nichts
+  // abgeschnitten und nur nach der Form bereinigt), inPlace (cv darf geändert werden).
+  // → { cv, info: { begradigt (Stufe ≥ 1), zugeschnitten, rand (Rand gefüllt), nurKante (nur 1–2 px Kantensaum), geaendert, rest, randInfo, ms } }
+  function nachbessern(cv, opts) {
+    opts = opts || {};
+    const t0 = performance.now(), info = { begradigt: false, zugeschnitten: false, rand: false, geaendert: false };
+    let out = cv;
+    try {
+      const r = RKRest.korrigieren(out, { untergrund: RKRest.untergrund(opts.foto, opts.quad) });
+      info.rest = r.info;
+      if (r.cv !== out) { out = r.cv; info.begradigt = r.info.stufe > 0; info.zugeschnitten = !!r.info.rand; }
+    } catch (e) { info.rest = { stufe: 0, grund: 'Fehler: ' + (e && e.message || e) }; }
+    try {
+      const b = RKRand.bereinigen(out, { foto: opts.foto, quad: opts.quad, inPlace: out !== cv || !!opts.inPlace });
+      info.randInfo = { modus: b.info.modus, teile: b.info.teile.filter(t => t.weg).map(t => t.grund), pixel_anteil: b.info.pixel_anteil, ms: b.info.ms };
+      if (b.info.geaendert) { info.rand = true; info.nurKante = info.randInfo.teile.every(t => t === 'dünne Kantenlinie'); if (b.cv !== out && out !== cv) { out.width = 0; out.height = 0; } out = b.cv; }
+    } catch (e) { info.randInfo = { fehler: String(e && e.message || e) }; }
+    info.geaendert = out !== cv || info.rand;
+    info.ms = Math.round(performance.now() - t0);
+    return { cv: out, info };
+  }
+
   // ---------------- Unschärfe korrigieren (ab v2.23) ----------------
   // Schätzt die Unschärfe auf einem mittleren Band (≤ 3 Mio. Pixel), korrigiert die Helligkeit in Streifen (wenig Speicher,
   // gleiches Ergebnis wie am Stück) und überträgt die Änderung auf R, G, B. null = Foto ist scharf (nichts zu tun).
@@ -5219,7 +6481,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     return { text: (data && data.text) || '', cols, handNr };
   }
 
-  G.RKScan = { FILTER, sharpness, fingerprint, fpSim, refineQuad, loadImageFile, rotateCanvas, detectQuad, warp, entzerren, schaerfen, enhance, toJpeg, thumb, canvasBlob, trueAspect, homography, orderQuad, paperSize, guessPaper, PAPER, validYMD, parseReceiptText, guessCat, ocr, dataUrlBytes, mkCanvas };
+  G.RKScan = { FILTER, sharpness, fingerprint, fpSim, refineQuad, loadImageFile, rotateCanvas, detectQuad, warp, entzerren, nachbessern, schaerfen, enhance, toJpeg, thumb, canvasBlob, trueAspect, homography, orderQuad, paperSize, guessPaper, PAPER, validYMD, parseReceiptText, guessCat, ocr, dataUrlBytes, mkCanvas };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /* Urlaubskalender-Screenshot auswerten: Jahresraster (12 Monate × 31 Tage), blaue Felder „UL“ = genehmigter Urlaub.
@@ -10459,7 +11721,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (lief) { scan.lesen = false; scan.nachgelesen = false; readReceipt('quick'); }
   }
   // Felder einer Seite (Seite 1 liegt direkt im scan-Objekt)
-  const SEITEN_FELDER = ['src', 'datei', 'live', 'wh', 'quad', 'quadAuto', 'auto', 'rot', 'warped', 'klar', 'klarAus', 'flach', 'out', 'size', 'mini', 'unscharf', 'prev', 'pdf', 'pdfTxt', 'pdfMm'];
+  const SEITEN_FELDER = ['src', 'datei', 'live', 'wh', 'quad', 'quadAuto', 'auto', 'rot', 'warped', 'klar', 'klarAus', 'flach', 'nach', 'out', 'size', 'mini', 'unscharf', 'prev', 'pdf', 'pdfTxt', 'pdfMm'];
   function ersteSeiteWeg() { const n = scan.extra.shift(); SEITEN_FELDER.forEach(k => { scan[k] = n[k]; }); }
   // laufendes Lesen still abbrechen; nach dem nächsten Zuschnitt wird neu gelesen
   function leseAbbruch() {
@@ -10515,7 +11777,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   const eckenFrei = (p, q, w, h) => { if (!(p.quadAuto && p.quadAuto.q)) return [false, false, false, false]; const kx = w / p.quadAuto.wh[0], ky = h / p.quadAuto.wh[1], tol = 0.004 * Math.hypot(w, h); return q.map(t => p.quadAuto.q.some(a => Math.hypot(a.x * kx - t.x, a.y * ky - t.y) <= tol)); };
   // Seiten halten nur die Datei (JPEG/Foto); das große Arbeitsbild gibt es nur während des Zuschnitts (iPhone: wenig Grafikspeicher)
   // PDF-Seiten (ab v2.46) kommen schon „entzerrt“ (warped = gerenderte Seite) und gehen am Zuschnitt vorbei direkt zum Zuordnen
-  const neueSeite = p => ({ src: p.src || null, datei: p.datei || null, live: !!p.live, wh: p.wh || null, quad: p.quad, quadAuto: autoEcken(p), auto: !!p.auto, unscharf: !!p.unscharf, rot: 0, warped: p.warped || null, klar: 0, klarAus: false, flach: '', out: null, size: null, mini: null, prev: null, pdf: !!p.pdf, pdfTxt: p.pdfTxt || '', pdfMm: p.pdfMm || null });
+  const neueSeite = p => ({ src: p.src || null, datei: p.datei || null, live: !!p.live, wh: p.wh || null, quad: p.quad, quadAuto: autoEcken(p), auto: !!p.auto, unscharf: !!p.unscharf, rot: 0, warped: p.warped || null, klar: 0, klarAus: false, flach: '', nach: '', out: null, size: null, mini: null, prev: null, pdf: !!p.pdf, pdfTxt: p.pdfTxt || '', pdfMm: p.pdfMm || null });
   // PDF → Seiten: Bild in der Größe eines entzerrten Fotos, eingebetteter Text (fürs Lesen), Seitenmaß in mm (Papierformat)
   async function pdfSeiten(file, was, max, ab) {
     max = Math.max(1, Math.min(SEITEN_MAX, max || SEITEN_MAX)); ab = ab || (() => false);
@@ -10641,7 +11903,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (keep) {
       // beim Ergänzen/Ersetzen im Editor: bisheriges Bild merken, damit „Abbrechen“ zurück zum Editor führt
       leseAbbruch();
-      const prev = { pdf: keep.pdf, pdfTxt: keep.pdfTxt, pdfMm: keep.pdfMm, paperPdf: keep.paperPdf, filter: keep.filter, customW: keep.customW, src: keep.src, datei: keep.datei, live: keep.live, wh: keep.wh, quad: keep.quad, auto: keep.auto, rot: keep.rot, warped: keep.warped, klar: keep.klar, klarAus: keep.klarAus, flach: keep.flach, quadAuto: keep.quadAuto, out: keep.out, paper: keep.paper, size: keep.size, mini: keep.mini, unscharf: keep.unscharf, extra: keep.extra, pi: keep.pi };
+      const prev = { pdf: keep.pdf, pdfTxt: keep.pdfTxt, pdfMm: keep.pdfMm, paperPdf: keep.paperPdf, filter: keep.filter, customW: keep.customW, src: keep.src, datei: keep.datei, live: keep.live, wh: keep.wh, quad: keep.quad, auto: keep.auto, rot: keep.rot, warped: keep.warped, klar: keep.klar, klarAus: keep.klarAus, flach: keep.flach, nach: keep.nach, quadAuto: keep.quadAuto, out: keep.out, paper: keep.paper, size: keep.size, mini: keep.mini, unscharf: keep.unscharf, extra: keep.extra, pi: keep.pi };
       const pp = !keep.touched.paper && p1.pdf ? pdfPapier(p1.pdfMm) : null;
       Object.assign(keep, p1, { paper: keep.touched.paper ? keep.paper : pp ? pp.paper : null, paperPdf: !!pp, prev, extra: rest, pi: 0 }, pp && pp.customW ? { customW: pp.customW } : {},
         p1.pdf ? { filter: 'orig' } : prev.pdf ? { filter: filterStd() } : {}); // PDF: Filter „Original“ wie beim neuen Scan
@@ -10811,8 +12073,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
           const k = pg.pdf ? { cv: ez.cv, klar: 0, aus: false } : await klaeren(ez.cv, Math.max(pg.src.width, pg.src.height), f => { if (txt) txt.textContent = `Unschärfe wird korrigiert … ${Math.round(f * 100)} %`; }, weg);
           if (weg()) { if (k.cv) { k.cv.width = 0; k.cv.height = 0; } frei(); return; }
           frei();
-          const alt = { warped: pg.warped, klar: pg.klar, klarAus: pg.klarAus, flach: pg.flach, rot: pg.rot, out: pg.out, size: pg.size, mini: pg.mini };
-          pg.warped = k.cv; pg.klar = k.klar; pg.klarAus = k.aus; pg.flach = ez.flach; pg.rot = 0;
+          const alt = { warped: pg.warped, klar: pg.klar, klarAus: pg.klarAus, flach: pg.flach, nach: pg.nach, rot: pg.rot, out: pg.out, size: pg.size, mini: pg.mini };
+          pg.warped = k.cv; pg.klar = k.klar; pg.klarAus = k.aus; pg.flach = ez.flach; pg.nach = ez.nach; pg.rot = 0;
           try { processOut(pg); } catch (e) { Object.assign(pg, alt); throw e; }
           pg.prev = null; if (pg.datei) pg.src = null; scan.lesen = true; naechsterZuschnitt();
         } catch (e) { console.error(e); frei(); if (weg()) return; toast('Entzerren fehlgeschlagen.', true); if (pg.src) cropStep(pg); else zuschnitt(pg); }
@@ -10841,15 +12103,28 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   // die Erkennung mit Papierfläche – im Mittel genauer als bisher). Aus: auch die Ecken genau wie bisher (detectQuad ohne
   // Papierfläche, unverschobene automatische Ecken werden beim Umlegen neu erkannt). PDF-Seiten bleiben unverändert.
   // Seite merkt das Ergebnis in flach: 'zylinder' (begradigt), 'flach' (nicht nötig), 'rueckfall' (wie fotografiert), 'aus'
+  // Ab v2.54.1 (Anlass: echter A4-Scan des Nutzers schief mit dunklem Randstreifen – „Das muss viel besser gehen.“) gehört
+  // zum Schalter auch das Nachbessern danach (RKScan.nachbessern: Restkorrektur aus Linien/Textzeilen, Untergrundstreifen
+  // abschneiden, Rand bereinigen; Untergrundfarbe aus dem Foto). Seite merkt in nach: 'rest' (Geometrie korrigiert oder
+  // Untergrund abgeschnitten), 'rand' (nur Rand gefüllt) oder ''.
   const flachAn = () => state.ui.scanFlach !== 'aus';
   function entzerrenSeite(p, src, q) {
     const S = window.RKScan;
-    if (p.pdf) return { cv: S.warp(src, q, warpLang()), flach: '' };
-    if (!flachAn()) return { cv: S.warp(src, q, warpLang()), flach: 'aus' };
+    if (p.pdf) return { cv: S.warp(src, q, warpLang()), flach: '', nach: '' };
+    if (!flachAn()) return { cv: S.warp(src, q, warpLang()), flach: 'aus', nach: '' };
     // je Ecke: noch dort, wo die Erkennung sie hingesetzt hat? (sonst vom Nutzer gesetzt → Vorrang)
     const frei = eckenFrei(p, q, src.width, src.height);
-    try { const r = S.entzerren(src, q, warpLang(), { frei }); return { cv: r.cv, flach: r.info.art }; }
-    catch (e) { console.error(e); return { cv: S.warp(src, q, warpLang()), flach: 'rueckfall' }; }
+    let cv, flach;
+    try { const r = S.entzerren(src, q, warpLang(), { frei }); cv = r.cv; flach = r.info.art; }
+    catch (e) { console.error(e); cv = S.warp(src, q, warpLang()); flach = 'rueckfall'; }
+    // Nachbessern: das entzerrte Bild gehört uns (inPlace); ein neues Bild ersetzt es
+    try {
+      const n = S.nachbessern(cv, { foto: src, quad: q, inPlace: true });
+      if (n.cv !== cv) { cv.width = 0; cv.height = 0; }
+      // 'rest' nur bei korrigierter Geometrie; reiner Zuschnitt/Füllung = 'rand'; nur 1–2 px Kantensaum gefüllt = 'kante'
+      // (zählt in der Anzeige wie unverändert, wird beim Ausschalten aber neu berechnet – die Pixel weichen von warp ab)
+      return { cv: n.cv, flach, nach: n.info.begradigt ? 'rest' : n.info.zugeschnitten || (n.info.rand && !n.info.nurKante) ? 'rand' : n.info.rand ? 'kante' : '' };
+    } catch (e) { console.error(e); return { cv, flach, nach: '' }; }
   }
   // Seite neu entzerren (Schalter „Unschärfe korrigieren“ bzw. „Wölbung ausgleichen“ umgelegt): aus dem Foto, mit denselben
   // Ecken und derselben Drehung (entzerren → klären → Filter)
@@ -10866,10 +12141,10 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     }
     const lang = Math.max(src.width, src.height);
     let ez; try { ez = entzerrenSeite(neuQ ? Object.assign({}, p, { quadAuto: neuQ.quadAuto }) : p, src, q); } finally { if (geladen) { src.width = 0; src.height = 0; } }
-    const k = await klaeren(ez.cv, lang, fort, abbruch), alt = { warped: p.warped, klar: p.klar, klarAus: p.klarAus, flach: p.flach, out: p.out, size: p.size, mini: p.mini };
+    const k = await klaeren(ez.cv, lang, fort, abbruch), alt = { warped: p.warped, klar: p.klar, klarAus: p.klarAus, flach: p.flach, nach: p.nach, out: p.out, size: p.size, mini: p.mini };
     if (abbruch && abbruch()) { if (k.cv !== alt.warped) { k.cv.width = 0; k.cv.height = 0; } return false; }
     const altQ = { quad: p.quad, quadAuto: p.quadAuto };
-    p.warped = k.cv; p.klar = k.klar; p.klarAus = k.aus; p.flach = ez.flach;
+    p.warped = k.cv; p.klar = k.klar; p.klarAus = k.aus; p.flach = ez.flach; p.nach = ez.nach;
     if (neuQ) { p.quad = neuQ.quad; p.quadAuto = neuQ.quadAuto; }
     try { processOut(p); } catch (e) { Object.assign(p, alt, altQ); if (k.cv !== alt.warped) { k.cv.width = 0; k.cv.height = 0; } throw e; }
     if (alt.warped && alt.warped !== p.warped && !(p.prev && p.prev.warped === alt.warped)) { alt.warped.width = 0; alt.warped.height = 0; }
@@ -10886,13 +12161,16 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   }
   function flachInfo() {
     const el = $('#scFlachInfo'); if (!el || !scan) return;
-    const alle = [scan, ...scan.extra].filter(p => p.warped && !p.pdf), zahl = a => alle.filter(p => p.flach === a).length;
-    const n = zahl('zylinder'), unsicher = zahl('rueckfall'), offen = zahl('aus');
+    // begradigt = Wölbung ausgeglichen oder (ab v2.54.1) Restkorrektur/Untergrund abgeschnitten; nur Rand gefüllt zählt eigens
+    const alle = [scan, ...scan.extra].filter(p => p.warped && !p.pdf), zahl = f => alle.filter(f).length;
+    const n = zahl(p => p.flach === 'zylinder' || p.nach === 'rest'), unsicher = zahl(p => p.flach === 'rueckfall' && p.nach !== 'rest'), offen = zahl(p => p.flach === 'aus');
+    const rand = zahl(p => p.flach !== 'zylinder' && p.nach === 'rand');
     const s = k => k === 1 ? (alle.length > 1 ? '1 Seite' : 'Beleg') : k + ' Seiten';
     el.textContent = !alle.length ? '' : !flachAn() ? (n ? `· ${s(n)} noch begradigt` : '')
       : offen ? `· ${s(offen)} nicht geprüft` + (n ? `, ✓ ${n} begradigt` : '')
       : n ? '✓ begradigt' + (alle.length > 1 ? ` (${n} von ${alle.length} Seiten)` : '') + (unsicher ? ` · ${unsicher} nicht sicher erkannt` : '')
-      : unsicher ? `· ${alle.length > 1 ? s(unsicher) + ' ' : ''}nicht sicher erkannt – wie fotografiert` : zahl('flach') ? '· nicht nötig, Beleg liegt flach' : '';
+      : rand ? '✓ Rand bereinigt' + (alle.length > 1 ? ` (${rand} von ${alle.length} Seiten)` : '') + (unsicher ? ` · ${unsicher} nicht sicher erkannt` : '')
+      : unsicher ? `· ${alle.length > 1 ? s(unsicher) + ' ' : ''}nicht sicher erkannt – wie fotografiert` : zahl(p => p.flach === 'flach') ? '· nicht nötig, Beleg liegt flach' : '';
   }
   // Bild einer Seite fertig machen: drehen, Filter, Größe (Papierformat gilt für alle Seiten)
   function processOut(pg) {
@@ -11229,7 +12507,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       $('[data-back]', el).onclick = () => {
         leseAbbruch();
         const p = pgAkt();
-        p.prev = { src: p.src, datei: p.datei, wh: p.wh, quad: p.quad.map(q => Object.assign({}, q)), quadAuto: p.quadAuto, auto: p.auto, rot: p.rot, warped: p.warped, klar: p.klar, klarAus: p.klarAus, flach: p.flach, out: p.out, size: p.size, mini: p.mini };
+        p.prev = { src: p.src, datei: p.datei, wh: p.wh, quad: p.quad.map(q => Object.assign({}, q)), quadAuto: p.quadAuto, auto: p.auto, rot: p.rot, warped: p.warped, klar: p.klar, klarAus: p.klarAus, flach: p.flach, nach: p.nach, out: p.out, size: p.size, mini: p.mini };
         if (p === scan) Object.assign(p.prev, { paper: scan.paper, extra: scan.extra, pi: scan.pi });
         zuschnitt(p);
       };
@@ -11269,15 +12547,15 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         const an = kl.checked;
         return neuBerechnen([scan, ...scan.extra].filter(p => p.warped && (an ? p.klarAus : p.klar > 0)), an ? 'Unschärfe wird korrigiert' : 'Wird neu berechnet');
       };
-      // Wölbung und Falten (ab v2.54): an → Seiten ohne Ausgleich neu; aus → nur begradigte Seiten neu (flache und unsichere
-      // sind schon genau wie ohne Ausgleich)
+      // Wölbung und Falten (ab v2.54): an → Seiten ohne Ausgleich neu; aus → nur begradigte bzw. (ab v2.54.1) nachgebesserte
+      // Seiten neu (flache und unsichere ohne Nachbessern sind schon genau wie ohne Ausgleich)
       const fl = $('#scFlach', el);
       if (fl) fl.onchange = () => {
         state.ui.scanFlach = fl.checked ? '' : 'aus'; save();
         const an = fl.checked, alle = [scan, ...scan.extra].filter(p => p.warped && !p.pdf);
         // aus: Seiten mit Ecken aus der Papierfläche (noch nicht verschoben) bekommen wieder die bisherige Erkennung
         const papierEcken = p => p.auto && p.quadAuto && p.quadAuto.papier && p.wh && eckenFrei(p, p.quad, p.wh[0], p.wh[1]).every(Boolean);
-        const neu = alle.filter(p => an ? p.flach === 'aus' : p.flach === 'zylinder' || papierEcken(p));
+        const neu = alle.filter(p => an ? p.flach === 'aus' : p.flach === 'zylinder' || !!p.nach || papierEcken(p));
         if (!an) alle.forEach(p => { if (p.flach === 'flach' || p.flach === 'rueckfall') p.flach = 'aus'; });
         return neuBerechnen(neu, 'Unschärfe wird korrigiert');
       };
