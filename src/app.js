@@ -4709,7 +4709,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (lief) { scan.lesen = false; scan.nachgelesen = false; readReceipt('quick'); }
   }
   // Felder einer Seite (Seite 1 liegt direkt im scan-Objekt)
-  const SEITEN_FELDER = ['src', 'datei', 'live', 'wh', 'quad', 'quadAuto', 'auto', 'rot', 'warped', 'klar', 'klarAus', 'flach', 'out', 'size', 'mini', 'unscharf', 'prev', 'pdf', 'pdfTxt', 'pdfMm'];
+  const SEITEN_FELDER = ['src', 'datei', 'live', 'wh', 'quad', 'quadAuto', 'auto', 'rot', 'warped', 'klar', 'klarAus', 'flach', 'nach', 'out', 'size', 'mini', 'unscharf', 'prev', 'pdf', 'pdfTxt', 'pdfMm'];
   function ersteSeiteWeg() { const n = scan.extra.shift(); SEITEN_FELDER.forEach(k => { scan[k] = n[k]; }); }
   // laufendes Lesen still abbrechen; nach dem nächsten Zuschnitt wird neu gelesen
   function leseAbbruch() {
@@ -4765,7 +4765,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   const eckenFrei = (p, q, w, h) => { if (!(p.quadAuto && p.quadAuto.q)) return [false, false, false, false]; const kx = w / p.quadAuto.wh[0], ky = h / p.quadAuto.wh[1], tol = 0.004 * Math.hypot(w, h); return q.map(t => p.quadAuto.q.some(a => Math.hypot(a.x * kx - t.x, a.y * ky - t.y) <= tol)); };
   // Seiten halten nur die Datei (JPEG/Foto); das große Arbeitsbild gibt es nur während des Zuschnitts (iPhone: wenig Grafikspeicher)
   // PDF-Seiten (ab v2.46) kommen schon „entzerrt“ (warped = gerenderte Seite) und gehen am Zuschnitt vorbei direkt zum Zuordnen
-  const neueSeite = p => ({ src: p.src || null, datei: p.datei || null, live: !!p.live, wh: p.wh || null, quad: p.quad, quadAuto: autoEcken(p), auto: !!p.auto, unscharf: !!p.unscharf, rot: 0, warped: p.warped || null, klar: 0, klarAus: false, flach: '', out: null, size: null, mini: null, prev: null, pdf: !!p.pdf, pdfTxt: p.pdfTxt || '', pdfMm: p.pdfMm || null });
+  const neueSeite = p => ({ src: p.src || null, datei: p.datei || null, live: !!p.live, wh: p.wh || null, quad: p.quad, quadAuto: autoEcken(p), auto: !!p.auto, unscharf: !!p.unscharf, rot: 0, warped: p.warped || null, klar: 0, klarAus: false, flach: '', nach: '', out: null, size: null, mini: null, prev: null, pdf: !!p.pdf, pdfTxt: p.pdfTxt || '', pdfMm: p.pdfMm || null });
   // PDF → Seiten: Bild in der Größe eines entzerrten Fotos, eingebetteter Text (fürs Lesen), Seitenmaß in mm (Papierformat)
   async function pdfSeiten(file, was, max, ab) {
     max = Math.max(1, Math.min(SEITEN_MAX, max || SEITEN_MAX)); ab = ab || (() => false);
@@ -4891,7 +4891,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (keep) {
       // beim Ergänzen/Ersetzen im Editor: bisheriges Bild merken, damit „Abbrechen“ zurück zum Editor führt
       leseAbbruch();
-      const prev = { pdf: keep.pdf, pdfTxt: keep.pdfTxt, pdfMm: keep.pdfMm, paperPdf: keep.paperPdf, filter: keep.filter, customW: keep.customW, src: keep.src, datei: keep.datei, live: keep.live, wh: keep.wh, quad: keep.quad, auto: keep.auto, rot: keep.rot, warped: keep.warped, klar: keep.klar, klarAus: keep.klarAus, flach: keep.flach, quadAuto: keep.quadAuto, out: keep.out, paper: keep.paper, size: keep.size, mini: keep.mini, unscharf: keep.unscharf, extra: keep.extra, pi: keep.pi };
+      const prev = { pdf: keep.pdf, pdfTxt: keep.pdfTxt, pdfMm: keep.pdfMm, paperPdf: keep.paperPdf, filter: keep.filter, customW: keep.customW, src: keep.src, datei: keep.datei, live: keep.live, wh: keep.wh, quad: keep.quad, auto: keep.auto, rot: keep.rot, warped: keep.warped, klar: keep.klar, klarAus: keep.klarAus, flach: keep.flach, nach: keep.nach, quadAuto: keep.quadAuto, out: keep.out, paper: keep.paper, size: keep.size, mini: keep.mini, unscharf: keep.unscharf, extra: keep.extra, pi: keep.pi };
       const pp = !keep.touched.paper && p1.pdf ? pdfPapier(p1.pdfMm) : null;
       Object.assign(keep, p1, { paper: keep.touched.paper ? keep.paper : pp ? pp.paper : null, paperPdf: !!pp, prev, extra: rest, pi: 0 }, pp && pp.customW ? { customW: pp.customW } : {},
         p1.pdf ? { filter: 'orig' } : prev.pdf ? { filter: filterStd() } : {}); // PDF: Filter „Original“ wie beim neuen Scan
@@ -5061,8 +5061,8 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
           const k = pg.pdf ? { cv: ez.cv, klar: 0, aus: false } : await klaeren(ez.cv, Math.max(pg.src.width, pg.src.height), f => { if (txt) txt.textContent = `Unschärfe wird korrigiert … ${Math.round(f * 100)} %`; }, weg);
           if (weg()) { if (k.cv) { k.cv.width = 0; k.cv.height = 0; } frei(); return; }
           frei();
-          const alt = { warped: pg.warped, klar: pg.klar, klarAus: pg.klarAus, flach: pg.flach, rot: pg.rot, out: pg.out, size: pg.size, mini: pg.mini };
-          pg.warped = k.cv; pg.klar = k.klar; pg.klarAus = k.aus; pg.flach = ez.flach; pg.rot = 0;
+          const alt = { warped: pg.warped, klar: pg.klar, klarAus: pg.klarAus, flach: pg.flach, nach: pg.nach, rot: pg.rot, out: pg.out, size: pg.size, mini: pg.mini };
+          pg.warped = k.cv; pg.klar = k.klar; pg.klarAus = k.aus; pg.flach = ez.flach; pg.nach = ez.nach; pg.rot = 0;
           try { processOut(pg); } catch (e) { Object.assign(pg, alt); throw e; }
           pg.prev = null; if (pg.datei) pg.src = null; scan.lesen = true; naechsterZuschnitt();
         } catch (e) { console.error(e); frei(); if (weg()) return; toast('Entzerren fehlgeschlagen.', true); if (pg.src) cropStep(pg); else zuschnitt(pg); }
@@ -5091,15 +5091,28 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   // die Erkennung mit Papierfläche – im Mittel genauer als bisher). Aus: auch die Ecken genau wie bisher (detectQuad ohne
   // Papierfläche, unverschobene automatische Ecken werden beim Umlegen neu erkannt). PDF-Seiten bleiben unverändert.
   // Seite merkt das Ergebnis in flach: 'zylinder' (begradigt), 'flach' (nicht nötig), 'rueckfall' (wie fotografiert), 'aus'
+  // Ab v2.54.1 (Anlass: echter A4-Scan des Nutzers schief mit dunklem Randstreifen – „Das muss viel besser gehen.“) gehört
+  // zum Schalter auch das Nachbessern danach (RKScan.nachbessern: Restkorrektur aus Linien/Textzeilen, Untergrundstreifen
+  // abschneiden, Rand bereinigen; Untergrundfarbe aus dem Foto). Seite merkt in nach: 'rest' (Geometrie korrigiert oder
+  // Untergrund abgeschnitten), 'rand' (nur Rand gefüllt) oder ''.
   const flachAn = () => state.ui.scanFlach !== 'aus';
   function entzerrenSeite(p, src, q) {
     const S = window.RKScan;
-    if (p.pdf) return { cv: S.warp(src, q, warpLang()), flach: '' };
-    if (!flachAn()) return { cv: S.warp(src, q, warpLang()), flach: 'aus' };
+    if (p.pdf) return { cv: S.warp(src, q, warpLang()), flach: '', nach: '' };
+    if (!flachAn()) return { cv: S.warp(src, q, warpLang()), flach: 'aus', nach: '' };
     // je Ecke: noch dort, wo die Erkennung sie hingesetzt hat? (sonst vom Nutzer gesetzt → Vorrang)
     const frei = eckenFrei(p, q, src.width, src.height);
-    try { const r = S.entzerren(src, q, warpLang(), { frei }); return { cv: r.cv, flach: r.info.art }; }
-    catch (e) { console.error(e); return { cv: S.warp(src, q, warpLang()), flach: 'rueckfall' }; }
+    let cv, flach;
+    try { const r = S.entzerren(src, q, warpLang(), { frei }); cv = r.cv; flach = r.info.art; }
+    catch (e) { console.error(e); cv = S.warp(src, q, warpLang()); flach = 'rueckfall'; }
+    // Nachbessern: das entzerrte Bild gehört uns (inPlace); ein neues Bild ersetzt es
+    try {
+      const n = S.nachbessern(cv, { foto: src, quad: q, inPlace: true });
+      if (n.cv !== cv) { cv.width = 0; cv.height = 0; }
+      // 'rest' nur bei korrigierter Geometrie; reiner Zuschnitt/Füllung = 'rand'; nur 1–2 px Kantensaum gefüllt = 'kante'
+      // (zählt in der Anzeige wie unverändert, wird beim Ausschalten aber neu berechnet – die Pixel weichen von warp ab)
+      return { cv: n.cv, flach, nach: n.info.begradigt ? 'rest' : n.info.zugeschnitten || (n.info.rand && !n.info.nurKante) ? 'rand' : n.info.rand ? 'kante' : '' };
+    } catch (e) { console.error(e); return { cv, flach, nach: '' }; }
   }
   // Seite neu entzerren (Schalter „Unschärfe korrigieren“ bzw. „Wölbung ausgleichen“ umgelegt): aus dem Foto, mit denselben
   // Ecken und derselben Drehung (entzerren → klären → Filter)
@@ -5116,10 +5129,10 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     }
     const lang = Math.max(src.width, src.height);
     let ez; try { ez = entzerrenSeite(neuQ ? Object.assign({}, p, { quadAuto: neuQ.quadAuto }) : p, src, q); } finally { if (geladen) { src.width = 0; src.height = 0; } }
-    const k = await klaeren(ez.cv, lang, fort, abbruch), alt = { warped: p.warped, klar: p.klar, klarAus: p.klarAus, flach: p.flach, out: p.out, size: p.size, mini: p.mini };
+    const k = await klaeren(ez.cv, lang, fort, abbruch), alt = { warped: p.warped, klar: p.klar, klarAus: p.klarAus, flach: p.flach, nach: p.nach, out: p.out, size: p.size, mini: p.mini };
     if (abbruch && abbruch()) { if (k.cv !== alt.warped) { k.cv.width = 0; k.cv.height = 0; } return false; }
     const altQ = { quad: p.quad, quadAuto: p.quadAuto };
-    p.warped = k.cv; p.klar = k.klar; p.klarAus = k.aus; p.flach = ez.flach;
+    p.warped = k.cv; p.klar = k.klar; p.klarAus = k.aus; p.flach = ez.flach; p.nach = ez.nach;
     if (neuQ) { p.quad = neuQ.quad; p.quadAuto = neuQ.quadAuto; }
     try { processOut(p); } catch (e) { Object.assign(p, alt, altQ); if (k.cv !== alt.warped) { k.cv.width = 0; k.cv.height = 0; } throw e; }
     if (alt.warped && alt.warped !== p.warped && !(p.prev && p.prev.warped === alt.warped)) { alt.warped.width = 0; alt.warped.height = 0; }
@@ -5136,13 +5149,16 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   }
   function flachInfo() {
     const el = $('#scFlachInfo'); if (!el || !scan) return;
-    const alle = [scan, ...scan.extra].filter(p => p.warped && !p.pdf), zahl = a => alle.filter(p => p.flach === a).length;
-    const n = zahl('zylinder'), unsicher = zahl('rueckfall'), offen = zahl('aus');
+    // begradigt = Wölbung ausgeglichen oder (ab v2.54.1) Restkorrektur/Untergrund abgeschnitten; nur Rand gefüllt zählt eigens
+    const alle = [scan, ...scan.extra].filter(p => p.warped && !p.pdf), zahl = f => alle.filter(f).length;
+    const n = zahl(p => p.flach === 'zylinder' || p.nach === 'rest'), unsicher = zahl(p => p.flach === 'rueckfall' && p.nach !== 'rest'), offen = zahl(p => p.flach === 'aus');
+    const rand = zahl(p => p.flach !== 'zylinder' && p.nach === 'rand');
     const s = k => k === 1 ? (alle.length > 1 ? '1 Seite' : 'Beleg') : k + ' Seiten';
     el.textContent = !alle.length ? '' : !flachAn() ? (n ? `· ${s(n)} noch begradigt` : '')
       : offen ? `· ${s(offen)} nicht geprüft` + (n ? `, ✓ ${n} begradigt` : '')
       : n ? '✓ begradigt' + (alle.length > 1 ? ` (${n} von ${alle.length} Seiten)` : '') + (unsicher ? ` · ${unsicher} nicht sicher erkannt` : '')
-      : unsicher ? `· ${alle.length > 1 ? s(unsicher) + ' ' : ''}nicht sicher erkannt – wie fotografiert` : zahl('flach') ? '· nicht nötig, Beleg liegt flach' : '';
+      : rand ? '✓ Rand bereinigt' + (alle.length > 1 ? ` (${rand} von ${alle.length} Seiten)` : '') + (unsicher ? ` · ${unsicher} nicht sicher erkannt` : '')
+      : unsicher ? `· ${alle.length > 1 ? s(unsicher) + ' ' : ''}nicht sicher erkannt – wie fotografiert` : zahl(p => p.flach === 'flach') ? '· nicht nötig, Beleg liegt flach' : '';
   }
   // Bild einer Seite fertig machen: drehen, Filter, Größe (Papierformat gilt für alle Seiten)
   function processOut(pg) {
@@ -5479,7 +5495,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       $('[data-back]', el).onclick = () => {
         leseAbbruch();
         const p = pgAkt();
-        p.prev = { src: p.src, datei: p.datei, wh: p.wh, quad: p.quad.map(q => Object.assign({}, q)), quadAuto: p.quadAuto, auto: p.auto, rot: p.rot, warped: p.warped, klar: p.klar, klarAus: p.klarAus, flach: p.flach, out: p.out, size: p.size, mini: p.mini };
+        p.prev = { src: p.src, datei: p.datei, wh: p.wh, quad: p.quad.map(q => Object.assign({}, q)), quadAuto: p.quadAuto, auto: p.auto, rot: p.rot, warped: p.warped, klar: p.klar, klarAus: p.klarAus, flach: p.flach, nach: p.nach, out: p.out, size: p.size, mini: p.mini };
         if (p === scan) Object.assign(p.prev, { paper: scan.paper, extra: scan.extra, pi: scan.pi });
         zuschnitt(p);
       };
@@ -5519,15 +5535,15 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         const an = kl.checked;
         return neuBerechnen([scan, ...scan.extra].filter(p => p.warped && (an ? p.klarAus : p.klar > 0)), an ? 'Unschärfe wird korrigiert' : 'Wird neu berechnet');
       };
-      // Wölbung und Falten (ab v2.54): an → Seiten ohne Ausgleich neu; aus → nur begradigte Seiten neu (flache und unsichere
-      // sind schon genau wie ohne Ausgleich)
+      // Wölbung und Falten (ab v2.54): an → Seiten ohne Ausgleich neu; aus → nur begradigte bzw. (ab v2.54.1) nachgebesserte
+      // Seiten neu (flache und unsichere ohne Nachbessern sind schon genau wie ohne Ausgleich)
       const fl = $('#scFlach', el);
       if (fl) fl.onchange = () => {
         state.ui.scanFlach = fl.checked ? '' : 'aus'; save();
         const an = fl.checked, alle = [scan, ...scan.extra].filter(p => p.warped && !p.pdf);
         // aus: Seiten mit Ecken aus der Papierfläche (noch nicht verschoben) bekommen wieder die bisherige Erkennung
         const papierEcken = p => p.auto && p.quadAuto && p.quadAuto.papier && p.wh && eckenFrei(p, p.quad, p.wh[0], p.wh[1]).every(Boolean);
-        const neu = alle.filter(p => an ? p.flach === 'aus' : p.flach === 'zylinder' || papierEcken(p));
+        const neu = alle.filter(p => an ? p.flach === 'aus' : p.flach === 'zylinder' || !!p.nach || papierEcken(p));
         if (!an) alle.forEach(p => { if (p.flach === 'flach' || p.flach === 'rueckfall') p.flach = 'aus'; });
         return neuBerechnen(neu, 'Unschärfe wird korrigiert');
       };
