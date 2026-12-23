@@ -473,7 +473,7 @@ async function handle(req, res) {
     return json(res, 200, { id, pfad: '/api/anhang/' + id, gueltigMin: ANHANG_MS / 60000 });
   }
   if (p === '/api/me') {
-    return json(res, 200, { version: VERSION, desktop: DESK, storage: backend.kind, epoch: store.epoch, local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), google: DESK ? null : { moeglich: true, verbunden: gkVerbunden() }, kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), wach: (() => { const w = nachtwache(); return { nacht: w.an, grund: w.grund, std: Math.round(LZ.stunden(jetzt())), max: WACH_MAX_STD }; })(), renault: { configured: rnConfigured(), marke: MARKE(), grund: rnConfigured() ? undefined : RN_FEHLT(), status: store.get('odo/odo-status') || null } });
+    return json(res, 200, { version: VERSION, desktop: DESK, storage: backend.kind, epoch: store.epoch, wiederhergestellt: store.wiederhergestellt(), local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), google: DESK ? null : { moeglich: true, verbunden: gkVerbunden() }, kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), wach: (() => { const w = nachtwache(); return { nacht: w.an, grund: w.grund, std: Math.round(LZ.stunden(jetzt())), max: WACH_MAX_STD }; })(), renault: { configured: rnConfigured(), marke: MARKE(), grund: rnConfigured() ? undefined : RN_FEHLT(), status: store.get('odo/odo-status') || null } });
   }
   if (p === '/api/sync' && m === 'GET') {
     const since = u.searchParams.get('epoch') === store.epoch ? Number(u.searchParams.get('since')) || 0 : 0;
