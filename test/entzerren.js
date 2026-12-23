@@ -5,8 +5,10 @@
 // Kantenerkennung findet den ganzen gewölbten Beleg; kaputte Ecken → kein Absturz. Nachbessern (v2.54.1): schiefes Trapez
 // mit Tabellenlinien → waagrecht, Untergrundkeil am Rand → entfernt, gedruckter Kopfbalken/Seitenleiste → bleiben, flacher
 // gerader Beleg → dasselbe Bild; Nachprüfung: Schwunglinien biegen die Tabelle nicht, gedruckte Bänder mit heller Schrift in
-// Untergrundfarbe bleiben, flache Liste mit Flatterrand bleibt unverändert. Dann in der App: Schalter
-// „Wölbung und Falten ausgleichen“ (an/aus, Seite wird neu entzerrt, Anzeige), Speichern.
+// Untergrundfarbe bleiben, flache Liste mit Flatterrand bleibt unverändert. Knitter im Filter (v2.54.3): künstlicher Beleg mit
+// Knitter-Schattierung (Facetten, Falz) → Papier hell, gedruckter grauer Kasten und hellgrauer Tabellenkopf bleiben; helle
+// gedruckte Fotos mit harten Kanten (glatt/Karo) bleiben. Dann in der App: Schalter „Wölbung und Falten ausgleichen“ (an/aus,
+// Seite wird neu entzerrt, Anzeige), Speichern.
 const { spawn } = require('child_process');
 const fs = require('fs'); const path = require('path');
 
@@ -119,6 +121,140 @@ window.__neigung = function (cv, linien) {
 };
 window.__spalte = function (cv, a, b) { const h = cv.height, d = cv.getContext('2d').getImageData(a, Math.round(0.1 * h), b - a, Math.round(0.8 * h)).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += (d[i] + d[i + 1] + d[i + 2]) / 3; return Math.round(s / (d.length / 4)); };
 window.__zeile = function (cv, a, b) { const w = cv.width, d = cv.getContext('2d').getImageData(Math.round(0.1 * w), a, Math.round(0.8 * w), b - a).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += (d[i] + d[i + 1] + d[i + 2]) / 3; return Math.round(s / (d.length / 4)); };`;
+
+
+// läuft im Browser (ab v2.54.3): künstlicher Beleg 1000 × 1414 mit grauem Kasten (#c4c4c4) und hellgrauem Tabellenkopf
+// (#dcdcdc), darüber Knitter wie in der Knitter-Testbank (Facetten eines gedrehten Dreiecksnetzes, gerundete Knicke, Falz quer,
+// streifendes Licht). __knitter({seed, bereich, neig, kopfRechts, falz}) → { cv, sauber, kasten, kopf };
+// __knitterMass(k, out) → Papier (≥ 8 px von Schrift/Flächen) dunkler als 230/200 in %, Kontrast Kasten/Kopf gegen Papier ringsum.
+const KNITTER = `window.__knitter = function (o) {
+  o = o || {};
+  const W = 1000, H = 1414, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'); x.fillStyle = '#f6f4ee'; x.fillRect(0, 0, W, H);
+  // Kopf links (Standard) oder rechts (o.kopfRechts: links oben bleibt leeres Papier wie im echten Foto)
+  const kx = o.kopfRechts ? 640 : 80, kz = o.kopfRechts ? ['Musterweg 1', '12345 Musterstadt', 'Telefon 0000 000000', 'Kasse 3 · Bon 4711', 'Steuer-Nr. 000/000/00000'] : null;
+  x.fillStyle = '#222'; x.font = 'bold 40px sans-serif'; x.fillText(o.kopfRechts ? 'MUSTER' : 'MUSTER HANDEL', kx, 110);
+  x.font = '20px sans-serif';
+  for (let i = 0; i < 5; i++) x.fillText(kz ? kz[i] : 'Musterweg ' + (i + 1) + '  ·  12345 Musterstadt  ·  Telefon 0000 00000' + i, kx, 170 + i * 28);
+  // gedruckter grauer Kasten mit Schrift (rechts oben) und Tabellenkopf (hellgrau, ganze Tabellenbreite)
+  const kasten = { x: 600, y: 360, w: 320, h: 170 }, kopf = { x: 70, y: 600, w: 860, h: 46 };
+  x.fillStyle = '#c4c4c4'; x.fillRect(kasten.x, kasten.y, kasten.w, kasten.h);
+  x.fillStyle = '#dcdcdc'; x.fillRect(kopf.x, kopf.y, kopf.w, kopf.h);
+  x.fillStyle = '#222'; x.fillText('Beleg 4711', kasten.x + 20, kasten.y + 50); x.fillText('Datum 01.01.2026', kasten.x + 20, kasten.y + 90); x.fillText('Kasse 3', kasten.x + 20, kasten.y + 130);
+  x.font = 'bold 20px sans-serif'; x.fillText('Bezeichnung', 90, 630); x.fillText('Anzahl', 560, 630); x.fillText('Betrag', 800, 630);
+  x.font = '20px sans-serif';
+  for (let i = 0; i < 14; i++) { const y = 690 + i * 40; x.fillText('Artikel Muster ' + (i + 1), 90, y); x.fillText(String(i % 3 + 1), 580, y); x.fillText((i * 2.37 + 1).toFixed(2) + ' EUR', 800, y); }
+  x.fillStyle = '#111'; x.fillRect(70, 655, 860, 2); x.fillRect(70, 1260, 860, 3); x.fillText('Summe   57,40 EUR', 700, 1300);
+  for (let i = 0; i < 2; i++) x.fillText('Vielen Dank für Ihren Einkauf  ·  Muster', 300, 1360 + i * 26);
+  const sauber = x.getImageData(0, 0, W, H);
+  // Knitter (wie die Knitter-Testbank): Höhe stückweise eben über einem gedrehten Dreiecksnetz (Facetten mit geraden
+  // Knickkanten in vier Richtungen), Knicke gerundet (Glättung ~5 px), Falz quer in der Mitte; Licht streifend (Lambert)
+  let s = o.seed || 7; const rnd = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+  const nrm = () => Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(2 * Math.PI * rnd());
+  const sp = o.sp || 150, neig = o.neig || 0.06, wi = 0.35 + 0.3 * rnd(), cw = Math.cos(wi), sw = Math.sin(wi);
+  const G = Math.ceil(1.6 * Math.max(W, H) / sp) + 2, hv = new Float32Array(G * G);
+  for (let i = 0; i < hv.length; i++) hv[i] = nrm() * neig * sp;
+  const hz = new Float32Array(W * H), hf = new Float32Array(W * H), wb = new Float32Array(W * H), B = o.bereich || [0, 0, 1, 1];
+  for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) {
+    const u = ((xx - W / 2) * cw + (y - H / 2) * sw) / sp + G / 2, v = (-(xx - W / 2) * sw + (y - H / 2) * cw) / sp + G / 2;
+    const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, a = hv[j * G + i], b = hv[j * G + i + 1], c = hv[(j + 1) * G + i], dd = hv[(j + 1) * G + i + 1];
+    let z; if ((i + j) % 2) z = fu + fv < 1 ? a + fu * (b - a) + fv * (c - a) : dd + (1 - fu) * (c - dd) + (1 - fv) * (b - dd);
+    else z = fu > fv ? a + fu * (b - a) + fv * (dd - b) : a + fv * (c - a) + fu * (dd - c);
+    const k = y * W + xx; hz[k] = z; hf[k] = o.falz === false ? 0 : 0.08 * Math.abs(y - 0.52 * H);
+    // Knitter nur im Bereich o.bereich = [x0, y0, x1, y1] (Anteile der Breite/Höhe, weich auslaufend über 60 px)
+    wb[k] = Math.max(0, Math.min(1, (xx - B[0] * W) / 60 + 1, (B[2] * W - xx) / 60 + 1, (y - B[1] * H) / 60 + 1, (B[3] * H - y) / 60 + 1));
+  }
+  const glaette = (f, r) => { // Kastenfilter waagrecht und senkrecht (Rand fortgesetzt)
+    const t = new Float32Array(W * H), cx = (q) => q < 0 ? 0 : q >= W ? W - 1 : q, cy = (q) => q < 0 ? 0 : q >= H ? H - 1 : q;
+    for (let y = 0; y < H; y++) { let z = 0; for (let q = -r; q <= r; q++) z += f[y * W + cx(q)]; for (let xx = 0; xx < W; xx++) { t[y * W + xx] = z / (2 * r + 1); z += f[y * W + cx(xx + r + 1)] - f[y * W + cx(xx - r)]; } }
+    for (let xx = 0; xx < W; xx++) { let z = 0; for (let q = -r; q <= r; q++) z += t[cy(q) * W + xx]; for (let y = 0; y < H; y++) { f[y * W + xx] = z / (2 * r + 1); z += t[cy(y + r + 1) * W + xx] - t[cy(y - r) * W + xx]; } }
+  };
+  for (let k = 0; k < 3; k++) { glaette(hz, 4); glaette(hf, 4); }
+  const az = 3.7 + 0.8 * rnd(), el = 0.65, L = [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)], hell = new Float32Array(W * H);
+  const licht = (h, j) => { const gx = (h[j + 1] - h[j - 1]) / 2, gy = (h[j + W] - h[j - W]) / 2, v = (-gx * L[0] - gy * L[1] + L[2]) / Math.sqrt(1 + gx * gx + gy * gy) / L[2]; return Math.max(0.62, Math.min(1.1, 0.35 + 0.65 * Math.max(0, v))); };
+  for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) {
+    const j = Math.min(H - 2, Math.max(1, y)) * W + Math.min(W - 2, Math.max(1, xx));
+    hell[y * W + xx] = (1 + wb[j] * (licht(hz, j) - 1)) * licht(hf, j) * 0.97;
+  }
+  const im = x.getImageData(0, 0, W, H), d = im.data;
+  for (let i = 0, j = 0; j < W * H; i += 4, j++) { const h = hell[j], r = 3 * nrm(); d[i] = d[i] * h + r; d[i + 1] = d[i + 1] * h * 0.98 + r; d[i + 2] = d[i + 2] * h * 0.93 + r; }
+  x.putImageData(im, 0, 0);
+  return { cv, sauber, kasten, kopf, hell };
+};
+// Auswertung: Papier (≥ 8 px von Schrift und Flächen, ohne 2 % Rand) dunkler als 230/200; Kontrast Kasten/Kopf (Inneres ohne
+// Schrift) gegen Papier ringsum
+window.__knitterMass = function (k, out) {
+  const W = out.width, H = out.height, o = out.getContext('2d').getImageData(0, 0, W, H).data, c = k.sauber.data;
+  const ink = new Uint8Array(W * H); for (let j = 0; j < W * H; j++) if (c[4 * j] < 235) ink[j] = 1;
+  // Abstand zu Schrift/Flächen ≥ 8 px: Summenfeld
+  const S = new Int32Array((W + 1) * (H + 1));
+  for (let y = 0; y < H; y++) { let z = 0; for (let x = 0; x < W; x++) { z += ink[y * W + x]; S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + z; } }
+  const summe = (x0, y0, x1, y1) => { x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W, x1); y1 = Math.min(H, y1); return S[y1 * (W + 1) + x1] - S[y0 * (W + 1) + x1] - S[y1 * (W + 1) + x0] + S[y0 * (W + 1) + x0]; };
+  const b = Math.round(0.02 * W); let np = 0, dunkel = 0, d230 = 0;
+  for (let y = b; y < H - b; y += 2) for (let x = b; x < W - b; x += 2) if (!summe(x - 8, y - 8, x + 9, y + 9)) { np++; if (o[4 * (y * W + x)] < 200) dunkel++; if (o[4 * (y * W + x)] < 230) d230++; }
+  const flaeche = (r) => { // Inneres ohne Schrift (Abstand 4 px zu Schrift, 6 px zum Rand) gegen Papier 10–30 px um die Fläche
+    let si = 0, ni = 0, sr = 0, nr = 0;
+    for (let y = r.y - 30; y < r.y + r.h + 30; y++) for (let x = r.x - 30; x < r.x + r.w + 30; x++) {
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const innen = x >= r.x + 6 && x < r.x + r.w - 6 && y >= r.y + 6 && y < r.y + r.h - 6, aussen = x < r.x - 10 || x >= r.x + r.w + 10 || y < r.y - 10 || y >= r.y + r.h + 10;
+      const j = y * W + x, v = o[4 * j];
+      if (innen) { let frei = true; for (let dy = -4; dy <= 4 && frei; dy += 2) for (let dx = -4; dx <= 4; dx += 2) { const q = c[4 * ((y + dy) * W + x + dx)]; if (q < 150) { frei = false; break; } } if (frei) { si += v; ni++; } }
+      else if (aussen && !summe(x - 4, y - 4, x + 5, y + 5)) { sr += v; nr++; }
+    }
+    return Math.round(sr / nr - si / ni);
+  };
+  return { p200: +(100 * dunkel / np).toFixed(2), p230: +(100 * d230 / np).toFixed(2), kasten: flaeche(k.kasten), kopf: flaeche(k.kopf) };
+};
+`;
+
+const FOTOS = `// läuft im Browser (Nachprüfung v2.54.3): Beleg 1240 × 1754 (Papier 240/240/237) mit Schrift oben/unten und hellen gedruckten Fotos aus flachen Stufen
+// (Stufen lv[0..3], leichte Unschärfe, Rauschen); o.karo: blaues Karopapier (28 px)
+window.__fotos = function (o) {
+  o = o || {};
+  const W = 1240, H = 1754, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'); x.fillStyle = 'rgb(240,240,237)'; x.fillRect(0, 0, W, H);
+  if (o.karo) { x.fillStyle = 'rgb(215,223,235)'; for (let y = 0; y < H; y += 28) x.fillRect(0, y, W, 2); for (let q = 0; q < W; q += 28) x.fillRect(q, 0, 2, H); }
+  let s = o.seed || 3; const rnd = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+  const nrm = () => Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(2 * Math.PI * rnd());
+  x.fillStyle = 'rgb(20,20,25)'; x.font = '20px sans-serif';
+  const woerter = ['Muster', 'Beleg', 'Betrag', 'Datum', 'Kasse', 'Summe', 'Artikel', 'Preis', 'Menge', 'Bon'];
+  const zeilen = (y0, y1) => { for (let y = y0; y < y1; y += 34) { let q = 60; while (q < W - 160) { const w = woerter[Math.floor(rnd() * 10)] + (rnd() < 0.5 ? ' ' + Math.floor(rnd() * 900 + 100) : ''); x.fillText(w, q, y); q += x.measureText(w).width + 20 + 40 * rnd(); } } };
+  zeilen(70, 300); zeilen(1180, H - 60);
+  const fotos = [], foto = (fx, fy, w, h, lv, tint) => {
+    const f = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let q = 0; q < w; q++) {
+      let v = y < 0.4 * h ? lv[0] : lv[1];
+      if (y >= 0.6 * h && q >= 0.24 * w && q < 0.62 * w) v = lv[2];
+      if (y >= 0.2 * h && y < 0.66 * h && q >= 0.71 * w && q < 0.9 * w) v = lv[3];
+      f[y * w + q] = v;
+    }
+    const im = x.getImageData(fx, fy, w, h), d = im.data;
+    for (let j = 0; j < w * h; j++) { const v = f[j] + 2 * nrm(); d[4 * j] = v + tint[0]; d[4 * j + 1] = v + tint[1]; d[4 * j + 2] = v + tint[2]; }
+    x.putImageData(im, fx, fy); fotos.push({ x: fx, y: fy, w, h });
+  };
+  foto(80, 360, 420, 300, [236, 222, 205, 215], [0, 0, 4]);
+  foto(700, 360, 420, 300, [230, 210, 190, 200], [0, 0, 4]);
+  foto(80, 760, 420, 300, [225, 200, 170, 185], [0, 0, 4]);
+  // leichte Unschärfe (wie Gauß 1,5 bzw. 1,0) und Rauschen über alles
+  x.filter = 'blur(1.2px)'; x.drawImage(cv, 0, 0); x.filter = 'none';
+  const sauber = x.getImageData(0, 0, W, H), im = x.getImageData(0, 0, W, H), d = im.data;
+  for (let i = 0; i < d.length; i += 4) { const r = 3 * nrm(); d[i] += r; d[i + 1] += r; d[i + 2] += r; }
+  x.putImageData(im, 0, 0);
+  return { cv, sauber, fotos };
+};
+// Kontrast eines Fotos: Papier 10–30 px ringsum (ohne Schrift/Karo: nur helle Pixel des Originals) minus Mittel des Fotos (6 px Rand)
+window.__fotoMass = function (k, out) {
+  const W = out.width, o = out.getContext('2d').getImageData(0, 0, W, out.height).data, c = k.sauber.data;
+  return k.fotos.map(r => {
+    let si = 0, ni = 0, sr = 0, nr = 0;
+    for (let y = r.y - 30; y < r.y + r.h + 30; y++) for (let x = r.x - 30; x < r.x + r.w + 30; x++) {
+      const j = y * W + x, innen = x >= r.x + 6 && x < r.x + r.w - 6 && y >= r.y + 6 && y < r.y + r.h - 6, aussen = x < r.x - 10 || x >= r.x + r.w + 10 || y < r.y - 10 || y >= r.y + r.h + 10;
+      if (innen) { si += o[4 * j]; ni++; } else if (aussen && c[4 * j] > 232) { sr += o[4 * j]; nr++; }
+    }
+    return +(sr / nr - si / ni).toFixed(1);
+  });
+};
+`;
 
 (async () => {
   fs.rmSync(TMP, { recursive: true, force: true }); fs.mkdirSync(TMP, { recursive: true });
@@ -266,6 +402,41 @@ window.__zeile = function (cv, a, b) { const w = cv.width, d = cv.getContext('2d
     for (const [n, v] of Object.entries(nb.band)) ok(`${n} mit heller Schrift in Untergrundfarbe bleibt (nicht abgeschnitten, nicht gefüllt)`, v.gleich && !v.rand && Math.abs(v.nach - v.vor) < 15, v);
     ok('flache Liste mit Flatterrand: unverändert (dasselbe Canvas, pixelgleich)', nb.liste.gleich, nb.liste);
     console.log(`    (Neigung ${nb.schief.vorher}° → ${nb.schief.nachher}° (Stufe ${nb.schief.stufe}); Rand ${nb.keil.vorher} → ${nb.keil.nachher}; nachbessern 600×860: ${nb.ms} ms)`);
+
+    console.log('Knitter im Filter (RKScan.enhance, ab v2.54.3)');
+    await p.evaluate(KNITTER);
+    const kn = await p.evaluate(() => {
+      const S = window.RKScan, r = {};
+      for (const [fall, opt] of [['leer', { seed: 3, kopfRechts: true, bereich: [0, 0, 0.6, 0.3], neig: 0.07 }], ['kopf', { seed: 5, bereich: [0, 0, 0.5, 0.5], neig: 0.07 }]]) {
+        const k = window.__knitter(opt), sv = document.createElement('canvas'); sv.width = k.cv.width; sv.height = k.cv.height; sv.getContext('2d').putImageData(k.sauber, 0, 0);
+        const e = { roh: window.__knitterMass(k, k.cv) };
+        for (const m of ['dok', 'grau']) { const t = performance.now(), o = S.enhance(k.cv, m); e[m] = Object.assign(window.__knitterMass(k, o), { ms: Math.round(performance.now() - t) }); e[m + '0'] = window.__knitterMass(k, S.enhance(sv, m)); }
+        r[fall] = e;
+      }
+      return r;
+    });
+    // Knitterfläche oben links auf leerem Papier, berührt den Bildrand breit (wie im echten Foto; v2.54.2: Papier < 230 dok 2,0 %,
+    // grau 6,8 % – als „Briefkopf mit Verlauf“ geschützt)
+    ok('Knitterfläche am Rand auf leerem Papier: vorher deutlich grau (Papier < 230 > 20 %)', kn.leer.roh.p230 > 20, kn.leer.roh);
+    ok('Knitterfläche am Rand: Papier hell (Dokument < 230 ≤ 0,5 %, Graustufen ≤ 2 %)', kn.leer.dok.p230 <= 0.5 && kn.leer.grau.p230 <= 2, kn.leer);
+    ok('Knitterfläche am Rand: grauer Kasten und Tabellenkopf bleiben (Kontrast wie ohne Knitter)', kn.leer.grau.kasten >= 0.85 * kn.leer.grau0.kasten && kn.leer.grau.kopf >= kn.leer.grau0.kopf - 5 && kn.leer.dok.kasten >= 0.85 * kn.leer.dok0.kasten, kn.leer);
+    // Knitter über dem hellgrauen Tabellenkopf (Nachprüfung v2.54.3: die feinere Karte machte den Kopf neben einer Facette weiß)
+    ok('Knitter am Tabellenkopf: Papier hell (Graustufen < 230 ≤ 1,5 %)', kn.kopf.grau.p230 <= 1.5 && kn.kopf.dok.p200 <= 0.1, kn.kopf);
+    ok('Knitter am Tabellenkopf: hellgrauer Kopf und grauer Kasten bleiben', kn.kopf.grau.kopf >= kn.kopf.grau0.kopf - 5 && kn.kopf.grau.kasten >= 0.85 * kn.kopf.grau0.kasten, kn.kopf);
+    console.log(`    (Papier < 230 Graustufen roh ${kn.leer.roh.p230} % → ${kn.leer.grau.p230} %; Kasten ${kn.leer.grau.kasten}/${kn.leer.grau0.kasten}, Kopf ${kn.kopf.grau.kopf}/${kn.kopf.grau0.kopf}; enhance 1000×1414: ${kn.leer.dok.ms}/${kn.leer.grau.ms} ms)`);
+
+    // Nachprüfung v2.54.3: helles gedrucktes Foto aus flachen Stufen (harte Kanten) galt als Knitter und verschwand in Graustufen/Farbe
+    // auch im sauberen Bild (Kontrast 15,8 → 0,1) – gedruckte Stufen springen von Zelle zu Zelle, Knickkanten sind gerundet
+    await p.evaluate(FOTOS);
+    const fo = await p.evaluate(() => {
+      const r = {};
+      for (const karo of [false, true]) { const k = window.__fotos({ karo }), e = { roh: window.__fotoMass(k, k.cv) }; for (const m of ['grau', 'farbe']) e[m] = window.__fotoMass(k, window.RKScan.enhance(k.cv, m)); r[karo ? 'karo' : 'glatt'] = e; }
+      return r;
+    });
+    const fotoOk = (e) => ['grau', 'farbe'].every(m => e[m].every((v, i) => v >= 0.6 * e.roh[i]));
+    ok('helle gedruckte Fotos mit harten Kanten bleiben (Graustufen/Farbe: Kontrast ≥ 60 % des Originals)', fotoOk(fo.glatt), fo.glatt);
+    ok('… auch auf Karopapier', fotoOk(fo.karo), fo.karo);
+    console.log(`    (hellstes Foto: Kontrast roh ${fo.glatt.roh[0]} → Graustufen ${fo.glatt.grau[0]}, Karo ${fo.karo.grau[0]})`);
 
     console.log('App: Schalter „Wölbung und Falten ausgleichen“');
     await p.evaluate(() => { RKApp.state.ui.month = 'Dezember'; RKApp.state.ui.tab = 'belege'; RKApp.state.ui.view = 'month'; delete RKApp.state.ui.scanFlach; RKApp.render(); });
