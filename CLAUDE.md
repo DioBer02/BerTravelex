@@ -1,5 +1,6 @@
 # BerTravelex – Hinweise für die Weiterentwicklung
 
+- Render-Tarif (ab 24.12.2026): „bertravelex“ läuft auf Wunsch des Nutzers im bezahlten Tarif Starter (0,5 CPU/512 MB, schläft nicht) bis zum Umzug auf einen eigenen Server (Hetzner geplant, noch offen). Nachtwache/Weckruf schaden nicht, sind im Starter aber nicht nötig.
 - Antworten immer auf Deutsch.
 - Name in der Oberfläche: „leoBerTravelex“ („leo“ türkis #0f8a7a, „Ber“ indigo #4338ca, „TravelEx“ (großes E, ab v1.4) orange #ea580c in Handschrift Dancing Script (Teilmenge `scripts/dancing-travelex.woff2`, eingebettet als „BT Script“ in style.css und login.html; neue Buchstaben → mit pyftsubset neu schneiden), Versions-Kästchen, darunter „supported by DioMar“). Repository und Server heißen BerTravelex.
 - Quelle der Oberfläche ist `src/` (app.js, style.css, engine.js, model.js, render.js, pdf.js, xlsx.js, scan.js, urlaub.js, pdfladen.js, template.json, Schriften; dazu `vendor/pdfjs`). `npm run build` (= `python3 scripts/build_app.py`) erzeugt daraus `public/index.html` (Server-Fassung mit `shim.js`, Manifest, Service Worker) und setzt die Version aus package.json ins Logo (auch in `public/login.html`).
