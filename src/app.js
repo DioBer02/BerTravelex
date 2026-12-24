@@ -6956,15 +6956,28 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     if (protFilter && !alle.some(e => e.a === protFilter)) protFilter = '';
     const l = protFilter ? alle.filter(e => e.a === protFilter) : alle;
     const summe = x => x.reduce((n, e) => n + (protDauer(e) || 0), 0);
-    // v2.54.5 (Wunsch des Nutzers: „gestalte das übersichtlicher“): Summen als Kacheln (Art, Dauer groß, Anzahl), zugleich Filter
+    // v2.54.6 (Wunsch des Nutzers: „das hier als übersichtliche Tabelle“, gewählt: B mit Tagessummen; „die Reiter oben auch in die
+    // Tabelle“, gewählt: A Summen im Fuß): eine Tabelle Art | von | bis | Dauer | Grund, je Tag eine Zwischenzeile mit Tagessumme und
+    // „Tag öffnen ›“, im Fuß je Art eine Summenzeile und fett die Gesamtsumme – ein Klick darauf filtert wie vorher die Kacheln
     const anz = x => x.length === 1 ? '1 Eintrag' : x.length + ' Einträge';
-    const chip = (k, t, x) => `<button type="button" class="pkach pf-${k || 'alle'}${protFilter === k ? ' act' : ''}" data-pf="${k}" aria-pressed="${protFilter === k}" title="${k ? 'Nur diese Art zeigen' : 'Alle Einträge zeigen'}"><span class="pk-n">${t}</span><span class="pk-z">${protHM(summe(x))}<small> Std.</small></span><span class="pk-a">${anz(x)}</span></button>`;
-    $('#pbSum').innerHTML = chip('', 'Gesamt', alle) + Object.entries(PROT_ART).filter(([k]) => alle.some(e => e.a === k)).map(([k, [n, ic]]) => chip(k, `<span aria-hidden="true">${ic}</span> ` + esc(n), alle.filter(e => e.a === k))).join('');
-    $$('[data-pf]', $('#pbSum')).forEach(b => b.onclick = () => { protFilter = b.dataset.pf; protListeNeu(); const f = $(`#pbSum [data-pf="${protFilter}"]`); if (f) f.focus(); });
+    $('#pbSum').innerHTML = '';
     const tage = []; for (const e of l) { const t = tage[tage.length - 1]; if (t && t.iso === e.iso) t.l.push(e); else tage.push({ iso: e.iso, l: [e] }); }
     const imFenster = !!box.closest('#modal'), zur = imFenster ? { zurueck: true } : {}, warDrin = box.contains(document.activeElement);
-    box.innerHTML = tage.length ? tage.map(t => { const [wt, ...rest] = isoDe(t.iso, true).split(' '); return `<div class="pbtag"><div class="pbtk"><span class="pbd"><b>${esc(wt)}</b> ${esc(rest.join(' '))}</span><span class="pbts">${anz(t.l)} · <b>${protHM(summe(t.l))} Std.</b></span><button type="button" class="link pbto" data-pdtag="${t.iso}" title="Alle Einträge dieses Tages bearbeiten" aria-label="Tag öffnen"><span class="pbtw">Tag öffnen </span>›</button></div><div class="pbtl">${t.l.map(e => protZeile(e, null)).join('')}</div></div>`; }).join('')
-      : `<div class="muted pleer">Noch keine Einträge${protFilter ? ' dieser Art' : ''} in diesem Monat – ${imFenster ? 'über „＋ Neuer Eintrag“ eintragen' : 'oben Tag, Art, Zeit und Grund eintragen'}.</div>`;
+    const zeile = e => {
+      const d = protDauer(e);
+      return `<tr class="pbe pr-${e.a}${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}"><td class="pba pa-${e.a}"><span aria-hidden="true">${PROT_ART[e.a][1]}</span> ${esc(PROT_ART[e.a][0])}</td><td class="pbv">${esc(e.v || '?')}</td><td class="pbb">${esc(e.b || (e.l ? 'läuft' : 'offen'))}</td><td class="pbdu">${d === null ? '' : protHM(d)}</td><td class="pbg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</td><td class="pbk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></td></tr>`;
+    };
+    const fuss = (k, t, x) => `<tr class="pbf pf-${k || 'alle'}${protFilter === k ? ' act' : ''}"><td colspan="3"><button type="button" class="pbfb" data-pf="${k}" aria-pressed="${protFilter === k}" title="${k ? 'Nur diese Art zeigen' : 'Alle Einträge zeigen'}">${t}</button></td><td class="pbdu">${protHM(summe(x))}${k ? '' : ' Std.'}</td><td colspan="2" class="pbfa">${anz(x)}</td></tr>`;
+    const tagZeile = t => {
+      const [wt, ...rest] = isoDe(t.iso, true).split(' ');
+      return `<tr class="pbt"><th colspan="6"><div class="pbtk"><span class="pbd"><b>${esc(wt)}</b> ${esc(rest.join(' '))}</span><span class="pbts">${anz(t.l)} · <b>${protHM(summe(t.l))} Std.</b></span><button type="button" class="link pbto" data-pdtag="${t.iso}" title="Alle Einträge dieses Tages bearbeiten" aria-label="Tag öffnen"><span class="pbtw">Tag öffnen </span>›</button></div></th></tr>` + t.l.map(zeile).join('');
+    };
+    const koerper = tage.length ? tage.map(tagZeile).join('') : '<tr><td colspan="6" class="muted pleer">Keine Einträge dieser Art in diesem Monat.</td></tr>';
+    const fusszeilen = Object.entries(PROT_ART).filter(([k]) => alle.some(e => e.a === k)).map(([k, [n, ic]]) => fuss(k, `<span aria-hidden="true">${ic}</span> ` + esc(n), alle.filter(e => e.a === k))).join('') + fuss('', 'Gesamt', alle);
+    box.innerHTML = alle.length
+      ? `<table class="pbtab"><thead><tr><th>Art</th><th>von</th><th>bis</th><th class="pbdu">Dauer</th><th>Grund</th><th class="pbk"><span class="sr">Bearbeiten</span></th></tr></thead><tbody>${koerper}</tbody><tfoot>${fusszeilen}</tfoot></table>`
+      : `<div class="muted pleer">Noch keine Einträge in diesem Monat – ${imFenster ? 'über „＋ Neuer Eintrag“ eintragen' : 'oben Tag, Art, Zeit und Grund eintragen'}.</div>`;
+    $$('[data-pf]', box).forEach(b => b.onclick = () => { protFilter = b.dataset.pf; protListeNeu(); const f = $(`#pbListe [data-pf="${protFilter}"]`); if (f) f.focus(); });
     $$('[data-pdtag]', box).forEach(b => b.onclick = () => protDialog(b.dataset.pdtag, zur));
     $$('[data-pedit]', box).forEach(b => b.onclick = () => protDialog(b.dataset.piso, Object.assign({ edit: b.dataset.pedit }, zur)));
     $$('[data-pdel]', box).forEach(b => b.onclick = () => protLoeschen(b.dataset.piso, b.dataset.pdel));
@@ -7324,5 +7337,5 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();
