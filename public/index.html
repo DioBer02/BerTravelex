@@ -1643,6 +1643,32 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
 .pmon .mact{align-items:center;flex-wrap:wrap}
 .pmon .mact .pbdr{margin-right:auto;font-size:14px}
 
+/* v2.54.5: Offene Zeiten übersichtlicher (Wunsch des Nutzers) – Summen als Kacheln, je Tag eine Karte, Farbstreifen je Art */
+.pkach{--pc:var(--acc);display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:122px;padding:8px 14px 9px 12px;border:1px solid var(--line2);border-left:4px solid var(--pc);border-radius:12px;background:var(--surf);color:var(--ink);font:inherit;cursor:pointer;text-align:left;transition:border-color .15s,background .15s}
+.pkach.pf-w,.prz.pr-w{--pc:#d97706}.pkach.pf-o,.prz.pr-o{--pc:#2563eb}.pkach.pf-s,.prz.pr-s{--pc:#64748b}
+.pkach .pk-n{font-size:12.5px;font-weight:600;color:var(--ink2);white-space:nowrap}
+.pkach .pk-z{font-size:21px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pkach .pk-z small{font-size:12px;font-weight:500;color:var(--ink2)}
+.pkach .pk-a{font-size:12px;color:var(--ink3);white-space:nowrap}
+.pkach:hover{border-color:var(--pc)}
+.pkach.act{background:color-mix(in srgb,var(--pc) 11%,var(--surf));border-color:var(--pc);box-shadow:inset 0 0 0 1px var(--pc)}
+.pbliste .pbtag{gap:0;border:1px solid var(--line2);border-radius:12px;background:var(--surf);overflow:hidden}
+.pbliste .pbtk{align-items:center;gap:12px;padding:7px 12px;background:var(--foot);border-bottom:1px solid var(--line2);font-size:13.5px}
+.pbd{white-space:nowrap}.pbd b{font-weight:700}
+.pbts{color:var(--ink2);white-space:nowrap}.pbts b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.pbliste .pbtk .pbto{font-size:13px;white-space:nowrap}
+.pbliste .prz{border:0;border-left:4px solid var(--pc,var(--line));border-radius:0;background:transparent;padding:6px 8px 6px 12px;align-items:center}
+.pbliste .prz+.prz{border-top:1px solid var(--line2)}
+.pbliste .prz.info{background:color-mix(in srgb,var(--surf) 70%,var(--tabbg))}
+.pbliste .prt{font-weight:600}
+.pbliste .prk .link{opacity:.5;font-size:17px;min-width:34px;min-height:34px;transition:opacity .15s}
+.pbliste .prz:hover .prk .link,.pbliste .prk .link:focus-visible{opacity:1}
+@media (min-width:761px){.pbliste .prz{grid-template-columns:132px 104px 70px 1fr auto}.pbliste .prd{text-align:right;color:var(--ink);font-weight:600}}
+@media (max-width:760px){.pbsum:has(.pkach){display:grid;grid-template-columns:1fr 1fr;gap:8px}.pkach{min-width:0;padding:7px 10px}.pkach .pk-z{font-size:18px}.pbliste .pbtk{gap:8px;padding:7px 10px}.pbliste .pbtk .pbto{font-size:20px;padding:0 4px}.pbliste .pbtk .pbtw{display:none}.pbliste .prk .link{opacity:.8}}
+@media (hover:none){.pbliste .prk .link{opacity:.8}}
+.pmon .pbsum{gap:8px;margin:4px 0 14px}
+.pmon .pbliste{gap:12px}
+
 /* v2.53.6: Seite „Offene Zeiten“ in der Druckansicht bearbeitbar */
 .pprot .phit{position:absolute;cursor:pointer;border-radius:2px}
 .pprot .phit:hover{outline:1.5px solid var(--acc);background:rgba(47,75,216,.07)}
@@ -13988,7 +14014,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   }
   const protZeile = (e, edit) => {
     const d = protDauer(e);
-    return `<div class="prz${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}${edit === e.id ? ' edit' : ''}"><span class="pra pa-${e.a}">${PROT_ART[e.a][1]} ${esc(PROT_ART[e.a][0])}</span><span class="prt">${esc(e.v || '?')}–${esc(e.b || (e.l ? 'läuft' : 'offen'))}</span><span class="prd">${d === null ? '' : protHM(d) + ' Std.'}</span><span class="prg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</span><span class="prk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></span></div>`;
+    return `<div class="prz pr-${e.a}${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}${edit === e.id ? ' edit' : ''}"><span class="pra pa-${e.a}">${PROT_ART[e.a][1]} ${esc(PROT_ART[e.a][0])}</span><span class="prt">${esc(e.v || '?')}–${esc(e.b || (e.l ? 'läuft' : 'offen'))}</span><span class="prd">${d === null ? '' : protHM(d) + ' Std.'}</span><span class="prg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</span><span class="prk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></span></div>`;
   };
   function protLoeschen(iso, id, danach) {
     askConfirm('Diesen Eintrag der offenen Zeiten löschen?', 'Löschen').then(ok => { if (ok && protSetzen(iso, id, null) && danach) danach(); });
@@ -14092,12 +14118,14 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     if (protFilter && !alle.some(e => e.a === protFilter)) protFilter = '';
     const l = protFilter ? alle.filter(e => e.a === protFilter) : alle;
     const summe = x => x.reduce((n, e) => n + (protDauer(e) || 0), 0);
-    const chip = (k, t, x) => `<button type="button" class="chip${protFilter === k ? ' act' : ''}" data-pf="${k}" aria-pressed="${protFilter === k}">${t} <b>${x.length}</b> · ${protHM(summe(x))}</button>`;
-    $('#pbSum').innerHTML = chip('', 'Alle', alle) + Object.entries(PROT_ART).filter(([k]) => alle.some(e => e.a === k)).map(([k, [n, ic]]) => chip(k, ic + ' ' + esc(n), alle.filter(e => e.a === k))).join('');
+    // v2.54.5 (Wunsch des Nutzers: „gestalte das übersichtlicher“): Summen als Kacheln (Art, Dauer groß, Anzahl), zugleich Filter
+    const anz = x => x.length === 1 ? '1 Eintrag' : x.length + ' Einträge';
+    const chip = (k, t, x) => `<button type="button" class="pkach pf-${k || 'alle'}${protFilter === k ? ' act' : ''}" data-pf="${k}" aria-pressed="${protFilter === k}" title="${k ? 'Nur diese Art zeigen' : 'Alle Einträge zeigen'}"><span class="pk-n">${t}</span><span class="pk-z">${protHM(summe(x))}<small> Std.</small></span><span class="pk-a">${anz(x)}</span></button>`;
+    $('#pbSum').innerHTML = chip('', 'Gesamt', alle) + Object.entries(PROT_ART).filter(([k]) => alle.some(e => e.a === k)).map(([k, [n, ic]]) => chip(k, `<span aria-hidden="true">${ic}</span> ` + esc(n), alle.filter(e => e.a === k))).join('');
     $$('[data-pf]', $('#pbSum')).forEach(b => b.onclick = () => { protFilter = b.dataset.pf; protListeNeu(); const f = $(`#pbSum [data-pf="${protFilter}"]`); if (f) f.focus(); });
     const tage = []; for (const e of l) { const t = tage[tage.length - 1]; if (t && t.iso === e.iso) t.l.push(e); else tage.push({ iso: e.iso, l: [e] }); }
     const imFenster = !!box.closest('#modal'), zur = imFenster ? { zurueck: true } : {}, warDrin = box.contains(document.activeElement);
-    box.innerHTML = tage.length ? tage.map(t => `<div class="pbtag"><div class="pbtk"><b>${esc(isoDe(t.iso, true))}</b><span class="muted">${t.l.length === 1 ? '1 Eintrag' : t.l.length + ' Einträge'} · ${protHM(summe(t.l))} Std.</span><button type="button" class="link" data-pdtag="${t.iso}">Tag öffnen</button></div>${t.l.map(e => protZeile(e, null)).join('')}</div>`).join('')
+    box.innerHTML = tage.length ? tage.map(t => { const [wt, ...rest] = isoDe(t.iso, true).split(' '); return `<div class="pbtag"><div class="pbtk"><span class="pbd"><b>${esc(wt)}</b> ${esc(rest.join(' '))}</span><span class="pbts">${anz(t.l)} · <b>${protHM(summe(t.l))} Std.</b></span><button type="button" class="link pbto" data-pdtag="${t.iso}" title="Alle Einträge dieses Tages bearbeiten" aria-label="Tag öffnen"><span class="pbtw">Tag öffnen </span>›</button></div><div class="pbtl">${t.l.map(e => protZeile(e, null)).join('')}</div></div>`; }).join('')
       : `<div class="muted pleer">Noch keine Einträge${protFilter ? ' dieser Art' : ''} in diesem Monat – ${imFenster ? 'über „＋ Neuer Eintrag“ eintragen' : 'oben Tag, Art, Zeit und Grund eintragen'}.</div>`;
     $$('[data-pdtag]', box).forEach(b => b.onclick = () => protDialog(b.dataset.pdtag, zur));
     $$('[data-pedit]', box).forEach(b => b.onclick = () => protDialog(b.dataset.piso, Object.assign({ edit: b.dataset.pedit }, zur)));
