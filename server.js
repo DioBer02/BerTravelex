@@ -14,6 +14,7 @@ const zeit = require('./lib/zeitplan');
 const ical = require('./src/ical');
 const { wochenSicherung } = require('./lib/sicherung');
 const { laufzeit } = require('./lib/laufzeit');
+const { geheimSpeicher } = require('./lib/geheim');
 
 const env = process.env;
 // Falsch geschriebene Namen bei Render (z. B. „App_PASSWORD“, „ANTROPIC_API_KEY“) im Protokoll mit dem richtigen Namen melden
@@ -86,18 +87,24 @@ const IMG_RE = /^[a-z0-9]{4,40}$/;
 const collOf = (id) => (id.startsWith('odo') || id.startsWith('prot') || id === 'einst' ? 'odo' : 'y' + id.slice(1, 5)); // Tagesprotokoll (ab v2.53) in der Sammlung odo
 const docPath = (id) => collOf(id) + '/' + id;
 let secrets = { renault: null, kal: null };
+// ab v2.54.4 lib/geheim.js: Kopie vor jedem Schreiben, Sofort-Reparatur nach abgelehntem PUT, leere/kaputte Datei → Kopie bzw.
+// Wochensicherung, ohne lesbare Fassung kein Start (nie mit leeren Zugangsdaten weiterlaufen und die Datei überschreiben)
+const GEHEIM = geheimSpeicher({ backend, encrypt, decrypt });
+let secretsGeladen = false;
 async function loadSecrets() {
-  const r = await backend.get('private/secrets.enc'); // Lesefehler nicht schlucken: start() versucht es erneut (sonst überschreibt saveSecrets die Datei)
-  if (!r) return;
-  try { secrets = Object.assign({ renault: null, kal: null }, decrypt(r.buf)); }
-  catch (_) { console.warn('private/secrets.enc lässt sich nicht entschlüsseln (APP_PASSWORD geändert?) – Renault meldet sich neu an.'); }
+  const g = await GEHEIM.laden(); // Lesefehler nicht schlucken: start() versucht es erneut (sonst überschreibt saveSecrets die Datei)
+  if (g.daten) secrets = Object.assign({ renault: null, kal: null }, g.daten);
+  secretsGeladen = true;
 }
 // Fund der Prüfung v2.38: Schreibvorgänge nacheinander, jeder verschlüsselt erst beim Start den aktuellen Stand –
 // sonst kann ein älterer (wiederholter) PUT einen neueren überholen (z. B. gelöschter Kalender-Zugangscode gilt wieder)
 let secQ = Promise.resolve();
 function saveSecrets() {
   // Fahrzeug-Anmeldungen anderer PCs/Instanzen (secrets.fz) dabei nie mit einem älteren Stand überschreiben (v2.42)
-  const p = secQ.catch(() => {}).then(async () => { await fzNeuLesen(null); secrets.fz = fzAufraeumen(secrets.fz); return backend.put('private/secrets.enc', encrypt(secrets), { type: 'application/octet-stream' }); });
+  const p = secQ.catch(() => {}).then(async () => {
+    if (!secretsGeladen) throw new Error('Zugangsdaten noch nicht geladen – nicht gespeichert');
+    await fzNeuLesen(null); secrets.fz = fzAufraeumen(secrets.fz); return GEHEIM.schreiben(secrets);
+  });
   secQ = p; return p;
 }
 
@@ -222,8 +229,8 @@ function fzAufraeumen(fz) {
 // Neuere Anmeldungen aus secrets.enc übernehmen (andere Instanz beim Render-Update, anderer PC) → true, wenn sich `ck` geändert hat
 async function fzNeuLesen(ck) {
   try {
-    const r = await backend.get('private/secrets.enc'); if (!r) return false;
-    const d = decrypt(r.buf); let neu = false;
+    const d = await GEHEIM.aktuell(); if (!d) return false; // Hauptdatei, bei leerer/kaputter Hauptdatei die Kopie (v2.54.4)
+    let neu = false;
     for (const [k, v] of Object.entries((d && d.fz) || {})) {
       const m = secrets.fz && secrets.fz[k];
       if (v && v.t && v.cache && (!m || v.t > m.t)) { secrets.fz = Object.assign({}, secrets.fz, { [k]: v }); if (k === ck) neu = true; }
