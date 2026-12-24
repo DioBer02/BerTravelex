@@ -1657,6 +1657,61 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
 .pmon .pbsum{gap:8px;margin:4px 0 14px}
 .pmon .pbliste{gap:12px}
 
+/* v2.54.6: Offene Zeiten als Tabelle (Wunsch des Nutzers) – je Tag eine Zwischenzeile mit Tagessumme, Summen je Art im Fuß */
+.pbsum:empty{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pbliste:has(.pbtab){display:block}
+.pbtab{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;border:1px solid var(--line2);border-radius:12px;overflow:hidden;background:var(--surf)}
+.pbtab th,.pbtab td{padding:6px 10px;text-align:left;vertical-align:middle}
+.pbtab thead th{position:sticky;top:0;z-index:1;background:var(--foot);font-size:12px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:var(--ink2);border-bottom:1px solid var(--line2);white-space:nowrap}
+.pbtab .pbdu{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pbtab td.pbdu{font-weight:600;color:var(--ink)}
+.pbtab td.pbv,.pbtab td.pbb{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pbtab td.pba{font-weight:600;white-space:nowrap;box-shadow:inset 4px 0 0 var(--pc,var(--line))}
+.pbtab td.pbg{white-space:pre-line;overflow-wrap:anywhere;width:100%}
+.pbtab .pbk{width:1%;padding:2px 6px 2px 2px;white-space:nowrap;text-align:right}
+.pbtab .pbk .link{display:inline-flex;align-items:center;justify-content:center;min-width:34px;min-height:34px;border-radius:9px;font-size:17px;line-height:1;text-decoration:none;opacity:.5;transition:opacity .15s}
+.pbtab .pbk .link:hover{background:var(--line)}
+.pbtab tr.pbe:hover .pbk .link,.pbtab .pbk .link:focus-visible{opacity:1}
+.pbtab tr.pbt th{background:color-mix(in srgb,var(--foot) 70%,var(--surf));border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);font-weight:400;padding:5px 10px}
+.pbtab tbody tr.pbt:first-child th{border-top:0}
+.pbtab tr.pbt .pbtk{display:flex;align-items:center;gap:12px;font-size:13.5px;background:none;border:0;padding:0}
+.pbtab tr.pbt .pbto{margin-left:auto;font-size:13px;white-space:nowrap}
+.pbtab tr.pbe+tr.pbe td{border-top:1px solid var(--line2)}
+.pbtab tr.pbe.pr-w{--pc:#d97706}.pbtab tr.pbe.pr-o{--pc:#2563eb}.pbtab tr.pbe.pr-s{--pc:#64748b}
+.pbtab tr.pbe.info td{background:color-mix(in srgb,var(--surf) 70%,var(--tabbg))}
+.pbtab tfoot td{border-top:1px solid var(--line2);background:var(--foot);padding:5px 10px}
+.pbtab tfoot tr:first-child td{border-top:2px solid var(--line)}
+.pbtab tfoot .pbfb{all:unset;cursor:pointer;font-weight:600;color:var(--ink);border-radius:6px;padding:2px 6px;margin-left:-6px;white-space:nowrap}
+.pbtab tfoot .pbfb:hover,.pbtab tfoot .pbfb:focus-visible{background:var(--line);outline:none}
+.pbtab tfoot .pbfa{color:var(--ink2);white-space:nowrap}
+.pbtab tfoot tr.pf-w{--pc:#d97706}.pbtab tfoot tr.pf-o{--pc:#2563eb}.pbtab tfoot tr.pf-s{--pc:#64748b}
+.pbtab tfoot tr:not(.pf-alle) td:first-child{box-shadow:inset 4px 0 0 var(--pc)}
+.pbtab tfoot tr.pf-alle td{font-weight:700;font-size:15px}
+.pbtab tfoot tr.act td{background:color-mix(in srgb,var(--acc) 12%,var(--foot))}
+.pbtab tfoot tr.act .pbfb{text-decoration:underline;text-underline-offset:3px}
+@media (hover:none){.pbtab .pbk .link{opacity:.8}}
+@media (max-width:760px){
+  .pbtab,.pbtab tbody,.pbtab tfoot,.pbtab tr.pbt,.pbtab tr.pbt th{display:block}
+  .pbtab thead{display:none}
+  .pbtab tbody tr.pbe{display:flex;flex-wrap:wrap;align-items:center;padding:4px 0 6px;box-shadow:inset 4px 0 0 var(--pc,var(--line))}
+  .pbtab tr.pbe td{padding:2px 10px;border-top:0!important;box-shadow:none!important;background:none!important}
+  .pbtab tr.pbe+tr.pbe{border-top:1px solid var(--line2)}
+  .pbtab tr.pbe.info{background:color-mix(in srgb,var(--surf) 70%,var(--tabbg))}
+  .pbtab tr.pbe td.pba{order:1;flex:1 0 calc(100% - 150px);min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .pbtab tr.pbe td.pbdu{order:2;flex:0 0 auto;min-width:44px}
+  .pbtab tr.pbe td.pbk{order:3;flex:0 0 auto;width:auto;padding-right:4px}
+  .pbtab tr.pbe td.pbv{order:4;padding-right:0}
+  .pbtab tr.pbe td.pbb{order:5;padding-left:4px}.pbtab tr.pbe td.pbb::before{content:'– '}
+  .pbtab tr.pbe td.pbg{order:6;flex:1 0 100%;width:auto;box-sizing:border-box}.pbtab tr.pbe td.pbg:empty{display:none}
+  .pbtab tr.pbt .pbtk{gap:8px}.pbtab tr.pbt .pbto{font-size:20px;padding:0 4px}.pbtab tr.pbt .pbtw{display:none}
+  .pbtab tfoot tr{display:grid;grid-template-columns:1fr auto auto;align-items:center;column-gap:10px;border-top:1px solid var(--line2);background:var(--foot);box-shadow:inset 4px 0 0 var(--pc,transparent)}
+  .pbtab tfoot tr:first-child{border-top:2px solid var(--line)}
+  .pbtab tfoot tr.act{background:color-mix(in srgb,var(--acc) 12%,var(--foot))}
+  .pbtab tfoot td{border-top:0!important;background:none!important;box-shadow:none!important;padding:6px 10px}
+  .pbtab tfoot td:last-child:empty{display:none}
+}
+
 /* v2.53.6: Seite „Offene Zeiten“ in der Druckansicht bearbeitbar */
 .pprot .phit{position:absolute;cursor:pointer;border-radius:2px}
 .pprot .phit:hover{outline:1.5px solid var(--acc);background:rgba(47,75,216,.07)}
