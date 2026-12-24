@@ -1258,7 +1258,9 @@
       ZWEIT: 1, ZWEIT_MIN: 5, // Zweitmessung der Zeilen (Grundlinie, ab 5 Zeilen): darf durch das Modell nicht krummer werden
       GEWINN: 0.8,          // neue Stufe nur, wenn Gegenprobe-Fehler < GEWINN × bisher …
       GEWINN_ABS: 0.12,     // … und um mindestens so viel px besser
-      LAMBDA: 0.3,          // Glätte des Feldes (relativ zum Datengewicht)
+      LAMBDA: 0.1,          // Glätte des Feldes (relativ zum Datengewicht; ab v2.54.3 0.1 statt 0.3: lässt einen Knick zwischen Blöcken zu)
+      LEER_GEW: 2, LEER_R: 1, // Stufe 3: Gitterpunkte ohne Merkmal im Umkreis von LEER_R Feldern behalten ihre Lage (Drehung 0)
+      QUER: true,           // Beleg liegt quer (Schrift senkrecht): Analyse transponiert wiederholen
       FELDER: 7,            // B-Spline-Felder über die kürzere Seite (Koeffizienten = Felder + 3)
       PW_LINIE: 1, PW_PAPIER: 0.4, // Gewicht je Punkt (Linie: alle 8 px, Text: je Streifen = 1)
       ANKER: 0.005, ANKER_GEW: 4, // schon waagrechte Merkmale (|Steigung| < 0,3°) zählen 4-fach
@@ -1585,6 +1587,7 @@
     }
     // Verschiebung (Arbeitsbild-px) an (x, y) → o = [A, B]
     function feld(m, x, y, o) {
+      if (m.transponiert) { feld(m.inner, y, x, o); const t = o[0]; o[0] = o[1]; o[1] = t; return o; } // Beleg lag quer
       const th = m.theta, X = (x - m.w / 2) / m.S, Y = (y - m.h / 2) / m.S;
       let B = -th[0] * X, A = th[1] * Y;
       if (m.stufe >= 2) { B += th[2] * X * Y + th[3] * Y * Y; A += th[2] * X * X + th[3] * X * Y; }
@@ -1601,7 +1604,8 @@
 
     // Anpassen (gewichtete kleinste Quadrate, robust nachgewichtet): merk = [{ pts, h: waagrecht?, pw }], sel = Merkmalsindizes.
     // Jedes Merkmal soll nach der Abbildung auf einer Geraden quer zur eigenen Richtung liegen (Lage frei).
-    function anpassen(m, merk, sel, gesamtGew) {
+    // leerSel (nur Gegenprobe): Merkmale, die für leerePrior die belegten Bereiche bestimmen (sonst sel)
+    function anpassen(m, merk, sel, gesamtGew, leerSel) {
       const np = m.np, M = new Float64Array(np * np), b = new Float64Array(np);
       const idx = new Int32Array(24), val = new Float64Array(24), mr = new Float64Array(np), mark = new Uint8Array(np), S2 = m.S * m.S;
       const rw = merk.map(f => new Float64Array(f.pts.length).fill(1)), nz = [];
@@ -1649,6 +1653,7 @@
             else for (let i = 0; i < nx; i++) { const ks = [], ws = []; for (let j = 0; j < ny; j++) { ks.push(j * nx + i); ws.push(1 / ny); } add(ks, ws, N0); }
           }
         }
+        if (m.stufe === 3 && P.LEER_GEW > 0) leerePrior(m, merk, leerSel || sel, M, idx, val);
         const s = loese(M, b, np, 1e-9);
         if (!s) return null;
         m.theta = s;
@@ -1659,6 +1664,35 @@
         sel.forEach((fi, q) => { const r = resF[q], rr = rw[fi]; for (let k = 0; k < r.length; k++) { const a = Math.abs(r[k]); rr[k] = a < 2.5 * sig ? 1 : a < 6 * sig ? 2.5 * sig / a : 0; } });
       }
       return m;
+    }
+    // Stufe 3, Bereiche ohne Merkmale (ab v2.54.3, echtes Foto des Nutzers: Kopf und Anschrift über einer um 3° schiefen Tabelle drehten
+    // um 1,4–2,2° mit, weil das Feld die Drehung dort frei fortsetzte): je Gitterpunkt (halbe Feldweite) ohne Merkmalspunkt im
+    // Umkreis von LEER_R Feldern eine schwache Beobachtung „keine Drehung“: B(x + D/2) − B(x − D/2) = 0 (mit Senkrechtem
+    // auch A(y + D/2) − A(y − D/2) = 0), Gewicht LEER_GEW Merkmalspunkte. Wo Merkmale sind, entscheiden allein sie.
+    const _i2 = new Int32Array(24), _v2 = new Float64Array(24);
+    function leerePrior(m, merk, sel, M, idx, val) {
+      const w = m.w, h = m.h, np = m.np, zelle = Math.min(w, h) / P.FELDER, R = P.LEER_R * zelle, D = 0.5 * zelle, S2 = m.S * m.S;
+      const gx = Math.max(2, Math.round(2 * w / zelle)), gy = Math.max(2, Math.round(2 * h / zelle));
+      const belegt = new Uint8Array(gx * gy);
+      for (const fi of sel) for (const p of merk[fi].pts) {
+        const i0 = Math.max(0, Math.floor((p[0] - R) / w * gx - 0.5)), i1 = Math.min(gx - 1, Math.ceil((p[0] + R) / w * gx - 0.5));
+        const j0 = Math.max(0, Math.floor((p[1] - R) / h * gy - 0.5)), j1 = Math.min(gy - 1, Math.ceil((p[1] + R) / h * gy - 0.5));
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = (i + 0.5) / gx * w, y = (j + 0.5) / gy * h; if ((x - p[0]) * (x - p[0]) + (y - p[1]) * (y - p[1]) <= R * R) belegt[j * gx + i] = 1; }
+      }
+      const zr = new Map();
+      const add = (welche, x, y, x2, y2) => {
+        zr.clear();
+        let n = zeile(m, x, y, welche, idx, val); for (let a = 0; a < n; a++) zr.set(idx[a], (zr.get(idx[a]) || 0) - val[a]);
+        n = zeile(m, x2, y2, welche, _i2, _v2); for (let a = 0; a < n; a++) zr.set(_i2[a], (zr.get(_i2[a]) || 0) + _v2[a]);
+        const ks = Array.from(zr.keys()), vs = ks.map(k => zr.get(k));
+        for (let a = 0; a < ks.length; a++) for (let c = 0; c < ks.length; c++) M[ks[a] * np + ks[c]] += P.LEER_GEW * vs[a] * vs[c] * S2;
+      };
+      for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) {
+        if (belegt[j * gx + i]) continue;
+        const x = (i + 0.5) / gx * w, y = (j + 0.5) / gy * h;
+        add('B', x - D / 2, y, x + D / 2, y);
+        if (m.mitA) add('A', x, y - D / 2, x, y + D / 2);
+      }
     }
     // Residuen eines Merkmals unter m (Abweichung von der eigenen Mittellage), px
     const _o = new Float64Array(2);
@@ -1686,6 +1720,12 @@
       return sw > 0 ? Math.sqrt(s / sw) : 0;
     }
 
+    // Arbeitsbild transponieren (x ↔ y), ch Werte je Punkt
+    function transponiere(a, w, h, ch) {
+      const o = new a.constructor(a.length);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < ch; c++) o[(x * h + y) * ch + c] = a[(y * w + x) * ch + c];
+      return o;
+    }
     // Untergrund an den Bildrändern (Papierkante neben dem Blatt): Breite je Seite in Arbeitsbild-px → { l, r, o, u, kanten, seiten }.
     // farbe: { rgb, ug } – nur ein Streifen in der Farbe des Untergrunds aus dem Foto zählt; nurSeiten: nur diese Seiten prüfen
     function randSuche(g, w, h, farbe, nurSeiten) {
@@ -1808,9 +1848,9 @@
       const s = hor.slice().sort((a, b) => merk[a].lage - merk[b].lage), h0 = s.filter((_, k) => k % 2 === 0), h1 = s.filter((_, k) => k % 2 === 1);
       const F = [h0.concat(ver), h1.concat(ver)], E = [h0, h1], alle = hor.concat(ver);
       const iv = P.FELDER, nx = w <= h ? iv + 3 : Math.max(4, Math.min(20, Math.round(3 + iv * w / h))), ny = w <= h ? Math.max(4, Math.min(20, Math.round(3 + iv * h / w))) : iv + 3;
-      const bau = (stufe, sel) => {
+      const bau = (stufe, sel, leerSel) => {
         const gw = sel.reduce((a, i) => a + merk[i].pw * merk[i].pts.length, 0), mitA = sel.some(i => !merk[i].h);
-        const m = anpassen(Modell(w, h, stufe, nx, ny, mitA), merk, sel, gw);
+        const m = anpassen(Modell(w, h, stufe, nx, ny, mitA), merk, sel, gw, leerSel);
         // Stufe 3 ohne senkrechte Merkmale: waagrechte Verschiebung wie in Stufe 2 (Trapez), nicht aus dem freien Feld
         if (m && stufe === 3 && !mitA) m.aModell = anpassen(Modell(w, h, 2, nx, ny, false), merk, sel, gw);
         return m;
@@ -1819,7 +1859,9 @@
         if (stufe === 0) return fehler(null, merk, hor);
         let su = 0, n2 = 0;
         for (let k = 0; k < 2; k++) {
-          const m = bau(stufe, F[k]); if (!m) return Infinity;
+          // „leer“ ist eine Eigenschaft der Seite, nicht der Hälfte (Nachprüfung v2.54.3: mit F[k] galten in der Gegenprobe mehr
+          // Gitterpunkte als leer, gerade dort lagen die gegengeprüften Zeilen → Gegenprobe strenger als der Bau, Stufe 3 → 0)
+          const m = bau(stufe, F[k], alle); if (!m) return Infinity;
           const sel = E[1 - k], e = fehler(m, merk, sel), we = sel.reduce((a, i) => a + merk[i].gew, 0);
           su += e * e * we; n2 += we;
         }
@@ -2035,6 +2077,18 @@
         for (let i = 0, j = 0; i < w * h; i++, j += 4) g[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
         k = w / W;
         r = geometrie(g, w, h, opts.untergrund ? { rgb: d, ug: opts.untergrund } : null);
+        // Beleg liegt quer (ab v2.54.3; Foto im Querformat, Schrift senkrecht – vorher blieb alles unverändert): kaum waagrechte
+        // Merkmale → dieselbe Analyse auf dem transponierten Arbeitsbild; gilt nur mit Modell und mehr Merkmalen (Feld und
+        // Randseiten werden zurückgetauscht)
+        const mk = r.info.merkmale;
+        if (P.QUER && !r.modell && mk && mk.zeilen + mk.linien_w < 5) {
+          const gT = transponiere(g, w, h, 1), rT = geometrie(gT, h, w, opts.untergrund ? { rgb: transponiere(d, w, h, 4), ug: opts.untergrund } : null), mT = rT.info.merkmale;
+          if (rT.modell && mT.zeilen + mT.linien_w > mk.zeilen + mk.linien_w) {
+            const tausch = { l: 'o', r: 'u', o: 'l', u: 'r' }, rs = {};
+            for (const k of Object.keys(rT.randSeiten || {})) rs[tausch[k]] = rT.randSeiten[k];
+            r = { modell: { transponiert: true, inner: rT.modell }, info: Object.assign(rT.info, { quer: true }), randSeiten: rs };
+          }
+        }
         // Untergrund am Rand: auf dem korrigierten Arbeitsbild nur an den Seiten, deren Farbe zum Untergrund passte
         let gk = g;
         if (r.modell && Object.keys(r.randSeiten).length) { gk = new Float32Array(w * h); remapGrau(g, w, h, gk, umkehrGitter(r.modell, 1, w, h, 16)); }
@@ -2601,7 +2655,7 @@
     // Stelle ab j0 sammeln (Zellen mit mind. M = mind, Marke lab = mk) und prüfen: true = Fläche/Foto (grobe Karte behalten)
     let ng = 0, leer = false; const rx0 = new Int32Array(sh), rx1 = new Int32Array(sh);
     const pruefe = (j0, mind, mk) => {
-      let top = 0, papier = 0, amBild = 0, tinte = 0; ng = 0; rx0.fill(sw); rx1.fill(-1); st[top++] = j0; lab[j0] = mk; const tief = [], rand = [];
+      let top = 0, papier = 0, amBild = 0, tinte = 0, kz = 0, ksp = 0, kst = 0, ksch = 0; ng = 0; rx0.fill(sw); rx1.fill(-1); st[top++] = j0; lab[j0] = mk; const tief = [], rand = [];
       while (top) {
         const j = st[--top], x = j % sw, yj = (j - x) / sw; glied[ng++] = j; if (x < rx0[yj]) rx0[yj] = x; if (x > rx1[yj]) rx1[yj] = x;
         tief.push(1 - fz[j] / Math.max(1, grob[j]));
@@ -2615,6 +2669,13 @@
           if (M[m] < mind) amRand = true; else if (lab[m] < mk) { lab[m] = mk; st[top++] = m; }
         }
         if (amRand) rand.push(spr[j]);
+        else if (sp[j] >= 0.012) {
+          kz++; ksp += sp[j]; kst += Math.abs(fz[j] - fein[j]) / Math.max(1, grob[j]);
+          // Sprung ≥ 3 % schon zur Nachbarzelle: gedruckte Kante (z. B. Stufen in einem hellen Foto) – Knickkanten sind gerundet
+          const gj = 0.03 * Math.max(1, grob[j]);
+          if ((x > 0 && Math.abs(fz[j] - fz[j - 1]) >= gj) || (x < sw - 1 && Math.abs(fz[j] - fz[j + 1]) >= gj) ||
+            (j >= sw && Math.abs(fz[j] - fz[j - sw]) >= gj) || (j + sw < n && Math.abs(fz[j] - fz[j + sw]) >= gj)) ksch++;
+        }
       }
       leer = tinte < 0.1 * ng;
       if (!rand.length) return false;
@@ -2623,11 +2684,17 @@
       for (let y = 0; y < sh; y++) if (rx1[y] >= 0) { span += rx1[y] - rx0[y] + 1; if (rx0[y] < xa) xa = rx0[y]; if (rx1[y] > xb) xb = rx1[y]; if (y < ya) ya = y; yb = y; }
       // Schatten in einer Bildecke (berührt zwei Bildränder), nicht rechteckig und über Schrift: kein gedrucktes Feld
       const eckSchatten = (xa === 0 || xb === sw - 1) && (ya === 0 || yb === sh - 1) && span < 0.9 * (xb - xa + 1) * (yb - ya + 1) && tinte >= 0.1 * ng;
+      // Knitter statt Verlauf (ab v2.54.3): innen Stufen (Knickkanten zwischen Facetten) statt gleichmäßiger Steigung – an einer
+      // Stufe weicht die feine Karte stark von ihrem 3 × 3-Mittel ab (Krümmung), in einem gedruckten Verlauf kaum (gemessen: Knitter
+      // 0,16–0,21, Verläufe/Briefköpfe ≤ 0,11 bzw. nur vereinzelte Stufen ≤ 3 %)
+      // Gedruckte Stufen springen von Zelle zu Zelle (helles Foto mit harten Kanten: ≥ 38 % der Stufenzellen), Knitter kaum
+      // (künstlich 0 %, echtes Foto 11 %) – solche Stellen sind kein Knitter, Regel (c) schützt sie wie in v2.54.2
+      const knitter = kz >= 0.05 * ng && kst >= 0.14 * ksp && ksch < 0.25 * kz;
       tief.sort((p, q) => p - q); rand.sort((p, q) => p - q);
       const t90 = tief[Math.floor(tief.length * 0.9)], scharf = rand[rand.length >> 1], q25 = rand[rand.length >> 2], kurz = Math.min(sw, sh);
       // Randstellen: klein (< 10 % des Bildes) oder dünn (Zellen je Randzelle < 10 % der kurzen Seite: L-Form, Rahmen) – harte Schatten sind dick
       return (t90 > 0.04 && (scharf >= 0.65 * t90 || (q25 >= 0.5 * t90 && scharf >= 0.65 * tief[tief.length >> 1])) && (amBild < 3 || (q25 >= 0.5 * t90 && (ng < 0.1 * n || ng < 0.1 * kurz * rand.length) && !eckSchatten))) || papier < 0.5 * ng ||
-        (t90 > 0.04 && (amBild === 0 || amBild >= 0.5 * kurz) && tinte < 0.03 * ng); // (c) auch für Verläufe, die den Bildrand breit berühren (Briefkopf)
+        (t90 > 0.04 && (amBild === 0 || amBild >= 0.5 * kurz) && tinte < 0.03 * ng && !knitter); // (c) auch für Verläufe, die den Bildrand breit berühren (Briefkopf)
     };
     // geschützte Flächen: 2 = ohne Schrift am Rand (Kasten), 1 = mit (z. B. harter Schatten über Text)
     const flaeche = new Uint8Array(n), schuetze = () => { for (let e = 0; e < ng; e++) { wt[glied[e]] = 0; flaeche[glied[e]] = leer ? 2 : 1; } };
@@ -2679,8 +2746,65 @@
         for (let e = 0; e < nl; e++) { const j = glied[e]; if (fz[j] < 0.97 * grobW[j]) { innen[j] = 1; wt[j] = 0; } }
       }
     }
+    // Knickkanten und schmale Knitterfacetten (ab v2.54.3, echtes Foto des Nutzers: „gewölbt und zerknittert“): schmaler als das
+    // Fenster der feinen Karte (2 × 2,5 % der kurzen Seite), blieben sie als graue Streifen stehen. Eine noch feinere Karte
+    // (Fenster ~13 px, mind. 3 Zellen) folgt ihnen – nur wo die feine Karte gilt (wt), getrennt an scharfen Stufen, und nur für
+    // zusammenhängende Stellen, die flach sind (≤ 10 % der Zellen mehr als 12 % dunkler als die feine Karte – tiefere sind eher
+    // Druck, z. B. ein Verlaufslogo unter einer Schattenkante, oder echte Schatten; Knitter im echten Foto ≤ 9 %) und nicht wie
+    // Gedrucktes aussehen: Kästen (Rechteck, Füllgrad ≥ 0,8), Balken (gestreckt, achsparallel), Schrift (≥ 50 % der Zellen mit
+    // Tinte), Bänder am Bildrand (berühren ihn auf ≥ 8 Zellen), Reste einer geschützten Fläche (≥ 30 % des Umfangs grenzen an
+    // Stellen, an denen die feine Karte nicht gilt), scharf umrandete Stellen (Sprung von Zelle zu Zelle). Zellen mit Schrift
+    // behalten die feine Karte.
+    // Fenster ~13 px im Bild (2 r2 + 1 Zellen): Schriftstriche fallen heraus, auch bei kleinen Bildern mit Zellen von ~1 px;
+    // ist es nicht kleiner als das der feinen Karte (sehr kleine Bilder), entfällt der Schritt
+    const r2 = Math.max(1, Math.round(6 / k)), k2 = new Uint8Array(n), fz2 = r2 < rs ? schliessen(g, sw, sh, r2) : fz;
+    // an scharfen Stufen (≥ 8 % auf 3 × 3 Zellen) getrennt: ein gedruckter Balken neben einem Schatten wird eine eigene Stelle
+    const s2a = minmax(fz2, sw, sh, 1, true), s2b = minmax(fz2, sw, sh, 1, false);
+    for (let j = 0; j < n; j++) if (wt[j] > 0.5 && fz2[j] < 0.985 * fz[j] && s2a[j] - s2b[j] < 0.08 * Math.max(1, grob[j])) k2[j] = 1;
+    // Sprung je Zelle: größter Unterschied der feineren Karte zu einer Nachbarzelle (relativ) – gedruckte Flächen haben einen
+    // scharfen Rand (der ganze Sprung zwischen zwei Zellen), Knickkanten sind gerundet (Sprung über 3–5 Zellen verteilt)
+    const sj = new Float32Array(fz2 !== fz ? n : 0);
+    for (let j = 0; j < sj.length; j++) {
+      const x = j % sw;
+      if (x < sw - 1) { const d = Math.abs(fz2[j] - fz2[j + 1]); if (d > sj[j]) sj[j] = d; if (d > sj[j + 1]) sj[j + 1] = d; }
+      if (j + sw < n) { const d = Math.abs(fz2[j] - fz2[j + sw]); if (d > sj[j]) sj[j] = d; if (d > sj[j + sw]) sj[j + sw] = d; }
+    }
+    for (let j = 0; j < sj.length; j++) sj[j] /= Math.max(1, grob[j]);
+    let fz3 = null; rx0.fill(sw); rx1.fill(-1);
+    for (let j0 = 0; j0 < n; j0++) {
+      if (k2[j0] !== 1) continue;
+      let top = 0, nk = 0, ti = 0, rb = 0, tief = 0, nb = 0, nbG = 0, nbS = 0, mx = 0, my = 0, mxx = 0, myy = 0, mxy = 0, ya = sh, yb = -1; st[top++] = j0; k2[j0] = 2;
+      while (top) {
+        const j = st[--top], x = j % sw, yj = (j - x) / sw; glied[nk++] = j; if (x < rx0[yj]) rx0[yj] = x; if (x > rx1[yj]) rx1[yj] = x;
+        if (yj < ya) ya = yj; if (yj > yb) yb = yj;
+        if (gmin[j] < 0.9 * g[j]) ti++;
+        if (fz2[j] < 0.88 * fz[j]) tief++;
+        mx += x; my += yj; mxx += x * x; myy += yj * yj; mxy += x * yj;
+        if (x === 0 || x === sw - 1 || j < sw || j + sw >= n) rb++;
+        for (let r = 0; r < 4; r++) {
+          const m = r === 0 ? (x > 0 ? j - 1 : -1) : r === 1 ? (x < sw - 1 ? j + 1 : -1) : r === 2 ? j - sw : j + sw;
+          if (m < 0 || m >= n) continue;
+          if (k2[m] === 1) { k2[m] = 2; st[top++] = m; } else if (!k2[m]) { nb++; if (wt[m] <= 0.5) nbG++; if (sj[m] >= 0.05 || sj[j] >= 0.05) nbS++; }
+        }
+      }
+      let span = 0, xa = sw, xb = -1;
+      for (let y = ya; y <= yb; y++) { if (rx1[y] >= 0) { span += rx1[y] - rx0[y] + 1; if (rx0[y] < xa) xa = rx0[y]; if (rx1[y] > xb) xb = rx1[y]; } rx0[y] = sw; rx1[y] = -1; }
+      const rechteck = xb - xa >= 2 && yb - ya >= 2 && span >= 0.8 * (xb - xa + 1) * (yb - ya + 1);
+      // Balken: lang gestreckt (Länge ≥ 3 × Breite) und waagrecht/senkrecht (± 2°) – auch wenn ein Schatten angewachsen ist
+      const ax = mx / nk, ay = my / nk, cxx = mxx / nk - ax * ax, cyy = myy / nk - ay * ay, cxy = mxy / nk - ax * ay;
+      const dd = Math.sqrt((cxx - cyy) * (cxx - cyy) + 4 * cxy * cxy), l1 = (cxx + cyy + dd) / 2, l2 = (cxx + cyy - dd) / 2;
+      const balken = nk >= 12 && l1 >= 9 * Math.max(l2, 0.1) && Math.abs(2 * cxy) <= 0.07 * Math.max(1e-6, dd);
+      // scharf umrandet (≥ 50 % des Umfangs mit einem Sprung ≥ 5 % zwischen zwei Zellen): gedruckt, auch wenn eine Knitterfacette
+      // angewachsen ist (Tabellenkopf; gemessen: Knitter künstlich ≤ 44 %, im echten Foto ≤ 24 %, hellgrauer Tabellenkopf mit Facette 80 %)
+      if (rechteck || balken || ti >= 0.5 * nk || tief > 0.1 * nk || rb >= 8 || nbG >= 0.3 * nb || nbS >= 0.5 * nb) continue;
+      if (!fz3) fz3 = Float32Array.from(fz);
+      // Zellen mit Schrift behalten die feine Karte (sonst würde die Schrift über einem Knick heller)
+      for (let e = 0; e < nk; e++) { const j = glied[e]; if (gmin[j] >= 0.9 * g[j]) { fz3[j] = fz2[j]; k2[j] = 3; } }
+    }
+    const fein3 = fz3 ? boxBlur(fz3, sw, sh, 1) : fein;
+    if (fz3) for (let j = 0; j < n; j++) if (k2[j] === 3 && fz3[j] < fein3[j]) fein3[j] = fz3[j]; // schmale Knicke nicht verwischen
     const ws = boxBlur(wt, sw, sh, 1), karte = new Float32Array(n);
-    for (let j = 0; j < n; j++) { const gb = innen && innen[j] ? grobW[j] : grob[j]; karte[j] = gb + ws[j] * (fein[j] - gb); }
+    for (let j = 0; j < n; j++) { const gb = innen && innen[j] ? grobW[j] : grob[j]; karte[j] = gb + ws[j] * (fein3[j] - gb); }
     return { karte, sw, sh, k };
   }
   // Filter (ab v2.21, nach Vorbild Scanner Pro): dok = Dokument (Papier rein weiß, Schrift kräftig schwarz), grau = Graustufen,
