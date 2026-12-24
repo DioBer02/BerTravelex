@@ -6854,6 +6854,14 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     const d = protDauer(e);
     return `<div class="prz pr-${e.a}${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}${edit === e.id ? ' edit' : ''}"><span class="pra pa-${e.a}">${PROT_ART[e.a][1]} ${esc(PROT_ART[e.a][0])}</span><span class="prt">${esc(e.v || '?')}–${esc(e.b || (e.l ? 'läuft' : 'offen'))}</span><span class="prd">${d === null ? '' : protHM(d) + ' Std.'}</span><span class="prg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</span><span class="prk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></span></div>`;
   };
+  // Tagesliste im Eingabefenster wie die gedruckte Seite (v2.54.7)
+  const protTagTabelle = (iso, l2, edit) => {
+    const [wt, dt] = isoDe(iso, true).split(' '), datum = `${esc(wt)} ${esc((dt || '').slice(0, 6))}`;
+    return `<table class="pdtab"><thead><tr><th>Datum</th><th>Art</th><th>von</th><th>bis</th><th>Dauer</th><th>Grund</th><th class="pdk"><span class="sr">Bearbeiten</span></th></tr></thead><tbody>${l2.map((e, i) => {
+      const d = protDauer(e);
+      return `<tr class="${e.i ? 'info' : ''}${e.l ? ' laeuft' : ''}${edit === e.id ? ' edit' : ''}"><td class="pdd">${i ? '' : datum}</td><td class="pda"><span>${esc(PROT_ART[e.a][0])}</span></td><td class="pdz">${esc(e.v || '?')}</td><td class="pdz">${esc(e.b || (e.l ? 'läuft' : 'offen'))}</td><td class="pdu">${d === null ? '' : `${protHM(d)} Std. (${protDez(d)})`}</td><td class="pdg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</td><td class="pdk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></td></tr>`;
+    }).join('')}</tbody></table>`;
+  };
   function protLoeschen(iso, id, danach) {
     askConfirm('Diesen Eintrag der offenen Zeiten löschen?', 'Löschen').then(ok => { if (ok && protSetzen(iso, id, null) && danach) danach(); });
   }
@@ -6882,7 +6890,10 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
       const box = $('.mbox', modal);
       const liste = () => {
         const l2 = protTag(tag);
-        $('.plist', box).innerHTML = l2.length ? l2.map(e => protZeile(e, edit)).join('') + `<div class="psum">Summe ${protHM(l2.reduce((n, e) => n + (protDauer(e) || 0), 0))} Std.</div>` : '<div class="muted pleer">Noch keine Einträge an diesem Tag.</div>';
+        // v2.54.7 (Wunsch des Nutzers: „zeige das so ähnlich bei der Eingabe offene Zeiten an“, gewählt: B „genau wie der Ausdruck, mit
+        // Datumsspalte“, „Summe lass weg“): Einträge des Tages als Tabelle wie die Druckseite – Datum fett nur in der ersten Zeile, Dauer
+        // „h:mm Std. (dezimal)“, keine Summenzeile; der gerade bearbeitete Eintrag ist an der Art umrandet
+        $('.plist', box).innerHTML = l2.length ? protTagTabelle(tag, l2, edit) : '<div class="muted pleer">Noch keine Einträge an diesem Tag.</div>';
         $$('[data-pedit]', box).forEach(b => b.onclick = () => { edit = b.dataset.pedit; draw('pV'); });
         $$('[data-pdel]', box).forEach(b => b.onclick = () => protLoeschen(tag, b.dataset.pdel, () => { if (edit === b.dataset.pdel) { edit = null; draw(); } }));
       };
