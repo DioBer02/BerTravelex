@@ -1724,6 +1724,34 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
   .pbtab tfoot td:last-child:empty{display:none}
 }
 
+/* v2.54.7: Tagesliste im Eingabefenster wie die gedruckte Seite (Wunsch des Nutzers, Vorschlag B ohne Summe) */
+.plist:has(.pdtab){display:block}
+.pdtab{width:100%;border-collapse:collapse;font-family:Arial,"Liberation Sans",Helvetica,sans-serif;font-size:14.5px;color:var(--ink)}
+.pdtab th{font-size:12px;font-weight:700;text-align:left;color:var(--ink2);padding:4px 8px;border-bottom:1.5px solid var(--ink);white-space:nowrap}
+.pdtab td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.pdtab tbody tr:last-child td{border-bottom:2px solid var(--ink)}
+.pdtab td.pdd{font-weight:700;white-space:nowrap}
+.pdtab td.pdz,.pdtab td.pdu{white-space:nowrap;font-variant-numeric:tabular-nums}
+.pdtab td.pdg{white-space:pre-line;overflow-wrap:anywhere;width:100%}
+.pdtab td.pda span{display:inline-block;padding:1px 6px;margin:-2px -7px;border:2px solid transparent;border-radius:4px;white-space:nowrap}
+.pdtab tr.edit td.pda span{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,var(--surf))}
+.pdtab tr.info td{color:var(--ink2)}
+.pdtab .pdk{width:1%;white-space:nowrap;text-align:right;padding:0 2px;vertical-align:middle}
+.pdtab .pdk .link{display:inline-flex;align-items:center;justify-content:center;min-width:34px;min-height:34px;border-radius:9px;font-size:17px;line-height:1;text-decoration:none;opacity:.6}
+.pdtab .pdk .link:hover,.pdtab .pdk .link:focus-visible{opacity:1;background:var(--line)}
+@media (hover:none){.pdtab .pdk .link{opacity:.85}}
+@media (max-width:760px){
+  .pdtab thead{display:none}
+  .pdtab,.pdtab tbody{display:block}
+  .pdtab tr{display:flex;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line);padding:4px 0}
+  .pdtab tbody tr:last-child{border-bottom:2px solid var(--ink)}
+  .pdtab td{border:0!important;padding:2px 6px}
+  .pdtab td.pdd{flex:1 0 100%}.pdtab td.pdd:empty{display:none}
+  .pdtab td.pda{order:1;flex:1 0 calc(100% - 220px);min-width:0}.pdtab td.pdu{order:2;flex:0 0 auto}.pdtab td.pdk{order:3;flex:0 0 auto;width:auto}
+  .pdtab td.pdz{order:4}.pdtab td.pdz+td.pdz{padding-left:0}.pdtab td.pdz+td.pdz::before{content:'– '}
+  .pdtab td.pdg{order:6;flex:1 0 100%;width:auto}.pdtab td.pdg:empty{display:none}
+}
+
 /* v2.53.6: Seite „Offene Zeiten“ in der Druckansicht bearbeitbar */
 .pprot .phit{position:absolute;cursor:pointer;border-radius:2px}
 .pprot .phit:hover{outline:1.5px solid var(--acc);background:rgba(47,75,216,.07)}
@@ -14071,6 +14099,14 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     const d = protDauer(e);
     return `<div class="prz pr-${e.a}${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}${edit === e.id ? ' edit' : ''}"><span class="pra pa-${e.a}">${PROT_ART[e.a][1]} ${esc(PROT_ART[e.a][0])}</span><span class="prt">${esc(e.v || '?')}–${esc(e.b || (e.l ? 'läuft' : 'offen'))}</span><span class="prd">${d === null ? '' : protHM(d) + ' Std.'}</span><span class="prg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</span><span class="prk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></span></div>`;
   };
+  // Tagesliste im Eingabefenster wie die gedruckte Seite (v2.54.7)
+  const protTagTabelle = (iso, l2, edit) => {
+    const [wt, dt] = isoDe(iso, true).split(' '), datum = `${esc(wt)} ${esc((dt || '').slice(0, 6))}`;
+    return `<table class="pdtab"><thead><tr><th>Datum</th><th>Art</th><th>von</th><th>bis</th><th>Dauer</th><th>Grund</th><th class="pdk"><span class="sr">Bearbeiten</span></th></tr></thead><tbody>${l2.map((e, i) => {
+      const d = protDauer(e);
+      return `<tr class="${e.i ? 'info' : ''}${e.l ? ' laeuft' : ''}${edit === e.id ? ' edit' : ''}"><td class="pdd">${i ? '' : datum}</td><td class="pda"><span>${esc(PROT_ART[e.a][0])}</span></td><td class="pdz">${esc(e.v || '?')}</td><td class="pdz">${esc(e.b || (e.l ? 'läuft' : 'offen'))}</td><td class="pdu">${d === null ? '' : `${protHM(d)} Std. (${protDez(d)})`}</td><td class="pdg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</td><td class="pdk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></td></tr>`;
+    }).join('')}</tbody></table>`;
+  };
   function protLoeschen(iso, id, danach) {
     askConfirm('Diesen Eintrag der offenen Zeiten löschen?', 'Löschen').then(ok => { if (ok && protSetzen(iso, id, null) && danach) danach(); });
   }
@@ -14099,7 +14135,10 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
       const box = $('.mbox', modal);
       const liste = () => {
         const l2 = protTag(tag);
-        $('.plist', box).innerHTML = l2.length ? l2.map(e => protZeile(e, edit)).join('') + `<div class="psum">Summe ${protHM(l2.reduce((n, e) => n + (protDauer(e) || 0), 0))} Std.</div>` : '<div class="muted pleer">Noch keine Einträge an diesem Tag.</div>';
+        // v2.54.7 (Wunsch des Nutzers: „zeige das so ähnlich bei der Eingabe offene Zeiten an“, gewählt: B „genau wie der Ausdruck, mit
+        // Datumsspalte“, „Summe lass weg“): Einträge des Tages als Tabelle wie die Druckseite – Datum fett nur in der ersten Zeile, Dauer
+        // „h:mm Std. (dezimal)“, keine Summenzeile; der gerade bearbeitete Eintrag ist an der Art umrandet
+        $('.plist', box).innerHTML = l2.length ? protTagTabelle(tag, l2, edit) : '<div class="muted pleer">Noch keine Einträge an diesem Tag.</div>';
         $$('[data-pedit]', box).forEach(b => b.onclick = () => { edit = b.dataset.pedit; draw('pV'); });
         $$('[data-pdel]', box).forEach(b => b.onclick = () => protLoeschen(tag, b.dataset.pdel, () => { if (edit === b.dataset.pdel) { edit = null; draw(); } }));
       };
