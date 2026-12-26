@@ -790,6 +790,7 @@
     $('#btnInfo').onclick = () => { drawer(false); if (!Y()) return; state.ui.view = state.ui.view === 'info' ? 'month' : 'info'; save(); render(); };
     $('#btnData').onclick = () => { drawer(false); if (modalArt() === 'data') { if (!modalBusy($('#modal'))) $('#modal').classList.add('hidden'); return; } openDataDialog(); };
     $('#mMenu').onclick = () => drawer(!$('#app').classList.contains('drawer'));
+    $('#mTitle').onclick = () => drawer(true); // v2.55: Monatsauswahl über den Titel (Monatsreihe am Handy entfernt)
     $('#btnDesign').onclick = () => { drawer(false); if (modalArt() === 'look') { if (!modalBusy($('#modal'))) $('#modal').classList.add('hidden'); return; } openLookDialog(); };
     $('#btnModus').onclick = () => setModus(isDark() ? 'light' : 'dark');
     $('#mModus').onclick = () => setModus(isDark() ? 'light' : 'dark');

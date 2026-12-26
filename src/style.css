@@ -1746,6 +1746,9 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
   .d2 .tabs.mleiste{display:flex;align-items:stretch;gap:0;padding:5px 6px calc(6px + env(safe-area-inset-bottom))}
   /* v2.55: Verbindungshinweis „Offline …“ über der Handy-Leiste statt darauf */
   body.d2:has(.tabs.mleiste) #btPill{bottom:calc(80px + env(safe-area-inset-bottom))!important}
+  /* v2.55: Monatsreihe (Jan, Feb, …) am Handy entfernt (Wunsch des Nutzers) – Monat über ‹ ›, ☰ oder Tippen auf den Titel */
+  .d2 .mstrip{display:none!important}
+  .d2 .mtop .mt{cursor:pointer}
   body.d2:has(.tabs.mleiste):has(#btPill[style*="display: block"]) .toast{bottom:calc(122px + env(safe-area-inset-bottom) + var(--vvunten,0px))}
   .d2 .mleiste .mlg{display:flex;flex:4;min-width:0}
   .d2 .mleiste .mlg2{flex:2;background:color-mix(in srgb,var(--ink) 4%,var(--card));border-radius:14px;margin-left:2px}
