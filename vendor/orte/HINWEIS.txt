@@ -1,0 +1,7 @@
+orte.bin – Ortsliste Deutschlands (mit Grenzgebiet der Nachbarländer, bis 15 km) für den Check-in ohne Netz.
+Quelle: GeoNames (https://www.geonames.org), Lizenz Creative Commons Namensnennung 4.0 (CC BY 4.0,
+https://creativecommons.org/licenses/by/4.0/). Geändert: ausgewählt (bewohnte Orte, Ortsteile, Einzelhöfe), deutsche Namen,
+Stadtteile großer Städte mit dem Stadtnamen, Koordinaten gerundet (0,001°), zusammengefasst und neu kodiert.
+Namensnennung in der App: „Ortsnamen: GeoNames (www.geonames.org), CC BY 4.0“ (steht auch in der Datei, RKOrte.info.quelle).
+Gebaut mit `python3 scripts/orte_bauen.py` (lädt die aktuellen GeoNames-Auszüge, gleicher Tagesstand → gleiche Datei);
+gelesen von src/orte.js (window.RKOrte). Format „RKO1“ (gzip) – beschrieben in scripts/orte_bauen.py.

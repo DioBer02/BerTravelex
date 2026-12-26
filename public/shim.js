@@ -528,7 +528,8 @@
     const box = document.createElement('div');
     box.style.cssText = 'background:#fff;color:#0f172a;border-radius:16px;padding:20px 22px;width:min(460px,94vw);font:14px/1.5 system-ui,sans-serif;box-shadow:0 24px 80px rgba(15,23,42,.35)';
     const imgN = await tx('img', 'readonly', (s) => req2p(s.count())).catch(() => 0);
-    let me = null; try { me = await api('GET', '/api/me', undefined, { timeout: 8000 }); } catch (e) { me = null; }
+    // ohne Netz nicht auf den Server warten (bis v2.54: bis 8 s, bevor das Fenster aufging)
+    let me = null; if (S.online !== false && navigator.onLine !== false) { try { me = await api('GET', '/api/me', undefined, { timeout: 8000 }); } catch (e) { me = null; } }
     const st = me && me.renault && me.renault.status;
     box.innerHTML = `<h3 style="margin:0 0 10px;font-size:17px">leoBerTravelex · Verbindung</h3>
 <p style="margin:0 0 6px">${S.online === false ? '🔴 Offline' : '🟢 Mit dem Server verbunden'}${S.lastErr && S.online === false ? ' – ' + esc(S.lastErr) : ''}</p>
@@ -564,9 +565,8 @@ ${me && !me.local && !me.desktop ? `<a href="/einstellungen" data-a="einst" styl
   async function kalSchluessel(neu) { return api(neu ? 'POST' : 'DELETE', '/api/kalender/schluessel', neu ? {} : undefined, { timeout: 20000 }); }
   // PDF für die E-Mail kurz auf dem Server bereitstellen (30 min) → Abholadresse für leoBerMail (ab v2.33)
   async function anhang(name, blob) { return api('POST', '/api/anhang?name=' + encodeURIComponent(name), blob, { type: 'application/pdf', timeout: 120000 }); }
-  // Check-in (ab v2.54.9): Ortsname zur Position über den eigenen Server (Position im Inhalt, nicht in der Adresse)
-  async function ort(lat, lon) { return api('POST', '/api/ort', { lat, lon }, { timeout: 25000 }); }
-  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt, kalender, info, kalSchluessel, anhang, einst, google, ort };
+  // Check-in: ab v2.55 ohne Server (Ortsliste im Gerät, src/orte.js) – bis v2.54.9 stand hier ort(lat, lon) → POST /api/ort
+  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt, kalender, info, kalSchluessel, anhang, einst, google };
 
   // Zugang zum Verbindungs-Fenster auch über die Fußzeile der App („Automatisch … gespeichert“)
   document.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('#saved'); if (t) openPanel(); });

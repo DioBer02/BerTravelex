@@ -1744,6 +1744,12 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
 .k-heute{background:linear-gradient(135deg,#fb923c,#ea580c)}.k-pdf{background:linear-gradient(135deg,#f87171,#dc2626)}
 @media (max-width:760px){
   .d2 .tabs.mleiste{display:flex;align-items:stretch;gap:0;padding:5px 6px calc(6px + env(safe-area-inset-bottom))}
+  /* v2.55: Verbindungshinweis „Offline …“ über der Handy-Leiste statt darauf */
+  body.d2:has(.tabs.mleiste) #btPill{bottom:calc(80px + env(safe-area-inset-bottom))!important}
+  /* v2.55: Monatsreihe (Jan, Feb, …) am Handy entfernt (Wunsch des Nutzers) – Monat über ‹ ›, ☰ oder Tippen auf den Titel */
+  .d2 .mstrip{display:none!important}
+  .d2 .mtop .mt{cursor:pointer}
+  body.d2:has(.tabs.mleiste):has(#btPill[style*="display: block"]) .toast{bottom:calc(122px + env(safe-area-inset-bottom) + var(--vvunten,0px))}
   .d2 .mleiste .mlg{display:flex;flex:4;min-width:0}
   .d2 .mleiste .mlg2{flex:2;background:color-mix(in srgb,var(--ink) 4%,var(--card));border-radius:14px;margin-left:2px}
   .d2 .mleiste .mlsep{width:1px;background:var(--line);margin:8px 3px}
@@ -1802,3 +1808,12 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
 /* v2.53.7: Uhrzeit als Zahlenfeld */
 input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 @media (max-width:760px){input.zt{font-size:16px!important}}
+/* Belege später lesen (ab v2.55): Zustand an der Belegkarte und in der Ansicht */
+.rlesen{font-size:12.5px;line-height:1.4;border-radius:8px;padding:5px 8px;margin-top:4px;background:var(--acc2);color:var(--ink);display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.rlesen.warn{background:var(--ovrbg);color:var(--ink)}
+.rlesen .link{font-size:12.5px}
+.rlesen .spin.sm{width:12px;height:12px}
+.rview .rlesen{font-size:13.5px;margin:0 0 10px}
+.kmjetzt.kmvor{color:var(--warn)}
+/* Ortsliste in den Stammdaten (ab v2.55) */
+.orteinfo .muted a{color:inherit}

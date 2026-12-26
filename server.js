@@ -456,6 +456,7 @@ async function handle(req, res) {
   }
   if (p === '/sw.js' || p === '/shim.js' || p.startsWith('/manifest')) return staticFile(res, p.slice(1), { cache: 'no-cache' });
   if (!p.startsWith('/api/')) {
+    if (/^\/(pdfjs|orte)-[0-9a-f]{12}\.(json|bin)$/.test(p)) return staticFile(res, p.slice(1), { cache: 'public, max-age=31536000, immutable' }); // Name ändert sich mit dem Inhalt
     if (/^\/[A-Za-z0-9_.-]+$/.test(p) && !['/index.html', '/login.html', '/einstellungen.html'].includes(p)) return staticFile(res, p.slice(1));
     return send(res, 404, 'Nicht gefunden');
   }
@@ -603,16 +604,9 @@ async function handle(req, res) {
     const r = await kalAntwort(u.searchParams.get('von'), u.searchParams.get('bis'));
     return json(res, r.status, r.body);
   }
-  // Check-in (ab v2.54.9): Ortsname zur Position (OpenStreetMap Nominatim über lib/ort.js). Position im Inhalt (POST), nie in der
-  // Adresse – so steht sie in keinem Zugriffsprotokoll (Render, Proxy). Koordinaten und Ortsnamen werden nie protokolliert.
-  if (p === '/api/ort' && m === 'POST') {
-    const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-    if (type !== 'application/json') return json(res, 415, { ok: false, error: 'Nur JSON', code: 'invalid_argument' });
-    const b = await readJson(req, 2048);
-    const r = await ORTD.suchen(b && b.lat, b && b.lon);
-    const { status, ...rest } = r;
-    return json(res, status || 200, rest);
-  }
+  // Check-in: bis v2.54.9 fragte der Server OpenStreetMap Nominatim (POST /api/ort, lib/ort.js). Ab v2.55 sucht die App den Ort selbst in
+  // der Ortsliste im Gerät (offline, der Standort verlässt das Gerät nicht). Eine noch offene alte Fassung bekommt einen Hinweis statt 404.
+  if (p === '/api/ort' && m === 'POST') return json(res, 200, { ok: false, code: 'neu', msg: 'Bitte die App neu laden – der Check-in sucht den Ort jetzt im Gerät.' });
   // Zugangscode für die Desktop-Datei (nur der Hash wird gespeichert; der Code ist nur bei der Erzeugung sichtbar)
   if (p === '/api/kalender/schluessel' && m === 'POST') {
     const k = 'btk_' + crypto.randomBytes(32).toString('base64url');
@@ -975,10 +969,6 @@ function speicherEingabe(s) {
   if (!passwort) throw new Error('Bitte das WebDAV-Passwort eintragen.');
   return { url, benutzer, unterordner, passwort };
 }
-
-// Check-in: Ortsdienst (ab v2.54.9). ORT_URL nur für Tests (nachgebauter Dienst); Standard OpenStreetMap Nominatim
-const ortLib = require('./lib/ort');
-const ORTD = ortLib.ortDienst({ url: () => String(env.ORT_URL || '').trim() || ortLib.STD_URL, ua: 'leoBerTravelex/' + VERSION + ' (Reisekosten-App, Check-in)' });
 
 // Antwort des Bereitschafts-Abgleichs (App und Desktop-Datei)
 const echtesDatum = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x) && !isNaN(Date.parse(x + 'T00:00:00Z')) && new Date(x + 'T00:00:00Z').toISOString().slice(0, 10) === x;

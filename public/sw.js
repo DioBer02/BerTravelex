@@ -1,7 +1,11 @@
 /* leoBerTravelex – Service Worker: App ohne Internet starten (iPhone, Funkloch).
    Seite und Brücke kommen vom Netz, wenn der Server schnell antwortet, sonst sofort aus dem Gerätespeicher.
    Daten laufen nicht hier durch: Die erledigt shim.js mit eigener Warteschlange. */
-const SHELL = 'bt-shell-v53';
+const SHELL = 'bt-shell-v54';
+// Große Dateien mit Prüfsumme im Namen (PDF-Leser pdfjs-<sha>.json, Ortsliste orte-<sha>.bin, ab v2.55): eigener Speicher, der ein Update
+// übersteht (bis v2.54 löschte `activate` sie mit dem alten SHELL-Speicher – nach jedem Update fehlte der PDF-Leser offline)
+const DATEN = 'bt-daten';
+const DATEI_RE = /^\/(pdfjs|orte)-[0-9a-f]+\.(json|bin)$/;
 const FILES = ['/', '/shim.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -12,7 +16,21 @@ self.addEventListener('install', (e) => {
     .then(() => self.skipWaiting(), (err) => caches.delete(SHELL).then(() => { throw err; }))));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('bt-') && k !== SHELL).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(async (ks) => {
+    const alt = ks.filter((k) => k.startsWith('bt-') && k !== SHELL && k !== DATEN);
+    // Datendateien aus dem alten Speicher (bis v2.54 lagen sie dort) übernehmen, bevor er gelöscht wird
+    try {
+      const d = await caches.open(DATEN);
+      for (const k of alt) {
+        const c = await caches.open(k);
+        for (const rq of await c.keys()) {
+          const p = new URL(rq.url).pathname;
+          if (DATEI_RE.test(p) && !(await d.match(p))) { const r = await c.match(rq); if (r) await d.put(p, r); }
+        }
+      }
+    } catch (x) { /* dann wird neu geladen */ }
+    await Promise.all(alt.map((k) => caches.delete(k)));
+  }).then(() => self.clients.claim()));
 });
 
 // Schneller Start (ab v2.21, Wunsch des Nutzers: „Öffnen im Offlinemodus muss wesentlich schneller gehen“):
@@ -102,25 +120,55 @@ async function speicherZuerst(e, key) {
   return r || net;
 }
 
-// PDF-Leser (ab v2.46, public/pdfjs-<prüfsumme>.json): Name ändert sich mit dem Inhalt → einmal laden, dann immer aus dem Speicher
-async function pdfLeser(e, key) {
-  const c = await caches.open(SHELL);
+// PDF-Leser (ab v2.46, public/pdfjs-<prüfsumme>.json) und Ortsliste (ab v2.55, public/orte-<prüfsumme>.bin): Name ändert sich mit dem
+// Inhalt → einmal laden, dann immer aus dem Speicher DATEN. Kommt eine neue Fassung derselben Art, wird die alte dort gelöscht.
+// neue Fassung speichern, danach die älteren derselben Art löschen (erst dann – bis dahin bleibt die alte als Ersatz)
+const artVon = (p) => p.split('-')[0];
+function speichernNeu(c, key, r) {
+  return c.put(key, r).then(() => c.keys()).then((ks) => Promise.all(ks.filter((rq) => { const p = new URL(rq.url).pathname; return p !== key && artVon(p) === artVon(key); }).map((rq) => c.delete(rq)))).catch(() => {});
+}
+// Ortsliste (Format RKO1 mit Versionsprüfung in src/orte.js, abwärtskompatibel): ist die neue Fassung noch nicht im Gerät und das Netz
+// weg bzw. hängend (Funkloch), die ältere aus DATEN liefern – der Check-in geht weiter; die neue wird im Hintergrund fertig geladen.
+// Nicht beim PDF-Leser (Paket gehört zur Fassung von src/pdfladen.js).
+const ERSATZ_RE = /^\/orte-/, ERSATZ_MS = 5000;
+async function aeltere(c, key) {
+  for (const rq of await c.keys()) { const p = new URL(rq.url).pathname; if (p !== key && artVon(p) === artVon(key)) { const r = await c.match(rq); if (r) return r; } }
+  return null;
+}
+async function datenDatei(e, key) {
+  const c = await caches.open(DATEN);
   const hit = await c.match(key);
   if (hit) return hit;
+  const alt = ERSATZ_RE.test(key) ? await aeltere(c, key) : null;
+  if (alt) {
+    // eigene Anfrage (nicht e.request): bricht die Seite ab oder bekommt sie den Ersatz, wird die neue trotzdem fertig geladen
+    const net = fetch(e.request.url, { credentials: 'same-origin', cache: 'no-cache' }).then((r) => ({ r, k: brauchbar(r) ? r.clone() : null }));
+    e.waitUntil(net.then(({ k }) => (k ? speichernNeu(c, key, k) : undefined)).catch(() => {}));
+    if (offline()) return alt;
+    const x = await Promise.race([net.catch(() => null), frist(ERSATZ_MS)]);
+    return x && brauchbar(x.r) ? x.r : alt;
+  }
   const r = await fetch(e.request);
-  if (brauchbar(r)) e.waitUntil(c.put(key, r.clone()).catch(() => {}));
+  if (brauchbar(r)) e.waitUntil(speichernNeu(c, key, r.clone()));
   return r;
 }
+
+// Abmelden ohne Netz: verständliche Seite statt der Fehlerseite des Browsers (die App bleibt angemeldet, Daten bleiben im Gerät)
+const ABMELDEN_OFFLINE = '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+  '<title>leoBerTravelex</title></head><body style="font:16px/1.5 system-ui,-apple-system,sans-serif;display:flex;min-height:90vh;align-items:center;justify-content:center;margin:0;padding:16px;background:#f8fafc;color:#0f172a">' +
+  '<div style="max-width:360px;text-align:center;background:#fff;border-radius:16px;padding:22px 24px;box-shadow:0 10px 40px rgba(15,23,42,.12)"><div style="font-weight:700;font-size:18px;margin-bottom:8px">Abmelden braucht Netz</div>' +
+  '<p style="margin:0 0 16px">Ohne Verbindung zum Server kann nicht abgemeldet werden. Die App bleibt angemeldet, alle Daten bleiben auf dem Gerät. Bitte später mit Netz erneut abmelden.</p>' +
+  '<a href="/" style="display:inline-block;border-radius:10px;padding:10px 18px;background:#4338ca;color:#fff;text-decoration:none;font-weight:600">Zurück zur App</a></div></body></html>';
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const u = new URL(req.url);
   // Abmelden: gespeicherte Seite entfernen (erst wenn der Server geantwortet hat) – sonst öffnet das Gerät die App samt Daten ohne Passwort
-  if (u.origin === location.origin && u.pathname === '/logout' && req.mode === 'navigate') { e.respondWith(fetch(req).then((r) => { abmeldungen++; seiteWartet = null; return caches.open(SHELL).then((c) => c.delete('/')).then(() => r); })); return; }
+  if (u.origin === location.origin && u.pathname === '/logout' && req.mode === 'navigate') { e.respondWith(fetch(req).then((r) => { abmeldungen++; seiteWartet = null; return caches.open(SHELL).then((c) => c.delete('/')).then(() => r); }, () => new Response(ABMELDEN_OFFLINE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }))); return; }
   if (u.origin !== location.origin || u.pathname.startsWith('/api/') || u.pathname === '/healthz' || u.pathname === '/login' || u.pathname === '/logout') return;
   if (req.mode === 'navigate' && (u.pathname === '/' || u.pathname === '/index.html')) { e.respondWith(seite(e)); return; }
   if (u.pathname === '/shim.js') { e.respondWith(bruecke(e)); return; }
-  if (/^\/pdfjs-[0-9a-f]+\.json$/.test(u.pathname)) { e.respondWith(pdfLeser(e, u.pathname)); return; }
+  if (DATEI_RE.test(u.pathname)) { e.respondWith(datenDatei(e, u.pathname)); return; }
   if (FILES.includes(u.pathname) || /^\/(icon|apple-touch-icon)/.test(u.pathname)) e.respondWith(speicherZuerst(e, u.pathname));
 });

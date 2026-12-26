@@ -17,7 +17,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src')
-JSFILES = ['engine.js', 'model.js', 'render.js', 'pdf.js', 'xlsx.js', 'schaerfe.js', 'scan.js', 'urlaub.js', 'ical.js', 'pdfladen.js']
+JSFILES = ['engine.js', 'model.js', 'render.js', 'pdf.js', 'xlsx.js', 'schaerfe.js', 'scan.js', 'urlaub.js', 'ical.js', 'pdfladen.js', 'orte.js']
 ART = '--artifact' in sys.argv
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 
@@ -81,6 +81,27 @@ else:  # eigene App: eigene Datei (Seite bleibt klein, Offline-Start schnell), N
         f.write(_pj)
     PDFJS = f'<script type="text/plain" id="rkPdfQ">/{PDFDATEI}</script>\n'
 
+# Ortsliste für den Check-in im Gerät (ab v2.55, Wunsch des Nutzers: „Die App soll voll offline funktionieren“, gewählt: „Ortsliste im
+# Gerät“): vendor/orte/orte.bin (GeoNames, CC BY 4.0, gebaut von scripts/orte_bauen.py, schon gzip) als public/orte-<sha12>.bin – wie der
+# PDF-Leser eine eigene Datei (Seite bleibt klein, der Service Worker speichert sie dauerhaft), gelesen von src/orte.js (window.RKOrte).
+# Nur eigene App: im claude.ai-Artefakt gibt es keinen Check-in (Standort im iframe nicht freigegeben, +1 MB Seite); nie in die Seite
+# einbetten – Ortsnamen im Klartext würden die Prüfung auf persönliche Angaben unten auslösen.
+ORTE = ''
+if not ART:
+    import hashlib as _hl2
+    with open(os.path.join(ROOT, 'vendor', 'orte', 'orte.bin'), 'rb') as f:
+        _ob = f.read()
+    assert _ob[:2] == b'\x1f\x8b', 'Ortsliste: vendor/orte/orte.bin ist nicht gzip'
+    ORTEDATEI = 'orte-' + _hl2.sha256(_ob).hexdigest()[:12] + '.bin'
+    for _alt in os.listdir(os.path.join(ROOT, 'public')):
+        if re.fullmatch(r'orte-[0-9a-f]+\.bin', _alt) and _alt != ORTEDATEI:
+            os.remove(os.path.join(ROOT, 'public', _alt))
+    _ziel = os.path.join(ROOT, 'public', ORTEDATEI)
+    if not os.path.exists(_ziel) or open(_ziel, 'rb').read() != _ob:
+        with open(_ziel, 'wb') as f:
+            f.write(_ob)
+    ORTE = f'<script type="text/plain" id="rkOrteQ">/{ORTEDATEI}</script>\n'
+
 
 def safe(s):
     return re.sub(r'</(script)', r'<\\/\1', s, flags=re.I)
@@ -112,7 +133,7 @@ html = f'''<!DOCTYPE html>
 {head}
 <style>{css}</style>
 <script>try{{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}}catch(e){{}}try{{var p=(JSON.parse(localStorage.getItem('reisekosten-farben-v1'))||{{}}).prof;if(/^(indigo|ozean|smaragd|marine|beere|sonne|graphit|petrol|bordeaux|lavendel|wald|kupfer|nacht|koralle)$/.test(p))document.documentElement.setAttribute('data-prof',p)}}catch(e){{}}</script>
-{shim}{PDFJS}</head><body>
+{shim}{PDFJS}{ORTE}</head><body>
 <script>{safe(js)}</script>
 <script>{FONTJS}</script>
 <script>window.RK_TEMPLATE={safe(json.dumps(tpl, ensure_ascii=False, separators=(',', ':')))};window.RK_SEED=null;</script>
