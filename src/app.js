@@ -1097,13 +1097,26 @@
     const printLbl = OWN_PAGE ? 'Drucken / PDF' : 'PDF / Drucken';
     const kmTip = 'Aktuellen km-Stand vom ' + (markeName || 'Fahrzeug') + ' holen – als vorläufiges Tacho Ende von heute (endgültig mit dem Stand morgen um 05:00)';
     const kmHier = tab === 'kfz' && kmKnopf();
-    const ti = (k, emo) => (tabsR ? railIco(k) : `<span class="ti">${emo}</span>`);
+    // Handy-Leiste unten (ab v2.54.8, Wunsch des Nutzers: Zeitraum/Heute/Drucken „in der mobilen Version unten einbauen“, „Druck, Drucken
+    // und PDF als Dropdown zusammen“, gewählt: C „einreihig, zweiteilig“ mit farbigen Symbol-Kacheln): nur Handy im Design „Leiste oben“ (d2)
+    const mob = isMobile() && !tabsR && document.body.classList.contains('d2');
+    const ti = (k, emo) => (tabsR || mob ? railIco(k) : `<span class="ti">${emo}</span>`);
     const actHtml = `<span class="tsep" aria-hidden="true"></span>
   <button class="tact" id="btnScan" title="Beleg scannen">${ti('scan', '📷')}<span class="ts">Scannen</span></button>
   <button class="tact prim" id="btnPrint" title="${printLbl}">${ti('drucken', '🖨')}<span class="ts">${OWN_PAGE ? 'Drucken' : 'PDF'}</span></button>
   <button class="tact" id="btnMail" title="Ausdruck per E-Mail senden">${ti('mail', '✉️')}<span class="ts">E-Mail</span><i class="pt" aria-hidden="true"></i></button>${protArt() === 'a' || protArt() === 'c' ? `
   <button class="tact" id="btnProt" title="Offene Zeiten – alle Einträge des Monats">${ti('prot', '⏱')}<span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>` : ''}`;
-    const tabsHtml = `<div class="tabs${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
+    const nProt = protArt() === 'b' ? protMonat(m).length : 0;
+    const mobHtml = `<div class="tabs mleiste" role="group" aria-label="Ansicht"><div class="mlg">
+  <button data-tab="reise" class="${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${railIco('reise')}<span class="ts">Reise</span></button>
+  <button data-tab="kfz" class="${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${railIco('kfz')}<span class="ts">Kfz</span></button>
+  <button data-tab="belege" class="${tab === 'belege' ? 'act' : ''}" title="Belege">${railIco('belege')}<span class="ts">Belege</span>${nRec ? `<span class="cnt">${nRec}</span>` : ''}</button>
+${protArt() === 'b' ? `  <button data-tab="prot" class="${tab === 'prot' ? 'act' : ''}" title="Offene Zeiten">${railIco('prot')}<span class="ts">Zeiten</span>${nProt ? `<span class="cnt">${nProt}</span>` : ''}</button>
+` : ''}</div><span class="mlsep" aria-hidden="true"></span><div class="mlg mlg2">
+  <button type="button" id="mHeute" class="mlh" title="Zum heutigen Tag springen">${railIco('heute')}<span class="ts">Heute</span></button>
+  <button type="button" id="mDruck" class="mld${tab === 'druck' ? ' act' : ''}" title="Druckansicht, Drucken, PDF, E-Mail" aria-haspopup="menu" aria-expanded="false">${railIco('drucken')}<span class="ts">Druck<svg class="mlpf" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></button>
+</div></div>`;
+    const tabsHtml = mob ? mobHtml : `<div class="tabs${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
   <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${ti('reise', '🗓')}<span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${ti('kfz', '🚗')}<span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
   <button data-tab="belege" class="t-belege ${tab === 'belege' ? 'act' : ''}" title="Belege">${ti('belege', '🧾')}<span class="tl">Belege</span><span class="ts">Belege</span>${nRec ? ` <span class="cnt">${nRec}</span>` : ''}</button>
@@ -1114,7 +1127,7 @@ ${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' 
     const kopf = isMobile() && !tabsR;
     const xFokus = !!(xOffen && document.activeElement && document.activeElement.closest && document.activeElement.closest('.xpan'));
     main.innerHTML = `${kopf ? '<div class="mkopf" id="mKopf">' : ''}
-<header class="mhead">
+<header class="mhead${mob ? ' mob' + (tab === 'druck' || kmHier || protArt() === 'c' ? '' : ' mzu') : ''}">
   <div>
     <h1>${esc(m)} <span class="yr">${esc(state.current)}</span></h1>
     <div class="period" id="period"></div>
@@ -1134,7 +1147,7 @@ ${tabsR ? '' : `    <button class="btn" id="btnScan"><span>📷</span> Beleg sca
 </header>
 ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + (kopf ? '</div>' : '') + '<section id="tabbody"></section>'}
 <section class="kpis" id="kpis"></section>
-<button class="fab" id="fabScan" aria-label="Beleg scannen">📷</button>`;
+<button class="fab" id="fabScan" aria-label="Beleg scannen"><svg class="fabi" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button>`;
     $$('.tabs button[data-tab]', main).forEach(b => b.onclick = () => { state.ui.tab = b.dataset.tab; save(); renderMonth(); });
     railOrdnen();
     $('#prevM').onclick = () => stepMonth(-1);
@@ -1144,6 +1157,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     $('#btnMail').onclick = () => mailSchnell(); mailNeu();
     if ($('#btnProt')) $('#btnProt').onclick = () => protMonatDialog();
     $('#btnHeute').onclick = goToday;
+    if ($('#mHeute')) $('#mHeute').onclick = goToday;
+    if ($('#mDruck')) $('#mDruck').onclick = e => mDruckMenu(e.currentTarget);
     if ($('#btnKm')) $('#btnKm').onclick = e => kmHolen(e.currentTarget);
     if ($('#protUhr')) { $('#protUhr').onclick = () => (protLaeuft() ? protStopp() : protStart()); protUhrNeu(); }
     $('#btnScan').onclick = startScan; $('#fabScan').onclick = startScan;
@@ -1158,6 +1173,41 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if (tab !== 'druck') scrollToday(false);
     if (xOffen) { if (leisteFenster() && $('#xpan-' + xOffen)) xAuf(xOffen, xFokus); else xOffen = null; }
   }
+  // Druck-Menü der Handy-Leiste (v2.54.8): Druckansicht, Drucken, PDF speichern, E-Mail, weitere Optionen (Monate/Seiten wählen)
+  function mDruckMenu(btn) {
+    const alt = $('#mDruckMenu'); if (alt) { alt._zu(); return; }
+    const m = state.ui.month;
+    const ico = k => `<span class="ti kach k-${k}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${RAIL_ICO[k]}</svg></span>`;
+    const el = document.createElement('div');
+    el.id = 'mDruckMenu'; el.className = 'mdmenu'; el.setAttribute('role', 'menu');
+    el.innerHTML = `<button type="button" role="menuitem" data-md="ansicht">${ico('druck')}Druckansicht</button>
+${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('drucken')}Drucken</button>` : ''}
+<button type="button" role="menuitem" data-md="pdf">${ico('pdf')}PDF speichern</button>
+<hr><button type="button" role="menuitem" data-md="mail">${ico('mail')}E-Mail</button>
+<hr><button type="button" role="menuitem" data-md="mehr" class="mdmehr">Monate und Seiten wählen …</button>`;
+    document.body.appendChild(el);
+    btn.setAttribute('aria-expanded', 'true');
+    const weg = ev => { if (!el.contains(ev.target) && !btn.contains(ev.target)) zu(); };
+    const esc2 = ev => { if (ev.key === 'Escape') { ev.preventDefault(); zu(); btn.focus(); } };
+    function zu() { el.remove(); btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', weg, true); document.removeEventListener('keydown', esc2, true); }
+    el._zu = zu;
+    setTimeout(() => { document.addEventListener('pointerdown', weg, true); document.addEventListener('keydown', esc2, true); }, 0);
+    $$('[data-md]', el).forEach(b => b.onclick = async () => {
+      const was = b.dataset.md; zu();
+      if (was === 'ansicht') { state.ui.tab = 'druck'; save(); renderMonth(); }
+      else if (was === 'drucken') doPrint([m], [0, 1], true);
+      else if (was === 'mail') mailSchnell();
+      else if (was === 'mehr') openPrintDialog();
+      else if (was === 'pdf') {
+        if (mDruckMenu.laeuft) return; mDruckMenu.laeuft = true;
+        toast('PDF wird erstellt …');
+        try { const r = await makePdf([m], [0, 1], true); if (r && await saveFile(r.name, r.blob)) toast('PDF gespeichert.'); }
+        catch (e) { toast('PDF konnte nicht erstellt werden: ' + (e && e.message || e), true); }
+        finally { mDruckMenu.laeuft = false; }
+      }
+    });
+    const erst = $('[data-md]', el); if (erst) erst.focus();
+  }
   // Tabelle füllt den Platz bis zu den Kennzahlen unten (statt fester Höhe); bei Größenänderung neu
   // Symbole der rechten Reiterleiste (ab v2.52, Wunsch des Nutzers: „moderne Icons“, gewählt: C – farbige Kacheln); Strich-Icons 24×24
   const RAIL_ICO = {
@@ -1170,7 +1220,9 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/>',
     km: '<path d="M4.5 18a8.5 8.5 0 1 1 15 0"/><path d="m12 13 4-4.5"/><circle cx="12" cy="13" r="1.4"/>',
     notiz: '<path d="M14.5 3.5H6A2 2 0 0 0 4 5.5v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3.5V9h6M8 13h8M8 16.5h5"/>',
-    prot: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.8M10 2.5h4M12 2.5V6M18.5 6.5l1.3-1.3"/>' };
+    prot: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.8M10 2.5h4M12 2.5V6M18.5 6.5l1.3-1.3"/>',
+    heute: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><circle cx="12" cy="15" r="2.2" fill="currentColor"/>',
+    pdf: '<path d="M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z"/><path d="M14 2.5V8h5.5M8 13.5h8M8 17h5"/>' };
   // Reihenfolge der Leiste frei verschiebbar (ab v2.52, Wunsch des Nutzers: „die Icons sollen verschiebbar sein“): je Gerät state.ui.railOrd,
   // '|' = Trennlinie; Maus ab 6 px ziehen, Finger 450 ms lang drücken, Esc bricht ab; fehlende/neue Knöpfe an ihrem Standardplatz
   // 'ptag' = Kachel „Protokoll“ unter E-Mail (ab v2.53.2, Varianten A/C; Wunsch des Nutzers: „hier noch ein Symbol fürs Tagesprotokoll“)
