@@ -263,7 +263,7 @@
     });
   }
   function localDirty(id) {
-    const b = docBody(id); if (!b) return false;
+    const b = ckHalten(id, docBody(id)); if (!b) return false;
     return cloud.synced[id] === undefined ? !isEmptyBody(b) : JSON.stringify(b) !== cloud.synced[id];
   }
   // zellweise Drei-Wege-Zusammenführung: entfernte Änderungen übernehmen, eigene ungespeicherte behalten
@@ -380,6 +380,9 @@
     }
     // Kilometerstände in die Tageszeilen übernehmen (neue Ablesungen oder ein neues/geändertes Jahr)
     if (first || odoTouched || touched.size) { if (applyOdo()) { changed = true; touched.add(state.current); if (!first) save(); } else if (odoTouched) changed = true; }
+    // Check-ins ohne Netz (Fund der Prüfung v2.55): Zelle = Server-Wert + vorgemerkte Orte
+    for (const y of ckAnwenden(first)) { changed = true; touched.add(y); }
+    if (ckOffenListe().length && !offlineBekannt()) setTimeout(ckFreigeben, 0);
     // eigene Änderungen, die nach dem Zusammenführen noch nicht gespeichert sind, nachschreiben
     if (!first && allDocIds().some(id => localDirty(id))) save();
     syncStatus();
@@ -407,7 +410,7 @@
     if (!cloud || !cloud.ready || cloud.readonly) return;
     {
       for (const id of allDocIds()) {
-        const body = docBody(id); if (!body) continue;
+        const body = ckHalten(id, docBody(id)); if (!body) continue;
         const js = JSON.stringify(body);
         if (js === cloud.synced[id]) continue;
         if (cloud.synced[id] === undefined && isEmptyBody(body)) continue; // leere Monate nicht anlegen
@@ -469,7 +472,7 @@
     } finally {
       cloud.inflight[id] = false;
       if (cloud.afterWrite[id]) { const f = cloud.afterWrite[id]; delete cloud.afterWrite[id]; f(); }
-      else if (again) setTimeout(() => { const b = docBody(id); if (b) cloudWrite(id, b, JSON.stringify(b), true); }, 1500 + Math.random() * 1500);
+      else if (again) setTimeout(() => { const b = ckHalten(id, docBody(id)); if (b) cloudWrite(id, b, JSON.stringify(b), true); }, 1500 + Math.random() * 1500);
       else if (cloud.queued[id]) { delete cloud.queued[id]; cloudFlush(); }
       else if (!cloud.failed[id] && localDirty(id)) save(); // inzwischen zusammengeführte Änderungen nachschreiben
       syncStatus();
@@ -1136,7 +1139,7 @@ ${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' 
     ${tab === 'druck' ? `<label class="mhkm" title="${KM_FREI_TXT} – nur im Ausdruck, Werte und km-Summe bleiben"><input type="checkbox" id="pvKm" ${kmFreiAus() ? 'checked' : ''}><span>Tacho an freien Tagen nicht drucken</span></label>` : ''}
     ${tab === 'druck' && protArt() !== 'aus' ? `<label class="mhkm" title="Offene Zeiten des Monats als eigene Seite an den Ausdruck anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pvP" ${protDruckAn() ? 'checked' : ''}><span>Offene Zeiten anhängen</span></label>` : ''}
     ${protArt() === 'c' ? '<button class="btn ghost puhr" id="protUhr" type="button"></button>' : ''}
-    ${kmHier ? `<button class="btn ghost kmjetzt" id="btnKm" title="${kmTip}">⟳ km-Stand</button>` : ''}
+    ${kmHier ? `<button class="btn ghost kmjetzt${kmVor() ? ' kmvor' : ''}" id="btnKm" title="${kmTip}">${kmVor() ? '⏳ km-Stand vorgemerkt' : '⟳ km-Stand'}</button>` : ''}
     <button class="btn ghost heute" id="btnHeute" title="Zum heutigen Tag springen">Heute</button>
     <button class="btn ghost" id="prevM" title="Vormonat">‹</button>
     <button class="btn ghost" id="nextM" title="Folgemonat">›</button>
@@ -1147,7 +1150,7 @@ ${tabsR ? '' : `    <button class="btn" id="btnScan"><span>📷</span> Beleg sca
 </header>
 ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + (kopf ? '</div>' : '') + '<section id="tabbody"></section>'}
 <section class="kpis" id="kpis"></section>
-<button class="fab" id="fabScan" aria-label="Beleg scannen"><svg class="fabi" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button>${ortOk() ? `<button class="fab fabort" id="fabOrt" type="button" aria-label="Check-in: aktuellen Ort beim heutigen Tag eintragen" title="Check-in – aktuellen Ort beim heutigen Tag eintragen (Ortsnamen: © OpenStreetMap-Mitwirkende, ODbL)"${ckSt.laeuft ? ' data-busy="1" aria-busy="true"' : ''}><svg class="fabi" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.2s-6.6-5.7-6.6-11.1a6.6 6.6 0 0 1 13.2 0c0 5.4-6.6 11.1-6.6 11.1z"/><circle cx="12" cy="10.1" r="2.5"/></svg><span class="fabspin" aria-hidden="true"></span></button>` : ''}`;
+<button class="fab" id="fabScan" aria-label="Beleg scannen"><svg class="fabi" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button>${ortOk() ? `<button class="fab fabort" id="fabOrt" type="button" aria-label="Check-in: aktuellen Ort beim heutigen Tag eintragen" title="Check-in – aktuellen Ort beim heutigen Tag eintragen (sucht im Gerät, auch ohne Netz; ${CK_QUELLE})"${ckSt.laeuft ? ' data-busy="1" aria-busy="true"' : ''}><svg class="fabi" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.2s-6.6-5.7-6.6-11.1a6.6 6.6 0 0 1 13.2 0c0 5.4-6.6 11.1-6.6 11.1z"/><circle cx="12" cy="10.1" r="2.5"/></svg><span class="fabspin" aria-hidden="true"></span></button>` : ''}`;
     $$('.tabs button[data-tab]', main).forEach(b => b.onclick = () => { state.ui.tab = b.dataset.tab; save(); renderMonth(); });
     railOrdnen();
     $('#prevM').onclick = () => stepMonth(-1);
@@ -2418,7 +2421,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // Abholadresse gilt 30 min und 5 Abrufe: nach 25 min neu hochladen, Fehlschläge nicht merken
   // Fund der Prüfung v2.38: eine schon benutzte Adresse nie wiederverwenden (nach Server-Neustart wäre sie tot, „erneut wählen“ lieferte dieselbe)
   function anhangVorbereiten(pdf, benutzen) {
-    if (!anhangMoeglich()) return Promise.resolve(null);
+    if (!anhangMoeglich() || offlineBekannt()) return Promise.resolve(null); // ohne Netz nicht warten (bis 120 s): Mail ohne Anhang, mit Hinweis (ab v2.55)
     const a = pdf.anhang;
     if (!a || Date.now() - a.t > 25 * 60000 || a.n >= 1) {
       const neu = { t: Date.now(), n: 0 };
@@ -2471,6 +2474,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   function openSrvEinst() {
     const sh = window.BT_SHIM;
     if (!sh || !sh.einst) { toast('Nur in der eigenen App mit Server möglich.', true); return; }
+    if (offlineBekannt()) { toast('⚙ Die Server-Einstellungen brauchen Netz – bitte später mit Verbindung öffnen.', true, 5000); return; } // ab v2.55
     const modal = $('#modal');
     if (!modal.classList.contains('hidden') && modalBusy(modal)) { toast('Bitte warten, bis der laufende Vorgang fertig ist.', true); return; }
     if (seOffen) seOffen.ende();
@@ -3207,6 +3211,13 @@ ${window.BT_SERVER && !window.btDesktop ? `<div class="card form mlkarte" id="sr
   <p class="muted small">Speicherort der Daten (WebDAV, z. B. MagentaCLOUD oder Nextcloud) und Fahrzeughersteller für den automatischen km-Stand. Nach dem Speichern startet der Server neu (1–3 Minuten).</p>
   <div class="row"><button type="button" class="btn sm" id="srvEinstAuf">⚙ Speicherort und Fahrzeug …</button></div>
 </div>` : ''}
+${ortOk() ? `<div class="card form mlkarte orteinfo" id="orteKarte">
+  <h3>📍 Check-in ohne Netz <span class="muted">– Ortsliste auf diesem Gerät</span></h3>
+  <p class="muted small">Der Check-in sucht den nächstgelegenen Ort in einer Ortsliste im Gerät (Deutschland mit Grenzgebiet, rund 125 000 Orte, 0,7 MB) – auch ohne Internet; der Standort verlässt das Gerät nicht. Die Liste wird einmal mit Internet geladen und bleibt gespeichert.</p>
+  <p class="small" id="orteStand">…</p>
+  <div class="row"><button type="button" class="btn sm" id="orteLaden">Ortsliste prüfen</button></div>
+  <p class="muted small">Orte: © GeoNames (<a href="https://www.geonames.org" target="_blank" rel="noopener">www.geonames.org</a>), Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a> – geändert (ausgewählt, Stadtteile großer Städte mit dem Stadtnamen, Koordinaten gerundet, neu kodiert).</p>
+</div>` : ''}
 <div class="card">
   <h3>Feiertage <span class="muted">– mit Schalter bestätigen (entspricht „x“)</span></h3>
   <table class="hol"><thead><tr><th>Datum</th><th>Feiertag</th><th>Eintrag in der Abrechnung</th><th class="c">aktiv</th></tr></thead><tbody>${hol}</tbody></table>
@@ -3217,6 +3228,7 @@ ${window.BT_SERVER && !window.btDesktop ? `<div class="card form mlkarte" id="sr
     if ($('#pdfOrt', main)) pdfOrtKarte($('#pdfOrt', main));
     // Windows-Programm (ab v2.41): Einstellungen (Speicher, Fahrzeug …) liegen im Programm, nicht in den Daten
     if ($('#srvEinstAuf', main)) $('#srvEinstAuf', main).onclick = () => openSrvEinst();
+    if ($('#orteKarte', main)) orteKarte($('#orteKarte', main));
     if ($('#pcEinstAuf', main)) $('#pcEinstAuf', main).onclick = () => { try { window.btDesktop.einstellungen(); } catch (e) { toast('Einstellungen nicht erreichbar.', true); } };
     { const vf = $('#mlStVon', main); vf.value = mailVon(); vf.onchange = () => {
         const v = vf.value.trim();
@@ -3429,6 +3441,7 @@ ${bsGruppe()}
       toast('Screenshot wird ausgewertet …');
       im = await imageDataOf(file);
       r = window.RKUrlaub.analyze(im.data);
+      if (!r.ok && ARTIFACT && offlineBekannt()) { toast('Raster nicht erkannt – das Lesen durch Claude braucht Netz. Bitte später mit Netz erneut einfügen.', true, 6000); return; } // ab v2.55
       if (!r.ok && ARTIFACT) { toast('Raster nicht erkannt – Claude liest den Kalender …'); r = (await ulByClaude(im.canvas).catch(() => null)) || r; }
     } catch (e) { toast('Bild konnte nicht gelesen werden: ' + (e.message || e), true); return; }
     if (!r || !r.ok) { toast((r && r.msg) || 'Im Bild wurde kein Urlaubskalender gefunden.', true); return; }
@@ -3912,6 +3925,7 @@ ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwo
         state.einst = Object.assign({}, state.einst || {}); if (!t || t === 'Urlaub') delete state.einst.gkTitel; else state.einst.gkTitel = t; save();
       };
       const jt = $('#gkJetzt', box); if (jt) jt.onclick = () => knopf(jt, async () => {
+        if (offlineBekannt()) { meld('Ohne Netz nicht möglich – der automatische Abgleich holt es nach, sobald wieder Netz da ist.'); return; } // ab v2.55
         meld('Wird abgeglichen …');
         if (window.BT_SHIM.syncNow) await window.BT_SHIM.syncNow().catch(() => {});
         const r = await gkLauf(true);
@@ -3948,6 +3962,7 @@ ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwo
     if (b) b.onclick = async () => {
       if (!canWrite()) return;
       const ber = bsBereich(); if (!ber) { toast('Noch kein Abrechnungsjahr angelegt.', true); return; }
+      if (offlineBekannt()) { toast('📅 Der Kalender-Abgleich braucht Netz – bitte später erneut (ist „automatisch“ eingeschaltet, holt die App ihn selbst nach).', true, 6000); return; } // ab v2.55
       const t = b.innerHTML; b.disabled = true; b.dataset.busy = '1'; b.textContent = '📅 Kalender wird gelesen …';
       try {
         const r = await window.BT_SHIM.kalender(ber.von, ber.bis);
@@ -4561,15 +4576,25 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     }, () => { markeLaden.lief = false; });
   }
   let kmLaeuft = false;
-  async function kmHolen(btn) {
+  async function kmHolen(btn, auto) {
     if (kmLaeuft || !kmKnopf()) return;
+    if (!auto && offlineBekannt()) { // ohne Netz nicht warten (bis v2.54: Fehler bzw. bis 90 s Drehen), sondern vormerken (ab v2.55)
+      if (!kmVor()) { kmVormerken(); return; }
+      if (await askConfirm('Der km-Stand ist vorgemerkt und wird heute automatisch geholt, sobald wieder Netz da ist. Vormerkung aufheben?', 'Aufheben')) { kmVorWeg(); toast('Vormerkung aufgehoben.'); }
+      return;
+    }
     kmLaeuft = true; const alt = btn ? btn.innerHTML : '';
     if (btn) { btn.disabled = true; if (btn.classList.contains('tact')) btn.innerHTML = '<span class="ti">⟳</span><span class="ts">frage …</span>'; else btn.textContent = '⟳ frage ' + (markeName || 'Hersteller') + ' …'; btn.classList.add('busy'); }
+    let neuText = false;
     try {
       const r = await window.BT_SHIM.kmJetzt();
-      toast(r && r.msg ? r.msg : 'km-Stand geholt.', !(r && r.ok) || !!(r && r.pruefen)); // pruefen: Morgenstand fehlte, per Knopf übernommen
-    } catch (e) { toast('km-Stand nicht abrufbar: ' + (e.message || e) + (navigator.onLine === false ? ' (offline)' : ''), true); }
-    finally { kmLaeuft = false; if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = alt; btn.classList.remove('busy'); } }
+      if (kmVor()) { try { localStorage.removeItem(KM_VOR); } catch (e) { /* egal */ } neuText = true; }
+      toast((auto ? '⏳ Vorgemerkter ' : '') + (r && r.msg ? r.msg : 'km-Stand geholt.'), !(r && r.ok) || !!(r && r.pruefen)); // pruefen: Morgenstand fehlte, per Knopf übernommen
+    } catch (e) {
+      if (e && e.code === 'offline') { if (!auto) kmVormerken(); } // Netz weg: vormerken (bzw. vorgemerkt lassen) statt Fehler
+      else { if (kmVor()) { try { localStorage.removeItem(KM_VOR); } catch (x) { /* egal */ } neuText = true; } toast('km-Stand nicht abrufbar: ' + (e.message || e), true); }
+    }
+    finally { kmLaeuft = false; if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = alt; btn.classList.remove('busy'); } if (neuText || kmVor()) kmKnopfText(); }
   }
   function renderOdoCard() {
     const el = $('#odoCard'); if (!el || !Y()) return;
@@ -4655,10 +4680,66 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   // ---- Check-in (ab v2.54.9, Wunsch des Nutzers: „Baue einen Check-in-Button. Wenn ich den klicke, wird der aktuelle Ort, nur
   // Ortsname, in den Reisekosten im aktuellen Datum gespeichert. Es können jeden Tag mehrere Check-ins erfolgen. Diese werden durch
   // Bindestrich und Leerzeichen getrennt.“; gewählt: runder Knopf über der Kamera, gleicher Ort wie zuletzt → nicht doppelt).
-  // Nur eigene App (BT_SHIM.ort → Server → OpenStreetMap). Ziel: „Reiseanlass und Reiseweg“ (C) der heutigen Tageszeile.
+  // Ab v2.55 (Wunsch des Nutzers: „Die App soll voll offline funktionieren“, gewählt: „Ortsliste im Gerät“) ohne Server und ohne Netz:
+  // nächstgelegener Ort aus der Ortsliste (GeoNames, src/orte.js, Datei public/orte-<sha>.bin) – der Standort verlässt das Gerät nie.
+  // Nur eigene App (Adresse der Liste in #rkOrteQ). Ziel: „Reiseanlass und Reiseweg“ (C) der heutigen Tageszeile.
   const ckSt = { laeuft: false, maxAlter: 60000 }; // Standort höchstens 60 s alt (Test: RKApp.checkinMaxAlter)
   const CK_SPEICHER = 'Speicher nicht verbunden – der Ort kann gerade nicht gespeichert werden.';
-  function ortOk() { return !!(window.BT_SHIM && typeof window.BT_SHIM.ort === 'function'); }
+  const CK_FERN_KM = 8; // weiter weg vom nächsten Ort der Liste → nachfragen statt still einen falschen Ort eintragen
+  const CK_QUELLE = 'Orte: © GeoNames (CC BY 4.0)';
+  const orteAdr = () => { const q = document.getElementById('rkOrteQ'); return q ? q.textContent.trim() : ''; };
+  function ortOk() { return !!(window.BT_SHIM && window.RKOrte && orteAdr()); }
+  // bekannt ohne Netz: Browser meldet offline oder der letzte Abgleich mit dem eigenen Server scheiterte (dann nicht erst warten)
+  function offlineBekannt() { return navigator.onLine === false || !!(window.BT_SHIM && window.BT_SHIM.state && window.BT_SHIM.state.online === false); }
+  // Ortsliste laden (über den Service Worker: einmal geladen, danach aus dem Gerätespeicher – auch ohne Netz) und aufbereiten
+  let orteP = null;
+  function ortsliste() {
+    if (window.RKOrte.bereit()) return Promise.resolve(window.RKOrte.info);
+    if (!orteP) {
+      orteP = (async () => {
+        const ctl = typeof AbortController === 'function' ? new AbortController() : null; let w = null;
+        const wecker = () => { clearTimeout(w); if (ctl) w = setTimeout(() => ctl.abort(), 30000); }; // hängendes Netz: nicht endlos
+        let r;
+        try {
+          wecker();
+          r = await fetch(orteAdr(), { credentials: 'same-origin', signal: ctl ? ctl.signal : undefined });
+          if (!r.ok) throw new Error(String(r.status));
+          const teile = [];
+          if (r.body && r.body.getReader) { const rd = r.body.getReader(); for (;;) { wecker(); const { done, value } = await rd.read(); if (done) break; teile.push(value); } }
+          else teile.push(new Uint8Array(await r.arrayBuffer()));
+          r = new Blob(teile);
+        } catch (e) { throw Object.assign(new Error('Ortsliste nicht geladen'), { code: 'liste' }); }
+        finally { clearTimeout(w); }
+        try { return await window.RKOrte.laden(r); }
+        catch (e) {
+          // Fund der Prüfung v2.55: beschädigte Kopie aus dem Gerätespeicher entfernen (der Service Worker liefert sie sonst immer wieder)
+          try { if (window.caches) { const c = await caches.open('bt-daten'); await c.delete(orteAdr()); } } catch (x) { /* egal */ }
+          throw Object.assign(new Error('Ortsliste beschädigt'), { code: 'kaputt' });
+        }
+      })().catch(e => { orteP = null; throw e; });
+    }
+    return orteP;
+  }
+  // Große Dateien (Ortsliste, PDF-Leser) im Hintergrund vorladen, sobald die App mit dem Server abgeglichen hat – der Service Worker
+  // speichert sie dauerhaft (bt-daten). Liegen sie schon im Gerät, wird nichts geladen. Der Offline-Schnellstart bleibt unberührt.
+  async function datenVorladen() {
+    const adr = ['rkOrteQ', 'rkPdfQ'].map(id => document.getElementById(id)).filter(Boolean).map(e => e.textContent.trim()).filter(Boolean);
+    for (const a of adr) {
+      if (offlineBekannt()) return;
+      try { if (window.caches && await caches.match(a)) continue; } catch (e) { /* dann laden */ }
+      try { const r = await fetch(a, { credentials: 'same-origin' }); if (r.ok) await r.arrayBuffer(); } catch (e) { return; } // nächster Start versucht es erneut
+    }
+  }
+  function vorladenPlanen() {
+    if (!window.BT_SHIM || !('serviceWorker' in navigator)) return;
+    const t0 = Date.now();
+    const pruef = () => {
+      const S = window.BT_SHIM.state;
+      if ((S && S.zuletztOk) || Date.now() - t0 > 60000) (window.requestIdleCallback || (f => setTimeout(f, 50)))(() => datenVorladen(), { timeout: 5000 });
+      else setTimeout(pruef, 1000);
+    };
+    setTimeout(pruef, 2000);
+  }
   // Vergleich ohne Groß/klein, Akzente, doppelte Leerzeichen und unsichtbare Zeichen (Nullbreite, Richtungssteuerung)
   const ortNorm = s => String(s == null ? '' : s).replace(/[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').normalize('NFD').replace(/\p{M}/gu, '').replace(/ß/g, 'ss').toLowerCase().replace(/\s+/g, ' ').trim();
   // bisheriger Text + Ort → { text, doppelt }; Trennzeichen „ - “ (beim Vergleich gelten auch – — und Zeilenumbruch als Trenner)
@@ -4680,7 +4761,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   }
   // Ort beim Tag iso (Standard: heute, Gerätezeit) eintragen; liefert { ok, doppelt, msg, y, sheet, row }.
   // Der 21.–31.12. gehört zum Folgejahr (findDay). Eigene Formel in der Zelle → nichts ändern.
-  function checkinEintragen(ort, iso) {
+  function checkinEintragen(ort, iso, opt) {
     iso = iso || isoLocal(new Date());
     ort = String(ort == null ? '' : ort).replace(/\s+/g, ' ').trim();
     if (!ort) return { ok: false, msg: 'Kein Ortsname.' };
@@ -4704,10 +4785,81 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (mark) save();
       return Object.assign({ ok: false, doppelt: true, msg: `📍 ${ort} steht schon als letzter Ort (${lbl}).` }, wo);
     }
+    // ohne frischen Abgleich (oder schon vorgemerkt): vormerken, nicht die alte Zelle senden (Fund der Prüfung v2.55)
+    const did = ckDocId(t.y, t.sheet);
+    if (window.BT_SHIM && cloud) {
+      let a = ckOffenListe(); const g = ckGruppen(did).find(x => x.ref === ref), gehalten = !!g && ckZellText(ov) === g.text;
+      if (g && !gehalten) a = a.filter(e => !(e.id === did && e.ref === ref)); // inzwischen von Hand geändert: diese Eingabe gilt, alte Vormerkung entfällt
+      if ((opt && opt.vormerken) || gehalten) a.push({ id: did, ref, ort, at: new Date().toISOString(), text: n.text });
+      ckOffenSchreiben(a);
+    }
     if (t.y === state.current && wb) setCell(t.sheet, ref, { v: n.text }); // wie eine eigene Eingabe
     else { ys.months = ys.months || {}; (ys.months[t.sheet] || (ys.months[t.sheet] = {}))[ref] = { v: n.text }; wbCache.clear(); save(); }
     suchIdx = null;
-    return Object.assign({ ok: true, msg: `📍 ${ort} eingetragen (${lbl}) · Ort: © OpenStreetMap`, text: n.text }, wo);
+    return Object.assign({ ok: true, msg: `📍 ${ort} eingetragen (${lbl}) · ${CK_QUELLE}`, text: n.text }, wo);
+  }
+  // ---- Check-in ohne frischen Abgleich (Fund der Prüfung v2.55) ----
+  // Ohne Netz kannte das Gerät den aktuellen Server-Wert der Zelle nicht; die Warteschlange schickte später die ganze Zelle
+  // („<alter Stand> - Ort“) und überschrieb so die Eingabe eines anderen Geräts. Deshalb: Check-in je Gerät vormerken
+  // (localStorage bt-ck-offen = [{ id, ref, ort, at, text }]), die Zelle nur hier zeigen/drucken, aber nicht senden, solange sie
+  // genau den Check-in-Text enthält (ckHalten). Kommt ein neuer Server-Stand, wird sie aus diesem + den vorgemerkten Orten neu
+  // gebildet (ckAnwenden, gleiche Regel checkinText). Nach dem ersten frischen Abgleich mit Netz wird sie freigegeben und gesendet
+  // (ckFreigeben). Ändert der Nutzer die Zelle von Hand, gilt seine Eingabe (wie jede andere Eingabe), die Vormerkung entfällt.
+  const CK_OFFEN = 'bt-ck-offen';
+  function ckOffenListe() {
+    try { const a = JSON.parse(lsGet(CK_OFFEN) || '[]'); return Array.isArray(a) ? a.filter(e => e && typeof e.id === 'string' && /^C\d+$/.test(e.ref) && e.ort) : []; } catch (e) { return []; }
+  }
+  function ckOffenSchreiben(a) { if (a.length) lsSet(CK_OFFEN, JSON.stringify(a)); else try { localStorage.removeItem(CK_OFFEN); } catch (e) { /* egal */ } }
+  const ckZellText = c => { if (!c || c.v === null || c.v === undefined) return ''; return typeof c.v === 'number' ? String(parseFloat(c.v.toPrecision(12))).replace('.', ',') : String(c.v); };
+  function ckGruppen(id) { // je Zelle: Orte in Reihenfolge und zuletzt geschriebener Text
+    const g = new Map();
+    for (const e of ckOffenListe()) { if (id && e.id !== id) continue; const k = e.id + '|' + e.ref; const x = g.get(k) || { id: e.id, ref: e.ref, orte: [], text: '' }; x.orte.push(e.ort); x.text = String(e.text || ''); g.set(k, x); }
+    return [...g.values()];
+  }
+  const ckBasis = id => { try { return cloud && cloud.synced[id] !== undefined ? (JSON.parse(cloud.synced[id]).ov || {}) : {}; } catch (e) { return {}; } };
+  function ckHalten(id, body) {
+    if (!body || !body.ov || !window.BT_SHIM) return body;
+    const gr = ckGruppen(id); if (!gr.length) return body;
+    const base = ckBasis(id); let ov = null;
+    for (const x of gr) {
+      const c = body.ov[x.ref];
+      if (!c || c.f || ckZellText(c) !== x.text) continue; // von Hand geändert: normal senden
+      ov = ov || Object.assign({}, body.ov);
+      if (base[x.ref] === undefined) delete ov[x.ref]; else ov[x.ref] = JSON.parse(JSON.stringify(base[x.ref]));
+    }
+    return ov ? Object.assign({}, body, { ov }) : body;
+  }
+  const ckDocId = (y, sheet) => `y${y}-m${pad2(MONTHS.indexOf(sheet) + 1)}`;
+  function ckAnwenden(first) { // liefert die geänderten Jahre
+    const liste = ckOffenListe(); if (!liste.length || !window.BT_SHIM) return [];
+    const jahre = new Set(); let neu = liste.slice(), weg = false;
+    for (const x of ckGruppen()) {
+      const p = parseId(x.id), ys = p && p.kind === 'm' && state.years[p.y];
+      if (!ys) { if (cloud && cloud.ready && !first) { neu = neu.filter(e => !(e.id === x.id && e.ref === x.ref)); weg = true; } continue; }
+      const ms = ys.months = ys.months || {}, ov = ms[p.month] = ms[p.month] || {}, lc = ov[x.ref];
+      const sv = ckBasis(x.id)[x.ref];
+      if (sv && sv.f) { neu = neu.filter(e => !(e.id === x.id && e.ref === x.ref)); weg = true; continue; } // dort jetzt eine Formel: nichts ändern
+      const lt = ckZellText(lc);
+      if (!first && lt !== x.text) { neu = neu.filter(e => !(e.id === x.id && e.ref === x.ref)); weg = true; continue; } // von Hand geändert
+      let t = ckZellText(sv); for (const o of x.orte) t = checkinText(t, o).text;
+      const letzte = neu.filter(e => e.id === x.id && e.ref === x.ref).pop(); if (letzte) letzte.text = t; weg = true;
+      if (lt !== t) { ov[x.ref] = { v: t }; jahre.add(p.y); }
+    }
+    if (weg) ckOffenSchreiben(neu);
+    if (jahre.size) { wbCache.clear(); suchIdx = null; }
+    return [...jahre];
+  }
+  let ckFreiLaeuft = false;
+  async function ckFreigeben() {
+    if (ckFreiLaeuft || !ckOffenListe().length || offlineBekannt() || !cloud || !cloud.ready || cloud.readonly) return false;
+    ckFreiLaeuft = true;
+    try {
+      if (!(await ckAbgleich(8000))) return false; // erst nach einem frischen Abgleich (applyRemote hat die Zellen neu gebildet)
+      if (offlineBekannt()) return false;
+      ckOffenSchreiben([]); persist(); // jetzt normal senden: Server-Wert + Orte
+      try { window.BT_SHIM.syncNow().catch(() => {}); } catch (e) { /* später */ }
+      return true;
+    } finally { ckFreiLaeuft = false; }
   }
   // Meldung, wenn der Standort nicht bestimmt werden kann
   function geoFehler(e) {
@@ -4724,47 +4876,282 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   // (syncNow kehrt sofort zurück, wenn schon einer läuft; der laufende hat evtl. vor dem Klick abgefragt)
   async function ckAbgleich(ms) {
     const sh = window.BT_SHIM; if (!sh || typeof sh.syncNow !== 'function' || !sh.state) return false;
+    if (offlineBekannt()) return false; // ohne Netz nicht warten (ab v2.55): eingetragen wird lokal, die Warteschlange lädt später hoch
     const t0 = Date.now(), ende = t0 + (ms || 5000), schlaf = w => new Promise(f => setTimeout(f, w));
+    // Funkloch (navigator.onLine bleibt true): syncNow wartet bis zu 20 s (Abruf) bzw. 60 s (Senden) – nie länger als die Frist warten
+    const hoechstens = p => Promise.race([Promise.resolve(p).catch(() => {}), schlaf(Math.max(0, ende - Date.now()))]);
     try {
-      await sh.syncNow();
+      await hoechstens(sh.syncNow());
       if ((sh.state.zuletztOk || 0) >= t0) return true;
       while (Date.now() < ende && (sh.state.zuletztOk || 0) < t0) await schlaf(100); // lief schon: abwarten …
       if ((sh.state.zuletztOk || 0) < t0) return false;
-      const t1 = Date.now(); await sh.syncNow(); // … und einmal selbst
+      const t1 = Date.now(); await hoechstens(sh.syncNow()); // … und einmal selbst
       while (Date.now() < ende && (sh.state.zuletztOk || 0) < t1) await schlaf(100);
       return (sh.state.zuletztOk || 0) >= t1;
     } catch (e) { return false; }
   }
+  // Standort: genau (GPS) bis 20 s; ohne Netz braucht GPS oft länger → bei Zeitüberschreitung ein zweiter, ungenauerer Versuch (10 s)
+  function ckStandort() {
+    const geo = o => new Promise((ja, nein) => navigator.geolocation.getCurrentPosition(ja, nein, o));
+    return geo({ enableHighAccuracy: true, timeout: 20000, maximumAge: ckSt.maxAlter })
+      .catch(e => { if (!e || e.code !== 3) throw e; return geo({ enableHighAccuracy: false, timeout: 10000, maximumAge: ckSt.maxAlter }); });
+  }
+  const ckKm = km => String(Math.round(km * 10) / 10).replace('.', ',');
   async function checkin() {
     if (ckSt.laeuft || !ortOk()) return 'laeuft'; // doppelter Klick tut nichts
     if ($('#scan.open') || !$('#modal').classList.contains('hidden') || !$('#dlg').classList.contains('hidden')) return 'offen';
     if (!navigator.geolocation || window.isSecureContext === false) { toast('📍 Standort ist auf diesem Gerät bzw. ohne sichere Verbindung (https) nicht verfügbar.', true, 6000); return 'geo'; }
     if (!Object.keys(state.years).length) { toast('📍 Bitte zuerst ein Abrechnungsjahr anlegen.', true); return 'jahr'; }
-    // vor Standort und Ortsdienst prüfen, ob heute überhaupt gespeichert werden kann (keine Wartezeit, keine Positionsübermittlung ohne Nutzen)
+    // vor dem Standort prüfen, ob heute überhaupt gespeichert werden kann (keine Wartezeit ohne Nutzen)
     if (cloud && (!cloud.ready || cloud.readonly)) { toast('📍 ' + CK_SPEICHER, true, 6000); return 'speicher'; }
     const iso = isoLocal(new Date()); // Tag des Klicks (nicht der Antwort – Mitternacht, Folgejahr ab 21.12.)
     const tag0 = findDay(iso); if (tag0.err) { toast('📍 ' + tag0.err + ' Bitte zuerst das Jahr anlegen.', true, 6000); return 'jahr'; }
     ckSt.laeuft = true; ckKnopf(true);
     try {
+      // Ortsliste und Standort gleichzeitig (GPS dauert ohnehin); fehlt die Liste, nicht erst auf den Standort warten
+      const lp = ortsliste(); lp.catch(() => {});
       let pos;
-      try { pos = await new Promise((ja, nein) => navigator.geolocation.getCurrentPosition(ja, nein, { enableHighAccuracy: true, timeout: 15000, maximumAge: ckSt.maxAlter })); }
-      catch (e) { toast('📍 ' + geoFehler(e), true, e && e.code === 1 ? 8000 : 5000); return 'geo'; }
-      let r;
-      try { r = await window.BT_SHIM.ort(pos.coords.latitude, pos.coords.longitude); }
-      catch (e) { r = { ok: false, msg: e && e.code === 'offline' ? 'Keine Verbindung zum Server – der Ort kann gerade nicht ermittelt werden.' : e && e.code === 'unauthenticated' ? 'Bitte neu anmelden.' : (e && e.message) || 'Ort nicht ermittelt.' }; }
-      if (!r || !r.ok || !r.ort) { toast('📍 ' + ((r && r.msg) || 'Ort nicht ermittelt.'), true, 5000); return 'ort'; }
-      await ckAbgleich(); // frischer Stand: sonst überschreibt der Check-in eine Eingabe/einen Check-in eines anderen Geräts
-      const e = checkinEintragen(r.ort, iso);
+      try { pos = await Promise.race([ckStandort(), lp.then(() => new Promise(() => {}))]); }
+      catch (e) {
+        if (e && (e.code === 'liste' || e.code === 'kaputt')) { toast('📍 ' + ckListeText(e), true, 8000); return 'liste'; }
+        toast('📍 ' + geoFehler(e), true, e && e.code === 1 ? 8000 : 5000); return 'geo';
+      }
+      try { await lp; } catch (e) { toast('📍 ' + ckListeText(e), true, 8000); return 'liste'; }
+      const c = pos.coords, hit = window.RKOrte.naechster(c.latitude, c.longitude, { maxKm: 30, fernKm: CK_FERN_KM });
+      if (!hit) { toast('📍 Hier liegt kein Ort der Ortsliste in der Nähe (Deutschland mit Grenzgebiet) – bitte von Hand eintragen.', true, 7000); return 'ort'; }
+      if (hit.fern) {
+        // weit weg vom nächsten Ort (Wald, See, Ausland): nachfragen statt still einen falschen Ort eintragen
+        ckKnopf(false);
+        const ja = await askConfirm(`📍 Kein Ort in der Nähe. Nächster Ort der Ortsliste: „${hit.name}“, ${ckKm(hit.km)} km entfernt. Trotzdem eintragen?`, 'Eintragen');
+        ckKnopf(true);
+        if (!ja) return 'fern';
+      }
+      // frischer Stand: sonst überschreibt der Check-in eine Eingabe/einen Check-in eines anderen Geräts; ohne frischen Abgleich (ohne Netz:
+      // sofort) wird vorgemerkt und erst nach dem nächsten Abgleich mit Netz aus dem Server-Wert neu gebildet (Fund der Prüfung v2.55)
+      const frisch = await ckAbgleich();
+      const e = checkinEintragen(hit.name, iso, { vormerken: !frisch });
       if (e.ok) {
         persist(); try { window.BT_SHIM.syncNow().catch(() => {}); } catch (x) { /* später */ } // sofort senden, nicht erst nach 0,7 + 0,6 s
         if ($('#scan.open')) renderSide();
         else { refreshMonth(); renderSide(); requestAnimationFrame(() => mzHoehe($$('#tabbody textarea.mz'))); }
       }
-      toast(e.msg, !e.ok && !e.doppelt, e.ok || e.doppelt ? 3600 : 6000);
+      const ungenau = e.ok && c.accuracy > 1500 ? ` · Standort ungenau (± ${ckKm(c.accuracy / 1000)} km)` : '';
+      toast(e.msg + ungenau, !e.ok && !e.doppelt, e.ok || e.doppelt ? 4000 : 6000);
       // zum heutigen Tag springen und aufleuchten, wenn sein Monat gerade offen ist
       if ((e.ok || e.doppelt) && e.y === state.current && state.ui.view !== 'info' && state.ui.month === e.sheet && (state.ui.tab === 'reise' || state.ui.tab === 'kfz')) scrollToday(true);
       return e.ok ? 'ok' : e.doppelt ? 'doppelt' : 'fehler';
     } finally { ckSt.laeuft = false; ckKnopf(false); }
+  }
+  // Ortsliste fehlt im Gerät (erster Start ohne Netz) bzw. konnte nicht geladen werden
+  // Stammdaten: Stand der Ortsliste auf diesem Gerät (und Namensnennung GeoNames, CC BY 4.0)
+  function orteKarte(el) {
+    const st = $('#orteStand', el), zeig = (t, ok) => { if (st.isConnected) { st.textContent = t; st.style.color = ok ? 'var(--ok)' : ok === false ? 'var(--warn)' : ''; } };
+    const info = () => { const i = window.RKOrte.info; return `✓ Geladen: ${i.n.toLocaleString('de-DE')} Orte${/Stand (\S+)/.test(i.quelle) ? ' · Datenstand ' + isoDe(i.quelle.match(/Stand (\d{4}-\d{2}-\d{2})/)[1]) : ''} – Check-in geht auch ohne Netz.`; };
+    (async () => {
+      if (window.RKOrte.bereit()) return zeig(info(), true);
+      let da = false; try { da = !!(window.caches && await caches.match(orteAdr())); } catch (e) { da = false; }
+      zeig(da ? '✓ Auf diesem Gerät gespeichert – Check-in geht auch ohne Netz.' : '✗ Noch nicht auf diesem Gerät gespeichert – wird mit Internet automatisch geladen (oder „Ortsliste prüfen“).', da ? true : false);
+    })();
+    $('#orteLaden', el).onclick = async () => {
+      const b = $('#orteLaden', el); b.disabled = true; zeig('Ortsliste wird geladen …');
+      try { await ortsliste(); zeig(info(), true); } catch (e) { zeig('✗ ' + ckListeText(e), false); }
+      finally { if (b.isConnected) b.disabled = false; }
+    };
+  }
+  const ckListeText = e => e && e.code === 'liste' ? ckListeFehlt() : offlineBekannt()
+    ? 'Die Ortsliste auf diesem Gerät war beschädigt und wurde entfernt. Bitte die App einmal mit Internet öffnen – dann wird sie neu geladen.'
+    : 'Die Ortsliste war beschädigt und wurde entfernt – bitte erneut versuchen (sie wird neu geladen).';
+  const ckListeFehlt = () => offlineBekannt() ? 'Die Ortsliste ist auf diesem Gerät noch nicht gespeichert. Bitte die App einmal mit Internet öffnen (ca. 1 Minute) – danach geht der Check-in auch ohne Netz.'
+    : 'Die Ortsliste konnte nicht geladen werden – bitte erneut versuchen.';
+  // ---- Belege später lesen (ab v2.55, Wunsch des Nutzers: „Die App soll voll offline funktionieren“, gewählt: „Alles, was technisch geht“) ----
+  // Ohne Netz (oder bei Netzfehler) gescannte, nicht gelesene Belege werden beim Speichern vorgemerkt (r.lesen, optionales Feld) und automatisch
+  // gelesen, sobald wieder Netz da ist – gleiches Lesen wie im Scanner (samplePrompt, schnelles Modell, Bild aus dem Gerät).
+  // Übernommen wird nur in leere Felder: Belegtext (Suche), Händler und Betrag (nur wenn am Beleg leer UND die Betragszelle leer ist, im
+  // geöffneten Jahr). Weicht ein gelesener Wert von der Eingabe ab (Datum, Betrag) → „⚠ bitte prüfen“ am Beleg, nichts überschrieben.
+  // r.lesen = { st: 'offen' | 'laeuft' | 'pruefen', dev, at, seit?, n? (Fehlversuche), msg? }. Gelesen wird nur auf dem Gerät, das den Beleg
+  // gescannt hat (dort liegt das Bild sicher, kein doppeltes Lesen über Geräte hinweg); erst nach 24 h darf ein anderes Gerät übernehmen
+  // (vorher „laeuft“ setzen und abgleichen). Abbrechbar an der Belegkarte („Nicht lesen“).
+  const NL_FREMD_MS = 24 * 3600e3, NL_HAENGT_MS = 5 * 60e3, NL_MAX = 3, NL_WART_MS = 4000;
+  const GERAET = (() => { let g = lsGet('bt-geraet'); if (!g || !/^[a-z0-9]{6,24}$/.test(g)) { g = (Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 14); lsSet('bt-geraet', g); } return g; })();
+  const nlSt = { laeuft: false, ctl: null };
+  function nlOk() { return !!window.BT_SHIM; } // nur eigene App (claude.ai-Artefakt: ohne Netz startet es gar nicht)
+  const nlL = r => (r && r.lesen && typeof r.lesen === 'object' ? r.lesen : null);
+  const nlZeit = x => Date.parse(x || '') || 0;
+  function nlFaellig(r) {
+    const l = nlL(r); if (!l || r.noimg || (l.st !== 'offen' && l.st !== 'laeuft')) return false;
+    if (l.st === 'laeuft' && Date.now() - nlZeit(l.seit || l.at) < NL_HAENGT_MS) return false; // liest gerade (hier oder anderswo)
+    return l.dev === GERAET || Date.now() - nlZeit(l.at) > NL_FREMD_MS;
+  }
+  // nur das Feld „lesen“ ändern (null = entfernen) – alle anderen Angaben des Belegs bleiben
+  function nlSetzen(y, rid, lesen) {
+    const rs = receiptsOf(y), r = rs[rid]; if (!r) return null;
+    const n = Object.assign({}, r);
+    if (lesen) { n.lesen = Object.assign({}, lesen); for (const k of Object.keys(n.lesen)) if (n.lesen[k] === undefined) delete n.lesen[k]; } else delete n.lesen;
+    rs[rid] = n; save(); return n;
+  }
+  function nlNeu() { // Belegliste neu zeichnen, wenn sie offen ist (nicht beim Tippen)
+    if (state.ui.view !== 'month' || state.ui.tab !== 'belege' || $('#scan.open')) return;
+    const a = document.activeElement; if (a && a.closest && a.closest('#tabbody') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    try { renderReceipts(); } catch (e) { /* Monat nicht offen */ }
+  }
+  const nlFehler = (msg, code) => Object.assign(new Error(msg), { code });
+  function nlCanvas(u) {
+    return new Promise((ja, nein) => { const im = new Image(); im.onload = () => { const c = window.RKScan.mkCanvas(im.naturalWidth, im.naturalHeight); c.getContext('2d').drawImage(im, 0, 0); ja(c); }; im.onerror = () => nein(nlFehler('Bild defekt', 'bild')); im.src = u; });
+  }
+  // wie readReceipt: alle Seiten (bis maxCount), ein langer Kassenbon zusätzlich in zwei Hälften
+  async function nlLesen(sample, lim, y, r, signal) {
+    const S = window.RKScan, max = Math.max(1, Math.floor(+lim.images.maxCount) || 1), n = bildZahl(r);
+    const cvs = [];
+    for (const id of bildIds(r, r.id).slice(0, Math.min(n, max))) {
+      const u = await getImage(id);
+      if (!u) { if (!cvs.length) throw nlFehler('Bild nicht auf diesem Gerät', offlineBekannt() ? 'offline' : 'bild'); break; }
+      cvs.push(await nlCanvas(u));
+    }
+    const imgs = []; let art = 'eins';
+    if (cvs.length > 1) { art = 'seiten'; for (const c of cvs) imgs.push(await S.canvasBlob(scaleFor(c, 1600), 0.85)); }
+    else {
+      const c0 = cvs[0]; imgs.push(await S.canvasBlob(scaleFor(c0, 1600), 0.85));
+      if (c0.height / c0.width > 2.2 && max >= 3) {
+        const h2 = Math.round(c0.height * 0.54);
+        for (const y0 of [0, c0.height - h2]) { const c = S.mkCanvas(c0.width, h2); c.getContext('2d').drawImage(c0, 0, y0, c0.width, h2, 0, 0, c0.width, h2); imgs.push(await S.canvasBlob(c, 0.85)); }
+        art = 'haelften';
+      }
+    }
+    if (signal.aborted) throw nlFehler('abgebrochen', 'aborted');
+    return sample.json(samplePrompt(art, imgs.length, n, '', y), { images: imgs, modelTier: 'quick', signal });
+  }
+  // Betrag in die leere Betragszelle des Belegs buchen (wie „Bearbeiten“ eines Belegs ohne Betrag); sonst Hinweis
+  function nlBetrag(y, r, amt) {
+    const c = CAT[r.cat] || CAT.sonst, ap = r.ap;
+    const selbst = `Betrag laut Beleg ${euro(amt)} – bitte über „Bearbeiten“ eintragen`;
+    if (y !== state.current || !wb || !ap || !ap.ref || unlinked(r) || !r.sheet || !wb.sheets[r.sheet]) return { msg: selbst };
+    const oc = ovs(r.sheet)[ap.ref];
+    if ((oc && oc.f) || (!oc && isFormulaCell(r.sheet, ap.ref))) return { msg: selbst }; // Formel: nicht anfassen
+    const cur = val(r.sheet, ap.ref);
+    if (cur !== null && cur !== undefined && cur !== '' && !(typeof cur === 'number' && Math.abs(cur) < 0.005)) return { msg: `Betrag laut Beleg ${euro(amt)} – in „${c.label}“ steht schon ${typeof cur === 'number' ? euro(cur) : 'ein Eintrag'}, bitte prüfen` };
+    setCell(r.sheet, ap.ref, { v: amt });
+    return { ok: true, ap: Object.assign({}, ap, { mode: ap.mode || 'add', add: amt, prev: typeof cur === 'number' ? cur : null }) };
+  }
+  function nlUebernehmen(y, rid, res) {
+    const r = receiptsOf(y)[rid]; if (!r) return;
+    const at = (nlL(r) && nlL(r).at) || new Date().toISOString();
+    if (!res || typeof res !== 'object') { nlSetzen(y, rid, { st: 'pruefen', dev: GERAET, at, msg: 'Beleg konnte nicht gelesen werden – bitte Werte selbst prüfen.' }); nlNeu(); return; }
+    const w = leseWerte(res), fertig = [], pruef = [];
+    let neu = Object.assign({}, r);
+    if (w.text && !(typeof r.txt === 'string' && r.txt.trim())) neu.txt = w.text;
+    if (w.ven && !String(r.vendor || '').trim()) { neu.vendor = w.ven; fertig.push(w.ven); }
+    if (w.amt !== null) {
+      if (!r.amt) {
+        const b = nlBetrag(y, r, w.amt);
+        if (b.ok) { neu.amt = w.amt; neu.ap = b.ap; fertig.push(euro(w.amt)); } else pruef.push(b.msg);
+      } else if (Math.abs(round2(r.amt) - w.amt) > 0.02) pruef.push(`Betrag laut Beleg ${euro(w.amt)}, eingetragen ${euro(r.amt)}`);
+    }
+    if (w.iso && r.date && w.iso !== r.date) pruef.push(`Datum laut Beleg ${isoDe(w.iso)}, eingetragen ${isoDe(r.date)}`);
+    if (!neu.txt) delete neu.txt;
+    if (pruef.length) neu.lesen = { st: 'pruefen', dev: GERAET, at, msg: pruef.join('; ').slice(0, 300) }; else delete neu.lesen;
+    receiptsOf(y)[rid] = neu; save(); persist();
+    if (y === state.current) { try { refreshMonth(); renderSide(); } catch (e) { /* egal */ } }
+    nlNeu();
+    toast(`📖 Beleg Nr. ${r.nr} gelesen${fertig.length ? ' – ergänzt: ' + fertig.join(' · ') : ''}${pruef.length ? ' – bitte prüfen: ' + pruef.join('; ') : ''}.`, pruef.length > 0, pruef.length ? 8000 : 4500);
+  }
+  async function nlLauf() {
+    if (nlSt.laeuft || !nlOk() || offlineBekannt() || !cloud || !cloud.ready || cloud.readonly) return 'nein';
+    const liste = [];
+    for (const y of Object.keys(state.years)) for (const r of Object.values(receiptsOf(y))) if (r && r.id && nlFaellig(r)) liste.push({ y, rid: r.id });
+    if (!liste.length) return 'leer';
+    nlSt.laeuft = true;
+    try {
+      let sample = null, lim = null;
+      // Fund der Prüfung v2.55: jeder Fehler (auch HTTP 5xx beim Aufwachen/Deploy/Neustart) → später erneut, nichts aufheben;
+      // aufgehoben wird nur, wenn der Server ausdrücklich „kein Lesen“ meldet ({ images: null }, kein API-Schlüssel)
+      try { sample = await window.claude.use('sample'); lim = await sample.limits(); }
+      catch (e) { return !e || e.code === 'offline' || e.code === 'unauthenticated' ? 'offline' : 'spaeter'; }
+      if (!sample || !lim || typeof lim !== 'object' || !('images' in lim)) return 'spaeter';
+      if (!lim.images) { // Lesen auf dem Server nicht eingerichtet (kein API-Schlüssel): Vormerkungen aufheben
+        for (const { y, rid } of liste) nlSetzen(y, rid, null);
+        toast('Belege können hier nicht automatisch gelesen werden – Vormerkung aufgehoben. Bitte Betrag und Datum selbst prüfen.', true, 7000);
+        nlNeu(); return 'aus';
+      }
+      for (const { y, rid } of liste) {
+        if (offlineBekannt()) break;
+        if (scan && scan.edit && scan.edit.y === y && scan.edit.id === rid) continue; // gerade im Editor offen: später
+        const r0 = receiptsOf(y)[rid]; if (!r0 || !nlFaellig(r0)) continue;
+        // „liest gerade“ vermerken und abgleichen – so liest kein zweites Gerät denselben Beleg
+        nlSetzen(y, rid, Object.assign({}, nlL(r0), { st: 'laeuft', dev: GERAET, seit: new Date().toISOString() }));
+        persist(); nlNeu(); await ckAbgleich(5000);
+        const r = receiptsOf(y)[rid], l = nlL(r);
+        if (!l || l.st !== 'laeuft' || l.dev !== GERAET) { nlNeu(); continue; } // inzwischen gelöscht, abgebrochen oder anderes Gerät
+        const ctl = new AbortController(); nlSt.ctl = { ctl, y, rid };
+        let res = null, fehler = null;
+        try { res = await nlLesen(sample, lim, y, r, ctl.signal); } catch (e) { fehler = e || nlFehler('Fehler', 'error'); }
+        finally { nlSt.ctl = null; }
+        const l2 = nlL(receiptsOf(y)[rid]);
+        if (!l2 || l2.dev !== GERAET || l2.st !== 'laeuft' || ctl.signal.aborted) { nlNeu(); continue; } // abgebrochen oder gelöscht
+        if (scan && scan.edit && scan.edit.y === y && scan.edit.id === rid) { nlSetzen(y, rid, Object.assign({}, l2, { st: 'offen', seit: undefined })); continue; } // währenddessen im Editor geöffnet
+        if (fehler) {
+          const c = fehler.code;
+          if (c === 'offline' || c === 'unauthenticated') { nlSetzen(y, rid, Object.assign({}, l2, { st: 'offen', seit: undefined })); nlNeu(); break; }
+          const n = (l2.n || 0) + 1;
+          if (n >= NL_MAX || c === 'bild') nlSetzen(y, rid, { st: 'pruefen', dev: GERAET, at: l2.at, fehler: 1, msg: c === 'bild' ? 'Bild nicht auf diesem Gerät – bitte Werte selbst prüfen.' : 'Automatisches Lesen gescheitert – bitte Werte selbst prüfen.' });
+          else nlSetzen(y, rid, Object.assign({}, l2, { st: 'offen', n, seit: undefined }));
+          nlNeu(); continue;
+        }
+        nlUebernehmen(y, rid, res);
+      }
+      return 'ok';
+    } finally { nlSt.laeuft = false; }
+  }
+  // Knöpfe an der Belegkarte
+  function nlAbbrechen(y, rid) {
+    if (nlSt.ctl && nlSt.ctl.y === y && nlSt.ctl.rid === rid) try { nlSt.ctl.ctl.abort(); } catch (e) { /* egal */ }
+    nlSetzen(y, rid, null); nlNeu(); toast('Automatisches Lesen aufgehoben – bitte Werte selbst prüfen.');
+  }
+  function nlErneut(y, rid) { const r = receiptsOf(y)[rid]; if (!r) return; nlSetzen(y, rid, { st: 'offen', dev: GERAET, at: new Date().toISOString() }); nlNeu(); if (!offlineBekannt()) setTimeout(nlLauf, 300); }
+  function nlHtml(r) {
+    const l = nlL(r); if (!l || !nlOk()) return '';
+    if (l.st === 'pruefen') return `<div class="rlesen warn">⚠ <b>Bitte prüfen:</b> ${esc(l.msg || '')} <button class="link" data-nl-ok>OK</button>${l.fehler && !r.noimg ? '<button class="link" data-nl-neu>Erneut lesen</button>' : ''}</div>`;
+    if (l.st !== 'offen' && l.st !== 'laeuft') return '';
+    const jetzt = l.st === 'laeuft' && Date.now() - nlZeit(l.seit || l.at) < NL_HAENGT_MS;
+    return `<div class="rlesen">${jetzt ? '<span class="spin sm"></span> 📖 wird gelesen …' : '📖 wird gelesen, sobald online'}${l.dev !== GERAET && !jetzt ? ' <span class="muted">(auf dem Gerät, das ihn gescannt hat)</span>' : ''} <button class="link" data-nl-weg>${jetzt ? 'Abbrechen' : 'Nicht lesen'}</button></div>`;
+  }
+  function nlKnoepfe(el, y, rid) {
+    const ok = $('[data-nl-ok]', el); if (ok) ok.onclick = () => { nlSetzen(y, rid, null); nlNeu(); };
+    const neu = $('[data-nl-neu]', el); if (neu) neu.onclick = () => nlErneut(y, rid);
+    const weg = $('[data-nl-weg]', el); if (weg) weg.onclick = () => nlAbbrechen(y, rid);
+  }
+
+  // ---- km-Stand vormerken (ab v2.55): ohne Netz merkt der Knopf „⟳ km-Stand“ die Abfrage bis Mitternacht vor und holt sie automatisch,
+  // sobald wieder Netz da ist (gleicher Weg wie der Knopf; der Stand gilt ohnehin als vorläufiges Tacho Ende). Am Folgetag verfällt sie
+  // (der Server holt den Morgenstand selbst). Je Gerät (localStorage bt-km-vorgemerkt = Tag).
+  const KM_VOR = 'bt-km-vorgemerkt';
+  function kmVor() {
+    const v = lsGet(KM_VOR); if (!v) return '';
+    if (v !== isoLocal(new Date())) { try { localStorage.removeItem(KM_VOR); } catch (e) { /* egal */ } return ''; }
+    return v;
+  }
+  function kmVorWeg() { try { localStorage.removeItem(KM_VOR); } catch (e) { /* egal */ } kmKnopfText(); }
+  function kmKnopfText() {
+    const b = $('#btnKm'); if (!b || b.classList.contains('busy')) return;
+    const v = !!kmVor(); b.textContent = v ? '⏳ km-Stand vorgemerkt' : '⟳ km-Stand'; b.classList.toggle('kmvor', v);
+  }
+  function kmVormerken() {
+    lsSet(KM_VOR, isoLocal(new Date())); kmKnopfText();
+    toast('⏳ Ohne Netz – der km-Stand wird heute automatisch geholt, sobald wieder Netz da ist.', false, 5000);
+  }
+  // alle 30 s und beim Wiederkehren des Netzes: Vorgemerktes nachholen (km-Stand, Belege lesen)
+  function netzWacht() {
+    if (!window.BT_SHIM) return;
+    let nach = null;
+    const lauf = () => {
+      clearTimeout(nach); nach = null;
+      if (offlineBekannt()) return;
+      if (kmVor() && !kmLaeuft && kmKnopf()) kmHolen($('#btnKm'), true);
+      ckFreigeben().catch(e => console.warn('Check-in:', e && e.message));
+      nlLauf().catch(e => console.warn('Belege lesen:', e && e.message));
+    };
+    setInterval(lauf, 30000);
+    addEventListener('online', () => { clearTimeout(nach); nach = setTimeout(lauf, 3000); });
+    setTimeout(lauf, 8000);
   }
   function nextNr(y, sheet, w) {
     let mx = 0;
@@ -5969,6 +6356,18 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     el.innerHTML = r.msg;
     const st = $('[data-stop]', el); if (st) st.onclick = () => { if (scan && !scan.saving && scan.ctl) scan.ctl.abort(); };
     const ag = $('[data-again]', el); if (ag) ag.onclick = () => { if (scan && !scan.saving && !scan.fertig) readReceipt('default'); };
+    const na = $('[data-nl-aus]', el); if (na) na.onclick = () => { if (scan && !scan.saving && !scan.fertig) { scan.spaeter = false; scan.nlAus = true; nlStatus(); } };
+    const nn = $('[data-nl-an]', el); if (nn) nn.onclick = () => { if (scan && !scan.saving && !scan.fertig) { scan.spaeter = true; scan.nlAus = false; nlStatus(); } };
+  }
+  // ohne Netz im Scanner (ab v2.55): zum späteren automatischen Lesen vormerken (abwählbar)
+  function nlVormerken(my) {
+    if (my !== scan || !scan || scan.saving || scan.fertig || scan.read) return false;
+    scan.spaeter = !scan.nlAus; nlStatus(); return true;
+  }
+  function nlStatus() {
+    if (!scan) return;
+    readStatus(scan.spaeter ? '📶 Ohne Netz: Der Beleg wird automatisch gelesen, sobald wieder Netz da ist – dann werden nur leere Felder ergänzt (Betrag, Händler, Text für die Suche). Jetzt bitte Datum und Kategorie wählen, der Betrag darf leer bleiben. <button class="link" data-nl-aus>Nicht nachlesen</button>'
+      : 'Ohne Netz kein automatisches Lesen – bitte Datum und Betrag eingeben. <button class="link" data-nl-an>Später automatisch lesen</button>', 'info');
   }
   // Belegdaten lesen: im Claude-Artifact/eigener App mit Claude, in der lokalen Datei per Texterkennung (falls online).
   // Ab v2.21: alle Seiten eines mehrseitigen Belegs, Gegenprobe (Summe der Positionen, bezahlter Betrag, Datum) und der ganze Belegtext (für die Suche).
@@ -5986,12 +6385,18 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     };
     if (ARTIFACT) {
       if (sampleOff) { if (pdfLokal()) return; readStatus('Bitte Datum und Betrag eingeben.', 'info'); return; }
+      // eigene App ohne Netz (ab v2.55): nicht warten – PDF-Text im Gerät lesen, sonst zum späteren Lesen vormerken
+      if (nlOk() && offlineBekannt()) { if (pdfLokal()) return; nlVormerken(my); return; }
       let sample = null; try { sample = await window.claude.use('sample'); } catch (e) { sample = null; }
+      my.limWart = true; // Funkloch: limits() kann bis 20 s hängen – Speichern merkt dann trotzdem vor (saveScan)
+      const nlW = nlOk() ? setTimeout(() => { if (my === scan && my.limWart && !my.read) nlVormerken(my); }, NL_WART_MS) : null;
       let lim = null, limFehler = null; try { lim = sample ? await sample.limits() : null; } catch (e) { lim = null; limFehler = e; }
+      finally { clearTimeout(nlW); my.limWart = false; }
       if (my !== scan || scan.saving || scan.fertig) return;
       const AUS = ['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'images_unavailable'];
+      if (sample && limFehler && limFehler.code === 'offline' && nlOk()) { if (pdfLokal()) return; nlVormerken(my); return; }
       if (sample && limFehler && !AUS.includes(limFehler.code)) { readStatus('Lesen gerade nicht möglich (keine Verbindung?) – bitte Werte eingeben oder <button class="link" data-again>erneut versuchen</button>.', 'warn'); return; }
-      if (!sample || !lim || !lim.images) { sampleOff = true; if (pdfLokal()) return; readStatus('Automatisches Lesen ist hier nicht verfügbar – bitte Datum und Betrag eingeben.', 'info'); return; }
+      if (!sample || !lim || !lim.images) { sampleOff = true; scan.spaeter = false; if (pdfLokal()) return; readStatus('Automatisches Lesen ist hier nicht verfügbar – bitte Datum und Betrag eingeben.', 'info'); return; }
       if (my !== scan) return;
       if (scan.ctl) try { scan.ctl.abort(); } catch (e) { /* ignore */ }
       const ctl = new AbortController(); scan.ctl = ctl;
@@ -6020,8 +6425,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
         const c = e && e.code;
         // Nachlesen gescheitert: die Warnung der Gegenprobe bleibt stehen (die schnell gelesenen Werte stehen ja in den Feldern)
         const vor = nachlesen && scan.pruefQ ? scan.pruefQ + '<br>' : '';
-        if (c === 'cancelled' || c === 'aborted' || ctl.signal.aborted) readStatus(vor ? vor + 'Genaueres Lesen abgebrochen.' : 'Lesen abgebrochen – bitte Werte eingeben.', vor ? 'warn' : 'info');
-        else if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared' || c === 'capability_disabled' || c === 'capability_removed' || c === 'images_unavailable') { sampleOff = true; readStatus(vor + 'Automatisches Lesen nicht erlaubt – bitte Datum und Betrag eingeben.', vor ? 'warn' : 'info'); }
+        if (c === 'cancelled' || c === 'aborted' || ctl.signal.aborted) { scan.ctl = null; scan.spaeter = false; readStatus(vor ? vor + 'Genaueres Lesen abgebrochen.' : 'Lesen abgebrochen – bitte Werte eingeben.', vor ? 'warn' : 'info'); } // selbst abgebrochen: beim Speichern nicht vormerken
+        else if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared' || c === 'capability_disabled' || c === 'capability_removed' || c === 'images_unavailable') { sampleOff = true; scan.spaeter = false; readStatus(vor + 'Automatisches Lesen nicht erlaubt – bitte Datum und Betrag eingeben.', vor ? 'warn' : 'info'); }
+        else if (c === 'offline' && nlOk() && !scan.read) { if (!pdfLokal()) nlVormerken(my); } // Netz mitten im Lesen weg (ab v2.55)
         else if (c === 'rate_limited') readStatus(vor + 'Gerade zu viele Anfragen – bitte Werte eingeben oder später <button class="link" data-again>erneut lesen</button>.', 'warn');
         else readStatus(vor + `Beleg konnte nicht ${vor ? 'genauer ' : ''}gelesen werden. <button class="link" data-again>Erneut versuchen</button>`, 'warn');
       } finally { if (my === scan && scan.ctl === ctl) scan.ctl = null; }
@@ -6047,10 +6453,10 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const k = Math.min(1, maxSide / Math.max(cv.width, cv.height)); if (k === 1) return cv;
     const c = window.RKScan.mkCanvas(cv.width * k, cv.height * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, 0, c.width, c.height); return c;
   }
-  function samplePrompt(art, n, gesamt, pdfTxt) {
+  function samplePrompt(art, n, gesamt, pdfTxt, jahr) {
     pdfTxt = pdfTxt ? pdfTxt.replace(/<<<|>>>/g, ' ') : '';
     return (pdfTxt ? `Der Beleg stammt aus einer PDF-Datei. Ihr eingebetteter Text steht am Ende dieser Anweisung – nutze ihn als Hilfe für Schreibweisen und Ziffern.\n` : '') +
-      `Du liest einen fotografierten und bereits zugeschnittenen Beleg (Kassenbon, Quittung oder Rechnung) für eine deutsche Reisekostenabrechnung des Jahres ${state.current}.` +
+      `Du liest einen fotografierten und bereits zugeschnittenen Beleg (Kassenbon, Quittung oder Rechnung) für eine deutsche Reisekostenabrechnung des Jahres ${jahr || state.current}.` +
       (art === 'haelften' ? ` Bild 1 zeigt den ganzen Beleg, Bild 2 die obere und Bild 3 die untere Hälfte desselben Belegs in höherer Auflösung.` : '') +
       (art === 'seiten' ? ` Die ${n} Bilder sind ${n < gesamt ? `die ersten ${n} von ${gesamt}` : 'die'} Seiten desselben Belegs (z. B. einer mehrseitigen Hotelrechnung) in der richtigen Reihenfolge – werte sie zusammen als einen Beleg aus.` : '') +
       `\nAntworte nur mit einem JSON-Objekt dieser Form:\n{"datum":"JJJJ-MM-TT oder null","betrag":Zahl oder null,"haendler":"Name oder null","ort":"Ort/Stadt oder null","kategorie":"verpfl|uebern|sprit|pflege|rep|garage|sonst","papier":"57mm|80mm|A6|A5|A4|sonstig","drehung":${art === 'seiten' ? `[${Array(n).fill(0).join(',')}]` : '0'},"belegnr":Zahl oder null,"positionen_summe":Zahl oder null,"bezahlt":Zahl oder null,"text":"gesamter Belegtext"}\n` +
@@ -6070,17 +6476,22 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   const isoHeute = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   // gelesenen Text säubern: keine Steuerzeichen, je Zeile einfache Leerzeichen, höchstens 2000 Zeichen
   const belegText = t => typeof t !== 'string' ? '' : t.replace(/\r/g, '').split('\n').map(l => l.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, 2000);
-  function applyRead(r, tier) {
-    if (!scan || scan.saving || scan.fertig) return;
-    if (!r || typeof r !== 'object') { readStatus('Beleg konnte nicht gelesen werden – bitte Werte eingeben.', 'warn'); return; }
-    const S = window.RKScan;
+  // Leseergebnis (JSON von samplePrompt) prüfen und vereinheitlichen – Scanner (applyRead) und späteres Lesen (nlUebernehmen, ab v2.55)
+  function leseWerte(r) {
     const iso = typeof r.datum === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.datum) && isoSerial(r.datum) ? r.datum : null;
     const a0 = lesZahl(r.betrag); const amt = a0 !== null && a0 > 0 && a0 < 100000 ? round2(a0) : null;
     const cat = typeof r.kategorie === 'string' && CAT[r.kategorie] ? r.kategorie : null;
     const ven = [r.haendler, r.ort].filter(x => typeof x === 'string' && x.trim()).map(x => x.replace(/\s+/g, ' ').trim()).filter((x, i, a) => a.indexOf(x) === i).join(' ').slice(0, 80);
     const bn = typeof r.belegnr === 'number' || (typeof r.belegnr === 'string' && /^\s*\d{1,5}\s*$/.test(r.belegnr)) ? +r.belegnr : null;
     const hnr = bn && Number.isInteger(bn) && bn > 0 && bn < 100000 ? bn : null;
-    const text = belegText(r.text);
+    return { iso, amt, cat, ven, hnr, text: belegText(r.text) };
+  }
+  function applyRead(r, tier) {
+    if (!scan || scan.saving || scan.fertig) return;
+    if (!r || typeof r !== 'object') { readStatus('Beleg konnte nicht gelesen werden – bitte Werte eingeben.', 'warn'); return; }
+    const S = window.RKScan;
+    const { iso, amt, cat, ven, hnr, text } = leseWerte(r);
+    scan.spaeter = false; // gelesen: nicht mehr vormerken
     scan.read = { date: iso, amt, cat, vendor: ven, nr: hnr, text };
     if (hnr && !scan.touched.nr) scan.f.nr = String(hnr);
     if (iso && !scan.touched.date) scan.f.date = iso;
@@ -6226,7 +6637,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (sbx) { sbx.inert = true; sbx.insertAdjacentHTML('beforeend', '<div class="sbusy over" data-sperre><div class="spin"></div><div>Beleg wird gespeichert …</div></div>'); entsperren = () => { sbx.inert = false; const o = sbx.querySelector('[data-sperre]'); if (o) o.remove(); }; }
     const S = window.RKScan; const t = scan.target; const c = CAT[scan.f.cat];
     // alles, was gespeichert wird, jetzt festhalten: ein Leseergebnis/Tipp während des Hochladens ändert sonst Datum, Ort, Bild und Maße
-    const lesAbgebr = !!scan.ctl; if (scan.ctl) { const lc = scan.ctl; scan.ctl = null; try { lc.abort(); } catch (e) { /* ignore */ } }
+    const lesAbgebr = !!scan.ctl || !!scan.limWart; if (scan.ctl) { const lc = scan.ctl; scan.ctl = null; try { lc.abort(); } catch (e) { /* ignore */ } }
+    // ohne Netz gescannt bzw. Lesen beim Speichern noch nicht fertig (Funkloch), nicht gelesen → später automatisch lesen (ab v2.55)
+    const spaeter = (!!scan.spaeter || (lesAbgebr && !scan.nlAus && !sampleOff)) && !scan.read && nlOk();
     const f = Object.assign({}, scan.f), bemGetippt = !!scan.bemGetippt, mode = scan.mode, filter = scan.filter, paper = scan.paper, size = scan.size, out = scan.out;
     const txt = scan.read && typeof scan.read.text === 'string' && scan.read.text ? scan.read.text : belegText(pdfText([scan, ...scan.extra].filter(p => p.out)));
     const ex = out ? scan.extra.filter(p => p.out && p.size).map(p => ({ out: p.out, size: p.size })) : [];
@@ -6331,6 +6744,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
           if (ed.y !== t.y) { delete receiptsOf(ed.y)[rid]; deleteDoc(`y${ed.y}-b-${rid}`); }
         }
       }
+      if (img) {
+        if (spaeter) rec.lesen = { st: 'offen', dev: GERAET, at: new Date().toISOString() }; else delete rec.lesen; // neues Bild: alte Vormerkung gilt nicht mehr
+      } else if (ed && rec.lesen && rec.lesen.st === 'pruefen') delete rec.lesen; // bearbeitet und gespeichert = geprüft
       if (img) {
         rec.filter = filter;
         if (seiten.length) rec.seiten = seiten; else delete rec.seiten;
@@ -6683,7 +7099,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       for (const r of list) {
         const c = rCat(r);
         h += `<div class="rcard" style="--cc:${c.clr}" data-rid="${esc(r.id)}"><button class="rth" data-view aria-label="Beleg ansehen">${r.thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.thumb) ? `<img src="${r.thumb}" alt="">` : '<span>🧾</span>'}</button>
-<div class="rinf"><div class="rt"><span class="rnr">Nr. ${esc(r.nr)}</span><b>${r.amt ? euro(r.amt) : '–'}</b></div><div class="rcat">${esc(c.ico)} ${esc(c.short || c.label)}${bemZeige(r) ? `<span class="rbem" title="${esc(bemZeige(r))}"> · ${esc(bemZeige(r))}</span>` : ''}</div><div class="muted">${esc(isoDe(r.date, true))}</div>${r.vendor ? `<div class="muted ell">${esc(r.vendor)}</div>` : ''}<div class="muted">${r.mm ? esc(r.mm.join(' × ')) + ' mm' : 'ohne Foto'}${bildZahl(r) > 1 ? ` · 📄 ${bildZahl(r)} Seiten` : ''}</div>
+<div class="rinf"><div class="rt"><span class="rnr">Nr. ${esc(r.nr)}</span><b>${r.amt ? euro(r.amt) : '–'}</b></div><div class="rcat">${esc(c.ico)} ${esc(c.short || c.label)}${bemZeige(r) ? `<span class="rbem" title="${esc(bemZeige(r))}"> · ${esc(bemZeige(r))}</span>` : ''}</div><div class="muted">${esc(isoDe(r.date, true))}</div>${r.vendor ? `<div class="muted ell">${esc(r.vendor)}</div>` : ''}<div class="muted">${r.mm ? esc(r.mm.join(' × ')) + ' mm' : 'ohne Foto'}${bildZahl(r) > 1 ? ` · 📄 ${bildZahl(r)} Seiten` : ''}</div>${nlHtml(r)}
 <div class="ract"><button class="link" data-view>Ansehen</button><button class="link" data-edit>Bearbeiten</button><button class="link danger" data-del>Löschen</button></div></div></div>`;
       }
       h += '</div>';
@@ -6696,6 +7112,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       $$('[data-view]', card).forEach(b => b.onclick = () => viewReceipt(state.current, rid));
       $('[data-edit]', card).onclick = () => editReceipt(state.current, rid);
       $('[data-del]', card).onclick = () => deleteReceipt(state.current, rid);
+      nlKnoepfe(card, state.current, rid);
     });
   }
   async function viewReceipt(y, rid) {
@@ -6704,13 +7121,14 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const modal = $('#modal');
     modal.innerHTML = `<div class="mbox rview"><h2>Beleg Nr. ${esc(r.nr)} <span class="muted">· ${esc(c.label)}</span></h2>${bemZeige(r) ? `<p class="rvbem">${esc(bemZeige(r))}</p>` : ''}
 <p class="muted">${esc(isoDe(r.date, true))}${r.amt ? ' · ' + euro(r.amt) : ''}${r.vendor ? ' · ' + esc(r.vendor) : ''} · ${r.mm ? esc(r.mm.join(' × ')) + ' mm' : 'ohne Foto'}${bildZahl(r) > 1 ? ` · ${bildZahl(r)} Seiten` : ''}</p>
-<div class="rbig" id="rvImg" data-rid="${esc(rid)}">${r.noimg ? '<span class="muted">Kein Foto – über „Bearbeiten“ ergänzen.</span>' : '<div class="spin"></div>'}</div>
+${nlHtml(r)}<div class="rbig" id="rvImg" data-rid="${esc(rid)}">${r.noimg ? '<span class="muted">Kein Foto – über „Bearbeiten“ ergänzen.</span>' : '<div class="spin"></div>'}</div>
 ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Erkannter Text</summary><pre>${esc(r.txt)}</pre></details>` : ''}
 <div class="mact"><button class="btn ghost danger" data-del>Löschen</button><button class="btn" data-edit>Bearbeiten</button><button class="btn primary" data-x>Schließen</button></div></div>`;
     modal.classList.remove('hidden');
     $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
     $('[data-edit]', modal).onclick = () => { modal.classList.add('hidden'); editReceipt(y, rid); };
     $('[data-del]', modal).onclick = async () => { if (await deleteReceipt(y, rid)) modal.classList.add('hidden'); };
+    nlKnoepfe(modal, y, rid); $$('[data-nl-ok],[data-nl-neu],[data-nl-weg]', modal).forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
     if (r.noimg) return;
     const n = bildZahl(r), urls = [];
     for (const id of bildIds(r, rid).slice(0, n)) urls.push(await getImage(id));
@@ -7506,6 +7924,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
     if (loadBroken) setTimeout(() => toast('Gespeicherte Daten waren beschädigt und wurden gesichert – bitte eine Datensicherung laden.', true), 600);
     else lastStored = lsGet(STORE_KEY);
   }
+  vorladenPlanen(); netzWacht(); // eigene App: Ortsliste/PDF-Leser vorladen, Vorgemerktes nachholen, sobald Netz da ist (ab v2.55)
   function setSync0() {
     const el = $('#saved'); if (!el || ARTIFACT) return;
     el.textContent = localFail ? 'Nicht gespeichert – Speicher voll, bitte Datensicherung exportieren' : 'Automatisch in diesem Browser gespeichert';
@@ -7516,5 +7935,5 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { checkin, checkinText, checkinEintragen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { checkin, checkinText, checkinEintragen, ortsliste, ckFreigeben, ckOffenListe, offlineBekannt, nlLauf, get nlSt() { return nlSt; }, kmVor, kmHolen, datenVorladen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();

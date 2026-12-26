@@ -54,13 +54,8 @@
       return entpacken(WASM[filename], true);
     }
   }
-  // eigene App: Paket im Hintergrund vorab holen (der Service Worker speichert es) – dann gehen PDFs auch offline
-  function vorladen() {
-    const q = document.getElementById('rkPdfQ');
-    if (!q || !navigator.onLine) return;
-    fetch(q.textContent.trim(), { credentials: 'same-origin' }).then(r => r.ok && r.arrayBuffer()).catch(() => {});
-  }
-  if (typeof document !== 'undefined') setTimeout(() => (G.requestIdleCallback || (f => f()))(vorladen), 20000);
+  // eigene App: das Paket wird ab v2.55 von app.js (datenVorladen) gleich nach dem ersten Abgleich vorab geholt, zusammen mit der Ortsliste;
+  // der Service Worker hält es dauerhaft (bt-daten, übersteht Updates) – dann gehen PDFs auch offline (bis v2.54: erst nach 20 s)
   // Inline-Modul starten und warten, bis es durchgelaufen ist (Fehler im Modul melden sich nicht per onerror → Zeitlimit)
   function modul(code) {
     return new Promise((res, rej) => {
