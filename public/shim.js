@@ -564,7 +564,9 @@ ${me && !me.local && !me.desktop ? `<a href="/einstellungen" data-a="einst" styl
   async function kalSchluessel(neu) { return api(neu ? 'POST' : 'DELETE', '/api/kalender/schluessel', neu ? {} : undefined, { timeout: 20000 }); }
   // PDF für die E-Mail kurz auf dem Server bereitstellen (30 min) → Abholadresse für leoBerMail (ab v2.33)
   async function anhang(name, blob) { return api('POST', '/api/anhang?name=' + encodeURIComponent(name), blob, { type: 'application/pdf', timeout: 120000 }); }
-  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt, kalender, info, kalSchluessel, anhang, einst, google };
+  // Check-in (ab v2.54.9): Ortsname zur Position über den eigenen Server (Position im Inhalt, nicht in der Adresse)
+  async function ort(lat, lon) { return api('POST', '/api/ort', { lat, lon }, { timeout: 25000 }); }
+  window.BT_SHIM = { syncNow, state: S, flushImages, prefetchImages, openPanel, kmJetzt, kalender, info, kalSchluessel, anhang, einst, google, ort };
 
   // Zugang zum Verbindungs-Fenster auch über die Fußzeile der App („Automatisch … gespeichert“)
   document.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('#saved'); if (t) openPanel(); });

@@ -1752,6 +1752,56 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
   .pdtab td.pdg{order:6;flex:1 0 100%;width:auto}.pdtab td.pdg:empty{display:none}
 }
 
+/* v2.54.8: Handy-Leiste unten (Design „Leiste oben“), einreihig zweiteilig mit farbigen Symbol-Kacheln, Druck-Menü */
+.k-heute{background:linear-gradient(135deg,#fb923c,#ea580c)}.k-pdf{background:linear-gradient(135deg,#f87171,#dc2626)}
+@media (max-width:760px){
+  .d2 .tabs.mleiste{display:flex;align-items:stretch;gap:0;padding:5px 6px calc(6px + env(safe-area-inset-bottom))}
+  .d2 .mleiste .mlg{display:flex;flex:4;min-width:0}
+  .d2 .mleiste .mlg2{flex:2;background:color-mix(in srgb,var(--ink) 4%,var(--card));border-radius:14px;margin-left:2px}
+  .d2 .mleiste .mlsep{width:1px;background:var(--line);margin:8px 3px}
+  .d2 .mleiste button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:5px 0 3px;border:0;border-radius:12px;background:transparent;box-shadow:none;color:var(--ink2);font-size:11px;font-weight:600;position:relative}
+  .d2 .mleiste button.act{color:var(--ink)}
+  .d2 .mleiste .ts{display:flex;align-items:center;gap:1px;white-space:nowrap}
+  .d2 .mleiste .mlpf{opacity:.75}
+  .d2 .mleiste .ti.kach{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;font-size:0;color:var(--kc);background:color-mix(in srgb,var(--kc) 14%,var(--card))}
+  .d2 .mleiste .ti.kach svg{width:20px;height:20px}
+  .d2 .mleiste .ti.k-reise{--kc:#6d4fe0}.d2 .mleiste .ti.k-kfz{--kc:#0284c7}.d2 .mleiste .ti.k-belege{--kc:#ea580c}.d2 .mleiste .ti.k-prot{--kc:#e11d48}.d2 .mleiste .ti.k-heute{--kc:#ea580c}.d2 .mleiste .ti.k-drucken{--kc:#4f46e5}
+  .d2 .mleiste button.act .ti.kach{color:#fff;box-shadow:0 3px 8px color-mix(in srgb,var(--kc) 45%,transparent)}
+  .d2 .mleiste button.act .ti.k-reise{background:linear-gradient(135deg,#6366f1,#7c3aed)}.d2 .mleiste button.act .ti.k-kfz{background:linear-gradient(135deg,#0ea5e9,#0369a1)}.d2 .mleiste button.act .ti.k-belege{background:linear-gradient(135deg,#f59e0b,#ea580c)}.d2 .mleiste button.act .ti.k-prot{background:linear-gradient(135deg,#f43f5e,#be123c)}.d2 .mleiste button.act .ti.k-drucken{background:linear-gradient(135deg,#4f46e5,#7c3aed)}
+  .d2 .mleiste .cnt{position:absolute;top:0;left:calc(50% + 8px);margin:0;min-width:16px;height:16px;padding:0 4px;border-radius:9px;background:#ef4444;color:#fff;font-size:10px;font-weight:700;line-height:16px;box-shadow:0 0 0 2px var(--card)}
+  .d2 .mhead.mob .period,.d2 .mhead.mob #btnHeute,.d2 .mhead.mob #btnPrint,.d2 .mhead.mob #btnMail,.d2 .mhead.mob #btnScan{display:none!important}
+  .d2 .mhead.mob.mzu{display:none}
+  .d2 .mkopf:has(.mhead.mob.mzu){padding:0;margin-bottom:0;box-shadow:none;background:transparent}
+  .mdmenu{position:fixed;right:8px;bottom:calc(84px + env(safe-area-inset-bottom) + var(--vvunten,0px));z-index:60;width:min(240px,calc(100vw - 16px));background:var(--card);color:var(--ink);border-radius:16px;box-shadow:0 14px 34px rgba(15,23,42,.32);padding:6px;display:flex;flex-direction:column}
+  .mdmenu button{display:flex;align-items:center;gap:11px;width:100%;padding:8px 10px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;font-size:15px;font-weight:500;text-align:left;cursor:pointer}
+  .mdmenu button:hover,.mdmenu button:focus-visible{background:color-mix(in srgb,var(--acc) 9%,transparent);outline:none}
+  .mdmenu .ti.kach{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;color:#fff;font-size:0;flex:0 0 auto}
+  .mdmenu .ti.kach svg{width:17px;height:17px}
+  .mdmenu hr{border:0;border-top:1px solid var(--line);margin:4px 8px}
+  .mdmenu .mdmehr{font-size:13.5px;color:var(--ink2);padding:9px 12px}
+}
+@media print{.mdmenu{display:none!important}}
+/* v2.54.8: Kamera-Knopf mit Strich-Symbol statt Emoji (Wunsch des Nutzers, Variante 1) */
+.fab .fabi{display:block;width:28px;height:28px}
+/* v2.54.9: Check-in-Knopf (runder Knopf über der Kamera, nur Handy und nur eigene App) – Ortsmarke als Strich-Symbol, türkis */
+.fab.fabort{width:48px;height:48px;right:21px;bottom:calc(88px + env(safe-area-inset-bottom));background:linear-gradient(135deg,#14b8a6,#0f766e)!important;box-shadow:0 6px 18px rgba(15,118,110,.42);overflow:hidden}
+.d2 .fab.fabort{bottom:calc(154px + env(safe-area-inset-bottom) + var(--vvunten,0px))}
+.fab.fabort .fabi{width:24px;height:24px;transition:opacity .15s}
+.fab.fabort .fabspin{display:none;position:absolute;inset:7px;border-radius:50%;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;animation:sp .8s linear infinite}
+.fab.fabort[data-busy]{cursor:progress}
+.fab.fabort[data-busy] .fabi{opacity:.35}
+.fab.fabort[data-busy] .fabspin{display:block}
+@media (max-width:760px){
+  /* Ort-Knopf über der Kamera: unten mehr Platz, damit die letzte Kachel freizuscrollen ist */
+  body:has(#fabOrt) #main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+  body.d2:has(#fabOrt) #main{padding-bottom:calc(216px + env(safe-area-inset-bottom))}
+  /* Hinweise links neben den runden Knöpfen, nie darüber */
+  body:has(#fabOrt) .toast{right:84px}
+}
+.fab.fabort:focus-visible{outline:3px solid color-mix(in srgb,#14b8a6 55%,transparent);outline-offset:2px}
+[data-theme="dark"] .fab.fabort{box-shadow:0 6px 18px rgba(0,0,0,.5)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .fab.fabort{box-shadow:0 6px 18px rgba(0,0,0,.5)}}
+
 /* v2.53.6: Seite „Offene Zeiten“ in der Druckansicht bearbeitbar */
 .pprot .phit{position:absolute;cursor:pointer;border-radius:2px}
 .pprot .phit:hover{outline:1.5px solid var(--acc);background:rgba(47,75,216,.07)}
@@ -8342,13 +8392,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     const printLbl = OWN_PAGE ? 'Drucken / PDF' : 'PDF / Drucken';
     const kmTip = 'Aktuellen km-Stand vom ' + (markeName || 'Fahrzeug') + ' holen – als vorläufiges Tacho Ende von heute (endgültig mit dem Stand morgen um 05:00)';
     const kmHier = tab === 'kfz' && kmKnopf();
-    const ti = (k, emo) => (tabsR ? railIco(k) : `<span class="ti">${emo}</span>`);
+    // Handy-Leiste unten (ab v2.54.8, Wunsch des Nutzers: Zeitraum/Heute/Drucken „in der mobilen Version unten einbauen“, „Druck, Drucken
+    // und PDF als Dropdown zusammen“, gewählt: C „einreihig, zweiteilig“ mit farbigen Symbol-Kacheln): nur Handy im Design „Leiste oben“ (d2)
+    const mob = isMobile() && !tabsR && document.body.classList.contains('d2');
+    const ti = (k, emo) => (tabsR || mob ? railIco(k) : `<span class="ti">${emo}</span>`);
     const actHtml = `<span class="tsep" aria-hidden="true"></span>
   <button class="tact" id="btnScan" title="Beleg scannen">${ti('scan', '📷')}<span class="ts">Scannen</span></button>
   <button class="tact prim" id="btnPrint" title="${printLbl}">${ti('drucken', '🖨')}<span class="ts">${OWN_PAGE ? 'Drucken' : 'PDF'}</span></button>
   <button class="tact" id="btnMail" title="Ausdruck per E-Mail senden">${ti('mail', '✉️')}<span class="ts">E-Mail</span><i class="pt" aria-hidden="true"></i></button>${protArt() === 'a' || protArt() === 'c' ? `
   <button class="tact" id="btnProt" title="Offene Zeiten – alle Einträge des Monats">${ti('prot', '⏱')}<span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>` : ''}`;
-    const tabsHtml = `<div class="tabs${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
+    const nProt = protArt() === 'b' ? protMonat(m).length : 0;
+    const mobHtml = `<div class="tabs mleiste" role="group" aria-label="Ansicht"><div class="mlg">
+  <button data-tab="reise" class="${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${railIco('reise')}<span class="ts">Reise</span></button>
+  <button data-tab="kfz" class="${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${railIco('kfz')}<span class="ts">Kfz</span></button>
+  <button data-tab="belege" class="${tab === 'belege' ? 'act' : ''}" title="Belege">${railIco('belege')}<span class="ts">Belege</span>${nRec ? `<span class="cnt">${nRec}</span>` : ''}</button>
+${protArt() === 'b' ? `  <button data-tab="prot" class="${tab === 'prot' ? 'act' : ''}" title="Offene Zeiten">${railIco('prot')}<span class="ts">Zeiten</span>${nProt ? `<span class="cnt">${nProt}</span>` : ''}</button>
+` : ''}</div><span class="mlsep" aria-hidden="true"></span><div class="mlg mlg2">
+  <button type="button" id="mHeute" class="mlh" title="Zum heutigen Tag springen">${railIco('heute')}<span class="ts">Heute</span></button>
+  <button type="button" id="mDruck" class="mld${tab === 'druck' ? ' act' : ''}" title="Druckansicht, Drucken, PDF, E-Mail" aria-haspopup="menu" aria-expanded="false">${railIco('drucken')}<span class="ts">Druck<svg class="mlpf" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></button>
+</div></div>`;
+    const tabsHtml = mob ? mobHtml : `<div class="tabs${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
   <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${ti('reise', '🗓')}<span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${ti('kfz', '🚗')}<span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
   <button data-tab="belege" class="t-belege ${tab === 'belege' ? 'act' : ''}" title="Belege">${ti('belege', '🧾')}<span class="tl">Belege</span><span class="ts">Belege</span>${nRec ? ` <span class="cnt">${nRec}</span>` : ''}</button>
@@ -8359,7 +8422,7 @@ ${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' 
     const kopf = isMobile() && !tabsR;
     const xFokus = !!(xOffen && document.activeElement && document.activeElement.closest && document.activeElement.closest('.xpan'));
     main.innerHTML = `${kopf ? '<div class="mkopf" id="mKopf">' : ''}
-<header class="mhead">
+<header class="mhead${mob ? ' mob' + (tab === 'druck' || kmHier || protArt() === 'c' ? '' : ' mzu') : ''}">
   <div>
     <h1>${esc(m)} <span class="yr">${esc(state.current)}</span></h1>
     <div class="period" id="period"></div>
@@ -8379,7 +8442,7 @@ ${tabsR ? '' : `    <button class="btn" id="btnScan"><span>📷</span> Beleg sca
 </header>
 ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + (kopf ? '</div>' : '') + '<section id="tabbody"></section>'}
 <section class="kpis" id="kpis"></section>
-<button class="fab" id="fabScan" aria-label="Beleg scannen">📷</button>`;
+<button class="fab" id="fabScan" aria-label="Beleg scannen"><svg class="fabi" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button>${ortOk() ? `<button class="fab fabort" id="fabOrt" type="button" aria-label="Check-in: aktuellen Ort beim heutigen Tag eintragen" title="Check-in – aktuellen Ort beim heutigen Tag eintragen (Ortsnamen: © OpenStreetMap-Mitwirkende, ODbL)"${ckSt.laeuft ? ' data-busy="1" aria-busy="true"' : ''}><svg class="fabi" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.2s-6.6-5.7-6.6-11.1a6.6 6.6 0 0 1 13.2 0c0 5.4-6.6 11.1-6.6 11.1z"/><circle cx="12" cy="10.1" r="2.5"/></svg><span class="fabspin" aria-hidden="true"></span></button>` : ''}`;
     $$('.tabs button[data-tab]', main).forEach(b => b.onclick = () => { state.ui.tab = b.dataset.tab; save(); renderMonth(); });
     railOrdnen();
     $('#prevM').onclick = () => stepMonth(-1);
@@ -8389,9 +8452,12 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     $('#btnMail').onclick = () => mailSchnell(); mailNeu();
     if ($('#btnProt')) $('#btnProt').onclick = () => protMonatDialog();
     $('#btnHeute').onclick = goToday;
+    if ($('#mHeute')) $('#mHeute').onclick = goToday;
+    if ($('#mDruck')) $('#mDruck').onclick = e => mDruckMenu(e.currentTarget);
     if ($('#btnKm')) $('#btnKm').onclick = e => kmHolen(e.currentTarget);
     if ($('#protUhr')) { $('#protUhr').onclick = () => (protLaeuft() ? protStopp() : protStart()); protUhrNeu(); }
     $('#btnScan').onclick = startScan; $('#fabScan').onclick = startScan;
+    if ($('#fabOrt')) $('#fabOrt').onclick = () => checkin();
     { const y0 = state.current; setTimeout(() => { if (state.current !== y0 || state.ui.month !== m || !Y()) return; // Belegbilder für den Druck vorladen (auch im Tab „Belege“)
       if (isMobile() && (cloud || !ARTIFACT)) { const bleibt = new Set(monthReceipts(y0, m).flatMap(r => bildIds(r, r.id))); for (const id of [...imgCache.keys()]) if (!bleibt.has(id)) imgCache.delete(id); } // Handy: nur Bilder des offenen Monats im Speicher
       receiptItems([m]).catch(() => {}); }, 1200); }
@@ -8402,6 +8468,41 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     fitTable();
     if (tab !== 'druck') scrollToday(false);
     if (xOffen) { if (leisteFenster() && $('#xpan-' + xOffen)) xAuf(xOffen, xFokus); else xOffen = null; }
+  }
+  // Druck-Menü der Handy-Leiste (v2.54.8): Druckansicht, Drucken, PDF speichern, E-Mail, weitere Optionen (Monate/Seiten wählen)
+  function mDruckMenu(btn) {
+    const alt = $('#mDruckMenu'); if (alt) { alt._zu(); return; }
+    const m = state.ui.month;
+    const ico = k => `<span class="ti kach k-${k}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${RAIL_ICO[k]}</svg></span>`;
+    const el = document.createElement('div');
+    el.id = 'mDruckMenu'; el.className = 'mdmenu'; el.setAttribute('role', 'menu');
+    el.innerHTML = `<button type="button" role="menuitem" data-md="ansicht">${ico('druck')}Druckansicht</button>
+${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('drucken')}Drucken</button>` : ''}
+<button type="button" role="menuitem" data-md="pdf">${ico('pdf')}PDF speichern</button>
+<hr><button type="button" role="menuitem" data-md="mail">${ico('mail')}E-Mail</button>
+<hr><button type="button" role="menuitem" data-md="mehr" class="mdmehr">Monate und Seiten wählen …</button>`;
+    document.body.appendChild(el);
+    btn.setAttribute('aria-expanded', 'true');
+    const weg = ev => { if (!el.contains(ev.target) && !btn.contains(ev.target)) zu(); };
+    const esc2 = ev => { if (ev.key === 'Escape') { ev.preventDefault(); zu(); btn.focus(); } };
+    function zu() { el.remove(); btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', weg, true); document.removeEventListener('keydown', esc2, true); }
+    el._zu = zu;
+    setTimeout(() => { document.addEventListener('pointerdown', weg, true); document.addEventListener('keydown', esc2, true); }, 0);
+    $$('[data-md]', el).forEach(b => b.onclick = async () => {
+      const was = b.dataset.md; zu();
+      if (was === 'ansicht') { state.ui.tab = 'druck'; save(); renderMonth(); }
+      else if (was === 'drucken') doPrint([m], [0, 1], true);
+      else if (was === 'mail') mailSchnell();
+      else if (was === 'mehr') openPrintDialog();
+      else if (was === 'pdf') {
+        if (mDruckMenu.laeuft) return; mDruckMenu.laeuft = true;
+        toast('PDF wird erstellt …');
+        try { const r = await makePdf([m], [0, 1], true); if (r && await saveFile(r.name, r.blob)) toast('PDF gespeichert.'); }
+        catch (e) { toast('PDF konnte nicht erstellt werden: ' + (e && e.message || e), true); }
+        finally { mDruckMenu.laeuft = false; }
+      }
+    });
+    const erst = $('[data-md]', el); if (erst) erst.focus();
   }
   // Tabelle füllt den Platz bis zu den Kennzahlen unten (statt fester Höhe); bei Größenänderung neu
   // Symbole der rechten Reiterleiste (ab v2.52, Wunsch des Nutzers: „moderne Icons“, gewählt: C – farbige Kacheln); Strich-Icons 24×24
@@ -8415,7 +8516,9 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/>',
     km: '<path d="M4.5 18a8.5 8.5 0 1 1 15 0"/><path d="m12 13 4-4.5"/><circle cx="12" cy="13" r="1.4"/>',
     notiz: '<path d="M14.5 3.5H6A2 2 0 0 0 4 5.5v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3.5V9h6M8 13h8M8 16.5h5"/>',
-    prot: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.8M10 2.5h4M12 2.5V6M18.5 6.5l1.3-1.3"/>' };
+    prot: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.8M10 2.5h4M12 2.5V6M18.5 6.5l1.3-1.3"/>',
+    heute: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><circle cx="12" cy="15" r="2.2" fill="currentColor"/>',
+    pdf: '<path d="M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z"/><path d="M14 2.5V8h5.5M8 13.5h8M8 17h5"/>' };
   // Reihenfolge der Leiste frei verschiebbar (ab v2.52, Wunsch des Nutzers: „die Icons sollen verschiebbar sein“): je Gerät state.ui.railOrd,
   // '|' = Trennlinie; Maus ab 6 px ziehen, Finger 450 ms lang drücken, Esc bricht ab; fehlende/neue Knöpfe an ihrem Standardplatz
   // 'ptag' = Kachel „Protokoll“ unter E-Mail (ab v2.53.2, Varianten A/C; Wunsch des Nutzers: „hier noch ein Symbol fürs Tagesprotokoll“)
@@ -11843,6 +11946,121 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const need = +iso.slice(5, 7) === 12 && +iso.slice(8, 10) >= 21 ? yy + 1 : yy;
     return { err: `Für den ${isoDe(iso)} gibt es noch kein Abrechnungsjahr ${need}.`, needYear: need };
   }
+
+  // ---- Check-in (ab v2.54.9, Wunsch des Nutzers: „Baue einen Check-in-Button. Wenn ich den klicke, wird der aktuelle Ort, nur
+  // Ortsname, in den Reisekosten im aktuellen Datum gespeichert. Es können jeden Tag mehrere Check-ins erfolgen. Diese werden durch
+  // Bindestrich und Leerzeichen getrennt.“; gewählt: runder Knopf über der Kamera, gleicher Ort wie zuletzt → nicht doppelt).
+  // Nur eigene App (BT_SHIM.ort → Server → OpenStreetMap). Ziel: „Reiseanlass und Reiseweg“ (C) der heutigen Tageszeile.
+  const ckSt = { laeuft: false, maxAlter: 60000 }; // Standort höchstens 60 s alt (Test: RKApp.checkinMaxAlter)
+  const CK_SPEICHER = 'Speicher nicht verbunden – der Ort kann gerade nicht gespeichert werden.';
+  function ortOk() { return !!(window.BT_SHIM && typeof window.BT_SHIM.ort === 'function'); }
+  // Vergleich ohne Groß/klein, Akzente, doppelte Leerzeichen und unsichtbare Zeichen (Nullbreite, Richtungssteuerung)
+  const ortNorm = s => String(s == null ? '' : s).replace(/[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').normalize('NFD').replace(/\p{M}/gu, '').replace(/ß/g, 'ss').toLowerCase().replace(/\s+/g, ' ').trim();
+  // bisheriger Text + Ort → { text, doppelt }; Trennzeichen „ - “ (beim Vergleich gelten auch – — und Zeilenumbruch als Trenner)
+  function checkinText(bisher, ort) {
+    const o = String(ort == null ? '' : ort).replace(/\s+/g, ' ').trim();
+    const b = String(bisher == null ? '' : bisher).replace(/\s+$/, '');
+    if (!b.trim()) return { text: o, doppelt: false };
+    const TR = /\s+[-–—]\s+|\s*\n\s*/, zerlegt = s => s.split(TR).map(t => t.trim()).filter(Boolean);
+    const teile = zerlegt(b);
+    if (teile.length) teile[teile.length - 1] = teile[teile.length - 1].replace(/\s*[-–—]$/, '');
+    // Ortsname mit eigenem „ - “ (z. B. zweisprachig „Ixelles - Elsene“): mit ebenso vielen letzten Teilen vergleichen
+    const ot = zerlegt(o), n = Math.max(1, ot.length);
+    if (teile.length >= n && ortNorm(teile.slice(-n).join(' - ')) === ortNorm(ot.join(' - '))) return { text: b, doppelt: true };
+    // von Hand ohne Leerzeichen getippte Trenner („Ort A-Ort B“, „Ort A -Ort B“): nur für den Vergleich, nicht zum Aufteilen
+    // (Bindestrich-Ortsnamen bleiben ganz; Grenze: „Garmisch-Partenkirchen“ + „Partenkirchen“ gilt als doppelt)
+    const nl = ortNorm(teile[teile.length - 1] || ''), no = ortNorm(o);
+    if (no && nl.length > no.length && nl.endsWith(no) && /[-–—]\s?$/.test(nl.slice(0, nl.length - no.length))) return { text: b, doppelt: true };
+    return { text: /[-–—]$/.test(b) ? b.replace(/\s*[-–—]$/, '') + ' - ' + o : b + ' - ' + o, doppelt: false };
+  }
+  // Ort beim Tag iso (Standard: heute, Gerätezeit) eintragen; liefert { ok, doppelt, msg, y, sheet, row }.
+  // Der 21.–31.12. gehört zum Folgejahr (findDay). Eigene Formel in der Zelle → nichts ändern.
+  function checkinEintragen(ort, iso) {
+    iso = iso || isoLocal(new Date());
+    ort = String(ort == null ? '' : ort).replace(/\s+/g, ' ').trim();
+    if (!ort) return { ok: false, msg: 'Kein Ortsname.' };
+    if (cloud && (!cloud.ready || cloud.readonly)) return { ok: false, msg: '📍 ' + CK_SPEICHER };
+    const t = findDay(iso); if (t.err) return { ok: false, msg: '📍 ' + t.err + ' Bitte zuerst das Jahr anlegen.' }; // Absicherung (checkin prüft vorher)
+    const ref = 'C' + t.row, ys = state.years[t.y], lbl = isoDe(iso, true), wo = { y: t.y, sheet: t.sheet, row: t.row };
+    const ov = ys.months && ys.months[t.sheet] ? ys.months[t.sheet][ref] : undefined;
+    const sh = t.w && t.w.sheets && t.w.sheets[t.sheet];
+    const basisF = !ov && sh && typeof sh.base === 'function' && (sh.base(ref) || {}).f;
+    if ((ov && ov.f) || basisF) return Object.assign({ ok: false, msg: `📍 Reiseanlass am ${lbl} enthält eine eigene Formel – nichts geändert.` }, wo);
+    // Feld gerade in Bearbeitung (Fokus) → nicht dazwischenschreiben
+    const a = document.activeElement;
+    if (t.y === state.current && state.ui.month === t.sheet && a && a.matches && a.matches(`#tabbody .in[data-ref="${ref}"]`)) return Object.assign({ ok: false, msg: '📍 Der Reiseanlass von heute wird gerade bearbeitet – bitte erst fertig eingeben.' }, wo);
+    let bisher = ov ? ov.v : t.w.value(t.sheet, ref);
+    if (typeof bisher === 'number') bisher = String(parseFloat(bisher.toPrecision(12))).replace('.', ',');
+    const n = checkinText(bisher, ort);
+    if (n.doppelt) {
+      // stammt der Reiseanlass von einem Beleg (ap.ort), gilt er ab jetzt als bestätigt: unapplyReceipt leert ihn nicht mehr
+      const roh = ov ? ov.v : t.w.value(t.sheet, ref), rs = ys.receipts || {}; let mark = false;
+      for (const [rid, r] of Object.entries(rs)) if (r && r.sheet === t.sheet && r.row === t.row && r.ap && r.ap.ort && r.ap.ort === roh && !r.ap.ortCk) { rs[rid] = Object.assign({}, r, { ap: Object.assign({}, r.ap, { ortCk: 1 }) }); mark = true; }
+      if (mark) save();
+      return Object.assign({ ok: false, doppelt: true, msg: `📍 ${ort} steht schon als letzter Ort (${lbl}).` }, wo);
+    }
+    if (t.y === state.current && wb) setCell(t.sheet, ref, { v: n.text }); // wie eine eigene Eingabe
+    else { ys.months = ys.months || {}; (ys.months[t.sheet] || (ys.months[t.sheet] = {}))[ref] = { v: n.text }; wbCache.clear(); save(); }
+    suchIdx = null;
+    return Object.assign({ ok: true, msg: `📍 ${ort} eingetragen (${lbl}) · Ort: © OpenStreetMap`, text: n.text }, wo);
+  }
+  // Meldung, wenn der Standort nicht bestimmt werden kann
+  function geoFehler(e) {
+    const c = e && e.code;
+    if (c === 1) return 'Standort nicht erlaubt. iPhone: Einstellungen → Apps → Safari → Standort und Datenschutz & Sicherheit → Ortungsdienste → Safari-Websites.';
+    if (c === 3) return 'Zeitüberschreitung beim Bestimmen des Standorts – bitte erneut versuchen.';
+    return 'Standort nicht verfügbar – sind die Ortungsdienste eingeschaltet?';
+  }
+  function ckKnopf(an) {
+    const b = $('#fabOrt'); if (!b) return;
+    if (an) { b.dataset.busy = '1'; b.setAttribute('aria-busy', 'true'); } else { delete b.dataset.busy; b.removeAttribute('aria-busy'); }
+  }
+  // unmittelbar vor dem Eintragen mit dem Server abgleichen (höchstens ms); läuft schon ein Abgleich, auf ihn und einen weiteren warten
+  // (syncNow kehrt sofort zurück, wenn schon einer läuft; der laufende hat evtl. vor dem Klick abgefragt)
+  async function ckAbgleich(ms) {
+    const sh = window.BT_SHIM; if (!sh || typeof sh.syncNow !== 'function' || !sh.state) return false;
+    const t0 = Date.now(), ende = t0 + (ms || 5000), schlaf = w => new Promise(f => setTimeout(f, w));
+    try {
+      await sh.syncNow();
+      if ((sh.state.zuletztOk || 0) >= t0) return true;
+      while (Date.now() < ende && (sh.state.zuletztOk || 0) < t0) await schlaf(100); // lief schon: abwarten …
+      if ((sh.state.zuletztOk || 0) < t0) return false;
+      const t1 = Date.now(); await sh.syncNow(); // … und einmal selbst
+      while (Date.now() < ende && (sh.state.zuletztOk || 0) < t1) await schlaf(100);
+      return (sh.state.zuletztOk || 0) >= t1;
+    } catch (e) { return false; }
+  }
+  async function checkin() {
+    if (ckSt.laeuft || !ortOk()) return 'laeuft'; // doppelter Klick tut nichts
+    if ($('#scan.open') || !$('#modal').classList.contains('hidden') || !$('#dlg').classList.contains('hidden')) return 'offen';
+    if (!navigator.geolocation || window.isSecureContext === false) { toast('📍 Standort ist auf diesem Gerät bzw. ohne sichere Verbindung (https) nicht verfügbar.', true, 6000); return 'geo'; }
+    if (!Object.keys(state.years).length) { toast('📍 Bitte zuerst ein Abrechnungsjahr anlegen.', true); return 'jahr'; }
+    // vor Standort und Ortsdienst prüfen, ob heute überhaupt gespeichert werden kann (keine Wartezeit, keine Positionsübermittlung ohne Nutzen)
+    if (cloud && (!cloud.ready || cloud.readonly)) { toast('📍 ' + CK_SPEICHER, true, 6000); return 'speicher'; }
+    const iso = isoLocal(new Date()); // Tag des Klicks (nicht der Antwort – Mitternacht, Folgejahr ab 21.12.)
+    const tag0 = findDay(iso); if (tag0.err) { toast('📍 ' + tag0.err + ' Bitte zuerst das Jahr anlegen.', true, 6000); return 'jahr'; }
+    ckSt.laeuft = true; ckKnopf(true);
+    try {
+      let pos;
+      try { pos = await new Promise((ja, nein) => navigator.geolocation.getCurrentPosition(ja, nein, { enableHighAccuracy: true, timeout: 15000, maximumAge: ckSt.maxAlter })); }
+      catch (e) { toast('📍 ' + geoFehler(e), true, e && e.code === 1 ? 8000 : 5000); return 'geo'; }
+      let r;
+      try { r = await window.BT_SHIM.ort(pos.coords.latitude, pos.coords.longitude); }
+      catch (e) { r = { ok: false, msg: e && e.code === 'offline' ? 'Keine Verbindung zum Server – der Ort kann gerade nicht ermittelt werden.' : e && e.code === 'unauthenticated' ? 'Bitte neu anmelden.' : (e && e.message) || 'Ort nicht ermittelt.' }; }
+      if (!r || !r.ok || !r.ort) { toast('📍 ' + ((r && r.msg) || 'Ort nicht ermittelt.'), true, 5000); return 'ort'; }
+      await ckAbgleich(); // frischer Stand: sonst überschreibt der Check-in eine Eingabe/einen Check-in eines anderen Geräts
+      const e = checkinEintragen(r.ort, iso);
+      if (e.ok) {
+        persist(); try { window.BT_SHIM.syncNow().catch(() => {}); } catch (x) { /* später */ } // sofort senden, nicht erst nach 0,7 + 0,6 s
+        if ($('#scan.open')) renderSide();
+        else { refreshMonth(); renderSide(); requestAnimationFrame(() => mzHoehe($$('#tabbody textarea.mz'))); }
+      }
+      toast(e.msg, !e.ok && !e.doppelt, e.ok || e.doppelt ? 3600 : 6000);
+      // zum heutigen Tag springen und aufleuchten, wenn sein Monat gerade offen ist
+      if ((e.ok || e.doppelt) && e.y === state.current && state.ui.view !== 'info' && state.ui.month === e.sheet && (state.ui.tab === 'reise' || state.ui.tab === 'kfz')) scrollToday(true);
+      return e.ok ? 'ok' : e.doppelt ? 'doppelt' : 'fehler';
+    } finally { ckSt.laeuft = false; ckKnopf(false); }
+  }
   function nextNr(y, sheet, w) {
     let mx = 0;
     for (const r of DAY_ROWS) for (const c of ['T', 'AG']) { const v = w.value(sheet, c + r); if (v !== null && v !== undefined) for (const t of String(v).match(/\d+/g) || []) mx = Math.max(mx, +t); }
@@ -13280,7 +13498,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (ap.ort) {
       const cv = val(sheet, 'C' + r.row);
       const other = Object.values(receiptsOf(y)).some(o => o.id !== r.id && o.sheet === sheet && o.row === r.row && o.ap && o.ap.ort);
-      if (cv === ap.ort && !other) setCell(sheet, 'C' + r.row, undefined);
+      if (cv === ap.ort && !other && !ap.ortCk) setCell(sheet, 'C' + r.row, undefined); // ortCk: per Check-in bestätigt → bleibt
     }
     return pl;
   }
@@ -14567,7 +14785,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
 
   // ---------------- Kleinkram ----------------
   let toastT = null;
-  function toast(msg, err) { const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 3200); }
+  function toast(msg, err, ms) { const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms || 3200); }
   function flashSaved() { const s = $('#saved'); if (!s) return; s.classList.add('on'); setTimeout(() => s.classList.remove('on'), 900); }
 
   // ---------------- Start ----------------
@@ -14593,7 +14811,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { checkin, checkinText, checkinEintragen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();
 </script>
 </body></html>
