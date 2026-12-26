@@ -1771,6 +1771,24 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
 @media print{.mdmenu{display:none!important}}
 /* v2.54.8: Kamera-Knopf mit Strich-Symbol statt Emoji (Wunsch des Nutzers, Variante 1) */
 .fab .fabi{display:block;width:28px;height:28px}
+/* v2.54.9: Check-in-Knopf (runder Knopf über der Kamera, nur Handy und nur eigene App) – Ortsmarke als Strich-Symbol, türkis */
+.fab.fabort{width:48px;height:48px;right:21px;bottom:calc(88px + env(safe-area-inset-bottom));background:linear-gradient(135deg,#14b8a6,#0f766e)!important;box-shadow:0 6px 18px rgba(15,118,110,.42);overflow:hidden}
+.d2 .fab.fabort{bottom:calc(154px + env(safe-area-inset-bottom) + var(--vvunten,0px))}
+.fab.fabort .fabi{width:24px;height:24px;transition:opacity .15s}
+.fab.fabort .fabspin{display:none;position:absolute;inset:7px;border-radius:50%;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;animation:sp .8s linear infinite}
+.fab.fabort[data-busy]{cursor:progress}
+.fab.fabort[data-busy] .fabi{opacity:.35}
+.fab.fabort[data-busy] .fabspin{display:block}
+@media (max-width:760px){
+  /* Ort-Knopf über der Kamera: unten mehr Platz, damit die letzte Kachel freizuscrollen ist */
+  body:has(#fabOrt) #main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+  body.d2:has(#fabOrt) #main{padding-bottom:calc(216px + env(safe-area-inset-bottom))}
+  /* Hinweise links neben den runden Knöpfen, nie darüber */
+  body:has(#fabOrt) .toast{right:84px}
+}
+.fab.fabort:focus-visible{outline:3px solid color-mix(in srgb,#14b8a6 55%,transparent);outline-offset:2px}
+[data-theme="dark"] .fab.fabort{box-shadow:0 6px 18px rgba(0,0,0,.5)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .fab.fabort{box-shadow:0 6px 18px rgba(0,0,0,.5)}}
 
 /* v2.53.6: Seite „Offene Zeiten“ in der Druckansicht bearbeitbar */
 .pprot .phit{position:absolute;cursor:pointer;border-radius:2px}

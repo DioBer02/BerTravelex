@@ -1147,7 +1147,7 @@ ${tabsR ? '' : `    <button class="btn" id="btnScan"><span>📷</span> Beleg sca
 </header>
 ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + (kopf ? '</div>' : '') + '<section id="tabbody"></section>'}
 <section class="kpis" id="kpis"></section>
-<button class="fab" id="fabScan" aria-label="Beleg scannen"><svg class="fabi" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button>`;
+<button class="fab" id="fabScan" aria-label="Beleg scannen"><svg class="fabi" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button>${ortOk() ? `<button class="fab fabort" id="fabOrt" type="button" aria-label="Check-in: aktuellen Ort beim heutigen Tag eintragen" title="Check-in – aktuellen Ort beim heutigen Tag eintragen (Ortsnamen: © OpenStreetMap-Mitwirkende, ODbL)"${ckSt.laeuft ? ' data-busy="1" aria-busy="true"' : ''}><svg class="fabi" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.2s-6.6-5.7-6.6-11.1a6.6 6.6 0 0 1 13.2 0c0 5.4-6.6 11.1-6.6 11.1z"/><circle cx="12" cy="10.1" r="2.5"/></svg><span class="fabspin" aria-hidden="true"></span></button>` : ''}`;
     $$('.tabs button[data-tab]', main).forEach(b => b.onclick = () => { state.ui.tab = b.dataset.tab; save(); renderMonth(); });
     railOrdnen();
     $('#prevM').onclick = () => stepMonth(-1);
@@ -1162,6 +1162,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if ($('#btnKm')) $('#btnKm').onclick = e => kmHolen(e.currentTarget);
     if ($('#protUhr')) { $('#protUhr').onclick = () => (protLaeuft() ? protStopp() : protStart()); protUhrNeu(); }
     $('#btnScan').onclick = startScan; $('#fabScan').onclick = startScan;
+    if ($('#fabOrt')) $('#fabOrt').onclick = () => checkin();
     { const y0 = state.current; setTimeout(() => { if (state.current !== y0 || state.ui.month !== m || !Y()) return; // Belegbilder für den Druck vorladen (auch im Tab „Belege“)
       if (isMobile() && (cloud || !ARTIFACT)) { const bleibt = new Set(monthReceipts(y0, m).flatMap(r => bildIds(r, r.id))); for (const id of [...imgCache.keys()]) if (!bleibt.has(id)) imgCache.delete(id); } // Handy: nur Bilder des offenen Monats im Speicher
       receiptItems([m]).catch(() => {}); }, 1200); }
@@ -4650,6 +4651,121 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     const need = +iso.slice(5, 7) === 12 && +iso.slice(8, 10) >= 21 ? yy + 1 : yy;
     return { err: `Für den ${isoDe(iso)} gibt es noch kein Abrechnungsjahr ${need}.`, needYear: need };
   }
+
+  // ---- Check-in (ab v2.54.9, Wunsch des Nutzers: „Baue einen Check-in-Button. Wenn ich den klicke, wird der aktuelle Ort, nur
+  // Ortsname, in den Reisekosten im aktuellen Datum gespeichert. Es können jeden Tag mehrere Check-ins erfolgen. Diese werden durch
+  // Bindestrich und Leerzeichen getrennt.“; gewählt: runder Knopf über der Kamera, gleicher Ort wie zuletzt → nicht doppelt).
+  // Nur eigene App (BT_SHIM.ort → Server → OpenStreetMap). Ziel: „Reiseanlass und Reiseweg“ (C) der heutigen Tageszeile.
+  const ckSt = { laeuft: false, maxAlter: 60000 }; // Standort höchstens 60 s alt (Test: RKApp.checkinMaxAlter)
+  const CK_SPEICHER = 'Speicher nicht verbunden – der Ort kann gerade nicht gespeichert werden.';
+  function ortOk() { return !!(window.BT_SHIM && typeof window.BT_SHIM.ort === 'function'); }
+  // Vergleich ohne Groß/klein, Akzente, doppelte Leerzeichen und unsichtbare Zeichen (Nullbreite, Richtungssteuerung)
+  const ortNorm = s => String(s == null ? '' : s).replace(/[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').normalize('NFD').replace(/\p{M}/gu, '').replace(/ß/g, 'ss').toLowerCase().replace(/\s+/g, ' ').trim();
+  // bisheriger Text + Ort → { text, doppelt }; Trennzeichen „ - “ (beim Vergleich gelten auch – — und Zeilenumbruch als Trenner)
+  function checkinText(bisher, ort) {
+    const o = String(ort == null ? '' : ort).replace(/\s+/g, ' ').trim();
+    const b = String(bisher == null ? '' : bisher).replace(/\s+$/, '');
+    if (!b.trim()) return { text: o, doppelt: false };
+    const TR = /\s+[-–—]\s+|\s*\n\s*/, zerlegt = s => s.split(TR).map(t => t.trim()).filter(Boolean);
+    const teile = zerlegt(b);
+    if (teile.length) teile[teile.length - 1] = teile[teile.length - 1].replace(/\s*[-–—]$/, '');
+    // Ortsname mit eigenem „ - “ (z. B. zweisprachig „Ixelles - Elsene“): mit ebenso vielen letzten Teilen vergleichen
+    const ot = zerlegt(o), n = Math.max(1, ot.length);
+    if (teile.length >= n && ortNorm(teile.slice(-n).join(' - ')) === ortNorm(ot.join(' - '))) return { text: b, doppelt: true };
+    // von Hand ohne Leerzeichen getippte Trenner („Ort A-Ort B“, „Ort A -Ort B“): nur für den Vergleich, nicht zum Aufteilen
+    // (Bindestrich-Ortsnamen bleiben ganz; Grenze: „Garmisch-Partenkirchen“ + „Partenkirchen“ gilt als doppelt)
+    const nl = ortNorm(teile[teile.length - 1] || ''), no = ortNorm(o);
+    if (no && nl.length > no.length && nl.endsWith(no) && /[-–—]\s?$/.test(nl.slice(0, nl.length - no.length))) return { text: b, doppelt: true };
+    return { text: /[-–—]$/.test(b) ? b.replace(/\s*[-–—]$/, '') + ' - ' + o : b + ' - ' + o, doppelt: false };
+  }
+  // Ort beim Tag iso (Standard: heute, Gerätezeit) eintragen; liefert { ok, doppelt, msg, y, sheet, row }.
+  // Der 21.–31.12. gehört zum Folgejahr (findDay). Eigene Formel in der Zelle → nichts ändern.
+  function checkinEintragen(ort, iso) {
+    iso = iso || isoLocal(new Date());
+    ort = String(ort == null ? '' : ort).replace(/\s+/g, ' ').trim();
+    if (!ort) return { ok: false, msg: 'Kein Ortsname.' };
+    if (cloud && (!cloud.ready || cloud.readonly)) return { ok: false, msg: '📍 ' + CK_SPEICHER };
+    const t = findDay(iso); if (t.err) return { ok: false, msg: '📍 ' + t.err + ' Bitte zuerst das Jahr anlegen.' }; // Absicherung (checkin prüft vorher)
+    const ref = 'C' + t.row, ys = state.years[t.y], lbl = isoDe(iso, true), wo = { y: t.y, sheet: t.sheet, row: t.row };
+    const ov = ys.months && ys.months[t.sheet] ? ys.months[t.sheet][ref] : undefined;
+    const sh = t.w && t.w.sheets && t.w.sheets[t.sheet];
+    const basisF = !ov && sh && typeof sh.base === 'function' && (sh.base(ref) || {}).f;
+    if ((ov && ov.f) || basisF) return Object.assign({ ok: false, msg: `📍 Reiseanlass am ${lbl} enthält eine eigene Formel – nichts geändert.` }, wo);
+    // Feld gerade in Bearbeitung (Fokus) → nicht dazwischenschreiben
+    const a = document.activeElement;
+    if (t.y === state.current && state.ui.month === t.sheet && a && a.matches && a.matches(`#tabbody .in[data-ref="${ref}"]`)) return Object.assign({ ok: false, msg: '📍 Der Reiseanlass von heute wird gerade bearbeitet – bitte erst fertig eingeben.' }, wo);
+    let bisher = ov ? ov.v : t.w.value(t.sheet, ref);
+    if (typeof bisher === 'number') bisher = String(parseFloat(bisher.toPrecision(12))).replace('.', ',');
+    const n = checkinText(bisher, ort);
+    if (n.doppelt) {
+      // stammt der Reiseanlass von einem Beleg (ap.ort), gilt er ab jetzt als bestätigt: unapplyReceipt leert ihn nicht mehr
+      const roh = ov ? ov.v : t.w.value(t.sheet, ref), rs = ys.receipts || {}; let mark = false;
+      for (const [rid, r] of Object.entries(rs)) if (r && r.sheet === t.sheet && r.row === t.row && r.ap && r.ap.ort && r.ap.ort === roh && !r.ap.ortCk) { rs[rid] = Object.assign({}, r, { ap: Object.assign({}, r.ap, { ortCk: 1 }) }); mark = true; }
+      if (mark) save();
+      return Object.assign({ ok: false, doppelt: true, msg: `📍 ${ort} steht schon als letzter Ort (${lbl}).` }, wo);
+    }
+    if (t.y === state.current && wb) setCell(t.sheet, ref, { v: n.text }); // wie eine eigene Eingabe
+    else { ys.months = ys.months || {}; (ys.months[t.sheet] || (ys.months[t.sheet] = {}))[ref] = { v: n.text }; wbCache.clear(); save(); }
+    suchIdx = null;
+    return Object.assign({ ok: true, msg: `📍 ${ort} eingetragen (${lbl}) · Ort: © OpenStreetMap`, text: n.text }, wo);
+  }
+  // Meldung, wenn der Standort nicht bestimmt werden kann
+  function geoFehler(e) {
+    const c = e && e.code;
+    if (c === 1) return 'Standort nicht erlaubt. iPhone: Einstellungen → Apps → Safari → Standort und Datenschutz & Sicherheit → Ortungsdienste → Safari-Websites.';
+    if (c === 3) return 'Zeitüberschreitung beim Bestimmen des Standorts – bitte erneut versuchen.';
+    return 'Standort nicht verfügbar – sind die Ortungsdienste eingeschaltet?';
+  }
+  function ckKnopf(an) {
+    const b = $('#fabOrt'); if (!b) return;
+    if (an) { b.dataset.busy = '1'; b.setAttribute('aria-busy', 'true'); } else { delete b.dataset.busy; b.removeAttribute('aria-busy'); }
+  }
+  // unmittelbar vor dem Eintragen mit dem Server abgleichen (höchstens ms); läuft schon ein Abgleich, auf ihn und einen weiteren warten
+  // (syncNow kehrt sofort zurück, wenn schon einer läuft; der laufende hat evtl. vor dem Klick abgefragt)
+  async function ckAbgleich(ms) {
+    const sh = window.BT_SHIM; if (!sh || typeof sh.syncNow !== 'function' || !sh.state) return false;
+    const t0 = Date.now(), ende = t0 + (ms || 5000), schlaf = w => new Promise(f => setTimeout(f, w));
+    try {
+      await sh.syncNow();
+      if ((sh.state.zuletztOk || 0) >= t0) return true;
+      while (Date.now() < ende && (sh.state.zuletztOk || 0) < t0) await schlaf(100); // lief schon: abwarten …
+      if ((sh.state.zuletztOk || 0) < t0) return false;
+      const t1 = Date.now(); await sh.syncNow(); // … und einmal selbst
+      while (Date.now() < ende && (sh.state.zuletztOk || 0) < t1) await schlaf(100);
+      return (sh.state.zuletztOk || 0) >= t1;
+    } catch (e) { return false; }
+  }
+  async function checkin() {
+    if (ckSt.laeuft || !ortOk()) return 'laeuft'; // doppelter Klick tut nichts
+    if ($('#scan.open') || !$('#modal').classList.contains('hidden') || !$('#dlg').classList.contains('hidden')) return 'offen';
+    if (!navigator.geolocation || window.isSecureContext === false) { toast('📍 Standort ist auf diesem Gerät bzw. ohne sichere Verbindung (https) nicht verfügbar.', true, 6000); return 'geo'; }
+    if (!Object.keys(state.years).length) { toast('📍 Bitte zuerst ein Abrechnungsjahr anlegen.', true); return 'jahr'; }
+    // vor Standort und Ortsdienst prüfen, ob heute überhaupt gespeichert werden kann (keine Wartezeit, keine Positionsübermittlung ohne Nutzen)
+    if (cloud && (!cloud.ready || cloud.readonly)) { toast('📍 ' + CK_SPEICHER, true, 6000); return 'speicher'; }
+    const iso = isoLocal(new Date()); // Tag des Klicks (nicht der Antwort – Mitternacht, Folgejahr ab 21.12.)
+    const tag0 = findDay(iso); if (tag0.err) { toast('📍 ' + tag0.err + ' Bitte zuerst das Jahr anlegen.', true, 6000); return 'jahr'; }
+    ckSt.laeuft = true; ckKnopf(true);
+    try {
+      let pos;
+      try { pos = await new Promise((ja, nein) => navigator.geolocation.getCurrentPosition(ja, nein, { enableHighAccuracy: true, timeout: 15000, maximumAge: ckSt.maxAlter })); }
+      catch (e) { toast('📍 ' + geoFehler(e), true, e && e.code === 1 ? 8000 : 5000); return 'geo'; }
+      let r;
+      try { r = await window.BT_SHIM.ort(pos.coords.latitude, pos.coords.longitude); }
+      catch (e) { r = { ok: false, msg: e && e.code === 'offline' ? 'Keine Verbindung zum Server – der Ort kann gerade nicht ermittelt werden.' : e && e.code === 'unauthenticated' ? 'Bitte neu anmelden.' : (e && e.message) || 'Ort nicht ermittelt.' }; }
+      if (!r || !r.ok || !r.ort) { toast('📍 ' + ((r && r.msg) || 'Ort nicht ermittelt.'), true, 5000); return 'ort'; }
+      await ckAbgleich(); // frischer Stand: sonst überschreibt der Check-in eine Eingabe/einen Check-in eines anderen Geräts
+      const e = checkinEintragen(r.ort, iso);
+      if (e.ok) {
+        persist(); try { window.BT_SHIM.syncNow().catch(() => {}); } catch (x) { /* später */ } // sofort senden, nicht erst nach 0,7 + 0,6 s
+        if ($('#scan.open')) renderSide();
+        else { refreshMonth(); renderSide(); requestAnimationFrame(() => mzHoehe($$('#tabbody textarea.mz'))); }
+      }
+      toast(e.msg, !e.ok && !e.doppelt, e.ok || e.doppelt ? 3600 : 6000);
+      // zum heutigen Tag springen und aufleuchten, wenn sein Monat gerade offen ist
+      if ((e.ok || e.doppelt) && e.y === state.current && state.ui.view !== 'info' && state.ui.month === e.sheet && (state.ui.tab === 'reise' || state.ui.tab === 'kfz')) scrollToday(true);
+      return e.ok ? 'ok' : e.doppelt ? 'doppelt' : 'fehler';
+    } finally { ckSt.laeuft = false; ckKnopf(false); }
+  }
   function nextNr(y, sheet, w) {
     let mx = 0;
     for (const r of DAY_ROWS) for (const c of ['T', 'AG']) { const v = w.value(sheet, c + r); if (v !== null && v !== undefined) for (const t of String(v).match(/\d+/g) || []) mx = Math.max(mx, +t); }
@@ -6087,7 +6203,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     if (ap.ort) {
       const cv = val(sheet, 'C' + r.row);
       const other = Object.values(receiptsOf(y)).some(o => o.id !== r.id && o.sheet === sheet && o.row === r.row && o.ap && o.ap.ort);
-      if (cv === ap.ort && !other) setCell(sheet, 'C' + r.row, undefined);
+      if (cv === ap.ort && !other && !ap.ortCk) setCell(sheet, 'C' + r.row, undefined); // ortCk: per Check-in bestätigt → bleibt
     }
     return pl;
   }
@@ -7374,7 +7490,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
 
   // ---------------- Kleinkram ----------------
   let toastT = null;
-  function toast(msg, err) { const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 3200); }
+  function toast(msg, err, ms) { const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms || 3200); }
   function flashSaved() { const s = $('#saved'); if (!s) return; s.classList.add('on'); setTimeout(() => s.classList.remove('on'), 900); }
 
   // ---------------- Start ----------------
@@ -7400,5 +7516,5 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { checkin, checkinText, checkinEintragen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();
