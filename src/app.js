@@ -7516,7 +7516,6 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     draw(opts.grund ? 'pG' : 'pV'); modal.classList.remove('hidden');
   }
   // Variante B: eigener Reiter
-  let protFilter = '';
   function renderProtTab() {
     const body = $('#tabbody'); if (!body) return;
     const tage = monatIsos(state.ui.month), heute = isoLocal(new Date());
@@ -7552,32 +7551,20 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
   }
   function protListeNeu() {
     const box = $('#pbListe'); if (!box) return;
-    const alle = protMonat(state.ui.month);
-    if (protFilter && !alle.some(e => e.a === protFilter)) protFilter = '';
-    const l = protFilter ? alle.filter(e => e.a === protFilter) : alle;
+    const l = protMonat(state.ui.month);
     const summe = x => x.reduce((n, e) => n + (protDauer(e) || 0), 0);
-    // v2.54.6 (Wunsch des Nutzers: „das hier als übersichtliche Tabelle“, gewählt: B mit Tagessummen; „die Reiter oben auch in die
-    // Tabelle“, gewählt: A Summen im Fuß): eine Tabelle Art | von | bis | Dauer | Grund, je Tag eine Zwischenzeile mit Tagessumme und
-    // „Tag öffnen ›“, im Fuß je Art eine Summenzeile und fett die Gesamtsumme – ein Klick darauf filtert wie vorher die Kacheln
-    const anz = x => x.length === 1 ? '1 Eintrag' : x.length + ' Einträge';
+    // v2.55.1 (Wunsch des Nutzers: „Stelle das vereinfacht dar“, „als einfache Tabelle“, aus drei Vorschlägen gewählt: A „Schlicht“):
+    // eine Zeile je Eintrag Datum | Art | Von – Bis | Dauer | Grund, ohne Tageszwischenzeilen und ohne Summen je Art (damit auch ohne
+    // Filter), unten nur „Gesamt“. Ersetzt die Tabelle aus v2.54.6. Ein Klick aufs Datum öffnet den Tag (vorher „Tag öffnen ›“).
     $('#pbSum').innerHTML = '';
-    const tage = []; for (const e of l) { const t = tage[tage.length - 1]; if (t && t.iso === e.iso) t.l.push(e); else tage.push({ iso: e.iso, l: [e] }); }
     const imFenster = !!box.closest('#modal'), zur = imFenster ? { zurueck: true } : {}, warDrin = box.contains(document.activeElement);
     const zeile = e => {
-      const d = protDauer(e);
-      return `<tr class="pbe pr-${e.a}${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}"><td class="pba pa-${e.a}"><span aria-hidden="true">${PROT_ART[e.a][1]}</span> ${esc(PROT_ART[e.a][0])}</td><td class="pbv">${esc(e.v || '?')}</td><td class="pbb">${esc(e.b || (e.l ? 'läuft' : 'offen'))}</td><td class="pbdu">${d === null ? '' : protHM(d)}</td><td class="pbg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</td><td class="pbk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></td></tr>`;
+      const d = protDauer(e), [wt, dat = ''] = isoDe(e.iso, true).split(' ');
+      return `<tr class="pbe pr-${e.a}${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}"><td class="pbd"><button type="button" class="pbdb" data-pdtag="${e.iso}" title="Alle Einträge dieses Tages bearbeiten">${esc(wt)} ${esc(dat.slice(0, 6))}</button></td><td class="pba">${esc(PROT_ART[e.a][0])}</td><td class="pbz">${esc(e.v || '?')} – ${esc(e.b || (e.l ? 'läuft' : 'offen'))}</td><td class="pbdu">${d === null ? '' : protHM(d)}</td><td class="pbg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</td><td class="pbk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></td></tr>`;
     };
-    const fuss = (k, t, x) => `<tr class="pbf pf-${k || 'alle'}${protFilter === k ? ' act' : ''}"><td colspan="3"><button type="button" class="pbfb" data-pf="${k}" aria-pressed="${protFilter === k}" title="${k ? 'Nur diese Art zeigen' : 'Alle Einträge zeigen'}">${t}</button></td><td class="pbdu">${protHM(summe(x))}${k ? '' : ' Std.'}</td><td colspan="2" class="pbfa">${anz(x)}</td></tr>`;
-    const tagZeile = t => {
-      const [wt, ...rest] = isoDe(t.iso, true).split(' ');
-      return `<tr class="pbt"><th colspan="6"><div class="pbtk"><span class="pbd"><b>${esc(wt)}</b> ${esc(rest.join(' '))}</span><span class="pbts">${anz(t.l)} · <b>${protHM(summe(t.l))} Std.</b></span><button type="button" class="link pbto" data-pdtag="${t.iso}" title="Alle Einträge dieses Tages bearbeiten" aria-label="Tag öffnen"><span class="pbtw">Tag öffnen </span>›</button></div></th></tr>` + t.l.map(zeile).join('');
-    };
-    const koerper = tage.length ? tage.map(tagZeile).join('') : '<tr><td colspan="6" class="muted pleer">Keine Einträge dieser Art in diesem Monat.</td></tr>';
-    const fusszeilen = Object.entries(PROT_ART).filter(([k]) => alle.some(e => e.a === k)).map(([k, [n, ic]]) => fuss(k, `<span aria-hidden="true">${ic}</span> ` + esc(n), alle.filter(e => e.a === k))).join('') + fuss('', 'Gesamt', alle);
-    box.innerHTML = alle.length
-      ? `<table class="pbtab"><thead><tr><th>Art</th><th>von</th><th>bis</th><th class="pbdu">Dauer</th><th>Grund</th><th class="pbk"><span class="sr">Bearbeiten</span></th></tr></thead><tbody>${koerper}</tbody><tfoot>${fusszeilen}</tfoot></table>`
+    box.innerHTML = l.length
+      ? `<table class="pbtab"><thead><tr><th>Datum</th><th>Art</th><th>Von – Bis</th><th class="pbdu">Dauer</th><th>Grund</th><th class="pbk"><span class="sr">Bearbeiten</span></th></tr></thead><tbody>${l.map(zeile).join('')}</tbody><tfoot><tr><td colspan="3">Gesamt</td><td class="pbdu">${protHM(summe(l))}</td><td colspan="2"></td></tr></tfoot></table>`
       : `<div class="muted pleer">Noch keine Einträge in diesem Monat – ${imFenster ? 'über „＋ Neuer Eintrag“ eintragen' : 'oben Tag, Art, Zeit und Grund eintragen'}.</div>`;
-    $$('[data-pf]', box).forEach(b => b.onclick = () => { protFilter = b.dataset.pf; protListeNeu(); const f = $(`#pbListe [data-pf="${protFilter}"]`); if (f) f.focus(); });
     $$('[data-pdtag]', box).forEach(b => b.onclick = () => protDialog(b.dataset.pdtag, zur));
     $$('[data-pedit]', box).forEach(b => b.onclick = () => protDialog(b.dataset.piso, Object.assign({ edit: b.dataset.pedit }, zur)));
     $$('[data-pdel]', box).forEach(b => b.onclick = () => protLoeschen(b.dataset.piso, b.dataset.pdel));
