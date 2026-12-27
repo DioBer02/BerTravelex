@@ -38,6 +38,20 @@ function logIn(datei, t) {
   } catch (e) { /* egal */ }
 }
 const log = (t) => logIn('programm.log', t);
+// Startsicherheit (v2.55, Nutzer: „Programm öffnet nicht“ ohne Protokoll): jeder Aufruf und jeder Fehler steht im Protokoll;
+// ein Fehler beim Start wird als Meldung gezeigt statt still abzubrechen (Fehler im async-Teil sind sonst unsichtbar)
+log('Aufruf ' + (process.argv.slice(1).filter((a) => a.startsWith('--')).join(' ') || '(ohne Schalter)') + ' · Electron ' + process.versions.electron + ' · ' + os.platform() + ' ' + os.release());
+let fehlerGezeigt = false;
+function startFehler(wo, e) {
+  const t = (e && (e.stack || e.message)) || String(e);
+  log('FEHLER ' + wo + ': ' + t);
+  if (TEST) { console.error('FEHLER ' + wo + ': ' + t); return; }
+  if (fehlerGezeigt) return;
+  fehlerGezeigt = true;
+  try { dialog.showErrorBox('leoBerTravelex – Fehler beim Start', 'leoBerTravelex konnte nicht richtig starten (' + wo + '):\n\n' + ((e && e.message) || String(e)) + '\n\nProtokoll: ' + path.join(LOGS, 'programm.log')); } catch (x) { /* egal */ }
+}
+process.on('uncaughtException', (e) => startFehler('Programm', e));
+process.on('unhandledRejection', (e) => log('Unbehandelt: ' + ((e && (e.stack || e.message)) || e)));
 
 // ---------- Einstellungen
 const CFG_DATEI = path.join(UD, 'einstellungen.json');
@@ -89,13 +103,20 @@ if (!app.requestSingleInstanceLock()) {
     const t0 = Date.now();
     const warten = () => { if (!laeuft() || Date.now() - t0 > 60000) app.exit(0); else setTimeout(warten, 300); };
     setTimeout(warten, 300);
-  } else app.quit();
+  } else { log('Läuft schon – zeige das laufende Programm'); app.quit(); }
   return;
 }
 try { fs.mkdirSync(UD, { recursive: true }); fs.writeFileSync(PID_DATEI, String(process.pid)); } catch (e) { /* egal */ }
-app.on('second-instance', (_e, argv) => { if (argv.includes('--beenden')) return beenden(); zeigen(); });
+app.on('second-instance', (_e, argv) => { log('Zweiter Aufruf' + (argv.includes('--beenden') ? ' (--beenden)' : ' – zeige Fenster')); if (argv.includes('--beenden')) return beenden(); zeigen(); });
 if (process.argv.includes('--beenden')) { app.quit(); return; }
 if (WIN) app.setAppUserModelId(AUMID);
+// Grafiktreiber: stürzt die GPU beim Malen ab, bleibt das Fenster leer bzw. erscheint nie – dann ab dem nächsten Start ohne
+// Grafikbeschleunigung (auch per Schalter --ohne-gpu); die App braucht keine Beschleunigung
+if (cfg.ohneGpu || process.argv.includes('--ohne-gpu')) { app.disableHardwareAcceleration(); log('Ohne Grafikbeschleunigung'); }
+app.on('child-process-gone', (_e, d) => {
+  log('Teilprozess beendet: ' + d.type + ' ' + d.reason + ' (Code ' + d.exitCode + ')');
+  if (d.type === 'GPU' && !beendet && ['crashed', 'abnormal-exit', 'launch-failed', 'oom'].includes(d.reason) && !cfg.ohneGpu) { cfg.ohneGpu = true; cfgSpeichern(); log('Nächster Start ohne Grafikbeschleunigung'); }
+});
 
 // ---------- Sperre bei geteiltem Ordner: Google Drive & Co. gleichen Dateien verzögert ab – zwei PCs gleichzeitig
 // auf denselben Daten bringen sie durcheinander. Jeder laufende PC schreibt alle 2 min ein Lebenszeichen und prüft
@@ -248,12 +269,12 @@ async function _starten() {
   LEBEND.add(k); k.once('exit', () => LEBEND.delete(k));
   let fehler = '';
   k.stdout.on('data', (d) => logIn('server.log', d.toString('utf8')));
-  k.stderr.on('data', (d) => { const t = d.toString('utf8'); logIn('server.log', t); fehler = (fehler + t).slice(-600); });
+  k.stderr.on('data', (d) => { const t = d.toString('utf8'); logIn('server.log', t); fehler = (fehler + t).slice(-8000); }); // ganzer Stack: „Error: …“ steht oft über 1000 Zeichen vor dem Ende
   k.on('error', (e) => log('Server-Prozess: ' + e.message));
   const ok = await new Promise((r) => {
     const zeit = setTimeout(() => r({ fehler: 'Der Server hat nicht innerhalb von 2 Minuten gestartet.' }), 120000);
     k.on('message', (m) => { if (m && m.bereit) { clearTimeout(zeit); r({ port: m.port }); } else if (m && m.fehler) { clearTimeout(zeit); r({ fehler: m.fehler }); } });
-    k.once('exit', (c) => { clearTimeout(zeit); r({ fehler: 'Server beendet (Code ' + c + ')' + (fehler ? ': ' + fehler.trim().split('\n').pop() : '') }); });
+    k.once('exit', (c) => { clearTimeout(zeit); const g = fehlerGrund(fehler); r({ fehler: 'Server beendet (Code ' + c + ')' + (g ? ': ' + g : '') }); });
   });
   startLaeuft = false;
   k.on('exit', (c) => {
@@ -271,6 +292,7 @@ async function _starten() {
     await stoppe(k);
     if (gewollt) return false;
     log('Start fehlgeschlagen: ' + ok.fehler);
+    if (fehler.trim()) log('Fehlerausgabe des Servers (Ende): ' + fehler.trim().slice(-1500)); // auch ohne server.log nachvollziehbar
     sperreLoesen();
     serverStatus = { art: 'fehler', text: ok.fehler }; statusZeigen();
     startFehlerVersteckt(ok.fehler);
@@ -373,7 +395,12 @@ function fensterBauen() {
     if (i.control && i.key === ',') { e.preventDefault(); einstellungenOeffnen(); }
     if (i.key === 'F12' && !app.isPackaged) wc.toggleDevTools();
   });
-  win.once('ready-to-show', () => { if (!process.argv.includes('--versteckt') || !eingerichtet()) zeigen(); });
+  const sichtbarStarten = () => !process.argv.includes('--versteckt') || !eingerichtet();
+  win.once('ready-to-show', () => { if (sichtbarStarten()) zeigen(); });
+  // Rückfall: kommt „ready-to-show“ nicht (Grafiktreiber, hängende Seite), das Fenster trotzdem zeigen
+  // – nur wenn es noch nie zu sehen war: hat der Nutzer es schon gesehen und mit X in den Infobereich geschickt, bleibt es dort
+  const w = win, rueckfall = setTimeout(() => { if (w === win && !w.isDestroyed() && !w.isVisible() && !beendet && sichtbarStarten()) { log('Fenster nach 8 s noch nicht gezeigt – zeige es'); zeigen(); } }, 8000);
+  w.once('show', () => clearTimeout(rueckfall));
 }
 // Rechtsklick: Rechtschreibung, Ausschneiden/Kopieren/Einfügen, Link kopieren (Electron zeigt von sich aus kein Menü)
 function kontextAn(w) {
@@ -386,6 +413,12 @@ function kontextAn(w) {
     });
     if (v.length) Menu.buildFromTemplate(v).popup({ window: w });
   });
+}
+// Grund aus der Fehlerausgabe des Servers: die letzte „…Error: …“-Zeile, nicht die Schlusszeile „Node.js v…“ oder Stack-Zeilen
+function fehlerGrund(t) {
+  const z = String(t || '').split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !/^Node\.js v\d/.test(x) && !/^at\s/.test(x) && !/^[\^~]+$/.test(x) && !/^[{}\[\]]$|^(code|requireStack|errno|syscall|path):|^- |^Require stack:/.test(x));
+  const f = z.filter((x) => /^(\[?\w*(Error|Exception)\b)|Cannot find module|^Uncaught\b/.test(x)).pop();
+  return (f || z.pop() || '').slice(0, 300);
 }
 function statusZeigen() {
   if (!win || win.isDestroyed()) return;
@@ -439,6 +472,13 @@ function ordnerNormal(o) {
   const daten = (d) => ['db', 'meta', 'programm-sperre.json'].some((n) => fs.existsSync(path.join(d, n)));
   return /^leobertravelex$/i.test(path.basename(o)) && daten(o) && !daten(path.join(o, 'leoBerTravelex')) ? path.dirname(o) : o;
 }
+// Programmordner (bei Update/Deinstallation gelöscht) und Einstellungsordner (auf Wunsch bei Deinstallation gelöscht) taugen nicht als Datenordner – auch nicht übereinander
+function ordnerGeschuetzt(daten) {
+  const norm = (x) => { const r = path.resolve(x); return WIN ? r.toLowerCase() : r; };
+  const drin = (a, b) => { const r = path.relative(norm(b), norm(a)); return r === '' || (!!r && !r.startsWith('..') && !path.isAbsolute(r)); };
+  const schutz = [UD]; if (app.isPackaged) schutz.push(path.dirname(process.execPath));
+  return schutz.some((g) => drin(daten, g) || drin(g, daten));
+}
 function pruefeEingabe(e) {
   const s = e && e.speicher || {}, fz = e && e.fahrzeug || {};
   const art = s.art === 'webdav' ? 'webdav' : s.art === 'ordner' ? 'ordner' : '';
@@ -453,6 +493,7 @@ function pruefeEingabe(e) {
   if (!art) throw new Error('Bitte einen Speicherort wählen.');
   if (art === 'ordner') {
     if (!out.speicher.ordner || !path.isAbsolute(out.speicher.ordner)) throw new Error('Bitte einen Ordner wählen.');
+    if (ordnerGeschuetzt(path.join(out.speicher.ordner, 'leoBerTravelex'))) throw new Error('Dieser Ordner gehört zum Programm selbst und wird bei Update oder Deinstallation gelöscht. Bitte einen Ordner außerhalb wählen (z. B. OneDrive, Google Drive, Dokumente).');
   } else {
     let u; try { u = new URL(out.speicher.url); } catch (x) { throw new Error('WebDAV-Adresse ist ungültig.'); }
     if (u.protocol !== 'https:') throw new Error('WebDAV-Adresse muss mit https:// beginnen.');
@@ -679,8 +720,15 @@ app.on('before-quit', (e) => { if (!beendet || kind) { e.preventDefault(); beend
 app.on('window-all-closed', () => { /* läuft im Infobereich weiter */ });
 
 app.whenReady().then(async () => {
-  log('Start ' + VERSION + (app.isPackaged ? '' : ' (Entwicklung)'));
+  log('Start ' + VERSION + (app.isPackaged ? '' : ' (Entwicklung)') + ' · Server-Ordner ' + SERVER_DIR);
+  if (!fs.existsSync(path.join(SERVER_DIR, 'server.js'))) throw new Error('Programmdateien unvollständig (' + path.join(SERVER_DIR, 'server.js') + ' fehlt) – bitte das Setup erneut ausführen.');
   Menu.setApplicationMenu(null);
+  // nach einem Update den Service Worker der alten Fassung entfernen: ohne Netz (navigator.onLine false) liefert er sonst die gespeicherte
+  // alte Oberfläche zum neuen lokalen Server, bis das Fenster neu lädt. Gerätespeicher (IndexedDB: Warteschlange, Belegbilder) bleibt.
+  if (cfg.oberflaeche !== VERSION) {
+    try { await session.defaultSession.clearStorageData({ storages: ['serviceworkers'] }); log('Update auf ' + VERSION + ': alter Service Worker entfernt'); } catch (e) { log('Service Worker entfernen: ' + e.message); }
+    cfg.oberflaeche = VERSION; cfgSpeichern();
+  }
   // Rechtschreibprüfung von Windows; keine Wörterbuch-Downloads von Google
   session.defaultSession.setSpellCheckerDictionaryDownloadURL('http://127.0.0.1:9/');
   tray = new Tray(nativeImage.createFromPath(BILD('tray.png')));
@@ -691,5 +739,10 @@ app.whenReady().then(async () => {
   fensterBauen();
   if (!eingerichtet()) { serverStatus = { art: 'einrichten', text: '' }; statusZeigen(); einstellungenOeffnen(); return; }
   if (await serverStarten()) oberflaecheLaden();
+}).catch((e) => {
+  // mit Fenster: Fehler dort zeigen (Einstellungen/„Nochmal“ bleiben erreichbar); ohne Fenster: Meldung und beenden
+  if (win && !win.isDestroyed()) { log('FEHLER beim Start: ' + ((e && (e.stack || e.message)) || e)); serverStatus = { art: 'fehler', text: 'Fehler beim Start: ' + ((e && e.message) || e) }; statusZeigen(); zeigen(); return; }
+  startFehler('Fenster', e);
+  if (!TEST) { try { if (tray) tray.destroy(); } catch (x) { /* egal */ } app.exit(1); }
 });
-if (TEST) global.btTest = { cfg: () => cfg, basis: () => basis, status: () => serverStatus, einstellungenOeffnen, beenden, neuStarten, fenster: () => win, einst: () => einstWin, pid: () => kind && kind.pid, lebend: () => LEBEND.size, sperreTick, webdavFinden, serverSeite, eigeneSeite };
+if (TEST) global.btTest = { cfg: () => cfg, basis: () => basis, status: () => serverStatus, einstellungenOeffnen, beenden, neuStarten, fenster: () => win, einst: () => einstWin, pid: () => kind && kind.pid, lebend: () => LEBEND.size, sperreTick, webdavFinden, serverSeite, eigeneSeite, pruefeEingabe };

@@ -13,6 +13,8 @@ const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const UD = fs.mkdtempSync(path.join(os.tmpdir(), 'bt-rauch-ud-'));
   const ORDNER = fs.mkdtempSync(path.join(os.tmpdir(), 'bt-rauch-daten-'));
+  // Profil und Datenordner auch nach einem Fehlschlag wegräumen (beide Wege enden in process.exit)
+  process.on('exit', () => { for (const d of [UD, ORDNER]) try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* egal */ } });
   const RPORT = 40000 + Math.floor(Math.random() * 900);
   const R = await mock.start(RPORT);
   const env = Object.assign({}, process.env, { BT_USERDATA: UD, RENAULT_GIGYA_URL: 'http://127.0.0.1:' + RPORT, RENAULT_KAMEREON_URL: 'http://127.0.0.1:' + RPORT, RENAULT_TAKT_MS: '400', BT_WARTE_MS: '500' });
@@ -217,6 +219,23 @@ const warte = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.ok(!fs.existsSync(SP), 'Sperre nach --beenden entfernt');
   console.log('„--beenden“ wartet auf das Programm ✓ (' + (Date.now() - t0) + ' ms)');
 
+  // Datenordner im Einstellungsordner wird abgelehnt (Deinstallation könnte ihn löschen), ein normaler Ordner nicht
+  // dabei: Fenster gleich nach dem Start mit X schließen – der 8-s-Rückfall darf es nicht zurückholen
+  const tStart = Date.now();
+  app = await starten();
+  const sichtbar = () => app.evaluate(() => { const w = global.btTest.fenster(); return !!w && w.isVisible(); });
+  for (let i = 0; i < 100 && !(await sichtbar()); i++) await warte(100);
+  await app.evaluate(() => global.btTest.fenster().close());
+  await warte(Math.max(500, 9500 - (Date.now() - tStart)));
+  assert.ok(!(await sichtbar()), 'geschlossenes Fenster bleibt im Infobereich (8-s-Rückfall)');
+  console.log('Fenster mit X geschlossen → bleibt nach 9 s versteckt ✓');
+  const pe = (o) => app.evaluate((_e, o) => { try { global.btTest.pruefeEingabe({ speicher: { art: 'ordner', ordner: o } }); return 'ok'; } catch (x) { return x.message; } }, o);
+  assert.strictEqual(await pe(ORDNER), 'ok', 'normaler Ordner');
+  assert.ok(/gehört zum Programm/.test(await pe(UD)), 'Einstellungsordner abgelehnt');
+  assert.ok(/gehört zum Programm/.test(await pe(path.join(UD, 'logs'))), 'Unterordner des Einstellungsordners abgelehnt');
+  const zuP = new Promise((r) => app.process().once('exit', r)); await app.evaluate(() => global.btTest.beenden()).catch(() => {}); await Promise.race([zuP, warte(20000)]);
+  console.log('Datenordner im Programm-/Einstellungsordner abgelehnt ✓');
+
   // ---------- 3. anderer PC benutzt die Daten gerade
   fs.writeFileSync(path.join(ORDNER, 'leoBerTravelex', 'programm-sperre.json'), JSON.stringify({ id: 'anderer', pc: 'ANDERER-PC', zeit: new Date().toISOString() }));
   env.BT_DIALOG = '0';
@@ -226,6 +245,12 @@ const warte = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.ok(/anderem PC/.test(fs.readFileSync(path.join(UD, 'logs', 'programm.log'), 'utf8')), 'Sperre erkannt');
   console.log('Sperre eines anderen PCs → Beenden ✓');
   assert.ok(JSON.parse(fs.readFileSync(path.join(ORDNER, 'leoBerTravelex', 'programm-sperre.json'), 'utf8')).id === 'anderer', 'fremde Sperre bleibt');
+
+  // Startsicherheit (v2.55): jeder Aufruf steht im Protokoll, kein Fehler beim Start
+  const plog = fs.readFileSync(path.join(UD, 'logs', 'programm.log'), 'utf8');
+  assert.ok(/Aufruf .*Electron /.test(plog) && /Start \d+\.\d+\.\d+.*Server-Ordner/.test(plog), 'Aufruf/Start im Protokoll');
+  assert.ok(!/FEHLER|Unbehandelt/.test(plog), 'Fehler im Protokoll: ' + (plog.match(/.*(FEHLER|Unbehandelt).*/) || [''])[0]);
+  console.log('Protokoll: Aufruf/Start ohne Fehler ✓');
 
   R.srv.close(); DAV.close(); FS.close();
   if (fehler.length) throw new Error('Seitenfehler: ' + fehler.join(' | '));

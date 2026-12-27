@@ -3330,7 +3330,7 @@ ${ortOk() ? `<div class="card form mlkarte orteinfo" id="orteKarte">
     const w = me && me.sicherung;
     if (!w) { el.textContent = '💾 Automatische Sicherung: jeden Sonntag um 12:00 (Stand gerade nicht abrufbar – offline?)'; return; }
     const de = iso => isoDe(iso, true);
-    const wo = me.storage === 'webdav' ? 'in der MagentaCLOUD' : 'auf dem Server';
+    const wo = me.desktop ? (me.storage === 'webdav' ? 'in der Cloud (WebDAV)' : 'im Datenordner') : me.storage === 'webdav' ? 'in der MagentaCLOUD' : 'auf dem Server';
     const zuletzt = w.letzte ? `Zuletzt: <b>${esc(de(w.letzte))}</b>${w.ordner ? ` <span class="muted">(${esc(w.ordner)})</span>` : ''}` : '';
     el.innerHTML = `💾 Automatische Sicherung jeden Sonntag um 12:00 ${esc(wo)} (Ordner „backup“). ` +
       (!w.bekannt ? 'Stand wird gerade geladen …' :
@@ -4689,8 +4689,10 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   const CK_FERN_KM = 8; // weiter weg vom nächsten Ort der Liste → nachfragen statt still einen falschen Ort eintragen
   const CK_QUELLE = 'Orte: © GeoNames (CC BY 4.0)';
   const orteAdr = () => { const q = document.getElementById('rkOrteQ'); return q ? q.textContent.trim() : ''; };
-  function ortOk() { return !!(window.BT_SHIM && window.RKOrte && orteAdr()); }
+  function ortOk() { return !!(window.BT_SHIM && window.RKOrte && orteAdr() && !window.btDesktop); } // nicht im Windows-Programm: Electron hat keine verlässliche Ortung
   // bekannt ohne Netz: Browser meldet offline oder der letzte Abgleich mit dem eigenen Server scheiterte (dann nicht erst warten)
+  // Windows-Programm: der Server läuft lokal – erreichbar, solange er antwortet, egal ob der PC Internet hat
+  function serverWeg() { return window.btDesktop ? !!(window.BT_SHIM && window.BT_SHIM.state && window.BT_SHIM.state.online === false) : offlineBekannt(); }
   function offlineBekannt() { return navigator.onLine === false || !!(window.BT_SHIM && window.BT_SHIM.state && window.BT_SHIM.state.online === false); }
   // Ortsliste laden (über den Service Worker: einmal geladen, danach aus dem Gerätespeicher – auch ohne Netz) und aufbereiten
   let orteP = null;
@@ -4724,9 +4726,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   // Große Dateien (Ortsliste, PDF-Leser) im Hintergrund vorladen, sobald die App mit dem Server abgeglichen hat – der Service Worker
   // speichert sie dauerhaft (bt-daten). Liegen sie schon im Gerät, wird nichts geladen. Der Offline-Schnellstart bleibt unberührt.
   async function datenVorladen() {
-    const adr = ['rkOrteQ', 'rkPdfQ'].map(id => document.getElementById(id)).filter(Boolean).map(e => e.textContent.trim()).filter(Boolean);
+    const adr = ['rkOrteQ', 'rkPdfQ'].filter(id => id !== 'rkOrteQ' || !window.btDesktop).map(id => document.getElementById(id)).filter(Boolean).map(e => e.textContent.trim()).filter(Boolean);
     for (const a of adr) {
-      if (offlineBekannt()) return;
+      if (serverWeg()) return;
       try { if (window.caches && await caches.match(a)) continue; } catch (e) { /* dann laden */ }
       try { const r = await fetch(a, { credentials: 'same-origin' }); if (r.ok) await r.arrayBuffer(); } catch (e) { return; } // nächster Start versucht es erneut
     }

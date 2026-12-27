@@ -78,6 +78,10 @@ function decrypt(buf) {
 // Dokumente der App (IDs wie im claude.ai-Artifact) liegen je Jahr in einer Datei: db/y2026.json, km-Stände in db/odo.json,
 // Angaben zu den Belegbildern in db/bilder.json; die Bilder selbst als Dateien unter belege/<id>.
 const backend = makeBackend(env);
+// Windows-Programm, Ordner-Speicher (oft ein Cloud-Ordner wie OneDrive/Google Drive): Dateien vor dem Umbenennen auf die Platte zwingen
+// (fsync – nach Stromausfall sonst evtl. genullt) und die Schattenkopie backup/aktuell/ wie bei WebDAV schreiben, damit eine beschädigte
+// db-Datei mit dem Stand des letzten Speicherns zurückkommt statt aus der Tagessicherung (Stand vor dem ersten Speichern des Tages).
+if (DESK && backend.kind === 'local') { backend.sync = true; backend.atomar = false; }
 const store = new Store(backend);
 const woche = wochenSicherung({ backend, store, version: VERSION }); // sonntags 12:00 alles sichern
 const LZ = laufzeit({ backend }); // Laufzeit je Monat (Grenze für die Nachtwache)
@@ -182,12 +186,20 @@ async function sampleJson(prompt, images, tier) {
   const model = tier === 'quick' ? (env.CLAUDE_MODELL_SCHNELL || 'claude-sonnet-5-5') : (env.CLAUDE_MODELL || 'claude-opus-5-5');
   const content = images.map((im) => ({ type: 'image', source: { type: 'base64', media_type: im.media_type, data: im.data } }));
   content.push({ type: 'text', text: String(prompt).slice(0, 20000) + '\n\nGib ausschließlich das JSON zurück – ohne Erklärung, ohne Codeblock.' });
-  const r = await fetch((env.CLAUDE_BASE || 'https://api.anthropic.com').replace(/\/+$/, '') + '/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model, max_tokens: 4000, messages: [{ role: 'user', content }] }),
-    signal: AbortSignal.timeout(120000),
-  });
+  let r;
+  try {
+    r = await fetch((env.CLAUDE_BASE || 'https://api.anthropic.com').replace(/\/+$/, '') + '/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model, max_tokens: 4000, messages: [{ role: 'user', content }] }),
+      signal: AbortSignal.timeout(120000),
+    });
+  } catch (e) {
+    // Windows-Programm: der Server läuft lokal und ist immer erreichbar – fehlt dem PC das Internet (WLAN ohne Internet), wie „ohne Netz“
+    // melden, damit die App den Beleg zum späteren Lesen vormerkt statt als Lesefehler zu zählen. Zeitüberschreitung bleibt ein Fehler.
+    if (DESK && e && e.name !== 'TimeoutError' && e.name !== 'AbortError') throw Object.assign(new Error('Keine Internetverbindung – Claude nicht erreichbar.'), { code: 'offline', status: 503 });
+    throw e;
+  }
   const body = await r.json().catch(() => ({}));
   if (r.status === 401) throw Object.assign(new Error('Der Anthropic-API-Schlüssel ist ungültig.'), { code: 'ai_key_invalid', status: 503 });
   if (r.status === 429 || r.status === 529) throw Object.assign(new Error('Zu viele Anfragen – bitte gleich nochmal versuchen.'), { code: 'rate_limited', status: 429 });
@@ -596,6 +608,8 @@ async function handle(req, res) {
       return json(res, 200, { ok: true, km: r.km, iso, msg });
     } catch (e) {
       rnFehler(e);
+      // Windows-Programm ohne Internet: wie „ohne Netz“ (App merkt den Abruf vor), Status nicht überschreiben
+      if (DESK && e && e.netz) return json(res, 503, { error: 'Keine Internetverbindung – ' + e.message, code: 'offline' });
       setStatus(false, e.message); return json(res, 200, { ok: false, msg: e.message });
     } finally { RN.busy = false; }
   }

@@ -1,7 +1,7 @@
 /* leoBerTravelex – Service Worker: App ohne Internet starten (iPhone, Funkloch).
    Seite und Brücke kommen vom Netz, wenn der Server schnell antwortet, sonst sofort aus dem Gerätespeicher.
    Daten laufen nicht hier durch: Die erledigt shim.js mit eigener Warteschlange. */
-const SHELL = 'bt-shell-v54';
+const SHELL = 'bt-shell-v55';
 // Große Dateien mit Prüfsumme im Namen (PDF-Leser pdfjs-<sha>.json, Ortsliste orte-<sha>.bin, ab v2.55): eigener Speicher, der ein Update
 // übersteht (bis v2.54 löschte `activate` sie mit dem alten SHELL-Speicher – nach jedem Update fehlte der PDF-Leser offline)
 const DATEN = 'bt-daten';
