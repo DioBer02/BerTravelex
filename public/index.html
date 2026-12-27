@@ -1598,8 +1598,6 @@ tr:hover .pz,.dcard .pz,.pz:focus-visible,.pz.hat{opacity:1}
 .card.protb{display:flex;flex-direction:column;gap:12px}
 .pbkopf{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .pbkopf h3{margin:0}
-.pbsum{display:flex;gap:6px;flex-wrap:wrap;flex:1}
-.pbsum .chip b{font-weight:700}
 .pbdr{margin-left:auto;white-space:nowrap}
 .pbneu{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px;border:1px solid var(--line2);border-radius:12px;background:var(--foot)}
 .pbneu #pbG{flex:1;min-width:180px;font:inherit;font-size:14px;border:1px solid var(--line);border-radius:9px;padding:6px 9px;background:var(--surf);color:var(--ink);line-height:1.35}
@@ -1609,8 +1607,6 @@ textarea.pmz:placeholder-shown{white-space:nowrap;text-overflow:ellipsis}
 textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;white-space:pre-wrap;overflow-wrap:anywhere;box-sizing:border-box}
 .pbliste{display:flex;flex-direction:column;gap:10px}
 .pbtag{display:flex;flex-direction:column;gap:4px}
-.pbtk{display:flex;align-items:baseline;gap:10px;font-size:14px;padding:0 2px}
-.pbtk .link{margin-left:auto;font-size:13px}
 @media (max-width:760px){
   .prz{grid-template-columns:auto auto 1fr auto;grid-template-areas:"a a a k" "t d . k" "g g g g";row-gap:2px}
   .prz .pra{grid-area:a}.prz .prk{grid-area:k;align-self:center}.prz .prt{grid-area:t}.prz .prd{grid-area:d}.prz .prg{grid-area:g}
@@ -1627,7 +1623,6 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
   .pbkopf h3{flex:1 0 100%}
   .mhead .actions .btn.puhr{flex:0 0 auto;padding-left:12px;padding-right:12px}
   .btn.puhr .pu2{display:none}
-  .pbsum{flex:1 0 100%}
 }
 @media (max-width:370px){
   .seg.part .pai{display:none}
@@ -1638,25 +1633,13 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
 /* v2.53.3: Tagesprotokoll – Monatsliste als Fenster (Kachel „Protokoll“) */
 .mbox.pmon{width:min(760px,94vw)}
 .pmon h2 .pmzr{font-size:13px;font-weight:400}
-.pmon .pbsum{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
 .pmon .pbliste{max-height:min(62vh,600px);overflow:auto;padding-right:4px}
 .pmon .mact{align-items:center;flex-wrap:wrap}
 .pmon .mact .pbdr{margin-right:auto;font-size:14px}
 
 /* v2.54.5: Offene Zeiten übersichtlicher (Wunsch des Nutzers) – Summen als Kacheln, je Tag eine Karte, Farbstreifen je Art */
-.pkach{--pc:var(--acc);display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:122px;padding:8px 14px 9px 12px;border:1px solid var(--line2);border-left:4px solid var(--pc);border-radius:12px;background:var(--surf);color:var(--ink);font:inherit;cursor:pointer;text-align:left;transition:border-color .15s,background .15s}
-.pkach.pf-w,.prz.pr-w{--pc:#d97706}.pkach.pf-o,.prz.pr-o{--pc:#2563eb}.pkach.pf-s,.prz.pr-s{--pc:#64748b}
-.pkach .pk-n{font-size:12.5px;font-weight:600;color:var(--ink2);white-space:nowrap}
-.pkach .pk-z{font-size:21px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
-.pkach .pk-z small{font-size:12px;font-weight:500;color:var(--ink2)}
-.pkach .pk-a{font-size:12px;color:var(--ink3);white-space:nowrap}
-.pkach:hover{border-color:var(--pc)}
-.pkach.act{background:color-mix(in srgb,var(--pc) 11%,var(--surf));border-color:var(--pc);box-shadow:inset 0 0 0 1px var(--pc)}
+.prz.pr-w{--pc:#d97706}.prz.pr-o{--pc:#2563eb}.prz.pr-s{--pc:#64748b}
 .pbliste .pbtag{gap:0;border:1px solid var(--line2);border-radius:12px;background:var(--surf);overflow:hidden}
-.pbliste .pbtk{align-items:center;gap:12px;padding:7px 12px;background:var(--foot);border-bottom:1px solid var(--line2);font-size:13.5px}
-.pbd{white-space:nowrap}.pbd b{font-weight:700}
-.pbts{color:var(--ink2);white-space:nowrap}.pbts b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
-.pbliste .pbtk .pbto{font-size:13px;white-space:nowrap}
 .pbliste .prz{border:0;border-left:4px solid var(--pc,var(--line));border-radius:0;background:transparent;padding:6px 8px 6px 12px;align-items:center}
 .pbliste .prz+.prz{border-top:1px solid var(--line2)}
 .pbliste .prz.info{background:color-mix(in srgb,var(--surf) 70%,var(--tabbg))}
@@ -1664,19 +1647,19 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
 .pbliste .prk .link{opacity:.5;font-size:17px;min-width:34px;min-height:34px;transition:opacity .15s}
 .pbliste .prz:hover .prk .link,.pbliste .prk .link:focus-visible{opacity:1}
 @media (min-width:761px){.pbliste .prz{grid-template-columns:132px 104px 70px 1fr auto}.pbliste .prd{text-align:right;color:var(--ink);font-weight:600}}
-@media (max-width:760px){.pbsum:has(.pkach){display:grid;grid-template-columns:1fr 1fr;gap:8px}.pkach{min-width:0;padding:7px 10px}.pkach .pk-z{font-size:18px}.pbliste .pbtk{gap:8px;padding:7px 10px}.pbliste .pbtk .pbto{font-size:20px;padding:0 4px}.pbliste .pbtk .pbtw{display:none}.pbliste .prk .link{opacity:.8}}
+@media (max-width:760px){.pbliste .prk .link{opacity:.8}}
 @media (hover:none){.pbliste .prk .link{opacity:.8}}
-.pmon .pbsum{gap:8px;margin:4px 0 14px}
 .pmon .pbliste{gap:12px}
 
 /* v2.54.6: Offene Zeiten als Tabelle (Wunsch des Nutzers) – je Tag eine Zwischenzeile mit Tagessumme, Summen je Art im Fuß */
-.pbsum:empty{display:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .pbliste:has(.pbtab){display:block}
 /* v2.55.1: einfache Tabelle (Wunsch des Nutzers, Vorschlag A „Schlicht“) – eine Zeile je Eintrag, unten nur „Gesamt“ */
+.pbliste:has(.pbtab){container:pbliste/inline-size}
 .pbtab{width:100%;border-collapse:collapse;font-size:14px;color:var(--ink)}
 .pbtab th,.pbtab td{padding:7px 10px;text-align:left;vertical-align:top}
-.pbtab thead th{position:sticky;top:0;z-index:1;background:var(--surf);font-size:12px;font-weight:700;color:var(--ink2);border-bottom:1.5px solid var(--ink);white-space:nowrap}
+/* Linie als Schatten: ein border bliebe bei border-collapse beim Scrollen nicht an der klebenden Kopfzelle */
+.pbtab thead th{position:sticky;top:0;z-index:1;background:var(--surf);font-size:12px;font-weight:700;color:var(--ink2);border-bottom:0;box-shadow:inset 0 -1.5px 0 var(--ink);white-space:nowrap}
 .pbtab tbody td{border-bottom:1px solid var(--line)}
 .pbtab .pbdu{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pbtab td.pba,.pbtab td.pbz,.pbtab td.pbd{white-space:nowrap}
@@ -1689,17 +1672,42 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
 .pbtab .pbk .link:hover{background:var(--line)}
 .pbtab tr.pbe:hover .pbk .link,.pbtab .pbk .link:focus-visible{opacity:1}
 .pbtab tr.pbe.info td{background:color-mix(in srgb,var(--surf) 70%,var(--tabbg))}
-.pbtab tfoot td{border-top:2px solid var(--ink);font-weight:700;padding-top:9px;background:transparent!important}
+/* die allgemeine Regel tfoot td (Monatstabelle) klebt unten und färbt – hier nur eine schlichte Summenzeile am Tabellenende */
+.pbtab tfoot td{position:static;border-top:2px solid var(--ink);font-weight:700;padding-top:9px;background:transparent!important}
 @media (hover:none){.pbtab .pbk .link{opacity:.8}}
+/* schmal: am Handy und wenn die Liste selbst schmal ist (Seitenleisten-Design bei 761–840 px) */
 @media (max-width:760px){
-  .pbtab,.pbtab tbody,.pbtab tfoot{display:block}
+  .pbtab,.pbtab tfoot{display:block}
   .pbtab thead{display:none}
-  .pbtab tbody tr.pbe{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"d a du k" "z g g g";align-items:center;padding:4px 0 6px;border-bottom:1px solid var(--line)}
-  .pbtab tr.pbe td{padding:2px 8px;border:0;background:none!important}
+  /* ein Raster für alle Zeilen (subgrid): oben Datum · Art · ✏️🗑, darunter Von – Bis · Dauer · Grund – so bleibt die Art auch bei 320 px lesbar */
+  .pbtab tbody{display:grid;grid-template-columns:max-content max-content minmax(0,1fr) auto}
+  .pbtab tbody tr.pbe{display:grid;grid-column:1/-1;grid-template-columns:subgrid;grid-template-areas:"d a a k" "z du g g";align-items:center;padding:4px 0 6px;border-bottom:1px solid var(--line)}
+  .pbtab tr.pbe td{padding:2px 6px;border:0;background:none!important}
+  .pbtab tr.pbe .pbk .link{min-width:30px}
   .pbtab tr.pbe.info{background:color-mix(in srgb,var(--surf) 70%,var(--tabbg))}
   .pbtab tr.pbe td.pbd{grid-area:d;font-weight:600}
-  .pbtab tr.pbe td.pba{grid-area:a;min-width:0;white-space:normal}
-  .pbtab tr.pbe td.pbdu{grid-area:du;font-weight:600}
+  .pbtab tr.pbe td.pba{grid-area:a;min-width:0;white-space:normal;overflow-wrap:break-word}
+  .pbtab tr.pbe td.pbdu{grid-area:du;font-weight:600;text-align:left;align-self:start}
+  .pbtab tr.pbe td.pbk{grid-area:k;width:auto;padding-right:2px}
+  .pbtab tr.pbe td.pbz{grid-area:z;align-self:start}
+  .pbtab tr.pbe td.pbg{grid-area:g;width:auto;align-self:start}
+  .pbtab tfoot tr{display:flex;border-top:2px solid var(--ink)}
+  .pbtab tfoot td{border:0;padding:8px}
+  .pbtab tfoot td:first-child{flex:1}
+  .pbtab tfoot td:last-child{display:none}
+}
+@container pbliste (max-width:540px){
+  .pbtab,.pbtab tfoot{display:block}
+  .pbtab thead{display:none}
+  /* ein Raster für alle Zeilen (subgrid): oben Datum · Art · ✏️🗑, darunter Von – Bis · Dauer · Grund – so bleibt die Art auch bei 320 px lesbar */
+  .pbtab tbody{display:grid;grid-template-columns:max-content max-content minmax(0,1fr) auto}
+  .pbtab tbody tr.pbe{display:grid;grid-column:1/-1;grid-template-columns:subgrid;grid-template-areas:"d a a k" "z du g g";align-items:center;padding:4px 0 6px;border-bottom:1px solid var(--line)}
+  .pbtab tr.pbe td{padding:2px 6px;border:0;background:none!important}
+  .pbtab tr.pbe .pbk .link{min-width:30px}
+  .pbtab tr.pbe.info{background:color-mix(in srgb,var(--surf) 70%,var(--tabbg))}
+  .pbtab tr.pbe td.pbd{grid-area:d;font-weight:600}
+  .pbtab tr.pbe td.pba{grid-area:a;min-width:0;white-space:normal;overflow-wrap:break-word}
+  .pbtab tr.pbe td.pbdu{grid-area:du;font-weight:600;text-align:left;align-self:start}
   .pbtab tr.pbe td.pbk{grid-area:k;width:auto;padding-right:2px}
   .pbtab tr.pbe td.pbz{grid-area:z;align-self:start}
   .pbtab tr.pbe td.pbg{grid-area:g;width:auto;align-self:start}
@@ -14881,7 +14889,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     askConfirm('Diesen Eintrag der offenen Zeiten löschen?', 'Löschen').then(ok => { if (ok && protSetzen(iso, id, null) && danach) danach(); });
   }
   const protArtKnoepfe = cur => Object.entries(PROT_ART).map(([k, [n, ic]]) => `<button type="button" data-pa="${k}" class="${cur === k ? 'act' : ''}" aria-pressed="${cur === k}"><span class="pai">${ic} </span>${esc(n)}</button>`).join('');
-  // Protokoll eines Tages (Varianten A und C, in B über „✎“/„Tag öffnen“)
+  // Protokoll eines Tages (Varianten A und C, in B und im Monatsfenster über ✏️ oder das Datum in der Liste)
   function protDialog(iso, opts) {
     opts = opts || {};
     const modal = $('#modal'), C = protArt() === 'c';
@@ -14948,7 +14956,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const vor = tage.some(x => x.iso === heute) ? heute : (tage[0] || {}).iso;
     let art = PROT_ART[state.ui.protLetzte] ? state.ui.protLetzte : 'w';
     body.innerHTML = `<div class="card protb">
-<div class="pbkopf"><h3>⏱ Offene Zeiten</h3><div class="pbsum" id="pbSum" role="group" aria-label="Filter"></div><label class="chk pbdr" title="Offene Zeiten des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>Im Ausdruck anhängen</label></div>
+<div class="pbkopf"><h3>⏱ Offene Zeiten</h3><label class="chk pbdr" title="Offene Zeiten des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>Im Ausdruck anhängen</label></div>
 <div class="pbneu">
 <select id="pbTag" aria-label="Tag">${tage.map(x => `<option value="${x.iso}" ${x.iso === vor ? 'selected' : ''}>${esc(isoDe(x.iso, true))}</option>`).join('')}</select>
 <div class="seg part" role="group" aria-label="Art">${protArtKnoepfe(art)}</div>
@@ -14982,11 +14990,10 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     // v2.55.1 (Wunsch des Nutzers: „Stelle das vereinfacht dar“, „als einfache Tabelle“, aus drei Vorschlägen gewählt: A „Schlicht“):
     // eine Zeile je Eintrag Datum | Art | Von – Bis | Dauer | Grund, ohne Tageszwischenzeilen und ohne Summen je Art (damit auch ohne
     // Filter), unten nur „Gesamt“. Ersetzt die Tabelle aus v2.54.6. Ein Klick aufs Datum öffnet den Tag (vorher „Tag öffnen ›“).
-    $('#pbSum').innerHTML = '';
     const imFenster = !!box.closest('#modal'), zur = imFenster ? { zurueck: true } : {}, warDrin = box.contains(document.activeElement);
     const zeile = e => {
       const d = protDauer(e), [wt, dat = ''] = isoDe(e.iso, true).split(' ');
-      return `<tr class="pbe pr-${e.a}${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}"><td class="pbd"><button type="button" class="pbdb" data-pdtag="${e.iso}" title="Alle Einträge dieses Tages bearbeiten">${esc(wt)} ${esc(dat.slice(0, 6))}</button></td><td class="pba">${esc(PROT_ART[e.a][0])}</td><td class="pbz">${esc(e.v || '?')} – ${esc(e.b || (e.l ? 'läuft' : 'offen'))}</td><td class="pbdu">${d === null ? '' : protHM(d)}</td><td class="pbg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</td><td class="pbk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></td></tr>`;
+      return `<tr class="pbe pr-${e.a}${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}"><td class="pbd"><button type="button" class="pbdb" data-pdtag="${e.iso}" title="Alle Einträge dieses Tages bearbeiten">${esc(wt)} ${esc(dat.slice(0, 6))}</button></td><td class="pba" title="${esc(PROT_ART[e.a][0])}">${esc(PROT_ART[e.a][0])}</td><td class="pbz">${esc(e.v || '?')} – ${esc(e.b || (e.l ? 'läuft' : 'offen'))}</td><td class="pbdu">${d === null ? '' : protHM(d)}</td><td class="pbg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</td><td class="pbk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></td></tr>`;
     };
     box.innerHTML = l.length
       ? `<table class="pbtab"><thead><tr><th>Datum</th><th>Art</th><th>Von – Bis</th><th class="pbdu">Dauer</th><th>Grund</th><th class="pbk"><span class="sr">Bearbeiten</span></th></tr></thead><tbody>${l.map(zeile).join('')}</tbody><tfoot><tr><td colspan="3">Gesamt</td><td class="pbdu">${protHM(summe(l))}</td><td colspan="2"></td></tr></tfoot></table>`
@@ -14999,7 +15006,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     if (warDrin && (!ae || ae === document.body || !ae.isConnected)) { const f = $('[data-pedit]', box) || (imFenster ? $('#modal [data-pneu]') : $('#pbAdd')); if (f) f.focus(); }
   }
   // Monatsliste als Fenster (ab v2.53.3, Wunsch des Nutzers: „bei Klick auf den Button soll es eine Auflistung aller Tageseinträge im
-  // aktuellen Monat anzeigen“): Kachel „Protokoll“ (#btnProt, Varianten A/C) – Filter-Chips mit Summen, Liste nach Tagen wie Reiter B,
+  // aktuellen Monat anzeigen“): Kachel „Protokoll“ (#btnProt, Varianten A/C) – einfache Tabelle wie Reiter B (ab v2.55.1, unten „Gesamt“),
   // Haken „an Ausdruck anhängen“, „＋ Neuer Eintrag“; Tag/✎ öffnen das Tagesfenster, dessen „Zur Monatsliste“ wieder hierher führt
   function protMonatDialog() {
     const modal = $('#modal'), m = state.ui.month; if (!Y() || !m) return;
@@ -15007,7 +15014,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const zr = typeof n2 === 'number' && typeof r2 === 'number' ? `${E.formatValue(n2, 'dd.mm.yyyy').text} – ${E.formatValue(r2, 'dd.mm.yyyy').text}` : '';
     modal.innerHTML = `<div class="mbox prot pmon" data-art="protmon" role="dialog" aria-label="Offene Zeiten ${esc(m)}">
 <h2>⏱ Offene Zeiten ${esc(m)} <span class="muted pmzr">${esc(zr)}</span></h2>
-<div class="pbsum" id="pbSum" role="group" aria-label="Filter"></div>
+
 <div class="pbliste" id="pbListe"></div>
 <div class="mact"><label class="chk pbdr" title="Offene Zeiten des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>An Ausdruck anhängen</label><button type="button" class="btn ghost" data-x>Schließen</button><button type="button" class="btn primary" data-pneu>＋ Neuer Eintrag</button></div></div>`;
     const box = $('.mbox', modal);

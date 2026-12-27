@@ -7455,7 +7455,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     askConfirm('Diesen Eintrag der offenen Zeiten löschen?', 'Löschen').then(ok => { if (ok && protSetzen(iso, id, null) && danach) danach(); });
   }
   const protArtKnoepfe = cur => Object.entries(PROT_ART).map(([k, [n, ic]]) => `<button type="button" data-pa="${k}" class="${cur === k ? 'act' : ''}" aria-pressed="${cur === k}"><span class="pai">${ic} </span>${esc(n)}</button>`).join('');
-  // Protokoll eines Tages (Varianten A und C, in B über „✎“/„Tag öffnen“)
+  // Protokoll eines Tages (Varianten A und C, in B und im Monatsfenster über ✏️ oder das Datum in der Liste)
   function protDialog(iso, opts) {
     opts = opts || {};
     const modal = $('#modal'), C = protArt() === 'c';
@@ -7522,7 +7522,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const vor = tage.some(x => x.iso === heute) ? heute : (tage[0] || {}).iso;
     let art = PROT_ART[state.ui.protLetzte] ? state.ui.protLetzte : 'w';
     body.innerHTML = `<div class="card protb">
-<div class="pbkopf"><h3>⏱ Offene Zeiten</h3><div class="pbsum" id="pbSum" role="group" aria-label="Filter"></div><label class="chk pbdr" title="Offene Zeiten des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>Im Ausdruck anhängen</label></div>
+<div class="pbkopf"><h3>⏱ Offene Zeiten</h3><label class="chk pbdr" title="Offene Zeiten des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>Im Ausdruck anhängen</label></div>
 <div class="pbneu">
 <select id="pbTag" aria-label="Tag">${tage.map(x => `<option value="${x.iso}" ${x.iso === vor ? 'selected' : ''}>${esc(isoDe(x.iso, true))}</option>`).join('')}</select>
 <div class="seg part" role="group" aria-label="Art">${protArtKnoepfe(art)}</div>
@@ -7556,11 +7556,10 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     // v2.55.1 (Wunsch des Nutzers: „Stelle das vereinfacht dar“, „als einfache Tabelle“, aus drei Vorschlägen gewählt: A „Schlicht“):
     // eine Zeile je Eintrag Datum | Art | Von – Bis | Dauer | Grund, ohne Tageszwischenzeilen und ohne Summen je Art (damit auch ohne
     // Filter), unten nur „Gesamt“. Ersetzt die Tabelle aus v2.54.6. Ein Klick aufs Datum öffnet den Tag (vorher „Tag öffnen ›“).
-    $('#pbSum').innerHTML = '';
     const imFenster = !!box.closest('#modal'), zur = imFenster ? { zurueck: true } : {}, warDrin = box.contains(document.activeElement);
     const zeile = e => {
       const d = protDauer(e), [wt, dat = ''] = isoDe(e.iso, true).split(' ');
-      return `<tr class="pbe pr-${e.a}${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}"><td class="pbd"><button type="button" class="pbdb" data-pdtag="${e.iso}" title="Alle Einträge dieses Tages bearbeiten">${esc(wt)} ${esc(dat.slice(0, 6))}</button></td><td class="pba">${esc(PROT_ART[e.a][0])}</td><td class="pbz">${esc(e.v || '?')} – ${esc(e.b || (e.l ? 'läuft' : 'offen'))}</td><td class="pbdu">${d === null ? '' : protHM(d)}</td><td class="pbg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</td><td class="pbk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></td></tr>`;
+      return `<tr class="pbe pr-${e.a}${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}"><td class="pbd"><button type="button" class="pbdb" data-pdtag="${e.iso}" title="Alle Einträge dieses Tages bearbeiten">${esc(wt)} ${esc(dat.slice(0, 6))}</button></td><td class="pba" title="${esc(PROT_ART[e.a][0])}">${esc(PROT_ART[e.a][0])}</td><td class="pbz">${esc(e.v || '?')} – ${esc(e.b || (e.l ? 'läuft' : 'offen'))}</td><td class="pbdu">${d === null ? '' : protHM(d)}</td><td class="pbg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</td><td class="pbk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></td></tr>`;
     };
     box.innerHTML = l.length
       ? `<table class="pbtab"><thead><tr><th>Datum</th><th>Art</th><th>Von – Bis</th><th class="pbdu">Dauer</th><th>Grund</th><th class="pbk"><span class="sr">Bearbeiten</span></th></tr></thead><tbody>${l.map(zeile).join('')}</tbody><tfoot><tr><td colspan="3">Gesamt</td><td class="pbdu">${protHM(summe(l))}</td><td colspan="2"></td></tr></tfoot></table>`
@@ -7573,7 +7572,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     if (warDrin && (!ae || ae === document.body || !ae.isConnected)) { const f = $('[data-pedit]', box) || (imFenster ? $('#modal [data-pneu]') : $('#pbAdd')); if (f) f.focus(); }
   }
   // Monatsliste als Fenster (ab v2.53.3, Wunsch des Nutzers: „bei Klick auf den Button soll es eine Auflistung aller Tageseinträge im
-  // aktuellen Monat anzeigen“): Kachel „Protokoll“ (#btnProt, Varianten A/C) – Filter-Chips mit Summen, Liste nach Tagen wie Reiter B,
+  // aktuellen Monat anzeigen“): Kachel „Protokoll“ (#btnProt, Varianten A/C) – einfache Tabelle wie Reiter B (ab v2.55.1, unten „Gesamt“),
   // Haken „an Ausdruck anhängen“, „＋ Neuer Eintrag“; Tag/✎ öffnen das Tagesfenster, dessen „Zur Monatsliste“ wieder hierher führt
   function protMonatDialog() {
     const modal = $('#modal'), m = state.ui.month; if (!Y() || !m) return;
@@ -7581,7 +7580,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const zr = typeof n2 === 'number' && typeof r2 === 'number' ? `${E.formatValue(n2, 'dd.mm.yyyy').text} – ${E.formatValue(r2, 'dd.mm.yyyy').text}` : '';
     modal.innerHTML = `<div class="mbox prot pmon" data-art="protmon" role="dialog" aria-label="Offene Zeiten ${esc(m)}">
 <h2>⏱ Offene Zeiten ${esc(m)} <span class="muted pmzr">${esc(zr)}</span></h2>
-<div class="pbsum" id="pbSum" role="group" aria-label="Filter"></div>
+
 <div class="pbliste" id="pbListe"></div>
 <div class="mact"><label class="chk pbdr" title="Offene Zeiten des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>An Ausdruck anhängen</label><button type="button" class="btn ghost" data-x>Schließen</button><button type="button" class="btn primary" data-pneu>＋ Neuer Eintrag</button></div></div>`;
     const box = $('.mbox', modal);
