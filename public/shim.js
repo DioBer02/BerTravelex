@@ -529,13 +529,13 @@
     box.style.cssText = 'background:#fff;color:#0f172a;border-radius:16px;padding:20px 22px;width:min(460px,94vw);font:14px/1.5 system-ui,sans-serif;box-shadow:0 24px 80px rgba(15,23,42,.35)';
     const imgN = await tx('img', 'readonly', (s) => req2p(s.count())).catch(() => 0);
     // ohne Netz nicht auf den Server warten (bis v2.54: bis 8 s, bevor das Fenster aufging)
-    let me = null; if (S.online !== false && navigator.onLine !== false) { try { me = await api('GET', '/api/me', undefined, { timeout: 8000 }); } catch (e) { me = null; } }
+    let me = null; if (S.online !== false && (navigator.onLine !== false || window.btDesktop)) { try { me = await api('GET', '/api/me', undefined, { timeout: 8000 }); } catch (e) { me = null; } }
     const st = me && me.renault && me.renault.status;
     box.innerHTML = `<h3 style="margin:0 0 10px;font-size:17px">leoBerTravelex · Verbindung</h3>
 <p style="margin:0 0 6px">${S.online === false ? '🔴 Offline' : '🟢 Mit dem Server verbunden'}${S.lastErr && S.online === false ? ' – ' + esc(S.lastErr) : ''}</p>
 <p style="margin:0 0 6px">${S.queue.length ? S.queue.length + ' Änderung(en) warten auf das Hochladen.' : 'Alle Änderungen sind hochgeladen.'}</p>
 <p style="margin:0 0 6px">${imgN} Belegbild(er) auf diesem Gerät gespeichert (für offline).</p>
-${me ? `<p style="margin:0 0 6px">Speicher: ${me.storage === 'webdav' ? 'MagentaCLOUD (WebDAV)' : 'Ordner auf dem Server'} · Version ${esc(me.version)}</p>
+${me ? `<p style="margin:0 0 6px">Speicher: ${me.desktop ? (me.storage === 'webdav' ? 'Cloud (WebDAV)' : 'Datenordner auf diesem PC') : me.storage === 'webdav' ? 'MagentaCLOUD (WebDAV)' : 'Ordner auf dem Server'} · Version ${esc(me.version)}</p>
 ${me.wach && !me.desktop ? `<p style="margin:0 0 6px">Nachtwache für den km-Stand um 05:00: ${me.wach.nacht ? 'aktiv – ' + esc(me.wach.grund) : me.wach.grund === 'tags' ? 'bei Bedarf ab 22:00' : 'aus – ' + esc(me.wach.grund)} · Laufzeit diesen Monat ${esc(String(me.wach.std))} von höchstens ${esc(String(me.wach.max))} Std.</p>` : ''}${me.sicherung ? `<p style="margin:0 0 6px">Wöchentliche Sicherung (sonntags 12:00): ${!me.sicherung.bekannt ? 'Stand wird geladen …' : me.sicherung.ueberfaellig ? 'Sicherung von ' + esc(deDatum(me.sicherung.naechste)) + ' wird nachgeholt' : me.sicherung.letzte ? 'zuletzt ' + esc(deDatum(me.sicherung.letzte)) + ', nächste ' + esc(deDatum(me.sicherung.naechste)) : 'erste am ' + esc(deDatum(me.sicherung.naechste))}${me.sicherung.fehler ? ' – <b style="color:#b91c1c">Fehler: ' + esc(me.sicherung.fehler) + '</b>' : ''}</p>` : ''}
 <p style="margin:0 0 6px">${esc(me.renault.marke || 'Fahrzeug')}: ${me.renault.configured ? (st ? esc(st.msg) : 'eingerichtet, noch kein Abruf') : (me.renault.grund ? esc(me.renault.grund) : me.desktop ? 'nicht eingerichtet (Programm-Einstellungen)' : 'nicht eingerichtet (⚙ Einstellungen)')}</p>` : ''}
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">

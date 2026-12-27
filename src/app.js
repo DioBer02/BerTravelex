@@ -3330,7 +3330,7 @@ ${ortOk() ? `<div class="card form mlkarte orteinfo" id="orteKarte">
     const w = me && me.sicherung;
     if (!w) { el.textContent = '💾 Automatische Sicherung: jeden Sonntag um 12:00 (Stand gerade nicht abrufbar – offline?)'; return; }
     const de = iso => isoDe(iso, true);
-    const wo = me.storage === 'webdav' ? 'in der MagentaCLOUD' : 'auf dem Server';
+    const wo = me.desktop ? (me.storage === 'webdav' ? 'in der Cloud (WebDAV)' : 'im Datenordner') : me.storage === 'webdav' ? 'in der MagentaCLOUD' : 'auf dem Server';
     const zuletzt = w.letzte ? `Zuletzt: <b>${esc(de(w.letzte))}</b>${w.ordner ? ` <span class="muted">(${esc(w.ordner)})</span>` : ''}` : '';
     el.innerHTML = `💾 Automatische Sicherung jeden Sonntag um 12:00 ${esc(wo)} (Ordner „backup“). ` +
       (!w.bekannt ? 'Stand wird gerade geladen …' :
@@ -4689,8 +4689,10 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   const CK_FERN_KM = 8; // weiter weg vom nächsten Ort der Liste → nachfragen statt still einen falschen Ort eintragen
   const CK_QUELLE = 'Orte: © GeoNames (CC BY 4.0)';
   const orteAdr = () => { const q = document.getElementById('rkOrteQ'); return q ? q.textContent.trim() : ''; };
-  function ortOk() { return !!(window.BT_SHIM && window.RKOrte && orteAdr()); }
+  function ortOk() { return !!(window.BT_SHIM && window.RKOrte && orteAdr() && !window.btDesktop); } // nicht im Windows-Programm: Electron hat keine verlässliche Ortung
   // bekannt ohne Netz: Browser meldet offline oder der letzte Abgleich mit dem eigenen Server scheiterte (dann nicht erst warten)
+  // Windows-Programm: der Server läuft lokal – erreichbar, solange er antwortet, egal ob der PC Internet hat
+  function serverWeg() { return window.btDesktop ? !!(window.BT_SHIM && window.BT_SHIM.state && window.BT_SHIM.state.online === false) : offlineBekannt(); }
   function offlineBekannt() { return navigator.onLine === false || !!(window.BT_SHIM && window.BT_SHIM.state && window.BT_SHIM.state.online === false); }
   // Ortsliste laden (über den Service Worker: einmal geladen, danach aus dem Gerätespeicher – auch ohne Netz) und aufbereiten
   let orteP = null;
@@ -4724,9 +4726,9 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   // Große Dateien (Ortsliste, PDF-Leser) im Hintergrund vorladen, sobald die App mit dem Server abgeglichen hat – der Service Worker
   // speichert sie dauerhaft (bt-daten). Liegen sie schon im Gerät, wird nichts geladen. Der Offline-Schnellstart bleibt unberührt.
   async function datenVorladen() {
-    const adr = ['rkOrteQ', 'rkPdfQ'].map(id => document.getElementById(id)).filter(Boolean).map(e => e.textContent.trim()).filter(Boolean);
+    const adr = ['rkOrteQ', 'rkPdfQ'].filter(id => id !== 'rkOrteQ' || !window.btDesktop).map(id => document.getElementById(id)).filter(Boolean).map(e => e.textContent.trim()).filter(Boolean);
     for (const a of adr) {
-      if (offlineBekannt()) return;
+      if (serverWeg()) return;
       try { if (window.caches && await caches.match(a)) continue; } catch (e) { /* dann laden */ }
       try { const r = await fetch(a, { credentials: 'same-origin' }); if (r.ok) await r.arrayBuffer(); } catch (e) { return; } // nächster Start versucht es erneut
     }
@@ -7453,7 +7455,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     askConfirm('Diesen Eintrag der offenen Zeiten löschen?', 'Löschen').then(ok => { if (ok && protSetzen(iso, id, null) && danach) danach(); });
   }
   const protArtKnoepfe = cur => Object.entries(PROT_ART).map(([k, [n, ic]]) => `<button type="button" data-pa="${k}" class="${cur === k ? 'act' : ''}" aria-pressed="${cur === k}"><span class="pai">${ic} </span>${esc(n)}</button>`).join('');
-  // Protokoll eines Tages (Varianten A und C, in B über „✎“/„Tag öffnen“)
+  // Protokoll eines Tages (Varianten A und C, in B und im Monatsfenster über ✏️ oder das Datum in der Liste)
   function protDialog(iso, opts) {
     opts = opts || {};
     const modal = $('#modal'), C = protArt() === 'c';
@@ -7514,14 +7516,13 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     draw(opts.grund ? 'pG' : 'pV'); modal.classList.remove('hidden');
   }
   // Variante B: eigener Reiter
-  let protFilter = '';
   function renderProtTab() {
     const body = $('#tabbody'); if (!body) return;
     const tage = monatIsos(state.ui.month), heute = isoLocal(new Date());
     const vor = tage.some(x => x.iso === heute) ? heute : (tage[0] || {}).iso;
     let art = PROT_ART[state.ui.protLetzte] ? state.ui.protLetzte : 'w';
     body.innerHTML = `<div class="card protb">
-<div class="pbkopf"><h3>⏱ Offene Zeiten</h3><div class="pbsum" id="pbSum" role="group" aria-label="Filter"></div><label class="chk pbdr" title="Offene Zeiten des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>Im Ausdruck anhängen</label></div>
+<div class="pbkopf"><h3>⏱ Offene Zeiten</h3><label class="chk pbdr" title="Offene Zeiten des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>Im Ausdruck anhängen</label></div>
 <div class="pbneu">
 <select id="pbTag" aria-label="Tag">${tage.map(x => `<option value="${x.iso}" ${x.iso === vor ? 'selected' : ''}>${esc(isoDe(x.iso, true))}</option>`).join('')}</select>
 <div class="seg part" role="group" aria-label="Art">${protArtKnoepfe(art)}</div>
@@ -7550,32 +7551,19 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
   }
   function protListeNeu() {
     const box = $('#pbListe'); if (!box) return;
-    const alle = protMonat(state.ui.month);
-    if (protFilter && !alle.some(e => e.a === protFilter)) protFilter = '';
-    const l = protFilter ? alle.filter(e => e.a === protFilter) : alle;
+    const l = protMonat(state.ui.month);
     const summe = x => x.reduce((n, e) => n + (protDauer(e) || 0), 0);
-    // v2.54.6 (Wunsch des Nutzers: „das hier als übersichtliche Tabelle“, gewählt: B mit Tagessummen; „die Reiter oben auch in die
-    // Tabelle“, gewählt: A Summen im Fuß): eine Tabelle Art | von | bis | Dauer | Grund, je Tag eine Zwischenzeile mit Tagessumme und
-    // „Tag öffnen ›“, im Fuß je Art eine Summenzeile und fett die Gesamtsumme – ein Klick darauf filtert wie vorher die Kacheln
-    const anz = x => x.length === 1 ? '1 Eintrag' : x.length + ' Einträge';
-    $('#pbSum').innerHTML = '';
-    const tage = []; for (const e of l) { const t = tage[tage.length - 1]; if (t && t.iso === e.iso) t.l.push(e); else tage.push({ iso: e.iso, l: [e] }); }
+    // v2.55.1 (Wunsch des Nutzers: „Stelle das vereinfacht dar“, „als einfache Tabelle“, aus drei Vorschlägen gewählt: A „Schlicht“):
+    // eine Zeile je Eintrag Datum | Art | Von – Bis | Dauer | Grund, ohne Tageszwischenzeilen und ohne Summen je Art (damit auch ohne
+    // Filter), unten nur „Gesamt“. Ersetzt die Tabelle aus v2.54.6. Ein Klick aufs Datum öffnet den Tag (vorher „Tag öffnen ›“).
     const imFenster = !!box.closest('#modal'), zur = imFenster ? { zurueck: true } : {}, warDrin = box.contains(document.activeElement);
     const zeile = e => {
-      const d = protDauer(e);
-      return `<tr class="pbe pr-${e.a}${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}"><td class="pba pa-${e.a}"><span aria-hidden="true">${PROT_ART[e.a][1]}</span> ${esc(PROT_ART[e.a][0])}</td><td class="pbv">${esc(e.v || '?')}</td><td class="pbb">${esc(e.b || (e.l ? 'läuft' : 'offen'))}</td><td class="pbdu">${d === null ? '' : protHM(d)}</td><td class="pbg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</td><td class="pbk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></td></tr>`;
+      const d = protDauer(e), [wt, dat = ''] = isoDe(e.iso, true).split(' ');
+      return `<tr class="pbe pr-${e.a}${e.i ? ' info' : ''}${e.l ? ' laeuft' : ''}"><td class="pbd"><button type="button" class="pbdb" data-pdtag="${e.iso}" title="Alle Einträge dieses Tages bearbeiten">${esc(wt)} ${esc(dat.slice(0, 6))}</button></td><td class="pba" title="${esc(PROT_ART[e.a][0])}">${esc(PROT_ART[e.a][0])}</td><td class="pbz">${esc(e.v || '?')} – ${esc(e.b || (e.l ? 'läuft' : 'offen'))}</td><td class="pbdu">${d === null ? '' : protHM(d)}</td><td class="pbg">${e.i ? '<span title="Nur für mich – wird nicht gedruckt">🔒</span> ' : ''}${esc(e.g || '')}</td><td class="pbk"><button type="button" class="link" data-pedit="${e.id}" data-piso="${e.iso}" title="Bearbeiten" aria-label="Bearbeiten">✏️</button><button type="button" class="link" data-pdel="${e.id}" data-piso="${e.iso}" title="Löschen" aria-label="Löschen">🗑</button></td></tr>`;
     };
-    const fuss = (k, t, x) => `<tr class="pbf pf-${k || 'alle'}${protFilter === k ? ' act' : ''}"><td colspan="3"><button type="button" class="pbfb" data-pf="${k}" aria-pressed="${protFilter === k}" title="${k ? 'Nur diese Art zeigen' : 'Alle Einträge zeigen'}">${t}</button></td><td class="pbdu">${protHM(summe(x))}${k ? '' : ' Std.'}</td><td colspan="2" class="pbfa">${anz(x)}</td></tr>`;
-    const tagZeile = t => {
-      const [wt, ...rest] = isoDe(t.iso, true).split(' ');
-      return `<tr class="pbt"><th colspan="6"><div class="pbtk"><span class="pbd"><b>${esc(wt)}</b> ${esc(rest.join(' '))}</span><span class="pbts">${anz(t.l)} · <b>${protHM(summe(t.l))} Std.</b></span><button type="button" class="link pbto" data-pdtag="${t.iso}" title="Alle Einträge dieses Tages bearbeiten" aria-label="Tag öffnen"><span class="pbtw">Tag öffnen </span>›</button></div></th></tr>` + t.l.map(zeile).join('');
-    };
-    const koerper = tage.length ? tage.map(tagZeile).join('') : '<tr><td colspan="6" class="muted pleer">Keine Einträge dieser Art in diesem Monat.</td></tr>';
-    const fusszeilen = Object.entries(PROT_ART).filter(([k]) => alle.some(e => e.a === k)).map(([k, [n, ic]]) => fuss(k, `<span aria-hidden="true">${ic}</span> ` + esc(n), alle.filter(e => e.a === k))).join('') + fuss('', 'Gesamt', alle);
-    box.innerHTML = alle.length
-      ? `<table class="pbtab"><thead><tr><th>Art</th><th>von</th><th>bis</th><th class="pbdu">Dauer</th><th>Grund</th><th class="pbk"><span class="sr">Bearbeiten</span></th></tr></thead><tbody>${koerper}</tbody><tfoot>${fusszeilen}</tfoot></table>`
+    box.innerHTML = l.length
+      ? `<table class="pbtab"><thead><tr><th>Datum</th><th>Art</th><th>Von – Bis</th><th class="pbdu">Dauer</th><th>Grund</th><th class="pbk"><span class="sr">Bearbeiten</span></th></tr></thead><tbody>${l.map(zeile).join('')}</tbody><tfoot><tr><td colspan="3">Gesamt</td><td class="pbdu">${protHM(summe(l))}</td><td colspan="2"></td></tr></tfoot></table>`
       : `<div class="muted pleer">Noch keine Einträge in diesem Monat – ${imFenster ? 'über „＋ Neuer Eintrag“ eintragen' : 'oben Tag, Art, Zeit und Grund eintragen'}.</div>`;
-    $$('[data-pf]', box).forEach(b => b.onclick = () => { protFilter = b.dataset.pf; protListeNeu(); const f = $(`#pbListe [data-pf="${protFilter}"]`); if (f) f.focus(); });
     $$('[data-pdtag]', box).forEach(b => b.onclick = () => protDialog(b.dataset.pdtag, zur));
     $$('[data-pedit]', box).forEach(b => b.onclick = () => protDialog(b.dataset.piso, Object.assign({ edit: b.dataset.pedit }, zur)));
     $$('[data-pdel]', box).forEach(b => b.onclick = () => protLoeschen(b.dataset.piso, b.dataset.pdel));
@@ -7584,7 +7572,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     if (warDrin && (!ae || ae === document.body || !ae.isConnected)) { const f = $('[data-pedit]', box) || (imFenster ? $('#modal [data-pneu]') : $('#pbAdd')); if (f) f.focus(); }
   }
   // Monatsliste als Fenster (ab v2.53.3, Wunsch des Nutzers: „bei Klick auf den Button soll es eine Auflistung aller Tageseinträge im
-  // aktuellen Monat anzeigen“): Kachel „Protokoll“ (#btnProt, Varianten A/C) – Filter-Chips mit Summen, Liste nach Tagen wie Reiter B,
+  // aktuellen Monat anzeigen“): Kachel „Protokoll“ (#btnProt, Varianten A/C) – einfache Tabelle wie Reiter B (ab v2.55.1, unten „Gesamt“),
   // Haken „an Ausdruck anhängen“, „＋ Neuer Eintrag“; Tag/✎ öffnen das Tagesfenster, dessen „Zur Monatsliste“ wieder hierher führt
   function protMonatDialog() {
     const modal = $('#modal'), m = state.ui.month; if (!Y() || !m) return;
@@ -7592,7 +7580,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const zr = typeof n2 === 'number' && typeof r2 === 'number' ? `${E.formatValue(n2, 'dd.mm.yyyy').text} – ${E.formatValue(r2, 'dd.mm.yyyy').text}` : '';
     modal.innerHTML = `<div class="mbox prot pmon" data-art="protmon" role="dialog" aria-label="Offene Zeiten ${esc(m)}">
 <h2>⏱ Offene Zeiten ${esc(m)} <span class="muted pmzr">${esc(zr)}</span></h2>
-<div class="pbsum" id="pbSum" role="group" aria-label="Filter"></div>
+
 <div class="pbliste" id="pbListe"></div>
 <div class="mact"><label class="chk pbdr" title="Offene Zeiten des Monats als eigene Seite an Ausdruck, PDF und E-Mail anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pbDruck" ${protDruckAn() ? 'checked' : ''}>An Ausdruck anhängen</label><button type="button" class="btn ghost" data-x>Schließen</button><button type="button" class="btn primary" data-pneu>＋ Neuer Eintrag</button></div></div>`;
     const box = $('.mbox', modal);
