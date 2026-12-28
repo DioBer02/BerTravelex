@@ -8,20 +8,20 @@ const fs = require('fs'); const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const TMP = path.join(__dirname, 'tmp', 'einstdatei-' + process.pid);
-const PORT = 3971, URL0 = 'http://127.0.0.1:' + PORT, PW = 'test-passwort';
+const PORT = 3977, URL0 = 'http://127.0.0.1:' + PORT, PW = 'test-passwort';
 let fehler = 0;
 const ok = (name, cond, info) => { console.log((cond ? '  ✓ ' : '  ✗ ') + name + (info !== undefined && !cond ? ' – ' + (typeof info === 'string' ? info : JSON.stringify(info)) : '')); if (!cond) fehler++; };
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // WebDAV im Speicher; `kaputt` → alles außer der Prüfung schlägt mit 403 fehl
 function dav(benutzer, passwort) {
-  const F = new Map(), S = { F, kaputt: false };
+  const F = new Map(), S = { F, kaputt: false, pw: passwort, abgelehnt: 0 };
   return new Promise((fertig) => {
     const s = http.createServer((req, res) => {
       const teile = []; req.on('data', (c) => teile.push(c)); req.on('end', () => {
         const u = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/+$/, '');
-        if (req.headers.authorization !== 'Basic ' + Buffer.from(benutzer + ':' + passwort).toString('base64')) { res.writeHead(401); return res.end(); }
-        if (S.kaputt) { res.writeHead(403); return res.end(); }
+        if (req.headers.authorization !== 'Basic ' + Buffer.from(benutzer + ':' + S.pw).toString('base64')) { S.abgelehnt++; res.writeHead(401); return res.end(); }
+        if (S.kaputt) { res.writeHead(S.kaputt === 503 ? 503 : 403); return res.end(); }
         if (req.method === 'PROPFIND') {
           const kinder = [...F.keys()].filter((k) => k.startsWith(u + '/') && !k.slice(u.length + 1).includes('/'));
           res.writeHead(207, { 'Content-Type': 'application/xml' });
@@ -36,6 +36,60 @@ function dav(benutzer, passwort) {
     });
     s.listen(0, '127.0.0.1', () => { S.url = 'http://127.0.0.1:' + s.address().port + '/dav'; S.zu = () => { s.closeAllConnections(); s.close(); }; fertig(S); });
   });
+}
+
+// ---- Regeln ohne Server: jedes neu() ist ein Prozessstart mit der angegebenen .env
+async function regeln() {
+  console.log('Regeln der Einstellungs-Datei');
+  const { einstDatei } = require('../lib/einst-datei');
+  let nr = 0; const still = { log() {}, error() {} };
+  const welt = (basis) => {
+    const ordner = path.join(TMP, 'regeln-' + (++nr)); fs.mkdirSync(ordner, { recursive: true });
+    const W = { env: Object.assign({}, basis), ordner, datei: () => JSON.parse(fs.readFileSync(path.join(ordner, 'einstellungen.json'), 'utf8')) };
+    W.neu = () => { const env = Object.assign({ STATE_DIRECTORY: ordner }, W.env), E = einstDatei(env, still); E.anwenden(); E.env = env; return E; };
+    W.ort = (E) => [E.env.WEBDAV_URL, E.env.WEBDAV_DIR, E.env.WEBDAV_USER, E.env.WEBDAV_PASSWORD].join('|');
+    return W;
+  };
+  const envA = { WEBDAV_URL: 'https://a.example/dav', WEBDAV_USER: 'ua', WEBDAV_PASSWORD: 'p1', WEBDAV_DIR: 'BerTravelex' };
+  const B = { WEBDAV_URL: 'https://b.example/dav', WEBDAV_USER: 'ub', WEBDAV_PASSWORD: 'pb', WEBDAV_DIR: 'Neu' };
+  let W = welt(envA), E = W.neu();
+  await E.setzen({}, { WEBDAV_DIR: 'Neu' }); E.bestaetigen();
+  ok('eben gespeicherter Ort wird vom laufenden Prozess nicht bestätigt', W.datei().gruppen.speicher.probe === true);
+  E = W.neu(); E.bestaetigen();
+  W.env.WEBDAV_PASSWORD = 'tippfehler'; E = W.neu(); W.env.WEBDAV_PASSWORD = 'p2'; E = W.neu();
+  ok('.env: nur Passwort neu → Ordner der App bleibt', W.ort(E) === 'https://a.example/dav|Neu|ua|p2' && !E.hinweis(), W.ort(E));
+  W.env.WEBDAV_USER = 'ua2'; E = W.neu(); ok('.env: Benutzer neu → Ordner der App bleibt', W.ort(E) === 'https://a.example/dav|Neu|ua2|p2', W.ort(E));
+  W.env.WEBDAV_DIR = 'Anders'; E = W.neu();
+  ok('.env: Ordner neu → .env gilt, mit Hinweis', W.ort(E) === 'https://a.example/dav|Anders|ua2|p2' && /Jetzt: a\.example, Ordner Anders – vorher: a\.example, Ordner Neu/.test(E.hinweis()), E.hinweis());
+  W = welt(envA); E = W.neu(); await E.setzen({}, B); E = W.neu(); E.bestaetigen(); W.env.WEBDAV_PASSWORD = 'pb2'; E = W.neu();
+  ok('andere Cloud: neues Passwort in der .env gilt für den Zugang der App', W.ort(E) === 'https://b.example/dav|Neu|ub|pb2', W.ort(E));
+  // neues Passwort, gleicher Ort
+  W = welt(envA); E = W.neu(); await E.setzen({}, { WEBDAV_PASSWORD: 'p2' }); E = W.neu();
+  ok('gleicher Ort, Störung: neues Passwort bleibt', E.verwerfen('HTTP 503') === '' && W.ort(W.neu()).endsWith('|p2'));
+  // Anbieterwechsel: neuer kurz gestört, alter schon gekündigt
+  W = welt(envA); E = W.neu(); await E.setzen({}, B); E = W.neu();
+  ok('neuer Ort gestört → vorheriger mit Hinweis', !!E.verwerfen('HTTP 503') && W.ort(E = W.neu()).startsWith('https://a.example') && /b\.example.*a\.example/.test(E.hinweis()) && !/pb|p1/.test(E.hinweis()), E.hinweis());
+  ok('vorheriger lehnt ab → neuer noch einmal', !!E.verwerfen('Anmeldung abgelehnt', 'auth') && W.ort(E = W.neu()).startsWith('https://b.example') && E.probe());
+  E.bestaetigen(); ok('danach bestätigt, ohne Reste', !W.datei().verworfen && !W.datei().gruppen.speicher.probe && !E.hinweis());
+  ok('bestätigt: weder Störung noch Ablehnung wechselt', E.verwerfen('x') === '' && E.verwerfen('x', 'auth') === '' && /EINST_APP=aus/.test(E.ausweg()) && !/pb|ub/.test(E.ausweg()));
+  W = welt(envA); E = W.neu(); await E.setzen({}, B); E = W.neu(); E.verwerfen('HTTP 503'); E = W.neu(); E.bestaetigen();
+  ok('vorheriger läuft → verworfener wird vergessen, Hinweis bleibt', !W.datei().verworfen && !!E.hinweis());
+  W.env.WEBDAV_URL = 'https://c.example/dav'; E = W.neu(); ok('Hinweis endet, wenn der Speicherort auf dem Server geändert wird', !E.hinweis());
+  // Bestätigung nicht schreibbar, dann neuer Wechsel: zurück geht es zum benutzten Ort
+  W = welt(envA); E = W.neu(); await E.setzen({}, B); E = W.neu();
+  const echt = fs.renameSync; const mit = async (test, f) => { fs.renameSync = (a, b) => { if (test(b)) throw Object.assign(new Error('voll'), { code: 'ENOSPC' }); return echt(a, b); }; try { return await f(); } finally { fs.renameSync = echt; } };
+  await mit(() => true, () => E.bestaetigen()); ok('Bestätigung nicht schreibbar: bleibt auf Probe', W.datei().gruppen.speicher.probe === true);
+  await E.setzen({}, { WEBDAV_DIR: 'Dritter' }); E = W.neu(); E.verwerfen('x'); E = W.neu();
+  ok('zurück zum wirklich benutzten Ort, nicht zum älteren', W.ort(E) === 'https://b.example/dav|Neu|ub|pb', W.ort(E));
+  // Schreibfehler: gemeldet = nichts geändert
+  const w1 = await mit((z) => z.endsWith('einstellungen.json'), () => E.setzen({}, { WEBDAV_DIR: 'Vierter' }).then(() => 'ok', (x) => x.message));
+  ok('Fehler gemeldet → nächster Start unverändert', /nicht speichern/.test(w1) && W.ort(W.neu()).includes('|Neu|') && !fs.readdirSync(W.ordner).some((n) => n.endsWith('.neu')), w1);
+  const w2 = await mit((z) => z.endsWith('kopie.json'), () => E.setzen({}, { WEBDAV_DIR: 'Vierter' }).then(() => 'ok', (x) => x.message));
+  ok('nur Kopie scheitert → gespeichert, keine veraltete Kopie', w2 === 'ok' && W.ort(W.neu()).includes('|Vierter|') && !fs.existsSync(path.join(W.ordner, 'einstellungen.kopie.json')), w2);
+  fs.writeFileSync(path.join(W.ordner, 'einstellungen.json'), '{'); let m = ''; try { W.neu(); } catch (x) { m = x.message; }
+  ok('beide Fassungen unlesbar → kein Start, Meldung mit Ausweg', /nicht lesbar.*EINST_APP=aus.*WEBDAV_DIR prüfen/.test(m), m);
+  W.env.EINST_APP = 'aus'; ok('EINST_APP=aus: Hinweis nennt den gültigen Ort', /a\.example, Ordner BerTravelex/.test(W.neu().hinweis()));
+  for (const x of [{ BT_DESKTOP: '1' }, { RENDER_SERVICE_ID: 'srv-x' }, { STATE_DIRECTORY: '' }]) { W = welt(Object.assign({}, envA, x)); E = W.neu(); ok('Datei aus bei ' + JSON.stringify(x), !E.an && !E.eigen && !E.hinweis()); }
 }
 
 (async () => {
@@ -63,12 +117,15 @@ function dav(benutzer, passwort) {
   const renault = (x = {}) => ({ fahrzeug: Object.assign({ marke: 'renault', email: 'alt@firma.test', land: 'DE' }, x), geheim: {} });
   const spB = { url: B.url, benutzer: 'b@firma.test', passwort: 'geheim-b', unterordner: 'BerTravelex' };
   try {
+    await regeln();
     start(); ok('Server startet', await da(), D.out); await anmelden();
 
     console.log('Fahrzeug speichern');
     let e = JSON.parse(await holen());
     ok('Speichern möglich, nicht bei Render', e.api === true && e.dienst === false && !e.hinweis, e);
     ok('noch keine Datei angelegt', !fs.existsSync(DATEI));
+    let me = await (await fetch(URL0 + '/api/me', { headers: { Cookie: cookie } })).json();
+    ok('eigener Server: keine Render-Stundengrenze in der Anzeige', me.wach === undefined && me.einstHinweis === undefined, me.wach);
     let r = await post('/api/einst/speichern', renault());
     ok('nur FAHRZEUG_* statt RENAULT_*: gespeichert', r.ok && r.neustart, r);
     e = await neuDa(e.gestartet);
@@ -101,7 +158,9 @@ function dav(benutzer, passwort) {
     B.kaputt = true;
     ok('Wechsel gespeichert (auf Probe)', r.ok && r.neustart && JSON.parse(fs.readFileSync(DATEI, 'utf8')).gruppen.speicher.probe === true, r);
     e = await neuDa(r.gestartet, 70000);
-    ok('neuer Speicher nicht nutzbar → vorheriger gilt wieder, mit Hinweis', e.speicher && e.speicher.url === A.url && /neuen Speicherort nicht starten/.test(e.hinweis || ''), e);
+    ok('neuer Speicher nicht nutzbar → vorheriger gilt wieder, mit Hinweis', e.speicher && e.speicher.url === A.url && /neuen Speicherort .*nicht starten/.test(e.hinweis || ''), e);
+    me = await (await fetch(URL0 + '/api/me', { headers: { Cookie: cookie } })).json();
+    ok('Hinweis auch für Verbindungsfenster und App-Start', me.einstHinweis === e.hinweis);
     ok('Hinweis ohne Geheimnisse', !/geheim-/.test(JSON.stringify(e)));
     ok('Fahrzeug-Zugang bleibt', e.fahrzeug.email === 'server@firma.test');
     B.kaputt = false;
@@ -116,6 +175,21 @@ function dav(benutzer, passwort) {
     ok('Störung am bestätigten Speicher: kein Wechsel zurück, Dienst versucht es weiter', D.starts > n && d.gruppen.speicher && d.gruppen.speicher.werte.WEBDAV_URL === B.url && !d.hinweis, [D.starts - n, D.enden]);
     B.kaputt = false; ok('danach wieder da', await da(30000)); await anmelden();
     ok('… mit dem neuen Speicher', JSON.parse(await holen()).speicher.url === B.url);
+    // Passwort beim Anbieter geändert: in der App neu eingetragen, während des Neustarts ist die Cloud gestört
+    B.pw = 'geheim-b2'; B.abgelehnt = 0;
+    fetch(URL0 + '/api/ops', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ ops: [{ op: 'set', id: 'y2026-m11', data: { v: 1, ov: { C13: { v: 'Offen' } } } }] }) }).catch(() => {}); // lässt sich nicht mehr speichern
+    await warte(300);
+    r = await post('/api/einst/speichern', Object.assign({ speicher: Object.assign({}, spB, { passwort: 'geheim-b2' }) }, renault({ email: 'server@firma.test' })));
+    if (!r.ok && r.leer) r = await post('/api/einst/speichern', Object.assign({ speicher: Object.assign({}, spB, { passwort: 'geheim-b2' }), leerOk: true }, renault({ email: 'server@firma.test' })));
+    ok('neues Passwort, gleicher Ort: gespeichert', r.ok && r.neustart, r);
+    const n2 = D.starts; B.kaputt = 503; for (let i = 0; i < 100 && D.starts === n2; i++) await warte(100);
+    ok('Beenden sendet nicht hunderte abgelehnte Anmeldungen', D.starts > n2 && B.abgelehnt > 0 && B.abgelehnt < 25, B.abgelehnt);
+    await warte(2500); B.kaputt = false; e = await neuDa(r.gestartet, 60000);
+    ok('nach der Störung läuft es mit dem neuen Passwort', e.speicher && e.speicher.url === B.url && !e.hinweis && !JSON.parse(fs.readFileSync(DATEI, 'utf8')).gruppen.speicher.probe, e);
+    // Passwort noch einmal geändert, diesmal auf dem Server eingetragen: der Speicher der App bleibt
+    B.pw = 'geheim-b3'; ENVDATEI.WEBDAV_PASSWORD = 'geheim-b3'; e = await neustart();
+    ok('neues Passwort in der .env: Speicherort der App bleibt', e.speicher && e.speicher.url === B.url && e.speicher.benutzer === 'b@firma.test', e.speicher);
+    ENVDATEI.WEBDAV_PASSWORD = 'geheim-a'; B.pw = 'geheim-a'; e = await neustart();
     r = await post('/api/einst/speichern', Object.assign({ speicher: { url: A.url, benutzer: 'a@firma.test', passwort: 'geheim-a', unterordner: 'BerTravelex' } }, renault({ email: 'server@firma.test' })));
     e = await neuDa(r.gestartet);
     ok('zurück auf den Speicher der .env: Datei hält keine Kopie davon', e.speicher.url === A.url && !JSON.parse(fs.readFileSync(DATEI, 'utf8')).gruppen.speicher, e);

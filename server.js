@@ -426,7 +426,7 @@ function nachtwache(now = jetzt()) {
   if (RN.badKey === credKey()) return { an: false, grund: MARKE() + '-Anmeldung abgelehnt' };
   if (readingOf(ziel, 's')) return { an: false, grund: 'Morgenstand schon da' };
   if (!LZ.geladen) return { an: false, grund: 'Laufzeit unbekannt' };
-  if (LZ.stunden(now) >= WACH_MAX_STD) return { an: false, grund: `Monatsgrenze ${WACH_MAX_STD} Std. erreicht` };
+  if (!EINST.eigen && LZ.stunden(now) >= WACH_MAX_STD) return { an: false, grund: `Monatsgrenze ${WACH_MAX_STD} Std. erreicht` };
   return { an: true, grund: 'wartet auf den Morgenstand vom ' + ddmm(ziel), ziel };
 }
 const NW = { an: null };
@@ -497,7 +497,7 @@ async function handle(req, res) {
     return json(res, 200, { id, pfad: '/api/anhang/' + id, gueltigMin: ANHANG_MS / 60000 });
   }
   if (p === '/api/me') {
-    return json(res, 200, { version: VERSION, desktop: DESK, storage: backend.kind, epoch: store.epoch, wiederhergestellt: store.wiederhergestellt(), local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), google: DESK ? null : { moeglich: true, verbunden: gkVerbunden() }, kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), wach: (() => { const w = nachtwache(); return { nacht: w.an, grund: w.grund, std: Math.round(LZ.stunden(jetzt())), max: WACH_MAX_STD }; })(), renault: { configured: rnConfigured(), marke: MARKE(), grund: rnConfigured() ? undefined : RN_FEHLT(), status: store.get('odo/odo-status') || null } });
+    return json(res, 200, { version: VERSION, desktop: DESK, storage: backend.kind, epoch: store.epoch, wiederhergestellt: store.wiederhergestellt(), local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), google: DESK ? null : { moeglich: true, verbunden: gkVerbunden() }, kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), einstHinweis: EINST.hinweis() || undefined, wach: EINST.eigen ? undefined : (() => { const w = nachtwache(); return { nacht: w.an, grund: w.grund, std: Math.round(LZ.stunden(jetzt())), max: WACH_MAX_STD }; })(), renault: { configured: rnConfigured(), marke: MARKE(), grund: rnConfigured() ? undefined : RN_FEHLT(), status: store.get('odo/odo-status') || null } });
   }
   if (p === '/api/sync' && m === 'GET') {
     const since = u.searchParams.get('epoch') === store.epoch ? Number(u.searchParams.get('since')) || 0 : 0;
@@ -1132,7 +1132,7 @@ async function start() {
       console.error('Speicher nicht erreichbar' + (nochmal ? ' (Versuch ' + versuch + ' von 5)' : '') + ':', e.message);
       if (nochmal) { await new Promise((r) => setTimeout(r, 4000 * versuch)); continue; }
       // eben in der App eingetragener Speicherort: zurück zum vorherigen (der Dienst startet neu)
-      if (EINST.verwerfen(e.message)) { console.error('Neuer Speicherort verworfen – beim nächsten Start gilt wieder der vorherige.'); process.exit(1); }
+      const w = EINST.verwerfen(e.message, e.code) || EINST.ausweg(); if (w) console.error(w);
       if (PROD) process.exit(1); throw e;
     }
   }
@@ -1148,6 +1148,7 @@ async function start() {
   // Wöchentliche Sicherung: jede Minute prüfen, ob die von Sonntag 12:00 fällig ist (nach dem Aufwachen sofort nachholen)
   timers.push(setTimeout(() => woche.pruefen(), 4000));
   timers.push(setInterval(() => { if (!store.closing) woche.pruefen(); }, 60000));
+  timers.push(setInterval(() => EINST.bestaetigen(), 30000)); // nachholen, falls sich die Bestätigung beim Start nicht schreiben ließ
   // Laufzeit zählen (je Minute) und alle 10 Minuten sichern
   timers.push(setInterval(() => { LZ.minute(new Date()); if (!store.closing) LZ.speichern(); }, 60000));
   // Selbstaufruf alle 5 Minuten in den Wach-Zeiten und während der Nachtwache

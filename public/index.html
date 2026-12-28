@@ -7828,6 +7828,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       render();
       if (legacy.length || allDocIds().some(id => localDirty(id))) cloudFlush();
       bsAutoPlanen();
+      setTimeout(einstHinweisZeigen, 6000);
       return;
     }
     if (protTouched) setTimeout(protNeu, 0);
@@ -10131,9 +10132,12 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
       (async () => {
         for (;;) {
           await new Promise((ok) => setTimeout(ok, 6000));
-          if (!offen()) return;
           let n = null; try { n = await api(''); } catch (e) { /* startet gerade */ }
-          if (!offen()) return;
+          if (!offen()) { // Fenster zu: weiter warten, nur melden, wenn der neue Speicherort nicht gilt
+            if (n && n.gestartet !== vorher) { if (n.hinweis) { state.ui.einstHinweis = n.hinweis; save(); toast('⚠ ' + n.hinweis, true, 15000); } return; }
+            if (Date.now() - ab > 8 * 60000) return;
+            continue;
+          }
           if (n && n.gestartet !== vorher) { frei(); await laden().catch(() => {}); if (offen() && !E.hinweis) meld('seGMsg', '✓ Gespeichert, der Server ist neu gestartet. Die App gleicht die Daten gleich neu ab.', 'ok'); try { sh.syncNow(); } catch (e) { /* ohne Bedeutung */ } return; }
           if (Date.now() - ab > 8 * 60000) { frei(); meld('seGMsg', 'Der Neustart dauert ungewöhnlich lange – bitte später erneut öffnen.', 'no'); return; }
           meld('seGMsg', 'Gespeichert – der Server startet neu … (' + Math.round((Date.now() - ab) / 1000) + ' s) – das Fenster darf geschlossen werden.');
@@ -11163,6 +11167,17 @@ ${bsGruppe()}
     } finally { bsAutoSt.laeuft = false; }
   }
   function bsAutoInfo() { const el = $('#bsAutoInfo'); if (el) el.outerHTML = bsAutoText(); }
+  // Eigener Server: Hinweis zum Speicherort (auf dem Server geändert, neuer Ort verworfen, EINST_APP=aus) einmal je Gerät zeigen;
+  // danach steht er im Verbindungsfenster und in den Server-Einstellungen
+  function einstHinweisZeigen() {
+    if (window.btDesktop || !(window.BT_SHIM && window.BT_SHIM.info)) return;
+    window.BT_SHIM.info().then(me => {
+      const h = (me && typeof me.einstHinweis === 'string' && me.einstHinweis.slice(0, 600)) || '';
+      if (h === (state.ui.einstHinweis || '')) return;
+      state.ui.einstHinweis = h; save();
+      if (h) toast('⚠ ' + h, true, 15000);
+    }, () => { /* offline: beim nächsten Start */ });
+  }
   function bsAutoPlanen() {
     if (bsAutoSt.geplant || !bsAutoMoeglich()) return;
     bsAutoSt.geplant = true;
