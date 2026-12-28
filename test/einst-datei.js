@@ -136,6 +136,11 @@ async function regeln() {
   ok('neue Anmeldung der .env, Speicher nur gestört → weiter versuchen', E.verwerfen('HTTP 503') === '' && W.ort(W.neu()).endsWith('|p2'));
   W.neu().verwerfen('nein', 'auth'); E = W.neu();
   ok('neue und bisherige Anmeldung abgelehnt → wieder die neue', W.ort(E).endsWith('|p1') && E.verwerfen('HTTP 503') === '' && !!W.neu().verwerfen('nein', 'auth') && W.ort(E = W.laeuft()).endsWith('|p2') && !E.hinweis(), W.ort(E));
+  W = await inApp({}, B); W.laeuft(); W.env.WEBDAV_PASSWORD = 'pb2'; E = W.laeuft();
+  ok('.env ohne WebDAV: nur neues Passwort eingetragen → gilt für den Zugang der App', W.ort(E) === 'https://b.example/dav|Neu|ub|pb2' && !E.hinweis(), W.ort(E));
+  W = await inApp(envA, B); W.laeuft(); W.env.WEBDAV_PASSWORD = 'pa2'; W.neu().verwerfen('nein', 'auth'); E = W.laeuft();
+  await E.setzen({}, { WEBDAV_URL: 'https://c.example/dav', WEBDAV_USER: 'uc', WEBDAV_PASSWORD: 'pc' }); W.neu().verwerfen('HTTP 503'); E = W.neu(); const alt = W.ort(E); E.verwerfen('nein', 'auth');
+  ok('verworfener Ort kommt noch einmal dran, auch nach einer früher abgelehnten .env-Anmeldung', alt.endsWith('|pb') && W.ort(E = W.laeuft()).startsWith('https://c.example') && !W.datei().verworfen, W.ort(E));
   // neuer Benutzer mit vertipptem Passwort, danach nur das Passwort berichtigt – der alte Zugang ist einmal gültig, einmal gesperrt
   for (const gesperrt of [false, true]) for (let n = 1; n <= 4; n++) {
     W = await inApp(envA, { WEBDAV_DIR: 'Neu' }); W.laeuft(); Object.assign(W.env, { WEBDAV_USER: 'u2', WEBDAV_PASSWORD: 'falsch' });
