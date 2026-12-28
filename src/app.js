@@ -2460,7 +2460,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // ---------- Server-Einstellungen direkt in der App (ab v2.44, Wunsch des Nutzers: „Direkt in der App“) ----------
   // Speicherort (WebDAV) und Fahrzeug-Zugang der Webversion; Server-Schnittstelle /api/einst* über BT_SHIM.einst (ab v2.43).
   // Herstellernamen, Hinweise und Felder kommen vom Server (keine Marken im Quelltext). Geheimnisse gehen nur hinein,
-  // angezeigt wird nur „✓ gespeichert“. Speichern setzt die Werte über die Render-API und startet den Server neu.
+  // angezeigt wird nur „✓ gespeichert“. Speichern legt der Server selbst ab (eigener Server: Datei des Dienstes, Render: Render-API) und startet neu.
   const SE_FELDER = {
     email: { t: 'E-Mail', typ: 'email', ac: 'username' },
     passwort: { t: 'Passwort', typ: 'password', geheim: 'passwort', gs: 'passwort' },
@@ -2482,12 +2482,13 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     modal.innerHTML = `<div class="mbox sebox" data-art="srveinst">
 <h2>⚙ Server-Einstellungen</h2>
 <p class="muted small" id="seVer">wird geladen …</p>
+<div class="sehinw hidden" id="seOhneAblage"><b>Speichern geht auf diesem Server nicht.</b> Speicherort und Fahrzeug-Zugang bitte direkt auf dem Server in den Umgebungsvariablen eintragen (WEBDAV_…, FAHRZEUG_…). Prüfen geht auch ohne.</div>
 <div class="sehinw hidden" id="seOhneApi"><b>Einmalig einrichten, damit hier gespeichert werden kann:</b><ol>
 <li>Bei Render oben rechts auf das Konto → <b>Account Settings</b> → <b>API Keys</b> → <b>Create API Key</b>, Schlüssel kopieren.</li>
 <li>Im Dienst dieser App → <b>Environment</b> → <b>Add Environment Variable</b>: Name <code>RENDER_API_KEY</code>, Wert = der Schlüssel → <b>Save, rebuild and deploy</b>.</li></ol>
 <span class="muted small">Prüfen geht auch ohne.</span></div>
 <div class="grp seform"><div class="gl">💾 Speicherort der Daten</div>
-<p class="muted small hidden" id="seArt">Zurzeit speichert der Server in einem Ordner auf dem Server selbst – der ist bei Render nach jedem Neustart leer. Bitte WebDAV einrichten.</p>
+<p class="muted small hidden" id="seArt">Zurzeit speichert der Server in einem Ordner auf dem Server selbst. Bitte WebDAV einrichten – sonst sind die Daten mit dem Server weg.</p>
 <label for="seUrl">WebDAV-Adresse</label><input id="seUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false">
 <p class="muted small">MagentaCLOUD, Nextcloud, ownCloud, GMX/WEB.DE … – bei Nextcloud genügt die Startadresse.</p>
 <label for="seUser">Benutzername</label><input id="seUser" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -2608,7 +2609,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
       if (!offen()) return;
       marken = E.marken;
       q('seVer').textContent = 'Server-Version ' + E.version + ' · Speicher: ' + (E.speicher.art === 'webdav' ? 'WebDAV' : 'Ordner auf dem Server') + ' · gilt für alle Geräte';
-      q('seOhneApi').classList.toggle('hidden', !!E.api);
+      q('seOhneApi').classList.toggle('hidden', !!E.api || !E.dienst); q('seOhneAblage').classList.toggle('hidden', !!E.api || !!E.dienst);
+      if (E.hinweis) meld('seGMsg', '✗ ' + E.hinweis, 'no'); // neuer Speicherort scheiterte beim Start (ab v2.55.2)
       q('seArt').classList.toggle('hidden', E.speicher.art === 'webdav');
       q('seUrl').value = E.speicher.url; q('seUser').value = E.speicher.benutzer; q('seDir').value = E.speicher.unterordner; q('sePw').value = '';
       q('sePwG').classList.toggle('hidden', !E.gesetzt.webdav); q('sePw').placeholder = E.gesetzt.webdav ? 'leer lassen = unverändert' : '';
@@ -2676,7 +2678,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
       meld('seGMsg', 'Speichere …');
       const daten = werte();
       let r = await api('/speichern', daten);
-      // Rückfragen des Servers der Reihe nach: leerer neuer Speicher, noch nicht aktive Änderung bei Render (Fund v2.44)
+      // Rückfragen des Servers der Reihe nach: leerer neuer Speicher, noch nicht aktive Änderung (Fund v2.44)
       for (const [frage, ja] of [['leer', 'leerOk'], ['ausstehend', 'ausstehendOk']]) {
         if (r.ok || !r[frage]) continue;
         if (!confirm(r.text)) { meld('seGMsg', 'Nicht gespeichert.', 'no'); return; }
@@ -2698,7 +2700,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
           if (!offen()) return;
           let n = null; try { n = await api(''); } catch (e) { /* startet gerade */ }
           if (!offen()) return;
-          if (n && n.gestartet !== vorher) { frei(); await laden().catch(() => {}); if (offen()) meld('seGMsg', '✓ Gespeichert, der Server ist neu gestartet. Die App gleicht die Daten gleich neu ab.', 'ok'); try { sh.syncNow(); } catch (e) { /* ohne Bedeutung */ } return; }
+          if (n && n.gestartet !== vorher) { frei(); await laden().catch(() => {}); if (offen() && !E.hinweis) meld('seGMsg', '✓ Gespeichert, der Server ist neu gestartet. Die App gleicht die Daten gleich neu ab.', 'ok'); try { sh.syncNow(); } catch (e) { /* ohne Bedeutung */ } return; }
           if (Date.now() - ab > 8 * 60000) { frei(); meld('seGMsg', 'Der Neustart dauert ungewöhnlich lange – bitte später erneut öffnen.', 'no'); return; }
           meld('seGMsg', 'Gespeichert – der Server startet neu … (' + Math.round((Date.now() - ab) / 1000) + ' s) – das Fenster darf geschlossen werden.');
         }
