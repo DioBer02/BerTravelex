@@ -38,6 +38,46 @@ function dav(benutzer, passwort) {
   });
 }
 
+// Zufällige Abläufe (fester Startwert): läuft der Server ohne Wechsel in der App an einem anderen Ort als zuletzt, steht das immer im
+// Hinweis, und solange der zuletzt benutzte Zugang gültig ist, kommt der Dienst nach höchstens einigen Neustarts wieder hoch
+async function zufall(welt) {
+  let s = 20261228; const r = (n) => { s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; return Math.floor(s / 0x7fffffff * n) % n; };
+  const wahl = (a) => a[r(a.length)], fehler = []; let laeufe = 0;
+  const URLS = { a: 'https://a.example/dav', b: 'https://b.example/dav' };
+  for (let lauf = 0; lauf < 400 && !fehler.length; lauf++) {
+    const PW = { ua: 'ua1', ub: 'ub1' }, W = welt({ WEBDAV_URL: URLS.a, WEBDAV_USER: 'ua', WEBDAV_PASSWORD: 'ua1', WEBDAV_DIR: 'Alt' });
+    const spur = []; let E = null, ortZuletzt = '', app = null, zuletztEnv = '';
+    const o = (e) => [e.WEBDAV_URL, e.WEBDAV_USER, e.WEBDAV_DIR].join(' ');
+    const gut = (e) => e.WEBDAV_URL === URLS[e.WEBDAV_USER.slice(1)] && PW[e.WEBDAV_USER] === e.WEBDAV_PASSWORD;
+    const hoch = (stoerung) => { // Dienst wie systemd: neu starten, bis er läuft
+      for (let i = 0; i < 6; i++) {
+        E = W.neu(); const g = gut(E.env);
+        if (g && !(stoerung && i < 1)) {
+          const da = o(E.env); laeufe++;
+          if (ortZuletzt && da !== ortZuletzt && da !== app && !(E.hinweis().includes(new URL(E.env.WEBDAV_URL).host) && E.hinweis().includes('Ordner ' + E.env.WEBDAV_DIR))) fehler.push('Ortswechsel ohne Hinweis: ' + ortZuletzt + ' → ' + da + ' | ' + spur.join(' ; '));
+          E.bestaetigen(); ortZuletzt = da; app = null; return true;
+        }
+        E.verwerfen('x', g || (stoerung && i < 1) ? undefined : 'auth');
+      }
+      return false;
+    };
+    hoch(false); await E.setzen({}, { WEBDAV_DIR: 'Neu' }); app = o(Object.assign({}, W.env, { WEBDAV_DIR: 'Neu' })); hoch(false); // ab hier gibt es Einstellungen der App
+    for (let i = 0; i < 9 && !fehler.length; i++) {
+      const an = E && gut(E.env), was = r(6); // an: Oberfläche erreichbar
+      if (was === 0 && an) { // Wechsel in der App (vorher geprüft)
+        const u = wahl(['ua', 'ub']), neu = { WEBDAV_URL: URLS[u.slice(1)], WEBDAV_USER: u, WEBDAV_PASSWORD: PW[u], WEBDAV_DIR: wahl(['Alt', 'Neu', 'Drei']) };
+        await E.setzen({}, neu); app = o(neu); spur.push('App ' + app);
+      } else if (was === 1) { const u = wahl(['ua', 'ub']); PW[u] += '+'; spur.push('Anbieter-Passwort ' + u); if (r(2)) { W.env.WEBDAV_PASSWORD = PW[u]; spur.push('.env-Passwort'); } }
+      else if (was === 2) { const k = wahl(['WEBDAV_URL', 'WEBDAV_DIR', 'WEBDAV_PASSWORD']), v = W.env[k]; W.env[k] = v + 'x'; spur.push('.env-Tippfehler ' + k); hoch(false); if (r(3)) { W.env[k] = v; spur.push('zurück'); } }
+      else if (was === 3) { W.env.WEBDAV_DIR = wahl(['Alt', 'Neu', 'Vier']); spur.push('.env-Ordner ' + W.env.WEBDAV_DIR); }
+      else if (was === 4) { const u = wahl(['ua', 'ub']); Object.assign(W.env, { WEBDAV_URL: URLS[u.slice(1)], WEBDAV_USER: u, WEBDAV_PASSWORD: PW[u] }); spur.push('.env-Konto ' + u); }
+      const envJetzt = JSON.stringify(W.env), vorherGut = an && gut(E.env), oben = hoch(!r(3)); spur.push(oben ? 'läuft ' + o(E.env) : 'steht');
+      if (!oben && vorherGut && envJetzt === zuletztEnv) fehler.push('ausgesperrt, obwohl der benutzte Zugang gültig ist: ' + spur.join(' ; '));
+      zuletztEnv = envJetzt;
+    }
+  }
+  ok('400 zufällige Abläufe: kein stiller Ortswechsel, nicht ausgesperrt', !fehler.length && laeufe > 1000, fehler[0] || laeufe);
+}
 // ---- Regeln ohne Server: jedes neu() ist ein Prozessstart mit der angegebenen .env
 async function regeln() {
   console.log('Regeln der Einstellungs-Datei');
@@ -59,10 +99,20 @@ async function regeln() {
   W.env.WEBDAV_PASSWORD = 'tippfehler'; E = W.neu(); W.env.WEBDAV_PASSWORD = 'p2'; E = W.neu();
   ok('.env: nur Passwort neu → Ordner der App bleibt', W.ort(E) === 'https://a.example/dav|Neu|ua|p2' && !E.hinweis(), W.ort(E));
   W.env.WEBDAV_USER = 'ua2'; E = W.neu(); ok('.env: Benutzer neu → Ordner der App bleibt', W.ort(E) === 'https://a.example/dav|Neu|ua2|p2', W.ort(E));
+  E.bestaetigen(); ok('.env: anderes Konto → Hinweis nennt beide Konten', /Jetzt: a\.example, Benutzer ua2, Ordner Neu – vorher: a\.example, Benutzer ua, Ordner Neu/.test(W.neu().hinweis()), E.hinweis());
   W.env.WEBDAV_DIR = 'Anders'; E = W.neu();
-  ok('.env: Ordner neu → .env gilt, mit Hinweis', W.ort(E) === 'https://a.example/dav|Anders|ua2|p2' && /Jetzt: a\.example, Ordner Anders – vorher: a\.example, Ordner Neu/.test(E.hinweis()), E.hinweis());
+  ok('.env: Ordner neu → .env gilt, mit Hinweis', W.ort(E) === 'https://a.example/dav|Anders|ua2|p2' && /Jetzt: a\.example, .*Ordner Anders – vorher: a\.example, .*Ordner Neu/.test(E.hinweis()), E.hinweis());
   W = welt(envA); E = W.neu(); await E.setzen({}, B); E = W.neu(); E.bestaetigen(); W.env.WEBDAV_PASSWORD = 'pb2'; E = W.neu();
   ok('andere Cloud: neues Passwort in der .env gilt für den Zugang der App', W.ort(E) === 'https://b.example/dav|Neu|ub|pb2', W.ort(E));
+  ok('… abgelehnt → bisherige Anmeldung gilt wieder', !!E.verwerfen('abgelehnt', 'auth') && W.ort(E = W.neu()) === 'https://b.example/dav|Neu|ub|pb' && /neuen Speicher-Anmeldung/.test(E.hinweis()) && !/pb/.test(E.hinweis()), W.ort(E));
+  // Tippfehler in der .env, wieder zurückgenommen
+  W = welt(envA); E = W.neu(); E.bestaetigen(); await E.setzen({}, { WEBDAV_DIR: 'Neu' }); E = W.neu(); E.bestaetigen();
+  W.env.WEBDAV_URL = 'https://a.example/dva'; E = W.neu(); const h1 = E.hinweis(); E.verwerfen('404'); W.env.WEBDAV_URL = envA.WEBDAV_URL; E = W.neu();
+  ok('.env-Tippfehler zurückgenommen → wieder der Ort der App, ohne Hinweis', /vorher: a\.example, Ordner Neu/.test(h1) && W.ort(E).includes('|Neu|') && !E.hinweis(), W.ort(E) + E.hinweis());
+  W.env.WEBDAV_DIR = 'Tippfehler'; E = W.neu(); E.bestaetigen(); W.env.WEBDAV_DIR = 'BerTravelex'; E = W.neu();
+  ok('falscher Ordner lief schon → Hinweis nennt alle Orte', /Jetzt: a\.example, Ordner BerTravelex – vorher: a\.example, Ordner Tippfehler, davor: a\.example, Ordner Neu/.test(E.hinweis()), E.hinweis());
+  W = welt({ WEBDAV_USER: 'ua', WEBDAV_PASSWORD: 'p1' }); E = W.neu(); E.bestaetigen(); await E.setzen({}, { WEBDAV_URL: 'https://magentacloud.de/remote.php/webdav', WEBDAV_PASSWORD: 'p2', WEBDAV_DIR: 'BerTravelex' }); E = W.neu();
+  ok('.env ohne Adresse: Standard gilt als derselbe Ort', E.verwerfen('HTTP 503') === '' && !E.hinweis());
   // neues Passwort, gleicher Ort
   W = welt(envA); E = W.neu(); await E.setzen({}, { WEBDAV_PASSWORD: 'p2' }); E = W.neu();
   ok('gleicher Ort, Störung: neues Passwort bleibt', E.verwerfen('HTTP 503') === '' && W.ort(W.neu()).endsWith('|p2'));
@@ -74,7 +124,7 @@ async function regeln() {
   ok('bestätigt: weder Störung noch Ablehnung wechselt', E.verwerfen('x') === '' && E.verwerfen('x', 'auth') === '' && /EINST_APP=aus/.test(E.ausweg()) && !/pb|ub/.test(E.ausweg()));
   W = welt(envA); E = W.neu(); await E.setzen({}, B); E = W.neu(); E.verwerfen('HTTP 503'); E = W.neu(); E.bestaetigen();
   ok('vorheriger läuft → verworfener wird vergessen, Hinweis bleibt', !W.datei().verworfen && !!E.hinweis());
-  W.env.WEBDAV_URL = 'https://c.example/dav'; E = W.neu(); ok('Hinweis endet, wenn der Speicherort auf dem Server geändert wird', !E.hinweis());
+  W.env.WEBDAV_URL = 'https://c.example/dav'; E = W.neu(); ok('danach auf dem Server geändert → Hinweis nennt den neuen Ort', /^Der Speicherort wurde auf dem Server geändert\. Jetzt: c\.example.*vorher: a\.example/.test(E.hinweis()), E.hinweis());
   // Bestätigung nicht schreibbar, dann neuer Wechsel: zurück geht es zum benutzten Ort
   W = welt(envA); E = W.neu(); await E.setzen({}, B); E = W.neu();
   const echt = fs.renameSync; const mit = async (test, f) => { fs.renameSync = (a, b) => { if (test(b)) throw Object.assign(new Error('voll'), { code: 'ENOSPC' }); return echt(a, b); }; try { return await f(); } finally { fs.renameSync = echt; } };
@@ -89,6 +139,7 @@ async function regeln() {
   fs.writeFileSync(path.join(W.ordner, 'einstellungen.json'), '{'); let m = ''; try { W.neu(); } catch (x) { m = x.message; }
   ok('beide Fassungen unlesbar → kein Start, Meldung mit Ausweg', /nicht lesbar.*EINST_APP=aus.*WEBDAV_DIR prüfen/.test(m), m);
   W.env.EINST_APP = 'aus'; ok('EINST_APP=aus: Hinweis nennt den gültigen Ort', /a\.example, Ordner BerTravelex/.test(W.neu().hinweis()));
+  await zufall(welt);
   for (const x of [{ BT_DESKTOP: '1' }, { RENDER_SERVICE_ID: 'srv-x' }, { STATE_DIRECTORY: '' }]) { W = welt(Object.assign({}, envA, x)); E = W.neu(); ok('Datei aus bei ' + JSON.stringify(x), !E.an && !E.eigen && !E.hinweis()); }
 }
 
