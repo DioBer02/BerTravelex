@@ -1448,7 +1448,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
       g.className = 'rgr rg-' + kurz; g.dataset.g = k; g.setAttribute('role', 'group'); g.setAttribute('aria-label', name);
       if (!da.length && !std.get(k).some(x => kn.has(x))) g.classList.add('fehlt'); // Knöpfe hier gerade nicht vorhanden (km-Stand/Notiz nur in Kfz, BerPlan nur in der eigenen App)
       g.innerHTML = `<span class="rgt" role="button" tabindex="0">${name}</span>`; railKlapp(g, railZu().includes(k), false);
-      const t = $('.rgt', g); t.onclick = () => railKlapp(g, !g.classList.contains('zu'));
+      const t = $('.rgt', g); t.onclick = e => { if (e && e.detail) RZ.klapp = { t: Date.now(), x: e.clientX, y: e.clientY }; railKlapp(g, !g.classList.contains('zu')); };
       t.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) t.onclick(); } };
       da.forEach(x => g.appendChild(kn.get(x))); rail.appendChild(g);
     });
@@ -1459,6 +1459,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     clearTimeout(RZ.t); RZ.t = null;
     if (RZ.an) {
       if (abbruch && RZ.vorher) RZ.vorher.forEach(([g, kn, zu]) => { kn.forEach(b => g.appendChild(b)); RZ.rail.appendChild(g); railKlapp(g, zu, false); });
+      const hin = $('.rgr.wohin', RZ.rail); if (hin) { hin.classList.remove('wohin'); if (!abbruch) hin.appendChild(RZ.el); }
       RZ.el.classList.remove('rzieh'); RZ.rail.classList.remove('rzieht');
       if (!abbruch) {
         const f = railFolge(), gr = $$('.rgr', RZ.rail); let neu;
@@ -1470,8 +1471,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
           f.filter(k => !neu.includes(k)).forEach(k => { const vor = f.slice(0, f.indexOf(k)).reverse().find(v => neu.includes(v) && v !== wk); neu.splice(vor ? neu.indexOf(vor) + 1 : 0, 0, k); });
         }
         const ziel = RZ.el.closest('.rgr'), zu = railZu();
-        if (!RZ.el.dataset.g && ziel && zu.includes(ziel.dataset.g)) state.ui.railZu = zu.filter(k => k !== ziel.dataset.g); // in eine eingeklappte Gruppe gezogen: bleibt offen
-        gr.forEach(g => railKlapp(g, railZu().includes(g.dataset.g), false)); // unterwegs geöffnete wieder zu
+        if (!RZ.el.dataset.g && ziel && zu.includes(ziel.dataset.g)) state.ui.railZu = zu.filter(k => k !== ziel.dataset.g); // in eine eingeklappte Gruppe gezogen: geht auf
+        gr.forEach(g => railKlapp(g, railZu().includes(g.dataset.g), false));
         state.ui.railOrd = neu; save();
         if (!RZ.rail.isConnected && state.ui.view !== 'info' && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName)) setTimeout(renderMonth, 0); // während des Ziehens neu gezeichnet (Abgleich)
       }
@@ -1504,7 +1505,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
       return;
     }
     const g = gr.find(x => y < x.getBoundingClientRect().bottom + 3) || gr[gr.length - 1]; if (!g) return;
-    if (g.classList.contains('zu')) railKlapp(g, false, false); // eingeklappte Gruppe öffnet sich beim Darüberziehen
+    gr.forEach(x => x.classList.toggle('wohin', x === g && g.classList.contains('zu') && g !== RZ.el.parentElement)); // eingeklappte Gruppe: nur Rahmen, nichts rutscht weg; beim Loslassen kommt der Knopf hinein und sie geht auf
+    if (g.classList.contains('zu')) return;
     const sib = $$('button', g).filter(el => el !== RZ.el), zwei = RZ.rail.classList.contains('zwei');
     const ziel = sib.find(el => { const r = el.getBoundingClientRect(); return zwei ? y < r.top || (y < r.bottom && e.clientX < r.left + r.width / 2) : y < r.top + r.height / 2; });
     if (ziel) { if (RZ.el.nextElementSibling !== ziel) { g.insertBefore(RZ.el, ziel); railZahl(RZ.rail); } }
@@ -1542,6 +1544,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   window.addEventListener('touchmove', e => { if (RZ.an) e.preventDefault(); }, { passive: false }); // sonst scrollt der Browser und bricht das Ziehen ab
   document.addEventListener('pointercancel', e => { if (RZ.el && e.pointerId === RZ.id) rzEnde(true); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && RZ.an) { e.preventDefault(); e.stopPropagation(); rzEnde(true); } }, true);
+  // Doppelklick auf eine Überschrift: Sie rutscht beim Umklappen weg – der zweite Klick an derselben Stelle träfe sonst einen anderen Knopf
+  document.addEventListener('click', e => { const k = RZ.klapp; if (k && e.detail && Date.now() - k.t < 450 && Math.hypot(e.clientX - k.x, e.clientY - k.y) < 9) { e.preventDefault(); e.stopPropagation(); } }, true);
   document.addEventListener('click', e => { if (Date.now() < RZ.sperre && RZ.gezogen && RZ.gezogen.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } RZ.sperre = 0; RZ.gezogen = null; }, true);
   document.addEventListener('contextmenu', e => { if ((RZ.an || RZ.t) && e.target.closest && e.target.closest('.tabs-r')) e.preventDefault(); }, true);
   const railIco = k => `<span class="ti kach k-${k}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${RAIL_ICO[k]}</svg></span>`;

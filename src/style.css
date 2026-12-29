@@ -1553,13 +1553,15 @@ body:has(#kalPlatz) .fab{display:none!important}
 .tabsplit>.tabs.tabs-r.tabs-r.st2{--kach:25px;--ksvg:15px;gap:5px;padding:4px}.tabsplit>.tabs.tabs-r.st2 .rgr button{gap:1px;font-size:10.5px}.tabs-r.st2 .rgt{font-size:9.5px;padding-top:2px;padding-bottom:2px}
 .tabsplit>.tabs.tabs-r.tabs-r.st3{--kach:21px;--ksvg:13px;gap:4px}.tabsplit>.tabs.tabs-r.st3 .rgr button{gap:0;padding:1px 3px;font-size:10px}.tabs-r.st3 .rgr{padding-bottom:2px}
 .tabsplit>.tabs.tabs-r.tabs-r.zwei{--kach:23px;--ksvg:14px}.tabs-r.zwei .rgr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:min-content;grid-auto-rows:1fr;gap:0 1px}.tabs-r.zwei:not(.rzieht) .rgr.leer,.tabs-r.zwei .rgr.leer.fehlt{display:none}.tabs-r.zwei .rgt{grid-column:1/-1}.tabsplit>.tabs.tabs-r.zwei .rgr button{min-width:50px}
-.tabsplit>.tabs.tabs-r.tabs-r.kopf0{gap:2px;padding:3px}.tabs-r.kopf0 .rgr{padding-bottom:0}.tabs-r.kopf0 .rgt{font-size:0;padding:0;height:6px;margin-bottom:0}.tabs-r.kopf0 .rgr:not(.zu) .rgt::after,.tabs-r.kopf0 .rgr:not(.zu) .rgt::before{display:none}
+.tabsplit>.tabs.tabs-r.tabs-r.kopf0{gap:2px;padding:3px}.tabs-r.kopf0 .rgr{padding-bottom:0}.tabs-r.kopf0 .rgt{font-size:0;padding:0;height:9px;margin-bottom:0}.tabs-r.kopf0 .rgr:not(.zu) .rgt::after{display:none}.tabs-r.kopf0 .rgr:not(.zu) .rgt::before{left:50%;width:4px;height:4px;margin:-3px 0 0 -3px}
 .tabsplit>.tabs.tabs-r.rzieht,.rzieht .rgr,.rzieht button{cursor:grabbing!important}
 /* Einklappen (ab v2.60): nur die Überschrift bleibt; Punkt = Zähler/Hinweis darin, Rahmen = geöffneter Reiter liegt darin */
 .rgr{position:relative}
 .rgt{cursor:pointer}.rgt::before{content:"";position:absolute;left:6px;top:50%;width:5px;height:5px;margin-top:-4px;border:solid #fff;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);opacity:.85}
+@media (pointer:coarse){.tabs-r:not(.kopf0) .rgr:not(.zu) .rgt{padding-top:5px;padding-bottom:5px}.tabs-r .rgr.zu.zu .rgt{padding-top:8px;padding-bottom:8px}}
+.rgr.wohin{box-shadow:0 0 0 3px var(--gf)}
 .rgt:focus-visible{outline:2px solid var(--acc);outline-offset:1px;z-index:3}
-.tabs-r .rgr.zu.zu.zu{display:block;flex:0 0 auto;padding:0 3px}.tabs-r .rgr.zu.leer{display:none}.tabsplit>.tabs.tabs-r .rgr.zu button{display:none}
+.tabs-r .rgr.zu.zu.zu{display:block;flex:0 0 auto;padding:0 3px}.tabs-r:not(.rzieht) .rgr.zu.leer.leer.leer,.tabs-r .rgr.zu.leer.leer.fehlt{display:none}.tabsplit>.tabs.tabs-r .rgr.zu button{display:none}
 .tabs-r .rgr.zu.zu .rgt{display:block;border-radius:9px;margin-bottom:0;font-size:10px;height:auto;padding:5px 16px}.rgr.zu .rgt::before{transform:rotate(-45deg);margin-top:-3px}.tabs-r .rgr.zu.zu .rgt::after{display:block}
 .rgr.zu:has(button.act) .rgt{box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--gf)}
 .rgr.zu:has(.cnt,[data-st=warn],[data-st=bad])::after{content:"";position:absolute;top:-3px;right:-2px;width:9px;height:9px;border-radius:50%;background:#e11d48;box-shadow:0 0 0 2px var(--card);z-index:2}
