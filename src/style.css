@@ -1524,6 +1524,9 @@ textarea.in2.mz{width:100%}
 .kalhin button,.kalhin a{font:inherit;font-weight:600;color:var(--acc);background:none;border:0;padding:4px 6px;text-decoration:underline;cursor:pointer}
 #main:has(#kalPlatz)>.mhead,#main:has(#kalPlatz) .mkopf>.mhead,#main:has(#kalPlatz)>#kpis{display:none!important}
 #main:has(#kalPlatz) .tabsplit>.tabs.tabs-r{position:static}
+body #main#main:has(#kalPlatz){padding-bottom:0}
+@media (max-width:760px){body #main#main:has(#kalPlatz){min-height:0}}
+@media (min-width:761px) and (max-height:520px){body.d2:has(#kalPlatz) .side nav{display:none}.d2 #main#main:has(#kalPlatz){padding-top:8px}#main:has(#kalPlatz) .tabs{margin-bottom:6px}#main:has(#kalPlatz) .tabs button{padding:5px 8px;white-space:nowrap}}
 body:has(#kalPlatz) .fab{display:none!important}
 @media print{#kalHost{display:none!important}}
 .tabsplit>.tabs.tabs-r .cnt{top:0;right:3px;z-index:1}

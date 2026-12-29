@@ -38,12 +38,19 @@ const plan = http.createServer((q, a) => { if (/^\/(\?|$)/.test(q.url)) abrufe++
     await p.waitForTimeout(3100); await p.click('.tabs [data-tab=kal]'); await p.waitForTimeout(300); const f = () => p.frames().find((x) => x.url().startsWith(URLP));
     ok('wieder geöffnet: kein Neuladen, aber Auftrag zum Auffrischen', abrufe === 1 && (await f().evaluate(() => M.filter((x) => x.was === 'zeigen').length)) === 1, abrufe);
     await p.evaluate(() => { RKApp.state.ui.month = 'Februar'; RKApp.render(); }); ok('anderer Monat gewählt → Abrechnung dieses Monats', await p.evaluate(() => RKApp.state.ui.tab === 'reise' && !document.querySelector('#kalPlatz')) && !(await lage(p)).da);
+    await p.click('.tabs [data-tab=kal]'); await p.locator('.mbtn.act').click(); ok('Klick auf den schon gewählten Monat → Abrechnung', await p.evaluate(() => RKApp.state.ui.tab === 'reise' && !document.querySelector('#kalPlatz')));
     await p.click('.tabs [data-tab=kal]'); await p.evaluate(() => { RKApp.state.ui.view = 'info'; RKApp.render(); }); ok('Stammdaten: Kalender ist weg', !(await lage(p)).da); await p.evaluate(() => { RKApp.state.ui.view = 'month'; RKApp.render(); });
     await p.setViewportSize({ width: 1100, height: 700 }); await p.waitForTimeout(400); { const l = await lage(p); ok('Fenstergröße geändert: passt sich an', l.da && JSON.stringify(l.h) === JSON.stringify(l.k) && l.h[3] <= 700, l); }
+    for (const [w, hh, d] of [[1300, 800, 'a'], [1300, 800, 'b'], [844, 390, 'b'], [844, 390, 'a']]) {
+      await p.setViewportSize({ width: w, height: hh }); await p.evaluate((d) => { if (d === 'b') RKApp.state.ui.design = 'b'; else delete RKApp.state.ui.design; document.body.classList.toggle('d2', d === 'b'); document.body.classList.toggle('d1', d !== 'b'); RKApp.render(); }, d); await p.waitForTimeout(300);
+      const v = await lage(p); for (let i = 0; i < 4; i++) { await p.evaluate(() => { document.querySelector('#main').scrollTop += 300; window.scrollBy(0, 300); }); await p.waitForTimeout(60); } const n = await lage(p);
+      ok(`${w}×${hh} ${d}: ganz sichtbar, Scrollen verschiebt nichts`, v.h[3] <= hh && v.h[3] - v.h[1] >= 150 && JSON.stringify(v.h) === JSON.stringify(n.h), [v.h, n.h]);
+    }
     await ctx.close(); stumm = true;
     const h = await auf({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, URLP);
     await h.p.evaluate(() => { RKApp.state.ui.design = 'b'; document.body.classList.add('d2'); document.body.classList.remove('d1'); RKApp.render(); }); await h.p.tap('.tabs [data-tab=kal]'); await h.p.waitForTimeout(400);
-    { const l = await lage(h.p), t = await h.p.evaluate(() => Math.round(document.querySelector('.mleiste').getBoundingClientRect().top)); ok('Handy: Kalender endet über der unteren Leiste, keine runden Knöpfe', l.da && l.h[3] <= t && l.h[3] > t - 20 && l.kopf === 0 && !l.hin, [l, t]); }
+    { const l = await lage(h.p), t = await h.p.evaluate(() => Math.round(document.querySelector('.mleiste').getBoundingClientRect().top)); ok('Handy: Kalender endet über der unteren Leiste, keine runden Knöpfe', l.da && l.h[3] <= t && l.h[3] > t - 20 && l.kopf === 0 && !l.hin, [l, t]);
+      for (let i = 0; i < 4; i++) { await h.p.evaluate(() => window.scrollBy(0, 300)); await h.p.waitForTimeout(60); } const n = await lage(h.p); ok('Handy: Scrollen verschiebt nichts', JSON.stringify(l.h) === JSON.stringify(n.h), [l.h, n.h]); }
     await h.p.evaluate(() => window.postMessage({ leober: 'kalender', was: 'bereit' }, '*')); await h.p.waitForTimeout(12300); ok('BerPlan meldet sich nicht → Hinweis mit „Erneut laden“ (fremde Nachricht zählt nicht)', (await lage(h.p)).hin);
     stumm = false; const vor = abrufe; await h.p.tap('[data-kal=neu]'); await h.p.waitForTimeout(700); ok('„Erneut laden“ → Hinweis weg', abrufe === vor + 1 && !(await lage(h.p)).hin, abrufe - vor);
   } catch (e) { ok('Ablauf', false, String(e && e.message || e).slice(0, 400)); } finally { await b.close(); srv.kill(); plan.close(); fs.rmSync(TMP, { recursive: true, force: true }); }

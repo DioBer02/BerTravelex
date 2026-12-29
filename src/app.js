@@ -1023,13 +1023,13 @@
       const act = state.ui.view !== 'info' && state.ui.month === m;
       return `<button class="mbtn ${act ? 'act' : ''} ${has ? 'has' : ''}" data-m="${esc(m)}"><span class="mn">${esc(m)}</span><span class="mp">${per}</span><span class="ms">${typeof sp === 'number' && sp ? E.formatValue(sp, '#,##0.00 "€"').text : ''}</span></button>`;
     }).join('');
-    $$('.mbtn', nav).forEach(b => b.onclick = () => { drawer(false); state.ui.month = b.dataset.m; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
+    $$('.mbtn', nav).forEach(b => b.onclick = () => { drawer(false); state.ui.month = b.dataset.m; if (state.ui.view !== 'info' && state.ui.tab === 'kal') state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
     if (!window.matchMedia('(max-width:760px)').matches) requestAnimationFrame(scrollActMonth);
     // Monatsreiter (Design „Leiste oben“, Handy)
     const st = $('#mStrip');
     if (st) {
       st.innerHTML = MONTHS.map(m => { const act = state.ui.view !== 'info' && state.ui.month === m; return `<button class="mchip ${act ? 'act' : ''}" data-m="${esc(m)}">${esc(m.slice(0, 3))}</button>`; }).join('');
-      $$('.mchip', st).forEach(b => b.onclick = () => { state.ui.month = b.dataset.m; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
+      $$('.mchip', st).forEach(b => b.onclick = () => { state.ui.month = b.dataset.m; if (state.ui.view !== 'info' && state.ui.tab === 'kal') state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
       const a = $('.mchip.act', st); if (a && st.scrollWidth > st.clientWidth) st.scrollLeft = a.offsetLeft - (st.clientWidth - a.offsetWidth) / 2;
     }
     $('#btnInfo').classList.toggle('act', state.ui.view === 'info');
@@ -1206,7 +1206,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if (!KAL.host) {
       const url = kalUrl(), o = new URL(url).origin, h = document.createElement('div'); h.id = 'kalHost'; h.hidden = true;
       h.innerHTML = `<div class="kalhin" role="status">Der Kalender meldet sich nicht. <button type="button" data-kal="neu">Erneut laden</button> <a href="${esc(url)}#kalender" target="_blank" rel="noopener">In leoBerPlan öffnen</a></div>`;
-      const f = document.createElement('iframe'); f.name = 'leober-kalender'; f.title = 'Kalender (leoBerPlan)'; f.setAttribute('allow', `geolocation ${o}; clipboard-read ${o}; clipboard-write ${o}; fullscreen ${o}`);
+      const f = document.createElement('iframe'); f.name = 'leober-kalender'; f.title = 'Kalender (leoBerPlan)'; f.setAttribute('allow', `geolocation ${o}; clipboard-read ${o}; clipboard-write ${o}; fullscreen ${o}; web-share ${o}`);
       h.appendChild(f); document.body.appendChild(h); KAL.host = h; KAL.f = f;
       $('[data-kal=neu]', h).onclick = () => kalLaden(true);
       window.addEventListener('message', e => {
@@ -1228,7 +1228,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const h = KAL.host; if (!h) return;
     const p = $('#kalPlatz'); if (!p) { if (!h.hidden) { h.hidden = true; KAL.weg = Date.now(); } return; }
     const l = isMobile() && $('.tabs', $('#main')), unten = l && getComputedStyle(l).position === 'fixed' ? innerHeight - l.getBoundingClientRect().top : 0;
-    const r = p.getBoundingClientRect(), hoch = Math.max(240, Math.floor(innerHeight - r.top - unten - (isMobile() ? 6 : 14)));
+    const sc = window.scrollY + ($('#main').scrollTop || 0); // Höhe unabhängig von der Scrollstellung, sonst wächst der Kalender beim Scrollen immer weiter
+    const r = p.getBoundingClientRect(), hoch = Math.max(120, Math.floor(innerHeight - r.top - sc - unten - (isMobile() ? 6 : 14)));
     if (Math.abs(p.offsetHeight - hoch) > 1) p.style.height = hoch + 'px';
     Object.assign(h.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: hoch + 'px' }); h.hidden = false;
   }
