@@ -929,6 +929,7 @@
     if (lbl) lbl.textContent = dark ? 'Hellmodus' : 'Dunkelmodus';
     if (mb) { mb.textContent = dark ? '☀' : '☾'; mb.setAttribute('aria-label', dark ? 'Hellmodus' : 'Dunkelmodus'); }
     $$('[data-modus]').forEach(b => { const a = b.dataset.modus === modus; b.classList.toggle('act', a); b.setAttribute('aria-pressed', String(a)); });
+    kalThema();
   }
   function setModus(m) { modus = modusOk(m); lsSet(MODUS_KEY, modus); applyModus(); }
   if (mqDark) { const f = () => { if (!modus) applyModus(); }; if (mqDark.addEventListener) mqDark.addEventListener('change', f); else if (mqDark.addListener) mqDark.addListener(f); }
@@ -1023,18 +1024,24 @@
       const act = state.ui.view !== 'info' && state.ui.month === m;
       return `<button class="mbtn ${act ? 'act' : ''} ${has ? 'has' : ''}" data-m="${esc(m)}"><span class="mn">${esc(m)}</span><span class="mp">${per}</span><span class="ms">${typeof sp === 'number' && sp ? E.formatValue(sp, '#,##0.00 "€"').text : ''}</span></button>`;
     }).join('');
-    $$('.mbtn', nav).forEach(b => b.onclick = () => { drawer(false); state.ui.month = b.dataset.m; if (state.ui.view !== 'info' && state.ui.tab === 'kal') state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
+    $$('.mbtn', nav).forEach(b => b.onclick = () => { drawer(false); state.ui.month = b.dataset.m; if (state.ui.view !== 'info' && istPlan()) state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
     if (!window.matchMedia('(max-width:760px)').matches) requestAnimationFrame(scrollActMonth);
     // Monatsreiter (Design „Leiste oben“, Handy)
     const st = $('#mStrip');
     if (st) {
       st.innerHTML = MONTHS.map(m => { const act = state.ui.view !== 'info' && state.ui.month === m; return `<button class="mchip ${act ? 'act' : ''}" data-m="${esc(m)}">${esc(m.slice(0, 3))}</button>`; }).join('');
-      $$('.mchip', st).forEach(b => b.onclick = () => { state.ui.month = b.dataset.m; if (state.ui.view !== 'info' && state.ui.tab === 'kal') state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
+      $$('.mchip', st).forEach(b => b.onclick = () => { state.ui.month = b.dataset.m; if (state.ui.view !== 'info' && istPlan()) state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
       const a = $('.mchip.act', st); if (a && st.scrollWidth > st.clientWidth) st.scrollLeft = a.offsetLeft - (st.clientWidth - a.offsetWidth) / 2;
     }
     $('#btnInfo').classList.toggle('act', state.ui.view === 'info');
-    const mt = $('#mTitle');
-    if (state.ui.view === 'info') mt.innerHTML = `Stammdaten <small>${esc(state.current)}</small>`;
+    mTitelNeu();
+  }
+  // Titel der Handy-Kopfzeile; in den BerPlan-Bereichen deren Name (Monat und ‹ › gelten dort nicht)
+  function mTitelNeu() {
+    const mt = $('#mTitle'); if (!mt) return;
+    const pl = state.ui.view !== 'info' && kalUrl() && PLAN.find(p => p[0] === state.ui.tab);
+    if (pl) mt.innerHTML = `${esc(pl[1])} <small>leoBerPlan</small>`;
+    else if (state.ui.view === 'info') mt.innerHTML = `Stammdaten <small>${esc(state.current)}</small>`;
     else {
       const m = state.ui.month; const p1 = val(m, 'N2'), p2 = val(m, 'R2');
       mt.innerHTML = `${esc(m)} ${esc(state.current)}<small>${typeof p1 === 'number' ? E.formatValue(p1, 'dd.mm.').text + ' – ' + E.formatValue(p2, 'dd.mm.yyyy').text : ''}</small>`;
@@ -1094,8 +1101,9 @@
     document.documentElement.classList.remove('tblmax');
     const m = state.ui.month;
     if (state.ui.tab === 'prot' && protArt() !== 'b') state.ui.tab = 'reise'; // Reiter Protokoll nur in Variante B
-    if (state.ui.tab === 'kal') { const mk = state.current + '|' + m; if (!kalUrl() || (KAL.monat && KAL.monat !== mk)) { state.ui.tab = 'reise'; KAL.monat = ''; } else KAL.monat = mk; } else KAL.monat = ''; // anderer Monat gewählt → Abrechnung dieses Monats
+    if (istPlan()) { const mk = state.current + '|' + m; if (!kalUrl() || (KAL.monat && KAL.monat !== mk)) { state.ui.tab = 'reise'; KAL.monat = ''; } else KAL.monat = mk; } else KAL.monat = ''; // anderer Monat gewählt → Abrechnung dieses Monats
     const tab = state.ui.tab || 'reise';
+    KAL[istPlan(tab) ? 'letztP' : 'letztA'] = tab; mTitelNeu();
     const main = $('#main');
     const nRec = monthReceipts(state.current, m).length;
     // Reiter wahlweise als schmale senkrechte Leiste rechts neben der Tabelle (Symbol + Kurzname, voller Name als Hinweis)
@@ -1115,22 +1123,24 @@
   <button class="tact" id="btnProt" title="Offene Zeiten – alle Einträge des Monats">${ti('prot', '⏱')}<span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>` : ''}${tabsR && gkMoeglich() ? `
   <button class="tact" id="btnGk" type="button" title="${GK_TIP}">${ti('gk', '🔄')}<span class="ts">Abgleich</span></button>` : ''}`;
     const nProt = protArt() === 'b' ? protMonat(m).length : 0;
-    const mobHtml = `<div class="tabs mleiste" role="group" aria-label="Ansicht"><div class="mlg">
+    // leoBerPlan (ab v2.58, gewählt: Variante B „Bereiche einzeln in der Leiste“): vier eigene Reiter; am Handy Umschalter „Abrechnung | BerPlan“
+    const plan = !!kalUrl(), planAn = istPlan(tab), halb = plan && isMobile();
+    const umHtml = halb ? `<div class="mlum" role="group" aria-label="Bereich"><button type="button" data-um="a" class="${planAn ? '' : 'act'}" aria-pressed="${!planAn}">Abrechnung</button><button type="button" data-um="p" class="${planAn ? 'act' : ''}" aria-pressed="${planAn}">BerPlan</button></div>` : '';
+    const planHtml = !plan || (halb && !planAn) ? '' : PLAN.map(([k, voll, kurz, emo]) => `  <button data-tab="${k}" class="${mob ? '' : 't-' + k} ${tab === k ? 'act' : ''}" title="${voll}">${ti(k, emo)}<span class="tl">${halb ? kurz : PLAN_TL[k] || voll}</span><span class="ts">${halb ? kurz : PLAN_TL[k] || voll}</span></button>\n`).join('');
+    const mobHtml = halb && planAn ? `<div class="tabs mleiste mitum" role="group" aria-label="Ansicht">${umHtml}<div class="mlg">${planHtml}</div></div>` : `<div class="tabs mleiste${halb ? ' mitum' : ''}" role="group" aria-label="Ansicht">${umHtml}<div class="mlg">
   <button data-tab="reise" class="${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${railIco('reise')}<span class="ts">Reise</span></button>
   <button data-tab="kfz" class="${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${railIco('kfz')}<span class="ts">Kfz</span></button>
   <button data-tab="belege" class="${tab === 'belege' ? 'act' : ''}" title="Belege">${railIco('belege')}<span class="ts">Belege</span>${nRec ? `<span class="cnt">${nRec}</span>` : ''}</button>
-${kalUrl() ? `  <button data-tab="kal" class="${tab === 'kal' ? 'act' : ''}" title="Kalender">${railIco('kal')}<span class="ts">Kalender</span></button>
-` : ''}${protArt() === 'b' ? `  <button data-tab="prot" class="${tab === 'prot' ? 'act' : ''}" title="Offene Zeiten">${railIco('prot')}<span class="ts">Zeiten</span>${nProt ? `<span class="cnt">${nProt}</span>` : ''}</button>
+${protArt() === 'b' ? `  <button data-tab="prot" class="${tab === 'prot' ? 'act' : ''}" title="Offene Zeiten">${railIco('prot')}<span class="ts">Zeiten</span>${nProt ? `<span class="cnt">${nProt}</span>` : ''}</button>
 ` : ''}</div><span class="mlsep" aria-hidden="true"></span><div class="mlg mlg2">
   <button type="button" id="mHeute" class="mlh" title="Zum heutigen Tag springen">${railIco('heute')}<span class="ts">Heute</span></button>
   <button type="button" id="mDruck" class="mld${tab === 'druck' ? ' act' : ''}" title="Druckansicht, Drucken, PDF, E-Mail" aria-haspopup="menu" aria-expanded="false">${railIco('drucken')}<span class="ts">Druck<svg class="mlpf" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></button>
 </div></div>`;
-    const tabsHtml = mob ? mobHtml : `<div class="tabs${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
+    const tabsHtml = mob ? mobHtml : halb && planAn ? `${umHtml}<div class="tabs">${planHtml}</div>` : `${umHtml}<div class="tabs${plan && !halb ? ' mitplan' : ''}${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
   <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${ti('reise', '🗓')}<span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${ti('kfz', '🚗')}<span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
   <button data-tab="belege" class="t-belege ${tab === 'belege' ? 'act' : ''}" title="Belege">${ti('belege', '🧾')}<span class="tl">Belege</span><span class="ts">Belege</span>${nRec ? ` <span class="cnt">${nRec}</span>` : ''}</button>
-${kalUrl() ? `  <button data-tab="kal" class="t-kal ${tab === 'kal' ? 'act' : ''}" title="Kalender">${ti('kal', '📅')}<span class="tl">Kalender</span><span class="ts">Kalender</span></button>
-` : ''}  <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht">${ti('druck', '🖨')}<span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
+${planHtml ? (tabsR ? '<span class="tsep tsep3" aria-hidden="true"></span>' : '') + planHtml + (tabsR ? '<span class="tsep tsep4" aria-hidden="true"></span>' : '') : ''}  <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht">${ti('druck', '🖨')}<span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
 ${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' ? 'act' : ''}" title="Offene Zeiten">${ti('prot', '⏱')}<span class="tl">Offene Zeiten</span><span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>
 ` : ''}${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
     // Handy: Zeitraum, Heute/Drucken und Reiter bleiben beim Scrollen oben stehen (ab v2.19)
@@ -1158,7 +1168,8 @@ ${tabsR ? '' : `    <button class="btn" id="btnScan"><span>📷</span> Beleg sca
 ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + (kopf ? '</div>' : '') + '<section id="tabbody"></section>'}
 <section class="kpis" id="kpis"></section>
 <button class="fab" id="fabScan" aria-label="Beleg scannen"><svg class="fabi" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button>${ortOk() ? `<button class="fab fabort" id="fabOrt" type="button" aria-label="Check-in: aktuellen Ort beim heutigen Tag eintragen" title="Check-in – aktuellen Ort beim heutigen Tag eintragen (sucht im Gerät, auch ohne Netz; ${CK_QUELLE})"${ckSt.laeuft ? ' data-busy="1" aria-busy="true"' : ''}><svg class="fabi" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.2s-6.6-5.7-6.6-11.1a6.6 6.6 0 0 1 13.2 0c0 5.4-6.6 11.1-6.6 11.1z"/><circle cx="12" cy="10.1" r="2.5"/></svg><span class="fabspin" aria-hidden="true"></span></button>` : ''}`;
-    $$('.tabs button[data-tab]', main).forEach(b => b.onclick = () => { state.ui.tab = b.dataset.tab; save(); renderMonth(); });
+    $$('.tabs button[data-tab]', main).forEach(b => b.onclick = () => { const k = b.dataset.tab; if (istPlan(k)) kalGehe(k); state.ui.tab = k; save(); renderMonth(); });
+    $$('.mlum button', main).forEach(b => b.onclick = () => { const p = b.dataset.um === 'p'; if (p === istPlan()) return; state.ui.tab = p ? KAL.letztP || 'kal' : KAL.letztA || 'reise'; save(); renderMonth(); });
     railOrdnen();
     $('#prevM').onclick = () => stepMonth(-1);
     $('#nextM').onclick = () => stepMonth(1);
@@ -1178,7 +1189,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       if (isMobile() && (cloud || !ARTIFACT)) { const bleibt = new Set(monthReceipts(y0, m).flatMap(r => bildIds(r, r.id))); for (const id of [...imgCache.keys()]) if (!bleibt.has(id)) imgCache.delete(id); } // Handy: nur Bilder des offenen Monats im Speicher
       receiptItems([m]).catch(() => {}); }, 1200); }
     if (tab === 'belege') { kalLage(); xOffen = null; renderReceipts(); refreshMonth(); return; }
-    if (tab === 'kal') { xOffen = null; $('#tabbody').innerHTML = '<div id="kalPlatz"></div>'; refreshMonth(); kalZeigen(); return; }
+    if (planAn) { xOffen = null; $('#tabbody').innerHTML = '<div id="kalPlatz"></div>'; refreshMonth(); kalZeigen(); return; }
     kalLage();
     if (tab === 'prot') { xOffen = null; renderProtTab(); refreshMonth(); protUhrNeu(); return; }
     if (tab === 'druck') renderPreview(); else if (isMobile()) renderCards(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab); else renderTable(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab);
@@ -1187,12 +1198,29 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if (tab !== 'druck') scrollToday(false);
     if (xOffen) { if (leisteFenster() && $('#xpan-' + xOffen)) xAuf(xOffen, xFokus); else xOffen = null; }
   }
-  // ---------------- Kalender aus leoBerPlan (ab v2.58) ----------------
+  // ---------------- leoBerPlan in leoBerTravelex (ab v2.58) ----------------
   // Wunsch des Nutzers: Kalender, der dem aus BerPlan „in Aussehen und Funktion zu 100 Prozent entspricht“, gewählt: „Original einbinden“.
-  // Eingebettet wird die echte App (Rahmen mit dem Namen „leober-kalender“, daran erkennt BerPlan ab v23.5 die Nur-Kalender-Ansicht). Die Adresse
+  // Danach „vollständige Integration“, gewählt: Variante B – Kalender, Neuer Auftrag, Gerätestandorte und Aktueller Auftrag als eigene Reiter.
+  // Eingebettet wird die echte App (Rahmen mit dem Namen „leober-kalender“, daran erkennt BerPlan ab v23.6 das und blendet Logo und Reiter aus). Die Adresse
   // ergibt sich aus der eigenen (travelex.… → plan.…, gleiche Grundadresse, deshalb gilt dort dieselbe Anmeldung); sonst gibt es den Reiter nicht.
   // Der Rahmen liegt fest über dem Platzhalter #kalPlatz und nicht in #main: dort würde ihn jedes Neuzeichnen neu laden.
-  const KAL = { host: null, f: null, monat: '', da: false, timer: null, weg: 0, ro: null };
+  // Nachrichten: hin gehe/zeigen/thema, zurück bereit/anmelden/ort (BerPlan hat selbst gewechselt, z. B. Termin → „Auftrag öffnen“).
+  const KAL = { host: null, f: null, monat: '', da: false, timer: null, weg: 0, ro: null, ort: '', ziel: '', zielT: 0, letztA: '', letztP: '' };
+  const PLAN = [['kal', 'Kalender', 'Kalender', '📅', 'kal'], ['pneu', 'Neuer Auftrag', 'Neu', '➕', 'neu'], ['pger', 'Gerätestandorte', 'Geräte', '📍', 'ger'], ['pauf', 'Aktueller Auftrag', 'Auftrag', '📋', 'auf']];
+  const PLAN_TL = { pger: 'Geräte', pauf: 'Auftrag' }; // Beschriftung am PC
+  const planOrt = k => (PLAN.find(p => p[0] === k) || [])[4] || '', planTab = o => (PLAN.find(p => p[4] === o) || [])[0] || '';
+  const istPlan = (k = state.ui.tab) => !!planOrt(k);
+  function kalSende(d) { if (!KAL.f || !KAL.da) return; try { KAL.f.contentWindow.postMessage(Object.assign({ leober: 'kalender' }, d), new URL(kalUrl()).origin); } catch (e) { /* lädt noch */ } }
+  function kalThema() { kalSende({ was: 'thema', dunkel: isDark() }); }
+  // Bereich gewählt; bis BerPlan ihn meldet, zählen ältere Meldungen nicht (sonst springt der Reiter kurz zurück)
+  function kalGehe(k) { const ziel = planOrt(k); if (!KAL.da || (!istPlan() && KAL.ort === ziel)) return; KAL.ziel = ziel; KAL.zielT = Date.now(); kalSende({ was: 'gehe', ziel }); }
+  function kalOrt(d) {
+    if (!planTab(d.ort)) return;
+    if (KAL.ziel && !d.nein && d.ort !== KAL.ziel && Date.now() - KAL.zielT < 3000) return;
+    KAL.ziel = ''; KAL.ort = d.ort;
+    if (state.ui.view === 'info' || !istPlan() || !$('#kalPlatz') || planTab(d.ort) === state.ui.tab) return;
+    state.ui.tab = planTab(d.ort); save(); renderMonth();
+  }
   function kalUrl() {
     if (!window.BT_SHIM || window.btDesktop) return '';
     const m = location.protocol === 'https:' && /^travelex\.([a-z0-9-]+\..+)$/i.exec(location.hostname);
@@ -1201,17 +1229,19 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     return '';
   }
   function kalHinweis(an) { if (KAL.host) KAL.host.classList.toggle('stumm', !!an); if (an) kalLage(); }
-  function kalLaden(neu) { clearTimeout(KAL.timer); KAL.da = false; kalHinweis(false); KAL.f.src = kalUrl() + (neu ? '?neu=' + Date.now() : '') + '#kalender'; /* gleiche Adresse mit # würde nicht neu laden */ KAL.timer = setTimeout(() => { if (!KAL.da) kalHinweis(true); }, 12000); }
+  function kalLaden(neu) { clearTimeout(KAL.timer); KAL.da = false; KAL.ort = KAL.ziel = ''; kalHinweis(false); KAL.f.src = kalUrl() + (neu ? '?neu=' + Date.now() : '') + ({ pger: '#geraete', pauf: '#auftrag' }[state.ui.tab] || '#kalender'); /* gleiche Adresse mit # würde nicht neu laden */ KAL.timer = setTimeout(() => { if (!KAL.da) kalHinweis(true); }, 12000); }
   function kalZeigen() {
     if (!KAL.host) {
       const url = kalUrl(), o = new URL(url).origin, h = document.createElement('div'); h.id = 'kalHost'; h.hidden = true;
-      h.innerHTML = `<div class="kalhin" role="status">Der Kalender meldet sich nicht. <button type="button" data-kal="neu">Erneut laden</button> <a href="${esc(url)}#kalender" target="_blank" rel="noopener">In leoBerPlan öffnen</a></div>`;
-      const f = document.createElement('iframe'); f.name = 'leober-kalender'; f.title = 'Kalender (leoBerPlan)'; f.setAttribute('allow', `geolocation ${o}; clipboard-read ${o}; clipboard-write ${o}; fullscreen ${o}; web-share ${o}`);
+      h.innerHTML = `<div class="kalhin" role="status">leoBerPlan meldet sich nicht. <button type="button" data-kal="neu">Erneut laden</button> <a href="${esc(url)}#kalender" target="_blank" rel="noopener">In eigenem Fenster öffnen</a></div>`;
+      const f = document.createElement('iframe'); f.name = 'leober-kalender'; f.title = 'leoBerPlan'; f.setAttribute('allow', `geolocation ${o}; clipboard-read ${o}; clipboard-write ${o}; fullscreen ${o}; web-share ${o}`);
       h.appendChild(f); document.body.appendChild(h); KAL.host = h; KAL.f = f;
       $('[data-kal=neu]', h).onclick = () => kalLaden(true);
       window.addEventListener('message', e => {
         if (e.source !== f.contentWindow || e.origin !== o || !e.data || e.data.leober !== 'kalender') return;
         KAL.da = true; clearTimeout(KAL.timer); kalHinweis(false);
+        if (e.data.was === 'bereit') { KAL.ort = ''; kalThema(); if (istPlan() && state.ui.tab !== 'kal') kalGehe(state.ui.tab); }
+        if (e.data.was === 'ort') kalOrt(e.data);
       });
       // ein Klick in den Kalender kommt hier nicht an → offene Menüs trotzdem schließen
       window.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== f) return; closeMenus(); const d = $('#mDruckMenu'); if (d && d._zu) d._zu(); }, 0));
@@ -1222,7 +1252,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const p = $('#kalPlatz'); if (KAL.ro && p) { KAL.ro.disconnect(); KAL.ro.observe(p); const l = $('.tabs', $('#main')); if (l) KAL.ro.observe(l); }
     const war = KAL.host.hidden; if (war) { window.scrollTo(0, 0); const mn = $('#main'); if (mn) mn.scrollTop = 0; }
     kalLage();
-    if (war && KAL.da && Date.now() - KAL.weg > 3000) { try { KAL.f.contentWindow.postMessage({ leober: 'kalender', was: 'zeigen' }, new URL(kalUrl()).origin); } catch (e) { /* lädt noch */ } } // Termine auffrischen
+    if (KAL.da && KAL.ort && !KAL.ziel && KAL.ort !== planOrt(state.ui.tab)) { KAL.ziel = planOrt(state.ui.tab); KAL.zielT = Date.now(); kalSende({ was: 'gehe', ziel: KAL.ziel }); } // Rahmen steht woanders
+    else if (war && Date.now() - KAL.weg > 3000) kalSende({ was: 'zeigen' }); // Termine auffrischen
   }
   function kalLage() {
     const h = KAL.host; if (!h) return;
@@ -1232,6 +1263,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const r = p.getBoundingClientRect(), hoch = Math.max(120, Math.floor(innerHeight - r.top - sc - unten - (isMobile() ? 6 : 14)));
     if (Math.abs(p.offsetHeight - hoch) > 1) p.style.height = hoch + 'px';
     Object.assign(h.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: hoch + 'px' }); h.hidden = false;
+    const rail = $('#main .tabsplit>.tabs.tabs-r'); if (rail && (rail !== KAL.rail || KAL.hoch !== hoch)) { KAL.rail = rail; KAL.hoch = hoch; railMessen(); }
   }
   // Druck-Menü der Handy-Leiste (v2.54.8): Druckansicht, Drucken, PDF speichern, E-Mail, weitere Optionen (Monate/Seiten wählen)
   function mDruckMenu(btn) {
@@ -1275,6 +1307,9 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     kfz: '<path d="M5 16.5V12l1.8-4.6A2 2 0 0 1 8.7 6h6.6a2 2 0 0 1 1.9 1.4L19 12v4.5"/><path d="M3.5 12h17v4.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/><circle cx="7.5" cy="14.8" r=".9"/><circle cx="16.5" cy="14.8" r=".9"/><path d="M6 17.5v2M18 17.5v2"/>',
     belege: '<path d="M6 2.5h12v19l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z"/><path d="M9 7.5h6M9 11h6M9 14.5h4"/>',
     kal: '<rect x="3" y="4.5" width="18" height="16.5" rx="2.6"/><path d="M3 9.6h18M8 2.6v3.8M16 2.6v3.8"/><path d="M7.6 13.3h.01M12 13.3h.01M16.4 13.3h.01M7.6 17.3h.01M12 17.3h.01" stroke-width="2.6"/>',
+    pneu: '<path d="M12 5v14M5 12h14"/>',
+    pger: '<path d="M12 21.5s7-6 7-11.5a7 7 0 0 0-14 0c0 5.5 7 11.5 7 11.5z"/><circle cx="12" cy="10" r="2.5"/>',
+    pauf: '<rect x="5" y="4.5" width="14" height="16.5" rx="2.4"/><path d="M9 4.5V3h6v3H9zM8.5 11h7M8.5 14.5h7M8.5 18h4"/>',
     druck: '<rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M8 7h8M8 10.5h8M8 14h5"/><circle cx="16" cy="17.5" r="1.2"/>',
     scan: '<path d="M3 8V5.5A2.5 2.5 0 0 1 5.5 3H8M16 3h2.5A2.5 2.5 0 0 1 21 5.5V8M21 16v2.5a2.5 2.5 0 0 1-2.5 2.5H16M8 21H5.5A2.5 2.5 0 0 1 3 18.5V16"/><path d="M7 12h10"/>',
     drucken: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
@@ -1288,8 +1323,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // Reihenfolge der Leiste frei verschiebbar (ab v2.52, Wunsch des Nutzers: „die Icons sollen verschiebbar sein“): je Gerät state.ui.railOrd,
   // '|' = Trennlinie; Maus ab 6 px ziehen, Finger 450 ms lang drücken, Esc bricht ab; fehlende/neue Knöpfe an ihrem Standardplatz
   // 'ptag' = Kachel „Protokoll“ unter E-Mail (ab v2.53.2, Varianten A/C; Wunsch des Nutzers: „hier noch ein Symbol fürs Tagesprotokoll“)
-  const RAIL_STD = ['reise', 'kfz', 'belege', 'kal', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', 'gk', '|2', 'km', 'not'];
-  const railKey = el => el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnProt: 'ptag', btnGk: 'gk' })[el.id] || (el.classList.contains('tsep2') ? '|2' : el.classList.contains('tsep') ? '|' : '');
+  const RAIL_STD = ['reise', 'kfz', 'belege', '|3', 'kal', 'pneu', 'pger', 'pauf', '|4', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', 'gk', '|2', 'km', 'not'];
+  const railKey = el => el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnProt: 'ptag', btnGk: 'gk' })[el.id] || (el.classList.contains('tsep3') ? '|3' : el.classList.contains('tsep4') ? '|4' : el.classList.contains('tsep2') ? '|2' : el.classList.contains('tsep') ? '|' : '');
   function railFolge() {
     const s = Array.isArray(state.ui.railOrd) ? state.ui.railOrd.filter((k, i, a) => RAIL_STD.includes(k) && a.indexOf(k) === i) : [];
     const out = s.slice();
@@ -1335,7 +1370,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     if (!RZ.an) { if (e.pointerType === 'touch') { if (d > 10) { clearTimeout(RZ.t); RZ.el = null; } return; } if (d < 6) return; rzStart(); }
     e.preventDefault();
     const sib = [...RZ.rail.children].filter(el => el !== RZ.el && railKey(el));
-    const ziel = sib.find(el => { const r = el.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+    const ziel = sib.find(el => { const r = el.getBoundingClientRect(); return RZ.rail.classList.contains('zwei') ? e.clientY < r.top || (e.clientY < r.bottom && e.clientX < r.left + r.width / 2) : e.clientY < r.top + r.height / 2; });
     if (ziel) { if (RZ.el.nextElementSibling !== ziel) RZ.rail.insertBefore(RZ.el, ziel); }
     else { const letzt = sib[sib.length - 1]; if (letzt && letzt.nextElementSibling !== RZ.el) letzt.after(RZ.el); }
   }, { passive: false });
@@ -1389,6 +1424,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   function railMessen() {
     const rail = $('#main .tabsplit>.tabs.tabs-r'), main = $('#main'), mh = $('#main>.mhead');
     if (!rail) return;
+    rail.classList.remove('eng1', 'eng2', 'zwei');
+    if (istPlan()) { rail.style.removeProperty('min-height'); rail.style.maxHeight = ($('#kalPlatz') || rail).offsetHeight + 'px'; railStufe(rail); return; }
     if (isMobile() || !main || !mh || getComputedStyle(mh).position !== 'sticky') { rail.style.removeProperty('max-height'); rail.style.removeProperty('min-height'); return; }
     const mr = main.getBoundingClientRect(), cs = getComputedStyle(main);
     const kopfUnten = (parseFloat(cs.paddingTop) || 0) + mh.offsetHeight + 10;
@@ -1399,12 +1436,14 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     // Reise/Kfz (ab v2.52, Wunsch des Nutzers): Leiste reicht immer bis zur Unterkante der Tabelle (so hoch wie die Tabelle, scrollt mit ihr)
     const tb = (state.ui.tab === 'reise' || state.ui.tab === 'kfz') && $('#tabbody .tblbox:not(.max)');
     const th = tb ? Math.floor(tb.getBoundingClientRect().bottom - sp.top) : 0;
-    if (th > 120) { rail.style.minHeight = rail.style.maxHeight = th + 'px'; return; }
+    if (th > 120) { rail.style.minHeight = rail.style.maxHeight = th + 'px'; railStufe(rail); return; }
     rail.style.removeProperty('min-height');
     // sonst wie bisher, aber nie kleiner als der Inhalt, solange er ins Fenster passt (Belege/Druck mit wenig Inhalt)
     const max = Math.max(Math.floor(Math.min(spUnten - kopfUnten - 4, platz)), Math.floor(Math.min(rail.scrollHeight, platz)));
-    rail.style.maxHeight = Math.max(120, max) + 'px';
+    rail.style.maxHeight = Math.max(120, max) + 'px'; railStufe(rail);
   }
+  // mit den BerPlan-Reitern (ab v2.58) sind es bis zu 15 Knöpfe: erst enger, dann zweispaltig, damit alle ohne Rollen sichtbar bleiben
+  function railStufe(rail) { if (!kalUrl()) return; for (const c of ['eng1', 'eng2', 'zwei']) { if (rail.scrollHeight <= rail.clientHeight + 1) return; rail.classList.add(c); } }
   let fitT = null;
   window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitTable, 80); });
   // Heute: beim Öffnen eines Monats (und auf Knopfdruck) zum heutigen Tag scrollen
@@ -1951,7 +1990,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     { const nb = $('[data-xpan="not"]'); if (nb) { const t = val(m, 'Y69'); nb.dataset.st = t !== null && t !== undefined && String(t).trim() !== '' ? 'hat' : ''; } }
     const body = $('#tabbody'); if (!body) return;
     if (state.ui.tab === 'druck') { renderPreview(); return; }
-    if (state.ui.tab === 'belege' || state.ui.tab === 'kal') return;
+    if (state.ui.tab === 'belege' || istPlan()) return;
     if (state.ui.tab === 'prot') { protListeNeu(); return; }
     const fills = layout.cfFills(wb, m);
     const todayS = isoSerial(isoLocal(new Date())); let firstRow = true;
