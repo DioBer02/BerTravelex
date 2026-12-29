@@ -466,6 +466,11 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     await p.evaluate(async () => { await fetch('/api/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ops: [{ op: 'update', id: 'y2027-m02', data: { ov: { C47: { v: 'Kunde Drei' } } } }] }) }); await window.BT_SHIM.syncNow(); });
     const fw3 = await bis(async () => (await feld()) === 'Kunde Drei', 8000); await zu();
     ok('… Änderung eines anderen Geräts erscheint im Feld und bleibt', fw3 && (await p.evaluate(() => (RKApp.state.years['2027'].months.Februar.C47 || {}).v)) === 'Kunde Drei', await feld());
+    // nach Enter ist der Inhalt markiert: kommt dann eine fremde Änderung, ersetzt Tippen weiter alles
+    await p.evaluate(() => document.activeElement.blur()); await p.focus('.in[data-ref=C45]'); await p.keyboard.press('Enter');
+    await p.evaluate(async () => { await fetch('/api/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ops: [{ op: 'update', id: 'y2027-m02', data: { ov: { C47: { v: 'Kunde Fuenf' } } } }] }) }); await window.BT_SHIM.syncNow(); });
+    const fw4 = await bis(async () => (await feld()) === 'Kunde Fuenf', 8000); await p.keyboard.type('Neu'); const fw5 = await feld(); await p.evaluate(() => document.activeElement.blur());
+    ok('… markiertes Feld bleibt markiert (Tippen ersetzt)', fw4 && fw5 === 'Neu', [fw4, fw5]);
     // getippt, dann Fenster gewechselt: gespeichert, zählt danach als vergessen; weiter tippen geht nicht verloren
     await p.fill('.in[data-ref=C47]', 'Kunde Vier'); await weg(); G.events.push({ id: 'fen2', kal: 'Familie', titel: 'Urlaub', start: '2027-02-12', ende: '2027-02-13', tags: {} });
     z = await lf(); await p.keyboard.type(' A'); await zu();

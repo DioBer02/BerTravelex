@@ -1740,7 +1740,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     const a = document.activeElement;
     if (!a || !a.matches || !a.matches('.in[data-ref]') || a.tagName === 'SELECT' || a.dataset.orig === undefined || a.value !== a.dataset.orig) return;
     const v = editString(state.ui.month, a.dataset.ref); if (v === a.value) return;
-    a.value = a.dataset.orig = v; if (gkFeld.el === a) gkFeld.wert = a.value; if (a.classList.contains('mz')) mzHoehe([a]);
+    const alles = a.selectionStart === 0 && a.selectionEnd === a.value.length; // nach Enter/Tab ist alles markiert: Tippen ersetzt weiter
+    a.value = a.dataset.orig = v; if (alles && a.select) a.select(); if (gkFeld.el === a) gkFeld.wert = a.value; if (a.classList.contains('mz')) mzHoehe([a]);
   }
   function commitInput(inp) {
     const m = state.ui.month; const ref = inp.dataset.ref; const kind = inp.dataset.kind;
