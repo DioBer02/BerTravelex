@@ -1540,7 +1540,7 @@ body:has(#kalPlatz) .fab{display:none!important}
 .rgr{--gf:#475569;--gb:color-mix(in srgb,var(--gf) 13%,var(--card));display:flex;flex-direction:column;flex:var(--n,1) 0 auto;align-self:stretch;gap:2px;padding:0 3px 3px;border-radius:11px;background:var(--gb);cursor:grab}
 .rg-a{--gf:#4f46e5}.rg-p{--gf:#c2410c}.rg-t{--gf:#0f766e}.rg-f{--gf:#15803d}
 .rgr.leer{display:none}.rzieht .rgr.leer:not(.fehlt){display:flex;min-height:44px;flex-grow:0;outline:2px dashed var(--gf);outline-offset:-2px}
-.rgt{position:relative;margin:0 -3px 1px;padding:3px 14px 3px 8px;border-radius:11px 11px 0 0;background:var(--gf);color:#fff;font-size:10px;line-height:1.25;font-weight:700;letter-spacing:.02em;text-align:center;white-space:nowrap;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.rgt{position:relative;margin:0 -3px 1px;padding:3px 16px;border-radius:11px 11px 0 0;background:var(--gf);color:#fff;font-size:10px;line-height:1.25;font-weight:700;letter-spacing:.02em;text-align:center;white-space:nowrap;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .rgt::after{content:"";position:absolute;right:5px;top:50%;width:5px;height:8px;margin-top:-4px;opacity:.75;background:radial-gradient(circle,#fff 1px,transparent 1.2px) 0 0/3px 3px}
 .rgr:hover>.rgt{filter:brightness(1.1)}
 .tabsplit>.tabs.tabs-r .rgr button{flex:1 0 auto;justify-content:center;gap:3px;padding:3px;font-size:12px;touch-action:manipulation;-webkit-user-select:none;user-select:none}
@@ -1548,13 +1548,22 @@ body:has(#kalPlatz) .fab{display:none!important}
 :root .tabsplit>.tabs.tabs-r .rgr button.act[data-tab],:root .tabsplit>.tabs.tabs-r .rgr button.act[data-tab]:hover{background:var(--card);color:var(--acc);box-shadow:0 1px 4px rgba(15,23,42,.2),inset 0 0 0 1.5px var(--gf)}
 .tabsplit>.tabs.tabs-r .rgr .ti.kach{width:var(--kach);height:var(--kach);border-radius:calc(var(--kach)*.3)}.tabsplit>.tabs.tabs-r .rgr .ti.kach svg{width:var(--ksvg);height:var(--ksvg)}
 .tabsplit>.tabs.tabs-r .rgr button.xb .pt,.tabsplit>.tabs.tabs-r .rgr button.tact#btnMail .pt{box-shadow:0 0 0 2px var(--gb)}
-.tabs-r.tabs-r.weit{--kach:42px;--ksvg:25px}
+.tabsplit>.tabs.tabs-r.tabs-r.weit{--kach:42px;--ksvg:25px}
 .tabsplit>.tabs.tabs-r.tabs-r.st1{--kach:29px;--ksvg:17px;gap:6px;padding:5px}.tabs-r.st1 .rgr{gap:0}.tabsplit>.tabs.tabs-r.st1 .rgr button{gap:2px;padding:2px 3px;font-size:11.5px;line-height:1.15}
 .tabsplit>.tabs.tabs-r.tabs-r.st2{--kach:25px;--ksvg:15px;gap:5px;padding:4px}.tabsplit>.tabs.tabs-r.st2 .rgr button{gap:1px;font-size:10.5px}.tabs-r.st2 .rgt{font-size:9.5px;padding-top:2px;padding-bottom:2px}
 .tabsplit>.tabs.tabs-r.tabs-r.st3{--kach:21px;--ksvg:13px;gap:4px}.tabsplit>.tabs.tabs-r.st3 .rgr button{gap:0;padding:1px 3px;font-size:10px}.tabs-r.st3 .rgr{padding-bottom:2px}
-.tabsplit>.tabs.tabs-r.tabs-r.zwei{--kach:23px;--ksvg:14px}.tabs-r.zwei .rgr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto;gap:0 1px}.tabs-r.zwei:not(.rzieht) .rgr.leer,.tabs-r.zwei .rgr.leer.fehlt{display:none}.tabs-r.zwei .rgt{grid-column:1/-1}.tabsplit>.tabs.tabs-r.zwei .rgr button{min-width:50px}
-.tabsplit>.tabs.tabs-r.tabs-r.kopf0{gap:2px;padding:3px}.tabs-r.kopf0 .rgr{padding-bottom:0}.tabs-r.kopf0 .rgt{font-size:0;padding:0;height:6px;margin-bottom:0}.tabs-r.kopf0 .rgt::after{display:none}
+.tabsplit>.tabs.tabs-r.tabs-r.zwei{--kach:23px;--ksvg:14px}.tabs-r.zwei .rgr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:min-content;grid-auto-rows:1fr;gap:0 1px}.tabs-r.zwei:not(.rzieht) .rgr.leer,.tabs-r.zwei .rgr.leer.fehlt{display:none}.tabs-r.zwei .rgt{grid-column:1/-1}.tabsplit>.tabs.tabs-r.zwei .rgr button{min-width:50px}
+.tabsplit>.tabs.tabs-r.tabs-r.kopf0{gap:2px;padding:3px}.tabs-r.kopf0 .rgr{padding-bottom:0}.tabs-r.kopf0 .rgt{font-size:0;padding:0;height:6px;margin-bottom:0}.tabs-r.kopf0 .rgr:not(.zu) .rgt::after,.tabs-r.kopf0 .rgr:not(.zu) .rgt::before{display:none}
 .tabsplit>.tabs.tabs-r.rzieht,.rzieht .rgr,.rzieht button{cursor:grabbing!important}
+/* Einklappen (ab v2.60): nur die Überschrift bleibt; Punkt = Zähler/Hinweis darin, Rahmen = geöffneter Reiter liegt darin */
+.rgr{position:relative}
+.rgt{cursor:pointer}.rgt::before{content:"";position:absolute;left:6px;top:50%;width:5px;height:5px;margin-top:-4px;border:solid #fff;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);opacity:.85}
+.rgt:focus-visible{outline:2px solid var(--acc);outline-offset:1px;z-index:3}
+.tabs-r .rgr.zu.zu.zu{display:block;flex:0 0 auto;padding:0 3px}.tabs-r .rgr.zu.leer{display:none}.tabsplit>.tabs.tabs-r .rgr.zu button{display:none}
+.tabs-r .rgr.zu.zu .rgt{display:block;border-radius:9px;margin-bottom:0;font-size:10px;height:auto;padding:5px 16px}.rgr.zu .rgt::before{transform:rotate(-45deg);margin-top:-3px}.tabs-r .rgr.zu.zu .rgt::after{display:block}
+.rgr.zu:has(button.act) .rgt{box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--gf)}
+.rgr.zu:has(.cnt,[data-st=warn],[data-st=bad])::after{content:"";position:absolute;top:-3px;right:-2px;width:9px;height:9px;border-radius:50%;background:#e11d48;box-shadow:0 0 0 2px var(--card);z-index:2}
+.tabsplit>.tabs.tabs-r.tabs-r.gross{--kach:52px;--ksvg:31px}.tabsplit>.tabs.tabs-r.gross .rgr button{font-size:12.5px;gap:5px}
 body:has(.tabs-r.rzieht) #kalHost{pointer-events:none}
 .tabsplit>.tabs.tabs-r .rgr.rzieh{opacity:.92;box-shadow:0 8px 22px rgba(15,23,42,.35),0 0 0 2px var(--gf);z-index:2}
 .tabsplit>.tabs.tabs-r .rgr button.rzieh{opacity:.9;background:var(--card)!important;box-shadow:0 6px 18px rgba(15,23,42,.25),inset 0 0 0 2px var(--gf)!important;z-index:2}

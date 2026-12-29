@@ -950,7 +950,7 @@
 <div class="grp"><div class="gl">Reiter <span class="muted">(Reise · Kfz · Belege · Druck)</span></div><div class="seg"><button class="${state.ui.reiter !== 'rechts' ? 'act' : ''}" data-reiter="">▭ Eigene Zeile</button><button class="${state.ui.reiter === 'rechts' ? 'act' : ''}" data-reiter="rechts">⇥ Rechts neben der Tabelle, schmal</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Spart eine Zeile über der Tabelle (am Handy bleiben die Reiter wie gewohnt).</div></div>
 <div class="grp"><div class="gl">Offene Zeiten <span class="muted">(Wartezeiten, Arbeit ohne Auftrag, Sonstiges – zum Ausprobieren, die Einträge bleiben bei jeder Variante gleich)</span></div><div class="seg">${[['a', '▤ A · Am Tag'], ['b', '⏱ B · Eigener Reiter'], ['c', '▶ C · Start/Stopp'], ['aus', 'Aus']].map(([k, t]) => `<button class="${protArt() === k ? 'act' : ''}" data-protart="${k}">${t}</button>`).join('')}</div><div class="muted" style="font-size:12.5px;margin-top:4px">${esc(PROT_INFO[protArt()])}</div></div>
 <div class="grp"><div class="gl">Kennzahlen <span class="muted">(Karten unten mit der Maus ziehen, am Handy lange drücken und ziehen)</span></div><div class="seg"><button data-kpistd${state.ui.kpi ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
-<div class="grp"><div class="gl">Rechte Leiste <span class="muted">(Gruppen an der farbigen Überschrift ziehen, Symbole direkt; am Touchscreen vorher lange drücken)</span></div><div class="seg"><button data-railstd${state.ui.railOrd ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
+<div class="grp"><div class="gl">Rechte Leiste <span class="muted">(farbige Überschrift: Klick klappt die Gruppe ein oder aus, Ziehen verschiebt sie; Symbole direkt ziehen; am Touchscreen vorher lange drücken)</span></div><div class="seg"><button data-railstd${state.ui.railOrd || state.ui.railZu ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
 <div class="grp"><div class="gl">Farbprofil <span class="muted">(Seitenleiste, Kopfleiste, Kennzahlen, Reiter, Knöpfe)</span></div><div class="sws">${sw('prof', '', 'Standard', 'linear-gradient(135deg,#4f46e5 50%,#db2777 50%)', profOk(farben.prof))}${Object.entries(FARBPROFILE).map(([key, [n, a, b]]) => sw('prof', key, n, `linear-gradient(135deg,${a} 50%,${b} 50%)`, profOk(farben.prof))).join('')}</div></div>
 <div class="grp"><div class="gl">Hintergrund – zart</div><div class="sws">${sw('bg', '', 'Standard', '#f3f5fa', farben.bg)}${row('bg', BG_ZART, 'z:', farben.bg)}</div></div>
 <div class="grp"><div class="gl">Hintergrund – kräftig <span class="muted">(Seite rund um die Inhalte, Eingabefelder bleiben hell)</span></div><div class="sws">${row('bg', BG_KRAFT, 'k:', farben.bg)}</div></div>
@@ -962,7 +962,7 @@
       $$('[data-mreiter]', modal).forEach(b => b.onclick = () => { state.ui.mreiter = b.dataset.mreiter; save(); applyDesign(); draw(); $('[data-mreiter].act', modal).focus(); });
       $$('[data-protart]', modal).forEach(b => b.onclick = () => { state.ui.protArt = b.dataset.protart; if (state.ui.protArt === 'a') delete state.ui.protArt; save(); if (Y() && state.ui.month && state.ui.view !== 'info') renderMonth(); draw(); $('[data-protart].act', modal).focus(); });
       $$('[data-reiter]', modal).forEach(b => b.onclick = () => { state.ui.reiter = b.dataset.reiter; save(); if (Y()) render(); draw(); $('[data-reiter].act', modal).focus(); });
-      const rs = $('[data-railstd]', modal); if (rs) rs.onclick = () => { delete state.ui.railOrd; save(); if (Y() && state.ui.month && state.ui.view !== 'info') renderMonth(); draw(); toast('Gruppen und Symbole der Leiste wieder in der Standard-Reihenfolge.'); $('[data-x]', modal).focus(); };
+      const rs = $('[data-railstd]', modal); if (rs) rs.onclick = () => { delete state.ui.railOrd; delete state.ui.railZu; save(); if (Y() && state.ui.month && state.ui.view !== 'info') renderMonth(); draw(); toast('Gruppen und Symbole der Leiste wieder in der Standard-Reihenfolge, alle Gruppen ausgeklappt.'); $('[data-x]', modal).focus(); };
       const ks = $('[data-kpistd]', modal); if (ks) ks.onclick = () => { delete state.ui.kpi; save(); if (Y() && state.ui.month && state.ui.view !== 'info') { renderKpis(state.ui.month); fitTable(); } draw(); toast('Kennzahlen wieder in der Standard-Reihenfolge.'); $('[data-x]', modal).focus(); };
       $$('[data-fk]', modal).forEach(b => b.onclick = () => { setFarbe(b.dataset.fk, b.dataset.fv); draw(); const f = $(`[data-fk="${b.dataset.fk}"][data-fv="${b.dataset.fv}"]`, modal); if (f) f.focus(); });
       $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
@@ -1427,6 +1427,18 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // [[Gruppe, [Knöpfe]], …] aus der flachen Reihenfolge
   const railBloecke = f => f.reduce((a, k) => { if (RAIL_GR[k]) a.push([k, []]); else a[a.length - 1][1].push(k); return a; }, []);
   const railZahl = rail => $$('.rgr', rail).forEach(g => { const n = $$('button', g).length; g.style.setProperty('--n', n || 1); g.classList.toggle('leer', !n); });
+  // Einklappen (ab v2.60, Wunsch des Nutzers: „mache die Felder einklappbar, so können andere Felder größer werden“): Klick auf die Überschrift; je Gerät state.ui.railZu
+  const railZu = () => (Array.isArray(state.ui.railZu) ? state.ui.railZu : []).filter(k => RAIL_GR[k]);
+  function railKlapp(g, zu, merken = true) {
+    const [, name] = RAIL_GR[g.dataset.g], t = $('.rgt', g); g.classList.toggle('zu', zu); t.setAttribute('aria-expanded', String(!zu));
+    t.title = `${name} – ${zu ? 'ausklappen' : 'einklappen'}; ziehen, um die Gruppe zu verschieben`;
+    if (!merken) return;
+    const l = railZu().filter(k => k !== g.dataset.g); if (zu) l.push(g.dataset.g);
+    if (l.length) state.ui.railZu = l; else delete state.ui.railZu;
+    save();
+    if (zu && xOffen && $(`[data-xpan="${xOffen}"]`, g)) xZu(false);
+    railMessen();
+  }
   function railGruppen() {
     const rail = $('#main .tabsplit>.tabs.tabs-r'); if (!rail) return;
     const kn = new Map([...rail.children].map(el => [railKey(el), el]));
@@ -1435,7 +1447,9 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
       const g = document.createElement('div'), [kurz, name] = RAIL_GR[k], da = ks.filter(x => kn.has(x));
       g.className = 'rgr rg-' + kurz; g.dataset.g = k; g.setAttribute('role', 'group'); g.setAttribute('aria-label', name);
       if (!da.length && !std.get(k).some(x => kn.has(x))) g.classList.add('fehlt'); // Knöpfe hier gerade nicht vorhanden (km-Stand/Notiz nur in Kfz, BerPlan nur in der eigenen App)
-      g.innerHTML = `<span class="rgt" title="${name} – ziehen, um die Gruppe zu verschieben">${name}</span>`;
+      g.innerHTML = `<span class="rgt" role="button" tabindex="0">${name}</span>`; railKlapp(g, railZu().includes(k), false);
+      const t = $('.rgt', g); t.onclick = () => railKlapp(g, !g.classList.contains('zu'));
+      t.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) t.onclick(); } };
       da.forEach(x => g.appendChild(kn.get(x))); rail.appendChild(g);
     });
     railZahl(rail);
@@ -1444,7 +1458,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   function rzEnde(abbruch) {
     clearTimeout(RZ.t); RZ.t = null;
     if (RZ.an) {
-      if (abbruch && RZ.vorher) RZ.vorher.forEach(([g, kn]) => { kn.forEach(b => g.appendChild(b)); RZ.rail.appendChild(g); });
+      if (abbruch && RZ.vorher) RZ.vorher.forEach(([g, kn, zu]) => { kn.forEach(b => g.appendChild(b)); RZ.rail.appendChild(g); railKlapp(g, zu, false); });
       RZ.el.classList.remove('rzieh'); RZ.rail.classList.remove('rzieht');
       if (!abbruch) {
         const f = railFolge(), gr = $$('.rgr', RZ.rail); let neu;
@@ -1455,6 +1469,9 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
           const wk = railKey(RZ.el); // der gezogene Knopf ist kein Anker (sonst wanderten km-Stand/Notiz mit)
           f.filter(k => !neu.includes(k)).forEach(k => { const vor = f.slice(0, f.indexOf(k)).reverse().find(v => neu.includes(v) && v !== wk); neu.splice(vor ? neu.indexOf(vor) + 1 : 0, 0, k); });
         }
+        const ziel = RZ.el.closest('.rgr'), zu = railZu();
+        if (!RZ.el.dataset.g && ziel && zu.includes(ziel.dataset.g)) state.ui.railZu = zu.filter(k => k !== ziel.dataset.g); // in eine eingeklappte Gruppe gezogen: bleibt offen
+        gr.forEach(g => railKlapp(g, railZu().includes(g.dataset.g), false)); // unterwegs geöffnete wieder zu
         state.ui.railOrd = neu; save();
         if (!RZ.rail.isConnected && state.ui.view !== 'info' && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName)) setTimeout(renderMonth, 0); // während des Ziehens neu gezeichnet (Abgleich)
       }
@@ -1464,7 +1481,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     RZ.el = RZ.rail = RZ.vorher = null; RZ.an = false;
   }
   function rzStart() {
-    RZ.an = true; RZ.vorher = $$('.rgr', RZ.rail).map(g => [g, $$('button', g)]);
+    RZ.an = true; RZ.vorher = $$('.rgr', RZ.rail).map(g => [g, $$('button', g), g.classList.contains('zu')]);
     RZ.el.classList.add('rzieh'); RZ.rail.classList.add('rzieht');
     try { RZ.el.setPointerCapture(RZ.id); } catch (e) {}
   }
@@ -1487,6 +1504,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
       return;
     }
     const g = gr.find(x => y < x.getBoundingClientRect().bottom + 3) || gr[gr.length - 1]; if (!g) return;
+    if (g.classList.contains('zu')) railKlapp(g, false, false); // eingeklappte Gruppe öffnet sich beim Darüberziehen
     const sib = $$('button', g).filter(el => el !== RZ.el), zwei = RZ.rail.classList.contains('zwei');
     const ziel = sib.find(el => { const r = el.getBoundingClientRect(); return zwei ? y < r.top || (y < r.bottom && e.clientX < r.left + r.width / 2) : y < r.top + r.height / 2; });
     if (ziel) { if (RZ.el.nextElementSibling !== ziel) { g.insertBefore(RZ.el, ziel); railZahl(RZ.rail); } }
@@ -1561,12 +1579,12 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     setz(Math.floor(Math.min(spUnten - kopfUnten - 4, platz)));
   }
   // Knöpfe nehmen die ganze Höhe ein; reicht sie nicht, stufenweise enger, dann zweispaltig, zuletzt Überschriften nur als Farbstreifen
-  const RAIL_ST = ['weit', 'st1', 'st2', 'st3', 'zwei', 'kopf0'];
+  const RAIL_ST = ['gross', 'weit', 'st1', 'st2', 'st3', 'zwei', 'kopf0'];
   function railStufe(rail) {
     rail.classList.remove(...RAIL_ST);
     const passt = () => rail.scrollHeight <= rail.clientHeight + 1;
-    if (passt()) { const b = $$('button', rail).filter(x => x.offsetHeight); if (b.length && Math.min(...b.map(x => x.offsetHeight)) > 76) { rail.classList.add('weit'); if (!passt()) rail.classList.remove('weit'); } return; }
-    for (const c of RAIL_ST.slice(1)) { rail.classList.add(c); if (passt()) return; }
+    if (passt()) { const b = $$('button', rail).filter(x => x.offsetHeight); const h = b.length ? Math.min(...b.map(x => x.offsetHeight)) : 0; for (const [c, ab] of [['gross', 100], ['weit', 76]]) if (h > ab) { rail.classList.add(c); if (passt()) return; rail.classList.remove(c); } return; }
+    for (const c of RAIL_ST.slice(2)) { rail.classList.add(c); if (passt()) return; }
   }
   let fitT = null;
   window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitTable, 80); });
