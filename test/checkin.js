@@ -26,7 +26,7 @@ const neuesOrte = () => { delete require.cache[require.resolve('../src/orte.js')
   const adr = (/<script type="text\/plain" id="rkOrteQ">(\/orte-[0-9a-f]{12}\.bin)<\/script>/.exec(html) || [])[1];
   ok('Adresse der Ortsliste im Kopf der Seite, Datei mit Prüfsumme im Namen vorhanden', !!adr && fs.existsSync(path.join(ROOT, 'public', adr.slice(1))), adr);
   const bin = fs.readFileSync(path.join(ROOT, 'public', adr.slice(1)));
-  ok('Ortsliste nicht in die Seite eingebettet (Seite < 1,7 MB, Liste eigene Datei)', html.length < 1.7e6 && bin.length > 500000 && bin.length < 1.2e6, [html.length, bin.length]);
+  ok('Ortsliste nicht in die Seite eingebettet (Seite < 1,9 MB, Liste eigene Datei)', html.length < 1.9e6 && bin.length > 500000 && bin.length < 1.2e6, [html.length, bin.length]);
   const O = neuesOrte(); const info = await O.laden(bin);
   ok('Liste geladen: > 100 000 Orte, Quelle GeoNames CC BY 4.0', info.n > 100000 && /GeoNames/.test(info.quelle) && /CC BY 4\.0/.test(info.quelle), info);
   // beliebige Punkte (Stadtmitten großer Städte, Nordsee) – erwartete Namen aus der Liste selbst

@@ -1531,6 +1531,7 @@ textarea.in2.mz{width:100%}
 .k-kal{background:linear-gradient(135deg,#fb6a3a,#d9480f)}.k-pneu{background:linear-gradient(135deg,#14a098,#0b6b66)}.k-pger{background:linear-gradient(135deg,#3b82f6,#1f5fae)}.k-pauf{background:linear-gradient(135deg,#8b5cf6,#5b34a0)}
 .tabs button.t-kal.act{background:linear-gradient(135deg,#d9480f,#b93b0a)}.tabs button.t-pneu.act{background:linear-gradient(135deg,#0f7f78,#0b6b66)}.tabs button.t-pger.act{background:linear-gradient(135deg,#2563c9,#1f5fae)}.tabs button.t-pauf.act{background:linear-gradient(135deg,#7c4ddb,#5b34a0)}
 /* vier BerPlan-Reiter mehr: Reiter oben enger */
+.tabs.mitplan:not(.tabs-r):not(.mleiste){flex-wrap:wrap;max-width:100%}
 .tabs.mitplan:not(.tabs-r) button{padding-left:10px;padding-right:10px;white-space:nowrap}
 @media (max-width:1420px){.tabs.mitplan:not(.tabs-r){gap:6px}.tabs.mitplan:not(.tabs-r) .tl{display:none}.tabs.mitplan:not(.tabs-r) .ts{display:inline}}
 @media (max-width:1000px){.tabs.mitplan:not(.tabs-r) button{padding-left:5px;padding-right:5px;font-size:12.5px}.tabs.mitplan:not(.tabs-r) .ti{display:none!important}}
@@ -8257,7 +8258,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     $('#yearSel').addEventListener('change', e => switchYear(e.target.value));
     ddEnhance($('#yearSel'), { cols: 3, title: 'Jahr wählen' }); ddEnhance($('#monthSel'), { cols: 3, title: 'Monat wählen', months: true });
     // Monat per Auswahlfeld (Leiste oben)
-    $('#monthSel').addEventListener('change', e => { if (!MONTHS.includes(e.target.value)) return; state.ui.month = e.target.value; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
+    $('#monthSel').addEventListener('change', e => { if (!MONTHS.includes(e.target.value)) return; state.ui.month = e.target.value; if (istPlan()) state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
     $('#mbPrev').onclick = () => stepMonth(-1); $('#mbNext').onclick = () => stepMonth(1); $('#topHeute').onclick = () => goToday(); $('#topPrev').onclick = () => stepMonth(-1); $('#topNext').onclick = () => stepMonth(1);
     $('#yPrev').onclick = () => stepYear(-1);
     $('#yNext').onclick = () => stepYear(1);
@@ -8497,13 +8498,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       const act = state.ui.view !== 'info' && state.ui.month === m;
       return `<button class="mbtn ${act ? 'act' : ''} ${has ? 'has' : ''}" data-m="${esc(m)}"><span class="mn">${esc(m)}</span><span class="mp">${per}</span><span class="ms">${typeof sp === 'number' && sp ? E.formatValue(sp, '#,##0.00 "€"').text : ''}</span></button>`;
     }).join('');
-    $$('.mbtn', nav).forEach(b => b.onclick = () => { drawer(false); state.ui.month = b.dataset.m; if (state.ui.view !== 'info' && istPlan()) state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
+    $$('.mbtn', nav).forEach(b => b.onclick = () => { drawer(false); state.ui.month = b.dataset.m; if (istPlan()) state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
     if (!window.matchMedia('(max-width:760px)').matches) requestAnimationFrame(scrollActMonth);
     // Monatsreiter (Design „Leiste oben“, Handy)
     const st = $('#mStrip');
     if (st) {
       st.innerHTML = MONTHS.map(m => { const act = state.ui.view !== 'info' && state.ui.month === m; return `<button class="mchip ${act ? 'act' : ''}" data-m="${esc(m)}">${esc(m.slice(0, 3))}</button>`; }).join('');
-      $$('.mchip', st).forEach(b => b.onclick = () => { state.ui.month = b.dataset.m; if (state.ui.view !== 'info' && istPlan()) state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
+      $$('.mchip', st).forEach(b => b.onclick = () => { state.ui.month = b.dataset.m; if (istPlan()) state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
       const a = $('.mchip.act', st); if (a && st.scrollWidth > st.clientWidth) st.scrollLeft = a.offsetLeft - (st.clientWidth - a.offsetWidth) / 2;
     }
     $('#btnInfo').classList.toggle('act', state.ui.view === 'info');
@@ -8713,7 +8714,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       window.addEventListener('message', e => {
         if (e.source !== f.contentWindow || e.origin !== o || !e.data || e.data.leober !== 'kalender') return;
         KAL.da = true; clearTimeout(KAL.timer); kalHinweis(false);
-        if (e.data.was === 'bereit') { KAL.ort = ''; kalThema(); if (istPlan() && state.ui.tab !== 'kal') kalGehe(state.ui.tab); }
+        if (e.data.was === 'bereit') { KAL.ort = ''; kalThema(); if (istPlan()) kalGehe(state.ui.tab); } // auch für den Kalender: der Rahmen kann mit einem anderen Bereich gestartet sein
         if (e.data.was === 'ort') kalOrt(e.data);
       });
       // ein Klick in den Kalender kommt hier nicht an → offene Menüs trotzdem schließen

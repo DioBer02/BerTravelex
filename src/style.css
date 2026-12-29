@@ -1519,6 +1519,7 @@ textarea.in2.mz{width:100%}
 .k-kal{background:linear-gradient(135deg,#fb6a3a,#d9480f)}.k-pneu{background:linear-gradient(135deg,#14a098,#0b6b66)}.k-pger{background:linear-gradient(135deg,#3b82f6,#1f5fae)}.k-pauf{background:linear-gradient(135deg,#8b5cf6,#5b34a0)}
 .tabs button.t-kal.act{background:linear-gradient(135deg,#d9480f,#b93b0a)}.tabs button.t-pneu.act{background:linear-gradient(135deg,#0f7f78,#0b6b66)}.tabs button.t-pger.act{background:linear-gradient(135deg,#2563c9,#1f5fae)}.tabs button.t-pauf.act{background:linear-gradient(135deg,#7c4ddb,#5b34a0)}
 /* vier BerPlan-Reiter mehr: Reiter oben enger */
+.tabs.mitplan:not(.tabs-r):not(.mleiste){flex-wrap:wrap;max-width:100%}
 .tabs.mitplan:not(.tabs-r) button{padding-left:10px;padding-right:10px;white-space:nowrap}
 @media (max-width:1420px){.tabs.mitplan:not(.tabs-r){gap:6px}.tabs.mitplan:not(.tabs-r) .tl{display:none}.tabs.mitplan:not(.tabs-r) .ts{display:inline}}
 @media (max-width:1000px){.tabs.mitplan:not(.tabs-r) button{padding-left:5px;padding-right:5px;font-size:12.5px}.tabs.mitplan:not(.tabs-r) .ti{display:none!important}}

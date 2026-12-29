@@ -784,7 +784,7 @@
     $('#yearSel').addEventListener('change', e => switchYear(e.target.value));
     ddEnhance($('#yearSel'), { cols: 3, title: 'Jahr wählen' }); ddEnhance($('#monthSel'), { cols: 3, title: 'Monat wählen', months: true });
     // Monat per Auswahlfeld (Leiste oben)
-    $('#monthSel').addEventListener('change', e => { if (!MONTHS.includes(e.target.value)) return; state.ui.month = e.target.value; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
+    $('#monthSel').addEventListener('change', e => { if (!MONTHS.includes(e.target.value)) return; state.ui.month = e.target.value; if (istPlan()) state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
     $('#mbPrev').onclick = () => stepMonth(-1); $('#mbNext').onclick = () => stepMonth(1); $('#topHeute').onclick = () => goToday(); $('#topPrev').onclick = () => stepMonth(-1); $('#topNext').onclick = () => stepMonth(1);
     $('#yPrev').onclick = () => stepYear(-1);
     $('#yNext').onclick = () => stepYear(1);
@@ -1024,13 +1024,13 @@
       const act = state.ui.view !== 'info' && state.ui.month === m;
       return `<button class="mbtn ${act ? 'act' : ''} ${has ? 'has' : ''}" data-m="${esc(m)}"><span class="mn">${esc(m)}</span><span class="mp">${per}</span><span class="ms">${typeof sp === 'number' && sp ? E.formatValue(sp, '#,##0.00 "€"').text : ''}</span></button>`;
     }).join('');
-    $$('.mbtn', nav).forEach(b => b.onclick = () => { drawer(false); state.ui.month = b.dataset.m; if (state.ui.view !== 'info' && istPlan()) state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
+    $$('.mbtn', nav).forEach(b => b.onclick = () => { drawer(false); state.ui.month = b.dataset.m; if (istPlan()) state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
     if (!window.matchMedia('(max-width:760px)').matches) requestAnimationFrame(scrollActMonth);
     // Monatsreiter (Design „Leiste oben“, Handy)
     const st = $('#mStrip');
     if (st) {
       st.innerHTML = MONTHS.map(m => { const act = state.ui.view !== 'info' && state.ui.month === m; return `<button class="mchip ${act ? 'act' : ''}" data-m="${esc(m)}">${esc(m.slice(0, 3))}</button>`; }).join('');
-      $$('.mchip', st).forEach(b => b.onclick = () => { state.ui.month = b.dataset.m; if (state.ui.view !== 'info' && istPlan()) state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
+      $$('.mchip', st).forEach(b => b.onclick = () => { state.ui.month = b.dataset.m; if (istPlan()) state.ui.tab = 'reise'; state.ui.view = 'month'; save(); render(); window.scrollTo(0, 0); });
       const a = $('.mchip.act', st); if (a && st.scrollWidth > st.clientWidth) st.scrollLeft = a.offsetLeft - (st.clientWidth - a.offsetWidth) / 2;
     }
     $('#btnInfo').classList.toggle('act', state.ui.view === 'info');
@@ -1240,7 +1240,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       window.addEventListener('message', e => {
         if (e.source !== f.contentWindow || e.origin !== o || !e.data || e.data.leober !== 'kalender') return;
         KAL.da = true; clearTimeout(KAL.timer); kalHinweis(false);
-        if (e.data.was === 'bereit') { KAL.ort = ''; kalThema(); if (istPlan() && state.ui.tab !== 'kal') kalGehe(state.ui.tab); }
+        if (e.data.was === 'bereit') { KAL.ort = ''; kalThema(); if (istPlan()) kalGehe(state.ui.tab); } // auch für den Kalender: der Rahmen kann mit einem anderen Bereich gestartet sein
         if (e.data.was === 'ort') kalOrt(e.data);
       });
       // ein Klick in den Kalender kommt hier nicht an → offene Menüs trotzdem schließen
