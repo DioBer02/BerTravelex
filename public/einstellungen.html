@@ -54,6 +54,7 @@
 <h1><span class="l">leo</span><span class="b">Ber</span><span class="t">TravelEx</span> – Server-Einstellungen</h1>
 <div class="v" id="ver">wird geladen …</div>
 
+<div class="hinw" id="ohneAblage" hidden><b>Speichern geht auf diesem Server nicht.</b> Speicherort und Fahrzeug-Zugang bitte direkt auf dem Server in den Umgebungsvariablen eintragen (WEBDAV_…, FAHRZEUG_…). Prüfen geht auch ohne.</div>
 <div class="hinw" id="ohneApi" hidden>
   <b>Einmalig einrichten, damit hier gespeichert werden kann:</b>
   <ol>
@@ -220,8 +221,9 @@ async function laden() {
   E = await api('/api/einst');
   marken = E.marken;
   $('ver').textContent = 'Version ' + E.version + ' · Speicher: ' + (E.speicher.art === 'webdav' ? 'WebDAV' : 'Ordner auf dem Server');
-  $('ohneApi').hidden = E.api;
-  $('sArt').textContent = E.speicher.art === 'webdav' ? '' : 'Zurzeit speichert der Server in einem Ordner auf dem Server selbst – der ist bei Render nach jedem Neustart leer. Bitte WebDAV einrichten.';
+  $('ohneApi').hidden = E.api || !E.dienst; $('ohneAblage').hidden = E.api || E.dienst;
+  if (E.hinweis) meld('gMsg', '✗ ' + E.hinweis, 'no');
+  $('sArt').textContent = E.speicher.art === 'webdav' ? '' : 'Zurzeit speichert der Server in einem Ordner auf dem Server selbst. Bitte WebDAV einrichten – sonst sind die Daten mit dem Server weg.';
   $('sUrl').value = E.speicher.url; $('sUser').value = E.speicher.benutzer; $('sDir').value = E.speicher.unterordner; $('sPw').value = '';
   $('sPwG').hidden = !E.gesetzt.webdav; $('sPw').placeholder = E.gesetzt.webdav ? 'leer lassen = unverändert' : '';
   sGeaendert = false;
@@ -293,7 +295,7 @@ $('gSpeichern').onclick = () => knopf($('gSpeichern'), 'gMsg', async () => {
   meld('gMsg', 'Speichere …');
   let daten = werte();
   let r = await api('/api/einst/speichern', daten);
-  // Rückfragen des Servers der Reihe nach: leerer neuer Speicher, noch nicht aktive Änderung bei Render (Fund v2.44)
+  // Rückfragen des Servers der Reihe nach: leerer neuer Speicher, noch nicht aktive Änderung (Fund v2.44)
   for (const [frage, ja] of [['leer', 'leerOk'], ['ausstehend', 'ausstehendOk']]) {
     if (r.ok || !r[frage]) continue;
     if (!confirm(r.text)) { meld('gMsg', 'Nicht gespeichert.', 'no'); return; }
@@ -307,7 +309,7 @@ $('gSpeichern').onclick = () => knopf($('gSpeichern'), 'gMsg', async () => {
   for (;;) {
     await new Promise((ok) => setTimeout(ok, 6000));
     let n = null; try { n = await api('/api/einst'); } catch (_) {}
-    if (n && n.gestartet !== vorher) { login = null; await laden(); meld('gMsg', '✓ Gespeichert, der Server ist neu gestartet.', 'ok'); return; }
+    if (n && n.gestartet !== vorher) { login = null; await laden(); if (!E.hinweis) meld('gMsg', '✓ Gespeichert, der Server ist neu gestartet.', 'ok'); return; }
     if (Date.now() - ab > 8 * 60000) { meld('gMsg', 'Der Neustart dauert ungewöhnlich lange – bitte später diese Seite neu laden.', 'no'); return; }
     meld('gMsg', 'Gespeichert – der Server startet neu … (' + Math.round((Date.now() - ab) / 1000) + ' s)');
   }

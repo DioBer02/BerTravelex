@@ -17,6 +17,9 @@ const { laufzeit } = require('./lib/laufzeit');
 const { geheimSpeicher } = require('./lib/geheim');
 
 const env = process.env;
+// Eigener Server (ab v2.55.2): in der App gespeicherte Server-Einstellungen vor allem anderen über die Umgebung legen
+const EINST = require('./lib/einst-datei').einstDatei(env);
+try { EINST.anwenden(); } catch (e) { console.error(e.message); process.exit(1); }
 // Falsch geschriebene Namen bei Render (z. B. „App_PASSWORD“, „ANTROPIC_API_KEY“) im Protokoll mit dem richtigen Namen melden
 const NAMEN = ['APP_PASSWORD', 'WEBDAV_URL', 'WEBDAV_USER', 'WEBDAV_PASSWORD', 'WEBDAV_DIR', 'ANTHROPIC_API_KEY', 'RENAULT_EMAIL', 'RENAULT_PASSWORD', 'RENAULT_VIN', 'RENAULT_COUNTRY', 'FAHRZEUG_MARKE', 'FAHRZEUG_EMAIL', 'FAHRZEUG_PASSWORT', 'FAHRZEUG_VIN', 'FAHRZEUG_LAND', 'FAHRZEUG_SCHLUESSEL', 'FAHRZEUG_CLIENT_ID', 'FAHRZEUG_CLIENT_SECRET', 'FAHRZEUG_TOKEN', 'CLAUDE_MODELL', 'CLAUDE_MODELL_SCHNELL', 'KALENDER_ICS_URL', 'RENDER_API_KEY'];
 function abstand(a, b) {
@@ -35,12 +38,13 @@ function namenPruefen() {
   return falsch;
 }
 const FALSCHE_NAMEN = namenPruefen();
-if (FALSCHE_NAMEN.length) console.error('Umgebungsvariablen falsch geschrieben – bei Render umbenennen: ' + FALSCHE_NAMEN.join(', '));
+if (FALSCHE_NAMEN.length) console.error('Umgebungsvariablen falsch geschrieben – bitte umbenennen: ' + FALSCHE_NAMEN.join(', '));
 const PORT = Number(env.PORT) || 3000;
 const PROD = env.NODE_ENV === 'production';
 // Windows-Programm (ab v2.41): Zugangsdaten stehen in den Programm-Einstellungen statt bei Render
 const DESK = !PROD && env.BT_DESKTOP === '1';
-const BEI_RENDER = DESK ? 'in den Programm-Einstellungen' : 'bei Render';
+const AUF_RENDER = !!env.RENDER_SERVICE_ID;
+const WO = DESK ? 'in den Programm-Einstellungen' : AUF_RENDER ? 'bei Render' : 'auf dem Server'; // Ort der Umgebungsvariablen
 const APP_PASSWORD = env.APP_PASSWORD || '';
 const LOCAL_OPEN = !APP_PASSWORD && !PROD; // lokal ohne Passwort: wer den Rechner hat, ist angemeldet
 const VERSION = require('./package.json').version;
@@ -180,7 +184,7 @@ function parseJsonText(text) {
   throw Object.assign(new Error('Die Antwort war kein gültiges JSON.'), { code: 'invalid_response' });
 }
 async function sampleJson(prompt, images, tier) {
-  if (!aiOn()) throw Object.assign(new Error((DESK ? 'Zum Lesen der Belege fehlt der Claude-API-Schlüssel (Programm-Einstellungen → Weitere Einstellungen).' : 'Zum Lesen der Belege fehlt ANTHROPIC_API_KEY (bei Render eintragen).')), { code: 'ai_key_missing', status: 503 });
+  if (!aiOn()) throw Object.assign(new Error((DESK ? 'Zum Lesen der Belege fehlt der Claude-API-Schlüssel (Programm-Einstellungen → Weitere Einstellungen).' : 'Zum Lesen der Belege fehlt ANTHROPIC_API_KEY (' + WO + ' eintragen).')), { code: 'ai_key_missing', status: 503 });
   if (images.length > AI_MAX) throw Object.assign(new Error('Zu viele Bilder'), { code: 'invalid_argument', status: 400 });
   for (const im of images) if (!AI_TYPES.includes(im.media_type) || typeof im.data !== 'string') throw Object.assign(new Error('Bildformat nicht unterstützt'), { code: 'image_rejected', status: 400 });
   const model = tier === 'quick' ? (env.CLAUDE_MODELL_SCHNELL || 'claude-sonnet-5-5') : (env.CLAUDE_MODELL || 'claude-opus-5-5');
@@ -218,7 +222,7 @@ const MARKE = () => fahrzeug.name(rnConf().marke);
 // nicht erneut senden (Kontosperre); eine Zwei-Faktor-Bestätigung darf der Nutzer per Knopf erneut versuchen
 const rnFalsch = () => RN.badKey === credKey() && RN.badFalsch === true;
 const rnFehler = (e) => { if (e && e.badLogin) { RN.badKey = credKey(); RN.badCode = e.code; RN.badFalsch = e.falsch === true || e.code === 403042; } };
-const RN_FALSCH = () => `${MARKE()}: Zugangsdaten falsch – kein weiterer Anmeldeversuch, bis der Zugang ${DESK ? 'in den Programm-Einstellungen' : 'bei Render (FAHRZEUG_… / RENAULT_…)'} geändert ist.`;
+const RN_FALSCH = () => `${MARKE()}: Zugangsdaten falsch – kein weiterer Anmeldeversuch, bis der Zugang ${DESK ? 'in den Programm-Einstellungen' : 'in den ⚙ Server-Einstellungen'} geändert ist.`;
 const RN_FEHLT = () => (fahrzeug.fehlt(rnConf())[0] === 'marke' ? `Unbekannter Fahrzeughersteller „${rnConf().marke}“ – FAHRZEUG_MARKE: ${fahrzeug.MARKEN_LISTE().map((m) => m.k).join(', ')}.` : DESK ? 'Der Fahrzeug-Zugang ist in den Programm-Einstellungen noch nicht eingetragen.' : 'Der Fahrzeug-Zugang ist noch nicht eingetragen (App → Stammdaten → ⚙ Server-Einstellungen).');
 const credKey = () => crypto.createHash('sha256').update(fahrzeug.schluesselText(rnConf())).digest('hex').slice(0, 16);
 const deKm = (n) => Math.round(n).toLocaleString('de-DE');
@@ -422,7 +426,7 @@ function nachtwache(now = jetzt()) {
   if (RN.badKey === credKey()) return { an: false, grund: MARKE() + '-Anmeldung abgelehnt' };
   if (readingOf(ziel, 's')) return { an: false, grund: 'Morgenstand schon da' };
   if (!LZ.geladen) return { an: false, grund: 'Laufzeit unbekannt' };
-  if (LZ.stunden(now) >= WACH_MAX_STD) return { an: false, grund: `Monatsgrenze ${WACH_MAX_STD} Std. erreicht` };
+  if (!EINST.eigen && LZ.stunden(now) >= WACH_MAX_STD) return { an: false, grund: `Monatsgrenze ${WACH_MAX_STD} Std. erreicht` };
   return { an: true, grund: 'wartet auf den Morgenstand vom ' + ddmm(ziel), ziel };
 }
 const NW = { an: null };
@@ -493,7 +497,7 @@ async function handle(req, res) {
     return json(res, 200, { id, pfad: '/api/anhang/' + id, gueltigMin: ANHANG_MS / 60000 });
   }
   if (p === '/api/me') {
-    return json(res, 200, { version: VERSION, desktop: DESK, storage: backend.kind, epoch: store.epoch, wiederhergestellt: store.wiederhergestellt(), local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), google: DESK ? null : { moeglich: true, verbunden: gkVerbunden() }, kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), wach: (() => { const w = nachtwache(); return { nacht: w.an, grund: w.grund, std: Math.round(LZ.stunden(jetzt())), max: WACH_MAX_STD }; })(), renault: { configured: rnConfigured(), marke: MARKE(), grund: rnConfigured() ? undefined : RN_FEHLT(), status: store.get('odo/odo-status') || null } });
+    return json(res, 200, { version: VERSION, desktop: DESK, storage: backend.kind, epoch: store.epoch, wiederhergestellt: store.wiederhergestellt(), local: LOCAL_OPEN, ai: aiOn(), kalender: !!kalUrl(), google: DESK ? null : { moeglich: true, verbunden: gkVerbunden() }, kalSchluessel: secrets.kal && secrets.kal.at ? { at: secrets.kal.at } : null, sicherung: woche.status(), einstHinweis: EINST.hinweis() || undefined, wach: EINST.eigen ? undefined : (() => { const w = nachtwache(); return { nacht: w.an, grund: w.grund, std: Math.round(LZ.stunden(jetzt())), max: WACH_MAX_STD }; })(), renault: { configured: rnConfigured(), marke: MARKE(), grund: rnConfigured() ? undefined : RN_FEHLT(), status: store.get('odo/odo-status') || null } });
   }
   if (p === '/api/sync' && m === 'GET') {
     const since = u.searchParams.get('epoch') === store.epoch ? Number(u.searchParams.get('since')) || 0 : 0;
@@ -654,8 +658,13 @@ async function rnTest() {
 
 // ---------- Einstellungsseite der Webversion (ab v2.43, Wunsch des Nutzers: „Speicherort und Fahrzeug in der App eingeben“) ----------
 // Die Werte werden über die Render-API als Umgebungsvariablen des eigenen Dienstes gesetzt (lib/render-api.js), danach startet
-// der Dienst neu. Geheimnisse gehen nur hinein, nie heraus (nur „gesetzt“). Browser-Anmeldung: Rückruf /fahrzeug/rueckruf.
+// der Dienst neu. Auf dem eigenen Server (ab v2.55.2) liegen sie stattdessen in einer Datei des Dienstes (lib/einst-datei.js).
+// Geheimnisse gehen nur hinein, nie heraus (nur „gesetzt“). Browser-Anmeldung: Rückruf /fahrzeug/rueckruf.
 const renderApi = require('./lib/render-api');
+let geordnetStoppen = null; // setzt start(): alles speichern und beenden – der Dienst (systemd, Restart=always) startet neu
+const ABLAGE = EINST.an ? { bereit: EINST.bereit, lesen: EINST.lesen, setzen: EINST.setzen, dauer: 'unter 1 Minute',
+  neuStarten: async () => { setTimeout(() => (geordnetStoppen ? geordnetStoppen() : process.exit(0)), 500); } } // erst antworten, dann beenden
+  : Object.assign({ dauer: 'ca. 1–3 Minuten' }, renderApi);
 const { webdavTesten } = require('./lib/webdav-finden');
 const GESTARTET = new Date().toISOString();
 const TEST = { laeuft: false, falsch: new Map(), cache: new Map() }; // „Verbindung prüfen“ mit neuem Zugang
@@ -673,7 +682,7 @@ function loginsAufraeumen() {
 function einstSicht(req) {
   const c = rnConf();
   return {
-    api: renderApi.bereit(env), dienst: !!env.RENDER_SERVICE_ID, gestartet: GESTARTET, version: VERSION, rueckruf: herkunft(req) + '/fahrzeug/rueckruf',
+    api: ABLAGE.bereit(env), dienst: AUF_RENDER, hinweis: EINST.hinweis() || undefined, gestartet: GESTARTET, version: VERSION, rueckruf: herkunft(req) + '/fahrzeug/rueckruf',
     speicher: { art: backend.kind, url: WEBDAV_STD(), benutzer: env.WEBDAV_USER || '', unterordner: env.WEBDAV_DIR || 'BerTravelex' },
     fahrzeug: { marke: c.marke, email: c.email, vin: c.vin, land: c.country, clientId: c.clientId },
     gesetzt: { webdav: !!env.WEBDAV_PASSWORD, passwort: !!c.password, schluessel: !!c.key, secret: !!c.clientSecret, token: !!c.token },
@@ -839,7 +848,7 @@ async function einstApi(req, res, p, m) {
   }
   if (p === '/api/einst/speichern' && m === 'POST') {
     const e = await readJson(req, 16384);
-    if (!renderApi.bereit(env)) return fehler('Zum Speichern braucht der Server einmalig einen Render-API-Schlüssel (RENDER_API_KEY) – siehe Hinweis oben.');
+    if (!ABLAGE.bereit(env)) return fehler(AUF_RENDER ? 'Zum Speichern braucht der Server einmalig einen Render-API-Schlüssel (RENDER_API_KEY) – siehe Hinweis oben.' : 'Dieser Server kann die Einstellungen nicht selbst speichern – siehe Hinweis oben.');
     const werte = {};
     let ist;
     try {
@@ -869,7 +878,7 @@ async function einstApi(req, res, p, m) {
       // Fund der Prüfung v2.43: ohne Speicheränderung gilt der laufende Speicher – ein bei Render liegender, nie aktivierter
       // Wechsel (Neustart scheiterte) würde sonst beim nächsten Deploy unbemerkt aktiv
       if (!speicherNeu) for (const k of ['WEBDAV_URL', 'WEBDAV_USER', 'WEBDAV_PASSWORD', 'WEBDAV_DIR']) werte[k] = env[k] || '';
-      ist = await renderApi.lesen(env); // mit den Werten bei Render vergleichen (nicht mit dieser Instanz: Teilfehler, zweites Speichern)
+      ist = await ABLAGE.lesen(env); // mit den gespeicherten Werten (Render bzw. Datei) vergleichen (nicht mit dieser Instanz: Teilfehler, zweites Speichern)
     } catch (x) { return json(res, 200, Object.assign({ ok: false, text: x.message }, x && x.loginAb ? { loginAb: true } : {})); }
     const offen = Object.keys(werte).some((k) => (ist[k] || '') !== (env[k] || '')); // bei Render schon anders als hier → Neustart nötig
     for (const k of Object.keys(werte)) if ((ist[k] || '') === (werte[k] || '')) delete werte[k];
@@ -877,11 +886,11 @@ async function einstApi(req, res, p, m) {
     // Fund der Prüfung v2.44: ein bei Render liegender, hier noch nicht aktiver Wert (Neustart läuft noch oder scheiterte) wird
     // nur nach Rückfrage überschrieben – sonst drehte ein Formular mit den Werten dieser (alten) Instanz die Änderung still zurück
     if (Object.keys(werte).some((k) => (ist[k] || '') !== (env[k] || '')) && !e.ausstehendOk) return json(res, 200, { ok: false, ausstehend: true, text: 'Eine gespeicherte Änderung wartet noch auf den Neustart des Servers (oder der Neustart ist gescheitert). Bitte 1–3 Minuten warten und die Einstellungen neu öffnen – oder trotzdem mit den hier angezeigten Werten überschreiben?' });
-    try { await renderApi.setzen(env, werte); await renderApi.neuStarten(env); }
+    try { if (Object.keys(werte).length) await ABLAGE.setzen(env, werte); await ABLAGE.neuStarten(env); }
     catch (x) { return fehler(x.message + ' (Teilweise gespeichert? Dann bitte erneut speichern.)'); }
     if (e.login) { const L = LOGINS.get(String(e.login)); if (L) { L.ab = true; LOGINS.delete(String(e.login)); } }
-    console.log('Einstellungen geändert (' + Object.keys(werte).join(', ') + ') – Neustart über Render ausgelöst');
-    return json(res, 200, { ok: true, neustart: true, gestartet: GESTARTET, text: 'Gespeichert – der Server startet neu (ca. 1–3 Minuten).' }); // gestartet: Vergleichswert für die Neustart-Erkennung (Fund v2.44)
+    console.log('Einstellungen geändert (' + Object.keys(werte).join(', ') + ') – Neustart ausgelöst');
+    return json(res, 200, { ok: true, neustart: true, gestartet: GESTARTET, text: 'Gespeichert – der Server startet neu (' + ABLAGE.dauer + ').' }); // gestartet: Vergleichswert für die Neustart-Erkennung (Fund v2.44)
   }
   return json(res, 404, { error: 'Unbekannt', code: 'not_found' });
 }
@@ -990,8 +999,8 @@ async function kalAntwort(von, bis, maxJahre) {
   von = String(von || ''); bis = String(bis || '');
   if (!echtesDatum(von) || !echtesDatum(bis) || von > bis) return { status: 400, body: { ok: false, error: 'Zeitraum fehlt', code: 'bad_request', msg: 'Ungültiger Zeitraum.' } };
   if (maxJahre && !(Date.parse(bis) - Date.parse(von) <= maxJahre * 366 * 864e5)) return { status: 400, body: { ok: false, error: 'Zeitraum zu groß', code: 'bad_request', msg: `Zeitraum zu groß (höchstens ${maxJahre} Jahre).` } };
-  if (!kalRoh()) return { status: 200, body: { ok: false, code: 'nicht_eingerichtet', msg: DESK ? 'Die Kalender-Adresse (iCal) ist in den Programm-Einstellungen noch nicht eingetragen (Weitere Einstellungen).' : 'Die geheime iCal-Adresse des Kalenders „Familie“ ist bei Render noch nicht als KALENDER_ICS_URL eingetragen.' } };
-  if (!kalUrl()) return { status: 200, body: { ok: false, code: 'adresse', msg: (DESK ? 'Die Kalender-Adresse in den Programm-Einstellungen ist' : 'KALENDER_ICS_URL ist bei Render eingetragen, aber') + ' keine gültige Adresse – bitte nur die „geheime Adresse im iCal-Format“ (beginnt mit https://) ohne Anführungszeichen eintragen.' } };
+  if (!kalRoh()) return { status: 200, body: { ok: false, code: 'nicht_eingerichtet', msg: DESK ? 'Die Kalender-Adresse (iCal) ist in den Programm-Einstellungen noch nicht eingetragen (Weitere Einstellungen).' : 'Die geheime iCal-Adresse des Kalenders „Familie“ ist ' + WO + ' noch nicht als KALENDER_ICS_URL eingetragen.' } };
+  if (!kalUrl()) return { status: 200, body: { ok: false, code: 'adresse', msg: (DESK ? 'Die Kalender-Adresse in den Programm-Einstellungen ist' : 'KALENDER_ICS_URL ist ' + WO + ' eingetragen, aber') + ' keine gültige Adresse – bitte nur die „geheime Adresse im iCal-Format“ (beginnt mit https://) ohne Anführungszeichen eintragen.' } };
   try {
     const text = await kalHolen();
     const termine = ical.days(text, von, bis, 'Bereitschaft');
@@ -1058,7 +1067,7 @@ async function kalHolen() {
     let r;
     try { r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(25000), headers: { Accept: 'text/calendar, */*' } }); }
     catch (e) { throw Object.assign(new Error('Kalender nicht erreichbar (' + (e.name === 'TimeoutError' ? 'Zeitüberschreitung' : 'keine Verbindung') + ').'), { code: 'offline' }); }
-    if (r.status === 404 || r.status === 403 || r.status === 401) throw Object.assign(new Error(`Kalender-Adresse ungültig (HTTP ${r.status}) – bitte die geheime iCal-Adresse von „Familie“ neu ${BEI_RENDER} eintragen.`), { code: 'adresse' });
+    if (r.status === 404 || r.status === 403 || r.status === 401) throw Object.assign(new Error(`Kalender-Adresse ungültig (HTTP ${r.status}) – bitte die geheime iCal-Adresse von „Familie“ neu ${WO} eintragen.`), { code: 'adresse' });
     if (!r.ok) throw Object.assign(new Error(`Kalender antwortet nicht (HTTP ${r.status}).`), { code: 'fehler' });
     const MAX = 30 * 1024 * 1024, zuGross = () => Object.assign(new Error('Kalender zu groß.'), { code: 'fehler' });
     if (Number(r.headers.get('content-length')) > MAX) { r.body && r.body.cancel().catch(() => {}); throw zuGross(); }
@@ -1117,11 +1126,13 @@ async function start() {
   if (process.send) { const auf = () => (stopFn ? stopFn() : process.exit(0)); process.on('message', (m) => { if (m === 'beenden') auf(); }); process.on('disconnect', auf); }
   // Beim Umschalten auf eine neue Version schreibt die alte Instanz evtl. gerade – kurze Fehler abwarten statt aufzugeben
   for (let versuch = 1; ; versuch++) {
-    try { await store.init(['odo', 'bilder']); await loadSecrets(); await versionsSicherung(); break; }
+    try { await store.init(['odo', 'bilder']); await loadSecrets(); await versionsSicherung(); EINST.bestaetigen(); break; }
     catch (e) {
       const nochmal = versuch < 5 && e.code !== 'auth' && !/beschädigt/.test(e.message);
       console.error('Speicher nicht erreichbar' + (nochmal ? ' (Versuch ' + versuch + ' von 5)' : '') + ':', e.message);
       if (nochmal) { await new Promise((r) => setTimeout(r, 4000 * versuch)); continue; }
+      // eben in der App eingetragener Speicherort: zurück zum vorherigen (der Dienst startet neu)
+      const w = EINST.verwerfen(e.message, e.code) || EINST.ausweg(); if (w) console.error(w);
       if (PROD) process.exit(1); throw e;
     }
   }
@@ -1137,6 +1148,7 @@ async function start() {
   // Wöchentliche Sicherung: jede Minute prüfen, ob die von Sonntag 12:00 fällig ist (nach dem Aufwachen sofort nachholen)
   timers.push(setTimeout(() => woche.pruefen(), 4000));
   timers.push(setInterval(() => { if (!store.closing) woche.pruefen(); }, 60000));
+  timers.push(setInterval(() => EINST.bestaetigen(), 30000)); // nachholen, falls sich die Bestätigung beim Start nicht schreiben ließ
   // Laufzeit zählen (je Minute) und alle 10 Minuten sichern
   timers.push(setInterval(() => { LZ.minute(new Date()); if (!store.closing) LZ.speichern(); }, 60000));
   // Selbstaufruf alle 5 Minuten in den Wach-Zeiten und während der Nachtwache
@@ -1167,7 +1179,7 @@ async function start() {
   };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
   // Windows-Programm: geordnet beenden auf Nachricht (unter Windows gibt es kein SIGTERM – kill() würde sofort abbrechen)
-  stopFn = stop;
+  stopFn = stop; geordnetStoppen = stop;
   process.on('unhandledRejection', (e) => console.error('Unbehandelter Fehler:', e && e.message ? e.message : e));
   return server;
 }
