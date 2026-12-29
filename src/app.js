@@ -1263,17 +1263,19 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
       if (t.art === 'status') return `<span class="plst ${/^(ok|busy|wait|off)$/.test(t.lage) ? t.lage : 'off'}" role="status" title="${esc(tipp)}"><i></i><span class="pll">${esc(tx)}</span></span>`;
       if (t.art === 'wahl') { const o = (Array.isArray(t.opt) ? t.opt : []).find(x => String(x[0]) === String(t.wert)); return `<button type="button" class="plk plw" data-k="${esc(k)}" aria-haspopup="menu" aria-expanded="false" title="${esc(tx)}"><span class="pli">${svg(k === 'sort' ? 'sort' : 'ansicht')}</span><span class="pll">${esc(tx)}</span><b>${esc(o ? String(o[1]) : '–')}</b>${svg('auf')}</button>`; }
       const ico = k === 'seite' ? (t.an ? 'eine' : 'scroll') : PL_ICO[k] ? k : '', nur = PL_NUR.includes(k) && ico;
-      return `<button type="button" class="plk pl-${esc(k)}${nur ? ' rund' : ''}${t.an && k !== 'seite' ? ' an' : ''}" data-k="${esc(k)}" title="${esc(tipp)}"${nur || ico ? ` aria-label="${esc(nur ? tipp : tx)}"` : ''}${k === 'woche' || k === 'monat' ? ` aria-pressed="${!!t.an}"` : ''}${t.aus ? ' disabled' : ''}>${ico ? svg(ico) : ''}${nur ? '' : `<span class="pll">${esc(tx)}</span>`}</button>`;
+      return `<button type="button" class="plk pl-${esc(k)}${nur ? ' rund' : ''}${t.an && k !== 'seite' ? ' an' : ''}" data-k="${esc(k)}" title="${esc(tipp)}"${nur || ico ? ` aria-label="${esc(nur ? tipp : tx)}"` : ''}${k === 'woche' || k === 'monat' ? ` aria-pressed="${!!t.an}"` : ''}${t.aus ? ' aria-disabled="true"' : ''}>${ico ? svg(ico) : ''}${nur ? '' : `<span class="pll">${esc(tx)}</span>`}</button>`;
     };
     const kns = teile.filter(t => t && t.art !== 'titel'), li = kns.filter(t => PL_LINKS.includes(t.k)), re = kns.filter(t => !PL_LINKS.includes(t.k));
     const titel = `<h2 class="plt">${ti && ti.kw ? `<small title="Kalenderwoche ${esc(ti.kw)}">KW ${esc(ti.kw)}</small>` : ''}<span>${esc(ti ? ti.t : (PLAN.find(x => x[0] === state.ui.tab) || [])[1] || '')}</span></h2>`;
     const h = (ort === 'kal' ? li.map(kn).join('') + titel : titel + li.map(kn).join('')) + '<i class="plf"></i>' + re.map(kn).join('');
+    if ($('.menu.plmenu') && bar._ort === ort) { bar._spaet = true; return; } // offenes Menü behält seinen Knopf, gezeichnet wird beim Schließen
+    bar._ort = ort; bar._spaet = false;
     if (bar._h !== h) {
       const fk = bar.contains(document.activeElement) ? document.activeElement.dataset.k : '';
       bar._h = h; bar.innerHTML = h;
       if (fk) { const b = $(`[data-k="${CSS.escape(fk)}"]`, bar); if (b) b.focus({ preventScroll: true }); }
       $$('[data-k]', bar).forEach(b => b.onclick = () => {
-        const t = teile.find(x => String(x.k) === b.dataset.k); if (!t) return;
+        const t = teile.find(x => String(x.k) === b.dataset.k); if (!t || t.aus) return; // gesperrt nur gekennzeichnet, sonst ginge der Tastaturfokus verloren
         if (t.art === 'wahl') { plMenu(b, t, ort); return; }
         closeMenus(); if (PL_FENSTER.includes(t.k)) KAL.f.focus();
         kalSende({ was: 'knopf', k: t.k, ort });
@@ -1321,7 +1323,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         if (e.source !== f.contentWindow || e.origin !== o || !e.data || e.data.leober !== 'kalender') return;
         KAL.da = true; clearTimeout(KAL.timer); kalHinweis(false);
         if (e.data.was === 'leiste') { KAL.leiste[e.data.ort] = Array.isArray(e.data.teile) ? e.data.teile : []; KAL.alt = false; plAn(); }
-        if (e.data.was === 'bereit') { KAL.ort = ''; KAL.leiste = {}; KAL.lsAn = null; plAn(); clearTimeout(KAL.ltT); KAL.ltT = setTimeout(() => { if (KAL.lsAn && !Object.keys(KAL.leiste).length) { KAL.alt = true; plAn(); } }, 6000); kalThema(); if (istPlan()) kalGehe(state.ui.tab); } // auch für den Kalender: der Rahmen kann mit einem anderen Bereich gestartet sein
+        if (e.data.was === 'anmelden') { clearTimeout(KAL.ltT); KAL.leiste = {}; KAL.ort = KAL.ziel = ''; plAn(); } // Anmeldeseite: keine Knöpfe
+        if (e.data.was === 'bereit') { KAL.ort = ''; KAL.alt = false; KAL.leiste = {}; KAL.lsAn = null; plAn(); clearTimeout(KAL.ltT); KAL.ltT = setTimeout(() => { if (KAL.lsAn && !Object.keys(KAL.leiste).length) { KAL.alt = true; plAn(); } }, 6000); kalThema(); if (istPlan()) kalGehe(state.ui.tab); } // auch für den Kalender: der Rahmen kann mit einem anderen Bereich gestartet sein
         if (e.data.was === 'ort') kalOrt(e.data);
       });
       // ein Klick in den Kalender kommt hier nicht an → offene Menüs trotzdem schließen
@@ -1412,7 +1415,11 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   const railKey = el => el.dataset.g || el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnProt: 'ptag', btnGk: 'gk' })[el.id] || '';
   function railFolge() {
     const s = Array.isArray(state.ui.railOrd) ? state.ui.railOrd.filter((k, i, a) => RAIL_STD.includes(k) && a.indexOf(k) === i) : [];
-    if (s.length && !s.includes('|1')) s.unshift('|1'); // Reihenfolge von vor v2.59
+    if (s.length && !s.includes('|3') && !s.includes('|4')) { // Reihenfolge von vor v2.58: nur ein Block vor dem ersten Trennzeichen → Druck/Offene Zeiten in die Gruppe „Ausdruck“
+      const i = s.findIndex(k => RAIL_GR[k] && k !== '|1'), vorn = s.splice(0, i < 0 ? s.length : i).filter(k => k !== '|1'), dr = k => k === 'druck' || k === 'prot';
+      s.unshift('|1', ...vorn.filter(k => !dr(k)), '|3', '|4', ...vorn.filter(dr));
+    }
+    if (s.length && !RAIL_GR[s[0]]) s.unshift(...(s.includes('|1') ? s.splice(s.indexOf('|1'), 1) : ['|1'])); // Reihenfolge von vor v2.59
     const out = s.slice();
     RAIL_STD.forEach((k, i) => { if (out.includes(k)) return; const vor = RAIL_STD.slice(0, i).reverse().find(v => out.includes(v)); out.splice(vor ? out.indexOf(vor) + 1 : 0, 0, k); });
     return out;
@@ -1423,10 +1430,11 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   function railGruppen() {
     const rail = $('#main .tabsplit>.tabs.tabs-r'); if (!rail) return;
     const kn = new Map([...rail.children].map(el => [railKey(el), el]));
+    const std = new Map(railBloecke(RAIL_STD));
     railBloecke(railFolge()).forEach(([k, ks]) => {
       const g = document.createElement('div'), [kurz, name] = RAIL_GR[k], da = ks.filter(x => kn.has(x));
       g.className = 'rgr rg-' + kurz; g.dataset.g = k; g.setAttribute('role', 'group'); g.setAttribute('aria-label', name);
-      if (!da.length && ks.length) g.classList.add('fehlt'); // Knöpfe hier gerade nicht vorhanden (km-Stand/Notiz nur in Kfz, BerPlan nur in der eigenen App)
+      if (!da.length && !std.get(k).some(x => kn.has(x))) g.classList.add('fehlt'); // Knöpfe hier gerade nicht vorhanden (km-Stand/Notiz nur in Kfz, BerPlan nur in der eigenen App)
       g.innerHTML = `<span class="rgt" title="${name} – ziehen, um die Gruppe zu verschieben">${name}</span>`;
       da.forEach(x => g.appendChild(kn.get(x))); rail.appendChild(g);
     });
@@ -1448,6 +1456,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
           f.filter(k => !neu.includes(k)).forEach(k => { const vor = f.slice(0, f.indexOf(k)).reverse().find(v => neu.includes(v) && v !== wk); neu.splice(vor ? neu.indexOf(vor) + 1 : 0, 0, k); });
         }
         state.ui.railOrd = neu; save();
+        if (!RZ.rail.isConnected && state.ui.view !== 'info' && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName)) setTimeout(renderMonth, 0); // während des Ziehens neu gezeichnet (Abgleich)
       }
       railZahl(RZ.rail); setTimeout(railMessen, 0);
       RZ.sperre = Date.now() + 300; RZ.gezogen = RZ.el; // nur der Klick direkt nach dem Loslassen auf dem gezogenen Knopf löst nichts aus
@@ -1533,7 +1542,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   function railMessen() {
     const rail = $('#main .tabsplit>.tabs.tabs-r'), main = $('#main'), mh = $('#main>.mhead');
     if (!rail) return;
-    const setz = h => { rail.style.minHeight = rail.style.maxHeight = Math.max(120, h) + 'px'; railStufe(rail); };
+    const setz = h => { rail.style.minHeight = rail.style.maxHeight = Math.max(120, h) + 'px'; railStufe(rail); xNeu(); };
     if (istPlan()) { const kp = $('#kalPlatz'); if (kp) setz(kp.offsetHeight); return; }
     if (isMobile() || !main || !mh || getComputedStyle(mh).position !== 'sticky') { rail.style.removeProperty('max-height'); rail.style.removeProperty('min-height'); rail.classList.remove(...RAIL_ST); return; }
     const mr = main.getBoundingClientRect(), cs = getComputedStyle(main);
@@ -2006,7 +2015,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     setTimeout(() => document.addEventListener('pointerdown', outside), 0);
     function outside(e) { if (!menu.contains(e.target)) { closeMenus(); document.removeEventListener('pointerdown', outside); } }
   }
-  function closeMenus() { $$('.menu').forEach(x => { if (x.classList.contains('plmenu') && x._anchor) x._anchor.setAttribute('aria-expanded', 'false'); x.remove(); }); ddClose(); }
+  function closeMenus() { $$('.menu').forEach(x => { if (x.classList.contains('plmenu') && x._anchor) x._anchor.setAttribute('aria-expanded', 'false'); x.remove(); }); ddClose(); const pb = $('#planBar'); if (pb && pb._spaet) { pb._spaet = false; setTimeout(plAn, 0); } }
   // ---- Moderne Auswahl für Jahr und Monat: Knopf + Kachel-Auswahl; das echte <select> bleibt (unsichtbar) die Quelle ----
   let ddOpen = null;
   function ddEnhance(sel, opt) {
