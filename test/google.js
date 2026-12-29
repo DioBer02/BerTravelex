@@ -347,7 +347,7 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     await bis(() => p.evaluate(() => /Zuletzt abgeglichen/.test((document.querySelector('#gkInfo') || {}).textContent || '')), 15000);
     // Automatik aus: kein Abgleich ohne „sofort“
     await p.evaluate(() => { RKApp.state.einst.gkAuto = 'aus'; });
-    ok('Automatik aus → läuft nicht', (await p.evaluate(() => RKApp.gkLauf(false, '2026-12-21'))) === 'aus');
+    ok('Automatik aus → läuft nicht', await bis(async () => (await p.evaluate(() => RKApp.gkLauf(false, '2026-12-21'))) === 'aus', 15000)); // „laeuft“, solange der Abgleich nach der neuen URL noch läuft
     await p.evaluate(() => { delete RKApp.state.einst.gkAuto; });
     // ganz ohne Knopf: Eingabe → 8 s später steht es in Google; kurze Störung → von selbst noch einmal
     G.modus = 'stoerung';
