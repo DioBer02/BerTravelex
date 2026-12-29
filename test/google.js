@@ -335,6 +335,9 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     ok('… und ohne Zutun nachgeholt', await bis(() => G.events.some((e) => e.titel === 'Bereitschaft' && e.start === '2027-01-09'), 100000) && nEin === 2, nEin);
     await p.evaluate(() => { delete RKApp.state.years['2027'].months.Januar.C43; RKApp.rebuild(); RKApp.speichern(); });
     ok('gelöscht → von selbst binnen 20 s aus dem Kalender', await bis(() => !G.events.some((e) => e.titel === 'Bereitschaft'), 20000));
+    // den selbst gestarteten Abgleich der App zu Ende laufen lassen und weitere abschalten (sonst „läuft schon“ in Abschnitt 4)
+    await p.evaluate(() => { RKApp.state.einst.gkAuto = 'aus'; });
+    await bis(async () => !(await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28', '2026-12-29'] })).laeuft, 20000);
     ok('keine Fehler in der Seite', errs.length === 0, errs);
 
     console.log('4. Fehler, Erneut prüfen, Trennen');
@@ -361,6 +364,7 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     s = await get('/api/google');
     ok('danach nicht verbunden; Termine bleiben', !s.verbunden && !s.abgelaufen && eigene().length >= 2, s);
     // nicht verbunden (z. B. nach Umzug des Servers): einmal melden statt still nichts zu tun
+    await p.evaluate(() => { delete RKApp.state.einst.gkAuto; });
     const vs = await p.evaluate(async () => { document.querySelector('#modal').classList.add('hidden'); delete RKApp.state.ui.gkGestoert; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); await RKApp.gkStatus(true); await window.BT_SHIM.syncNow(); await RKApp.gkLauf(false, '2026-12-21'); delete document.visibilityState; return RKApp.state.ui.gkGestoert || null; });
     ok('im Hintergrund wird nicht gemeldet (kommt beim Zurückkehren)', vs === null, vs);
     const nv = await p.evaluate(async () => { document.querySelector('#modal').classList.add('hidden'); delete RKApp.state.ui.gkGestoert; await RKApp.gkStatus(true); await window.BT_SHIM.syncNow(); const a = await RKApp.gkLauf(false, '2026-12-21'), t = document.querySelector('#toast').textContent; document.querySelector('#toast').textContent = ''; await RKApp.gkLauf(false, '2026-12-21'); return [a, t, document.querySelector('#toast').textContent]; });
