@@ -420,7 +420,7 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     await lf(); await lf(); G.events = G.events.filter((e) => e.id !== 'lang2');
     z = await lf(); R = await rk();
     ok('15 Tage in Google weg → Abrechnung erst nach Rückfrage', R.u.filter((d) => d >= '2027-03-01' && d <= '2027-03-19').length === 15 && /15 Tage/.test(await p.textContent('#dlg')), [z, R]);
-    await p.setViewportSize({ width: 390, height: 844 }); if (process.env.BILD) await p.screenshot({ path: process.env.BILD + '/frage-handy.png' }); await p.setViewportSize({ width: 1400, height: 900 }); if (process.env.BILD) { await p.screenshot({ path: process.env.BILD + '/frage-pc.png' }); await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await p.screenshot({ path: process.env.BILD + '/frage-dunkel.png' }); await p.evaluate(() => { delete document.documentElement.dataset.theme; }); }
+    await p.setViewportSize({ width: 390, height: 844 }); if (process.env.BILD) await p.screenshot({ path: process.env.BILD + '/frage-handy.png' }); await p.setViewportSize({ width: 1400, height: 900 }); if (process.env.BILD) { await p.screenshot({ path: process.env.BILD + '/frage-pc.png' }); await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await warte(600); await p.screenshot({ path: process.env.BILD + '/frage-dunkel.png' }); await p.evaluate(() => { delete document.documentElement.dataset.theme; }); }
     await p.click('#dlg [data-y]'); await lf(); R = await rk();
     ok('… nach „Hier auch löschen“ leer', !R.u.some((d) => d >= '2027-03-01'), R);
     ok('andere Termine unberührt', gT('geb') === '2026-12-28…2026-12-29' && gT('mama') === '2027-02-08…2027-02-13');
@@ -464,7 +464,7 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     if (tipp) ok('während einer Eingabe wird nichts eingetragen', !(await rk()).b.includes('2027-02-06'));
     await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); RKApp.speichern(); });
     ok('danach ohne Zutun übernommen', await bis(async () => (await rk()).b.includes('2027-02-06'), 25000), await rk());
-    await p.evaluate(() => RKApp.openGkal()); await p.waitForSelector('#gkJetzt'); if (process.env.BILD) { await p.screenshot({ path: process.env.BILD + '/fenster.png' }); await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await p.screenshot({ path: process.env.BILD + '/fenster-dunkel.png' }); await p.evaluate(() => { delete document.documentElement.dataset.theme; }); }
+    await p.evaluate(() => RKApp.openGkal()); await p.waitForSelector('#gkJetzt'); if (process.env.BILD) { await p.screenshot({ path: process.env.BILD + '/fenster.png' }); await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await warte(600); await p.screenshot({ path: process.env.BILD + '/fenster-dunkel.png' }); await p.evaluate(() => { delete document.documentElement.dataset.theme; }); }
     await p.click('#gkJetzt'); const m3 = await bis(async () => { const t = await p.textContent('#gkMsg').catch(() => ''); return /beide Richtungen/.test(t) ? t : ''; }, 20000);
     ok('Fenster meldet beide Richtungen', /Abgeglichen in beide Richtungen/.test(m3), m3);
     // Anfrage prüfen
