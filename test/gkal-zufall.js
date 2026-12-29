@@ -1,17 +1,17 @@
 'use strict';
 // Zufallsabläufe für den Abgleich Urlaub/Bereitschaft → Google-Kalender (lib/gkal.js, ab v2.56): node test/gkal-zufall.js [Startwert]
-// Echter Skript-Code (Fassung 2 und nachgebaute Fassung 1), nachgebauter Kalender, zufällige Eingaben, Monatswechsel und Google-Fehler.
+// Echter Skript-Code (nachgebaute Fassungen 1 und 2), nachgebauter Kalender, zufällige Eingaben, Monatswechsel und Google-Fehler.
 // Regeln: nichts doppelt, nichts fehlt, älterer Urlaub geht nicht verloren, fremde Termine unverändert, zweiter Lauf ändert nichts.
 process.env.GKAL_TEST='1'; process.env.NODE_ENV='test'; process.env.TZ='UTC';
 const vm = require('vm');
 const gk = require('../lib/gkal.js');
-const c2 = gk.skriptCode('k'.repeat(32), 'Familie');
+const c2 = gk.skriptCode('k'.repeat(32), 'Familie').replace('var FASSUNG = 3;', 'var FASSUNG = 2;').replace(', hand: hand', '');
 const c1 = c2.replace('var FASSUNG = 2;', 'var FASSUNG = 1;').replace(', fremd: fremd', '').replace(/if \(!t\.isAllDayEvent\(\)\) \{[\s\S]*?continue;\n\s*\}/, 'if (!t.isAllDayEvent()) continue;');
 if (/fremd: fremd|bisT/.test(c1)) throw new Error('Fassung 1 nicht nachgebaut');
 const iso=d=>d.toISOString().slice(0,10), plus=(d,n)=>iso(new Date(Date.parse(d+'T00:00:00Z')+n*864e5));
 let s=+process.argv[2]||1; const rnd=()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x7fffffff};
-let E=[],n=0,pf=0; const K={getName:()=>'Familie',isOwnedByMe:()=>true};
-const T=e=>({getId:()=>e.id,getTag:()=>e.app?'urlaub':null,setTag:()=>{e.app=1},isAllDayEvent:()=>!e.zeit,getAllDayStartDate:()=>new Date(e.start),getAllDayEndDate:()=>new Date(e.ende),getStartTime:()=>new Date(e.start+'T07:15:00Z'),getEndTime:()=>new Date(plus(e.ende,-1)+'T12:15:00Z'),getTitle:()=>e.titel,setTitle:t=>{e.titel=t},removeAllReminders(){},deleteEvent:()=>{if(rnd()<pf)throw Error('x');E=E.filter(x=>x!==e)}});
+let E=[],n=0,pf=0; const K={getName:()=>'Familie',getId:()=>'k',isOwnedByMe:()=>true};
+const T=e=>({getId:()=>e.id,getTag:()=>e.app?'urlaub':null,setTag:()=>{e.app=1},isAllDayEvent:()=>!e.zeit,isRecurringEvent:()=>false,getAllDayStartDate:()=>new Date(e.start),getAllDayEndDate:()=>new Date(e.ende),getStartTime:()=>new Date(e.start+'T07:15:00Z'),getEndTime:()=>new Date(plus(e.ende,-1)+'T12:15:00Z'),getTitle:()=>e.titel,setTitle:t=>{e.titel=t},removeAllReminders(){},deleteEvent:()=>{if(rnd()<pf)throw Error('x');E=E.filter(x=>x!==e)}});
 K.getEvents=(a,b)=>E.filter(e=>e.start<iso(b)&&e.ende>iso(a)).map(T);K.getEventById=id=>{const e=E.find(x=>x.id===id);return e?T(e):null};
 K.createAllDayEvent=(t,a,b)=>{if(rnd()<pf)throw Error('x');const e={id:'e'+(++n),titel:t,start:iso(a),ende:iso(b)};E.push(e);return T(e)};
 const ctx=code=>{const c=vm.createContext({CalendarApp:{getCalendarsByName:()=>[K],getAllCalendars:()=>[K]},Utilities:{sleep(){},parseDate:x=>new Date(x+'T00:00:00Z'),formatDate:iso},Session:{getScriptTimeZone:()=>'x'},LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},ContentService:{MimeType:{},createTextOutput:t=>({t,setMimeType(){return this}})}});vm.runInContext(code,c);return c};
