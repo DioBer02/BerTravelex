@@ -4028,11 +4028,14 @@ ${bsGruppe()}
   }
   // 8 s nach der letzten Eingabe (bis v2.55 20 s). Ging es gerade nicht (Abgleich läuft schon, Verbindung noch nicht frisch, Google kurz
   // gestört), nach 20 s, 1 und 3 min erneut – vorher blieb die Eingabe bis zum 10-min-Takt liegen, bei geschlossener App bis zum nächsten Öffnen
-  const GK_NOCHMAL = [20e3, 60e3, 180e3]; let gkVersuch = 0;
-  function gkBald() { gkNeu = true; gkVersuch = 0; clearTimeout(gkTimer); gkTimer = setTimeout(() => gkLauf(), 8000); }
+  const GK_NOCHMAL = [20e3, 60e3, 180e3]; let gkVersuch = 0, gkWarte = 0;
+  function gkBald() { gkNeu = true; gkVersuch = gkWarte = 0; clearTimeout(gkTimer); gkTimer = setTimeout(() => gkLauf(), 8000); }
   async function gkLauf(sofort, testAb) {
     const r = await gkLauf1(sofort, testAb);
-    if (r === 'laeuft' || r === 'warten' || ((r === 'fehler' || (r && r.bsFehler)) && !state.ui.gkFest)) {
+    // „läuft schon“/„noch kein frischer Abgleich“ sind keine Fehler: nach 20 s erneut, ohne die längeren Pausen zu verbrauchen (sonst kam die Wiederholung nach einer Störung erst nach 3 min)
+    if (r === 'laeuft' || r === 'warten') { if (navigator.onLine !== false && gkWarte++ < 6) { clearTimeout(gkTimer); gkTimer = setTimeout(() => gkLauf(), 20e3); } return r; }
+    gkWarte = 0;
+    if ((r === 'fehler' || (r && r.bsFehler)) && !state.ui.gkFest) {
       if (navigator.onLine !== false && gkVersuch < GK_NOCHMAL.length) { clearTimeout(gkTimer); gkTimer = setTimeout(() => gkLauf(), GK_NOCHMAL[gkVersuch++]); }
     } else gkVersuch = 0;
     return r;

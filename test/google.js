@@ -346,8 +346,9 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     await p.evaluate(() => { delete RKApp.state.einst.gkAuto; });
     // ganz ohne Knopf: Eingabe → 8 s später steht es in Google; kurze Störung → von selbst noch einmal
     G.modus = 'stoerung';
-    await p.evaluate(() => { document.querySelector('#modal').classList.add('hidden'); RKApp.state.years['2027'].months.Januar.C43 = { v: 'Bereitschaft' }; RKApp.rebuild(); RKApp.speichern(); });
-    ok('Eingabe während einer Störung → Fehler gemerkt', await bis(() => p.evaluate(() => /HTTP 503/.test(RKApp.state.ui.gkFehler || '')), 25000));
+    await p.evaluate(() => { document.querySelector('#modal').classList.add('hidden'); RKApp.state.years['2027'].months.Januar.C43 = { v: 'Bereitschaft' }; RKApp.rebuild(); RKApp.speichern();
+      const S = window.BT_SHIM.state; let echt = S.zuletztOk; const bis = Date.now() + 9500; Object.defineProperty(S, 'zuletztOk', { configurable: true, get: () => (Date.now() < bis ? 1 : echt), set: (v) => { echt = v; } }); }); // erster Versuch: noch kein frischer Abgleich („warten“) – darf die Wiederholungen nach einem Fehler nicht hinauszögern
+    ok('Eingabe während einer Störung → Fehler gemerkt', await bis(() => p.evaluate(() => /HTTP 503/.test(RKApp.state.ui.gkFehler || '')), 40000));
     G.modus = 'ok';
     // jetzt klappt der Urlaub, aber nur die Bereitschaft scheitert noch einmal: auch das wird wiederholt
     let nEin = 0; const echtC = KALS[1].createAllDayEvent; KALS[1].createAllDayEvent = (t, ...a) => { if (t === 'Bereitschaft' && !nEin++) throw new Error('kurz gestört'); return echtC(t, ...a); };
