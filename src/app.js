@@ -1064,7 +1064,7 @@
     if (cloud && !cloud.ready) { renderLoading(); return; }
     if (cloud && cloud.loadError) { renderLoadError(); return; }
     if (!Y()) { renderWelcome(); return; }
-    if (state.ui.view === 'info') renderInfo(); else renderMonth();
+    if (state.ui.view === 'info') { renderInfo(); kalLage(); } else renderMonth();
   }
   function renderLoadError() {
     $('#main').innerHTML = `<div class="loading"><div><div style="font-size:34px">⚠</div><b>Ihre Daten konnten nicht geladen werden.</b><p class="muted">Die gespeicherten Abrechnungen sind nicht verloren – der Speicher ist nur gerade nicht erreichbar.</p><button class="btn primary" id="reConn">Erneut versuchen</button></div></div>`;
@@ -1094,6 +1094,7 @@
     document.documentElement.classList.remove('tblmax');
     const m = state.ui.month;
     if (state.ui.tab === 'prot' && protArt() !== 'b') state.ui.tab = 'reise'; // Reiter Protokoll nur in Variante B
+    if (state.ui.tab === 'kal') { const mk = state.current + '|' + m; if (!kalUrl() || (KAL.monat && KAL.monat !== mk)) { state.ui.tab = 'reise'; KAL.monat = ''; } else KAL.monat = mk; } else KAL.monat = ''; // anderer Monat gewählt → Abrechnung dieses Monats
     const tab = state.ui.tab || 'reise';
     const main = $('#main');
     const nRec = monthReceipts(state.current, m).length;
@@ -1118,7 +1119,8 @@
   <button data-tab="reise" class="${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${railIco('reise')}<span class="ts">Reise</span></button>
   <button data-tab="kfz" class="${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${railIco('kfz')}<span class="ts">Kfz</span></button>
   <button data-tab="belege" class="${tab === 'belege' ? 'act' : ''}" title="Belege">${railIco('belege')}<span class="ts">Belege</span>${nRec ? `<span class="cnt">${nRec}</span>` : ''}</button>
-${protArt() === 'b' ? `  <button data-tab="prot" class="${tab === 'prot' ? 'act' : ''}" title="Offene Zeiten">${railIco('prot')}<span class="ts">Zeiten</span>${nProt ? `<span class="cnt">${nProt}</span>` : ''}</button>
+${kalUrl() ? `  <button data-tab="kal" class="${tab === 'kal' ? 'act' : ''}" title="Kalender">${railIco('kal')}<span class="ts">Kalender</span></button>
+` : ''}${protArt() === 'b' ? `  <button data-tab="prot" class="${tab === 'prot' ? 'act' : ''}" title="Offene Zeiten">${railIco('prot')}<span class="ts">Zeiten</span>${nProt ? `<span class="cnt">${nProt}</span>` : ''}</button>
 ` : ''}</div><span class="mlsep" aria-hidden="true"></span><div class="mlg mlg2">
   <button type="button" id="mHeute" class="mlh" title="Zum heutigen Tag springen">${railIco('heute')}<span class="ts">Heute</span></button>
   <button type="button" id="mDruck" class="mld${tab === 'druck' ? ' act' : ''}" title="Druckansicht, Drucken, PDF, E-Mail" aria-haspopup="menu" aria-expanded="false">${railIco('drucken')}<span class="ts">Druck<svg class="mlpf" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></button>
@@ -1127,7 +1129,8 @@ ${protArt() === 'b' ? `  <button data-tab="prot" class="${tab === 'prot' ? 'act'
   <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${ti('reise', '🗓')}<span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${ti('kfz', '🚗')}<span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
   <button data-tab="belege" class="t-belege ${tab === 'belege' ? 'act' : ''}" title="Belege">${ti('belege', '🧾')}<span class="tl">Belege</span><span class="ts">Belege</span>${nRec ? ` <span class="cnt">${nRec}</span>` : ''}</button>
-  <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht">${ti('druck', '🖨')}<span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
+${kalUrl() ? `  <button data-tab="kal" class="t-kal ${tab === 'kal' ? 'act' : ''}" title="Kalender">${ti('kal', '📅')}<span class="tl">Kalender</span><span class="ts">Kalender</span></button>
+` : ''}  <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht">${ti('druck', '🖨')}<span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
 ${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' ? 'act' : ''}" title="Offene Zeiten">${ti('prot', '⏱')}<span class="tl">Offene Zeiten</span><span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>
 ` : ''}${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
     // Handy: Zeitraum, Heute/Drucken und Reiter bleiben beim Scrollen oben stehen (ab v2.19)
@@ -1174,13 +1177,60 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     { const y0 = state.current; setTimeout(() => { if (state.current !== y0 || state.ui.month !== m || !Y()) return; // Belegbilder für den Druck vorladen (auch im Tab „Belege“)
       if (isMobile() && (cloud || !ARTIFACT)) { const bleibt = new Set(monthReceipts(y0, m).flatMap(r => bildIds(r, r.id))); for (const id of [...imgCache.keys()]) if (!bleibt.has(id)) imgCache.delete(id); } // Handy: nur Bilder des offenen Monats im Speicher
       receiptItems([m]).catch(() => {}); }, 1200); }
-    if (tab === 'belege') { xOffen = null; renderReceipts(); refreshMonth(); return; }
+    if (tab === 'belege') { kalLage(); xOffen = null; renderReceipts(); refreshMonth(); return; }
+    if (tab === 'kal') { xOffen = null; $('#tabbody').innerHTML = '<div id="kalPlatz"></div>'; refreshMonth(); kalZeigen(); return; }
+    kalLage();
     if (tab === 'prot') { xOffen = null; renderProtTab(); refreshMonth(); protUhrNeu(); return; }
     if (tab === 'druck') renderPreview(); else if (isMobile()) renderCards(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab); else renderTable(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab);
     refreshMonth();
     fitTable();
     if (tab !== 'druck') scrollToday(false);
     if (xOffen) { if (leisteFenster() && $('#xpan-' + xOffen)) xAuf(xOffen, xFokus); else xOffen = null; }
+  }
+  // ---------------- Kalender aus leoBerPlan (ab v2.58) ----------------
+  // Wunsch des Nutzers: Kalender, der dem aus BerPlan „in Aussehen und Funktion zu 100 Prozent entspricht“, gewählt: „Original einbinden“.
+  // Eingebettet wird die echte App (Rahmen mit dem Namen „leober-kalender“, daran erkennt BerPlan ab v23.5 die Nur-Kalender-Ansicht). Die Adresse
+  // ergibt sich aus der eigenen (travelex.… → plan.…, gleiche Grundadresse, deshalb gilt dort dieselbe Anmeldung); sonst gibt es den Reiter nicht.
+  // Der Rahmen liegt fest über dem Platzhalter #kalPlatz und nicht in #main: dort würde ihn jedes Neuzeichnen neu laden.
+  const KAL = { host: null, f: null, monat: '', da: false, timer: null, weg: 0, ro: null };
+  function kalUrl() {
+    if (!window.BT_SHIM || window.btDesktop) return '';
+    const m = location.protocol === 'https:' && /^travelex\.([a-z0-9-]+\..+)$/i.exec(location.hostname);
+    if (m) return 'https://plan.' + m[1] + '/';
+    if (location.hostname === 'localhost') { try { const t = localStorage.getItem('btKalTest') || ''; return /^http:\/\/localhost:\d+\/$/.test(t) ? t : ''; } catch (e) { /* kein Speicher */ } } // nur für die Tests
+    return '';
+  }
+  function kalHinweis(an) { if (KAL.host) KAL.host.classList.toggle('stumm', !!an); if (an) kalLage(); }
+  function kalLaden(neu) { clearTimeout(KAL.timer); KAL.da = false; kalHinweis(false); KAL.f.src = kalUrl() + (neu ? '?neu=' + Date.now() : '') + '#kalender'; /* gleiche Adresse mit # würde nicht neu laden */ KAL.timer = setTimeout(() => { if (!KAL.da) kalHinweis(true); }, 12000); }
+  function kalZeigen() {
+    if (!KAL.host) {
+      const url = kalUrl(), o = new URL(url).origin, h = document.createElement('div'); h.id = 'kalHost'; h.hidden = true;
+      h.innerHTML = `<div class="kalhin" role="status">Der Kalender meldet sich nicht. <button type="button" data-kal="neu">Erneut laden</button> <a href="${esc(url)}#kalender" target="_blank" rel="noopener">In leoBerPlan öffnen</a></div>`;
+      const f = document.createElement('iframe'); f.name = 'leober-kalender'; f.title = 'Kalender (leoBerPlan)'; f.setAttribute('allow', `geolocation ${o}; clipboard-read ${o}; clipboard-write ${o}; fullscreen ${o}`);
+      h.appendChild(f); document.body.appendChild(h); KAL.host = h; KAL.f = f;
+      $('[data-kal=neu]', h).onclick = () => kalLaden(true);
+      window.addEventListener('message', e => {
+        if (e.source !== f.contentWindow || e.origin !== o || !e.data || e.data.leober !== 'kalender') return;
+        KAL.da = true; clearTimeout(KAL.timer); kalHinweis(false);
+      });
+      // ein Klick in den Kalender kommt hier nicht an → offene Menüs trotzdem schließen
+      window.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== f) return; closeMenus(); const d = $('#mDruckMenu'); if (d && d._zu) d._zu(); }, 0));
+      window.addEventListener('resize', kalLage); window.addEventListener('scroll', kalLage, true);
+      if (window.ResizeObserver) KAL.ro = new ResizeObserver(kalLage);
+      kalLaden();
+    }
+    const p = $('#kalPlatz'); if (KAL.ro && p) { KAL.ro.disconnect(); KAL.ro.observe(p); const l = $('.tabs', $('#main')); if (l) KAL.ro.observe(l); }
+    const war = KAL.host.hidden; if (war) { window.scrollTo(0, 0); const mn = $('#main'); if (mn) mn.scrollTop = 0; }
+    kalLage();
+    if (war && KAL.da && Date.now() - KAL.weg > 3000) { try { KAL.f.contentWindow.postMessage({ leober: 'kalender', was: 'zeigen' }, new URL(kalUrl()).origin); } catch (e) { /* lädt noch */ } } // Termine auffrischen
+  }
+  function kalLage() {
+    const h = KAL.host; if (!h) return;
+    const p = $('#kalPlatz'); if (!p) { if (!h.hidden) { h.hidden = true; KAL.weg = Date.now(); } return; }
+    const l = isMobile() && $('.tabs', $('#main')), unten = l && getComputedStyle(l).position === 'fixed' ? innerHeight - l.getBoundingClientRect().top : 0;
+    const r = p.getBoundingClientRect(), hoch = Math.max(240, Math.floor(innerHeight - r.top - unten - (isMobile() ? 6 : 14)));
+    if (Math.abs(p.offsetHeight - hoch) > 1) p.style.height = hoch + 'px';
+    Object.assign(h.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: hoch + 'px' }); h.hidden = false;
   }
   // Druck-Menü der Handy-Leiste (v2.54.8): Druckansicht, Drucken, PDF speichern, E-Mail, weitere Optionen (Monate/Seiten wählen)
   function mDruckMenu(btn) {
@@ -1223,6 +1273,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     reise: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 13.5h3M13.5 13.5h3M7.5 17h3"/>',
     kfz: '<path d="M5 16.5V12l1.8-4.6A2 2 0 0 1 8.7 6h6.6a2 2 0 0 1 1.9 1.4L19 12v4.5"/><path d="M3.5 12h17v4.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/><circle cx="7.5" cy="14.8" r=".9"/><circle cx="16.5" cy="14.8" r=".9"/><path d="M6 17.5v2M18 17.5v2"/>',
     belege: '<path d="M6 2.5h12v19l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z"/><path d="M9 7.5h6M9 11h6M9 14.5h4"/>',
+    kal: '<rect x="3" y="4.5" width="18" height="16.5" rx="2.6"/><path d="M3 9.6h18M8 2.6v3.8M16 2.6v3.8"/><path d="M7.6 13.3h.01M12 13.3h.01M16.4 13.3h.01M7.6 17.3h.01M12 17.3h.01" stroke-width="2.6"/>',
     druck: '<rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M8 7h8M8 10.5h8M8 14h5"/><circle cx="16" cy="17.5" r="1.2"/>',
     scan: '<path d="M3 8V5.5A2.5 2.5 0 0 1 5.5 3H8M16 3h2.5A2.5 2.5 0 0 1 21 5.5V8M21 16v2.5a2.5 2.5 0 0 1-2.5 2.5H16M8 21H5.5A2.5 2.5 0 0 1 3 18.5V16"/><path d="M7 12h10"/>',
     drucken: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
@@ -1236,7 +1287,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // Reihenfolge der Leiste frei verschiebbar (ab v2.52, Wunsch des Nutzers: „die Icons sollen verschiebbar sein“): je Gerät state.ui.railOrd,
   // '|' = Trennlinie; Maus ab 6 px ziehen, Finger 450 ms lang drücken, Esc bricht ab; fehlende/neue Knöpfe an ihrem Standardplatz
   // 'ptag' = Kachel „Protokoll“ unter E-Mail (ab v2.53.2, Varianten A/C; Wunsch des Nutzers: „hier noch ein Symbol fürs Tagesprotokoll“)
-  const RAIL_STD = ['reise', 'kfz', 'belege', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', 'gk', '|2', 'km', 'not'];
+  const RAIL_STD = ['reise', 'kfz', 'belege', 'kal', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', 'gk', '|2', 'km', 'not'];
   const railKey = el => el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnProt: 'ptag', btnGk: 'gk' })[el.id] || (el.classList.contains('tsep2') ? '|2' : el.classList.contains('tsep') ? '|' : '');
   function railFolge() {
     const s = Array.isArray(state.ui.railOrd) ? state.ui.railOrd.filter((k, i, a) => RAIL_STD.includes(k) && a.indexOf(k) === i) : [];
@@ -1899,7 +1950,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     { const nb = $('[data-xpan="not"]'); if (nb) { const t = val(m, 'Y69'); nb.dataset.st = t !== null && t !== undefined && String(t).trim() !== '' ? 'hat' : ''; } }
     const body = $('#tabbody'); if (!body) return;
     if (state.ui.tab === 'druck') { renderPreview(); return; }
-    if (state.ui.tab === 'belege') return;
+    if (state.ui.tab === 'belege' || state.ui.tab === 'kal') return;
     if (state.ui.tab === 'prot') { protListeNeu(); return; }
     const fills = layout.cfFills(wb, m);
     const todayS = isoSerial(isoLocal(new Date())); let firstRow = true;

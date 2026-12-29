@@ -1516,6 +1516,16 @@ textarea.in2.mz{width:100%}
 .k-scan{background:linear-gradient(135deg,#14b8a6,#0f766e)}.k-drucken{background:linear-gradient(135deg,#4f46e5,#7c3aed)}.k-mail{background:linear-gradient(135deg,#ec4899,#be185d)}.k-km{background:linear-gradient(135deg,#22c55e,#15803d)}.k-notiz{background:linear-gradient(135deg,#eab308,#a16207)}
 .k-gk{background:linear-gradient(135deg,#3b82f6,#1d4ed8)}
 #btnGk.dreht .ti.kach svg{animation:gkDreht 1s linear infinite}@keyframes gkDreht{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#btnGk.dreht .ti.kach{animation:none;opacity:.55}#btnGk.dreht .ti.kach svg{animation:none}}
+.k-kal{background:linear-gradient(135deg,#5b51d1,#4338ca)}
+/* Kalender aus leoBerPlan (ab v2.58): Rahmen fest über dem Platzhalter, eigener Monatskopf, Kennzahlen und runde Knöpfe sind dort ausgeblendet */
+#kalHost{position:fixed;z-index:5;border-radius:14px;overflow:hidden;background:var(--card);display:flex;flex-direction:column}#kalHost[hidden]{display:none}
+#kalHost iframe{flex:1;min-height:0;width:100%;border:0;display:block}
+#kalHost .kalhin{display:none;padding:9px 14px;font-size:14px;color:var(--ink);background:color-mix(in srgb,#f59e0b 16%,var(--card))}#kalHost.stumm .kalhin{display:block}
+.kalhin button,.kalhin a{font:inherit;font-weight:600;color:var(--acc);background:none;border:0;padding:4px 6px;text-decoration:underline;cursor:pointer}
+#main:has(#kalPlatz)>.mhead,#main:has(#kalPlatz) .mkopf>.mhead,#main:has(#kalPlatz)>#kpis{display:none!important}
+#main:has(#kalPlatz) .tabsplit>.tabs.tabs-r{position:static}
+body:has(#kalPlatz) .fab{display:none!important}
+@media print{#kalHost{display:none!important}}
 .tabsplit>.tabs.tabs-r .cnt{top:0;right:3px;z-index:1}
 .tabsplit>.tabs.tabs-r button.xb .pt,.tabsplit>.tabs.tabs-r button.tact#btnMail .pt{top:2px;right:8px;z-index:1;box-shadow:0 0 0 2px var(--card)}
 @media (max-height:860px){ .d2 .tabsplit>.tabs.tabs-r .ti.kach{width:28px;height:28px;border-radius:9px} .d2 .tabsplit>.tabs.tabs-r .ti.kach svg{width:16px;height:16px} }
@@ -1754,8 +1764,9 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
   .d2 .mleiste .mlpf{opacity:.75}
   .d2 .mleiste .ti.kach{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;font-size:0;color:var(--kc);background:color-mix(in srgb,var(--kc) 14%,var(--card))}
   .d2 .mleiste .ti.kach svg{width:20px;height:20px}
-  .d2 .mleiste .ti.k-reise{--kc:#6d4fe0}.d2 .mleiste .ti.k-kfz{--kc:#0284c7}.d2 .mleiste .ti.k-belege{--kc:#ea580c}.d2 .mleiste .ti.k-prot{--kc:#e11d48}.d2 .mleiste .ti.k-heute{--kc:#ea580c}.d2 .mleiste .ti.k-drucken{--kc:#4f46e5}
+  .d2 .mleiste .ti.k-reise{--kc:#6d4fe0}.d2 .mleiste .ti.k-kfz{--kc:#0284c7}.d2 .mleiste .ti.k-belege{--kc:#ea580c}.d2 .mleiste .ti.k-kal{--kc:#4338ca}.d2 .mleiste .ti.k-prot{--kc:#e11d48}.d2 .mleiste .ti.k-heute{--kc:#ea580c}.d2 .mleiste .ti.k-drucken{--kc:#4f46e5}
   .d2 .mleiste button.act .ti.kach{color:#fff;box-shadow:0 3px 8px color-mix(in srgb,var(--kc) 45%,transparent)}
+  .d2 .mleiste button.act .ti.k-kal{background:linear-gradient(135deg,#5b51d1,#4338ca)}
   .d2 .mleiste button.act .ti.k-reise{background:linear-gradient(135deg,#6366f1,#7c3aed)}.d2 .mleiste button.act .ti.k-kfz{background:linear-gradient(135deg,#0ea5e9,#0369a1)}.d2 .mleiste button.act .ti.k-belege{background:linear-gradient(135deg,#f59e0b,#ea580c)}.d2 .mleiste button.act .ti.k-prot{background:linear-gradient(135deg,#f43f5e,#be123c)}.d2 .mleiste button.act .ti.k-drucken{background:linear-gradient(135deg,#4f46e5,#7c3aed)}
   .d2 .mleiste .cnt{position:absolute;top:0;left:calc(50% + 8px);margin:0;min-width:16px;height:16px;padding:0 4px;border-radius:9px;background:#ef4444;color:#fff;font-size:10px;font-weight:700;line-height:16px;box-shadow:0 0 0 2px var(--card)}
   .d2 .mhead.mob .period,.d2 .mhead.mob #btnHeute,.d2 .mhead.mob #btnPrint,.d2 .mhead.mob #btnMail,.d2 .mhead.mob #btnScan{display:none!important}
