@@ -332,6 +332,11 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     await p.click('#gkJetzt');
     const msg = await bis(async () => { const t = await p.textContent('#gkMsg').catch(() => ''); return /Abgeglichen/.test(t) ? t : ''; }, 15000);
     ok('„Jetzt abgleichen“ meldet das Ergebnis', /Abgeglichen: 1 Urlaubstermin/.test(msg), msg);
+    ok('… und sagt deutlich, dass noch das alte Skript läuft (nur eine Richtung)', /alte Skript \(Fassung 2/.test(msg) && (await p.evaluate(() => document.querySelector('#gkMsg').classList.contains('no') && document.querySelector('#gkErneu').open)), msg);
+    // neue Web-App-URL („Neue Bereitstellung“ statt „Neue Version“) ohne Trennen übernehmen
+    await p.fill('#gkUrl', 'https://example.org/x'); await p.click('#gkVerb'); ok('falsche neue URL abgelehnt, Verbindung bleibt', /Web-App-URL einfügen/.test(await p.textContent('#gkMsg')) && (await p.evaluate(() => RKApp.gkStatus(true))).verbunden);
+    await p.fill('#gkUrl', SURL); await p.click('#gkVerb'); ok('neue URL übernommen', await bis(async () => /Verbunden/.test(await p.textContent('#toast')) && (await p.$('#gkJetzt')), 15000));
+    await bis(() => p.evaluate(() => /Zuletzt abgeglichen/.test((document.querySelector('#gkInfo') || {}).textContent || '')), 15000);
     // Automatik aus: kein Abgleich ohne „sofort“
     await p.evaluate(() => { RKApp.state.einst.gkAuto = 'aus'; });
     ok('Automatik aus → läuft nicht', (await p.evaluate(() => RKApp.gkLauf(false, '2026-12-21'))) === 'aus');
@@ -503,6 +508,11 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     await p.evaluate(() => RKApp.openGkal()); await p.waitForSelector('#gkJetzt'); if (process.env.BILD) { await p.screenshot({ path: process.env.BILD + '/fenster.png' }); await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await warte(600); await p.screenshot({ path: process.env.BILD + '/fenster-dunkel.png' }); await p.evaluate(() => { delete document.documentElement.dataset.theme; }); }
     await p.click('#gkJetzt'); const m3 = await bis(async () => { const t = await p.textContent('#gkMsg').catch(() => ''); return /beide Richtungen/.test(t) ? t : ''; }, 20000);
     ok('Fenster meldet beide Richtungen', /Abgeglichen in beide Richtungen/.test(m3), m3);
+    // App und Google nebeneinander: Klick zurück in die App sieht gleich in Google nach
+    await p.evaluate(() => { document.querySelector('#modal').classList.add('hidden'); RKApp.state.ui.gkZuletzt = new Date(Date.now() - 40e3).toISOString(); });
+    G.events.push({ id: 'fokus', kal: 'Familie', titel: 'Bereitschaft', start: '2027-02-20', ende: '2027-02-21', tags: {} });
+    await p.evaluate(() => window.dispatchEvent(new Event('focus')));
+    ok('beim Zurückklicken gleich übernommen', await bis(async () => (await rk()).b.includes('2027-02-20'), 20000), await rk());
     // Anfrage prüfen
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: [], bereitschaft: [], beide: true });
     ok('beide Richtungen ohne Zeitraum → 400', r.status === 400, r);

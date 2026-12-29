@@ -447,6 +447,11 @@ async function tippe(p, ref, text) { await p.click(`.in[data-ref="${ref}"]`); aw
     ok('… gelöschte Zeit kommt nicht wieder', z1 === 'Bereitschaft|435|' && (await zelle(47)) === z1, [z1, await zelle(47)]);
     await tippe('B48', '12:15'); await tippe('C47', ''); ok('… Eintrag geleert → Zeiten auch weg', (await zelle(47)) === '||', await zelle(47));
     await A.p.click('[data-st="47"]'); await A.p.click('.menu [data-s="Bereitschaft"]'); ok('… ebenso über das Auswahlmenü', (await zelle(47)) === 'Bereitschaft|435|735', await zelle(47)); await tippe('C47', '');
+    for (const st of ['Urlaub', 'Krank', 'Ü-frei']) { await tippe('C47', 'Bereitschaft'); const v = await zelle(47); await tippe('C47', st); ok('… ' + st + ' statt Bereitschaft → Zeiten wieder weg', v === 'Bereitschaft|435|735' && (await zelle(47)) === st + '||', [v, await zelle(47)]); await tippe('C47', ''); }
+    await tippe('B47', '7:15'); await tippe('B48', '12:15'); await tippe('C47', 'Bereitschaft'); await tippe('C47', ''); ok('… selbst getippte 7:15–12:15 bleiben beim Leeren', (await zelle(47)) === '|435|735', await zelle(47)); await tippe('B47', ''); await tippe('B48', '');
+    const okZeit = await A.p.evaluate(() => { const S = window.BT_SHIM.state, z = S.zuletztOk; S.zuletztOk = z - 600e3; return z; });
+    await tippe('C47', 'Bereitschaft'); const zo = await zelle(47); await A.p.evaluate((z) => { window.BT_SHIM.state.zuletztOk = Math.max(z, window.BT_SHIM.state.zuletztOk || 0); }, okZeit);
+    const no = await A.p.evaluate(async () => { document.querySelector('#modal').classList.add('hidden'); await window.BT_SHIM.syncNow(); return RKApp.bsZeitenNachtragen('2026-11-21'); }); ok('ohne frischen Abgleich keine Zeiten, danach nachgetragen', zo === 'Bereitschaft||' && no === 1 && (await zelle(47)) === 'Bereitschaft|435|735', [zo, no, await zelle(47)]); await tippe('C47', '');
     await tippe('B47', '8:00'); await tippe('B48', '13:00'); await tippe('C47', 'Bereitschaft'); const z2 = await zelle(47); await tippe('C47', '');
     ok('… eigene Zeiten bleiben', z2 === 'Bereitschaft|480|780' && (await zelle(47)) === '|480|780', [z2, await zelle(47)]); await tippe('B47', ''); await tippe('B48', '');
     await tippe('C45', 'Bereitschaft'); ok('Freitag: keine Zeiten', (await zelle(45)) === 'Bereitschaft||', await zelle(45)); await tippe('C45', '');

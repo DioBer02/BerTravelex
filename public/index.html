@@ -10954,31 +10954,36 @@ ${bsGruppe()}
   const bsLeer = v => v === null || v === undefined || v === '';
   // Samstag mit „Bereitschaft“ bekommt immer 7:15–12:15 (ab v2.57.1, Wunsch des Nutzers: „Wenn Samstags Bereitschaft eingetragen ist, trage in
   // der RK auch die Zeit 7:15 bis 12:15 ein“) – sofort beim Eintragen von Hand; nur leere Zellen, eigene Zeiten und Formeln bleiben.
-  // Wird der Eintrag wieder geleert, gehen genau diese Zeiten mit. `einst.bsz_<Datum>` = schon einmal eingetragen: später gelöschte Zeiten kommen nicht wieder.
+  // Wird der Eintrag geleert oder zu Urlaub/Krank/Ü-frei, gehen genau diese Zeiten wieder weg – nur, wenn die App sie gesetzt hat.
+  // `einst.bsz_<Datum>`: 1 = erledigt (später gelöschte Zeiten kommen nicht wieder), 2 = beide Zeiten hat die App gesetzt, 0 = nachtragen.
+  // Ohne frischen Abgleich keine Zeiten anfassen: auf einem anderen Gerät können dort schon eigene stehen (Funde der Prüfung v2.57.1).
   const BS_RE = /^(?:ruf|samstags?)?[- ]?bereitschaft/i, BSZ_MERK = 'bsz_';
   const bsText = (sheet, ref) => { const v = val(sheet, ref); return v === null || v === undefined ? '' : String(v).trim(); };
+  const bsFrisch = () => { const S = window.BT_SHIM && window.BT_SHIM.state; return !S || !!(S.zuletztOk && Date.now() - S.zuletztOk <= 120e3 && !offlineBekannt()); };
   function bsZeitenZu(sheet, r, vor) {
     if (!MONTHS.includes(sheet) || !DAY_ROWS.includes(r)) return;
     const jetzt = bsText(sheet, 'C' + r), war = BS_RE.test(vor), ist = BS_RE.test(jetzt); if (war === ist) return;
     const s = val(sheet, 'A' + r), iso = typeof s === 'number' ? serialIso(s) : null; if (!iso || new Date(iso + 'T00:00:00Z').getUTCDay() !== 6) return;
     const z1 = 'B' + r, z2 = 'B' + (r + 1), a = val(sheet, z1), b = val(sheet, z2), o = ovs(sheet), formel = [z1, z2].some(x => o[x] && o[x].f);
     if (formel) return;
+    const key = BSZ_MERK + iso, merke = v => { state.einst = Object.assign({}, state.einst || {}, { [key]: v }); save(); };
+    if (!bsFrisch()) { if (ist) merke(0); return; }
     if (ist && (bsLeer(a) || bsGleich(a, BS_B)) && (bsLeer(b) || bsGleich(b, BS_E))) {
-      state.einst = Object.assign({}, state.einst || {}, { [BSZ_MERK + iso]: 1 });
+      merke(bsLeer(a) && bsLeer(b) ? 2 : 1);
       if (bsLeer(a)) setCell(sheet, z1, { v: BS_B }); if (bsLeer(b)) setCell(sheet, z2, { v: BS_E });
-    } else if (!jetzt && bsGleich(a, BS_B) && bsGleich(b, BS_E)) for (const x of [z1, z2]) { const g = baseEntry(sheet, x); setCell(sheet, x, g && (g.f || g.v != null) ? { v: null } : undefined); }
+    } else if (war && (!jetzt || /^(?:urlaub|krank|ü-frei)/i.test(jetzt)) && state.einst && state.einst[key] === 2 && bsGleich(a, BS_B) && bsGleich(b, BS_E)) for (const x of [z1, z2]) { const g = baseEntry(sheet, x); setCell(sheet, x, g && (g.f || g.v != null) ? { v: null } : undefined); }
   }
   // Schon vorhandene Samstage ohne Zeiten einmal ergänzen – nur ab dem laufenden Abrechnungsmonat, nie während einer Eingabe
   function bsZeitenNachtragen(testAb) {
     if (!cloud || !cloud.ready || cloud.readonly || gkBeschaeftigt()) return 'spaeter';
-    const S = window.BT_SHIM && window.BT_SHIM.state; if (S && (!S.zuletztOk || Date.now() - S.zuletztOk > 120e3 || navigator.onLine === false)) return 'warten';
+    if (!bsFrisch()) return 'warten';
     const ber = bsBereich(), ab = testAb || bsAutoAb(); if (!ber || ab > ber.bis) return 0;
     wbCache.clear(); if (Y()) rebuild();
     const merk = {}; let n = 0;
     for (const iso of gkBsTage(ab, ber.bis) || []) {
       const key = BSZ_MERK + iso; if (state.einst && state.einst[key]) continue;
       const z = bsZeile(iso), w = state.years[z.ay] && wbOf(z.ay); if (!w || z.r < 5 || z.r > 65) continue;
-      const z1 = 'B' + z.r, z2 = 'B' + (z.r + 1), a = w.value(z.mName, z1), b = w.value(z.mName, z2); merk[key] = 1;
+      const z1 = 'B' + z.r, z2 = 'B' + (z.r + 1), a = w.value(z.mName, z1), b = w.value(z.mName, z2); merk[key] = (bsLeer(a) && bsLeer(b)) || (state.einst && state.einst[BS_MERK + iso] && bsGleich(a, BS_B) && bsGleich(b, BS_E)) ? 2 : 1;
       if (gkFormel(z, z1, z2) || !(bsLeer(a) || bsGleich(a, BS_B)) || !(bsLeer(b) || bsGleich(b, BS_E)) || !(bsLeer(a) || bsLeer(b))) continue;
       if (bsLeer(a)) bsSetzen(z.ay, z.mName, z1, BS_B); if (bsLeer(b)) bsSetzen(z.ay, z.mName, z2, BS_E); n++;
     }
@@ -11211,10 +11216,11 @@ ${bsGruppe()}
         const w = wbOf(p.ay); if (!w) continue;
         const leer = ref => bsLeer(w.value(p.mName, ref));
         const c = String(w.value(p.mName, 'C' + p.r) == null ? '' : w.value(p.mName, 'C' + p.r)).trim();
+        const zl = leer('B' + p.r) && leer('B' + (p.r + 1)) ? 2 : 1;
         if (!c) bsSetzen(p.ay, p.mName, 'C' + p.r, BS_TXT);
         if (leer('B' + p.r)) bsSetzen(p.ay, p.mName, 'B' + p.r, BS_B);
         if (leer('B' + (p.r + 1))) bsSetzen(p.ay, p.mName, 'B' + (p.r + 1), BS_E);
-        merk[key] = 1; merk[BSZ_MERK + t.iso] = 1; done[p.lbl] = (done[p.lbl] || 0) + 1; n++; wbCache.clear();
+        merk[key] = 1; merk[BSZ_MERK + t.iso] = zl; done[p.lbl] = (done[p.lbl] || 0) + 1; n++; wbCache.clear();
       }
       if (!Object.keys(merk).length) { bsAutoInfo(); return 0; }
       state.einst = Object.assign({}, state.einst || {}, merk);
@@ -11247,7 +11253,10 @@ ${bsGruppe()}
     setTimeout(() => bsAutoLauf(), 8000);              // kurz nach dem Start (erster Abgleich ist dann durch)
     setTimeout(() => gkLauf(), 15000);                 // Urlaub → Google-Kalender (ab v2.49)
     setInterval(() => bsAutoLauf(), 10 * 60e3); // prüft alle 10 min, ob 3 Std. um sind
-    setInterval(() => { if (document.visibilityState === 'visible' || !gkBeide()) gkLauf(); }, 5 * 60e3); // beide Richtungen: alle 5 min in Google nachsehen, solange die App zu sehen ist; sonst alle 6 Std.
+    setInterval(() => { if (!gkBeide()) gkLauf(); }, 5 * 60e3); // nur Abrechnung → Google: alle 6 Std. bzw. nach Eingaben
+    setInterval(() => { if (document.visibilityState === 'visible' && gkBeide()) gkLauf(); }, 2 * 60e3); // beide Richtungen: alle 2 min in Google nachsehen, solange die App zu sehen ist (bis v2.57 5 min)
+    // App und Google-Kalender nebeneinander: beim Zurückklicken in die App gleich nachsehen (dabei ändert sich die Sichtbarkeit nicht)
+    window.addEventListener('focus', () => { if (gkBeide() && Date.now() - (Date.parse((state.ui && state.ui.gkZuletzt) || '') || 0) > 30e3) { gkNeu = true; state.ui.gkHash = null; clearTimeout(gkFokus); gkFokus = setTimeout(() => gkLauf(), 1500); } });
     window.addEventListener('online', () => gkBald());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => { bsAutoLauf(); if (gkBeide() && Date.now() - (Date.parse((state.ui && state.ui.gkZuletzt) || '') || 0) > 60e3) { state.ui.gkHash = null; gkNeu = true; } gkLauf(); }, 5000); });
   }
@@ -11306,7 +11315,7 @@ ${bsGruppe()}
   // Rückfrage nur ein Tag, an dem sonst nichts steht, und höchstens GK_VIELE Tage auf einmal. Übernommenes geht als `einst.gkQ` zurück.
   const GK_VIELE = 10;
   const gkBeide = () => !!(gkSt && gkSt.verbunden && gkSt.beide) && !gkAus();
-  let gkAntwort = {}, gkSpaet = 0, gkNeu = true; // Antworten auf Rückfragen { ja, behalten }, Zeitgeber für „gerade beschäftigt“, Eingabe seit dem letzten Lauf
+  let gkFokus = 0, gkAntwort = {}, gkSpaet = 0, gkNeu = true; // Antworten auf Rückfragen { ja, behalten }, Zeitgeber für „gerade beschäftigt“, Eingabe seit dem letzten Lauf
   // Ein Feld, in dem seit 1 min nichts getippt wurde und das unverändert ist, zählt nicht als Eingabe (Fund der Prüfung v2.57: ein im Feld
   // vergessener Cursor hielt die Übernahme sonst für immer auf)
   const gkFeld = { el: null, wert: '', t: 0 };
@@ -11353,7 +11362,7 @@ ${bsGruppe()}
   function gkGemerkt(lauf, neu, weg) {
     const alt = state.einst && state.einst.gkQ && state.einst.gkQ.lauf === lauf ? state.einst.gkQ : null, zus = (a, b) => [...new Set([...(a || []), ...b])].sort();
     const q = { lauf, neu: { u: zus(alt && alt.neu.u, neu.u), b: zus(alt && alt.neu.b, neu.b) }, weg: { u: zus(alt && alt.weg.u, weg.u), b: zus(alt && alt.weg.b, weg.b) } }, merk = {};
-    for (const d of neu.b) merk[BSZ_MERK + d] = 1; // Zeiten sind schon eingetragen
+    for (const d of neu.b) merk[BSZ_MERK + d] = neu.z && neu.z.has(d) ? 2 : 1; // Zeiten sind schon eingetragen
     for (const d of neu.b.concat(weg.b)) merk[BS_MERK + d] = 1; // der ältere Kalender-Import trägt diese Samstage nicht noch einmal ein
     state.einst = Object.assign({}, state.einst || {}, merk, { gkQ: q });
     suchIdx = null; wbCache.clear(); if (Y()) rebuild();
@@ -11368,7 +11377,7 @@ ${bsGruppe()}
     const n = r.rkNeu || { u: [], b: [] }, w = r.rkWeg || { u: [], b: [] }, erg = { neu: 0, weg: 0, konflikt: [], frage: [] };
     if (!n.u.length && !n.b.length && !w.u.length && !w.b.length) { delete state.ui.gkKonflikt; return erg; }
     wbCache.clear(); if (Y()) rebuild();
-    const neu = { u: [], b: [] }, weg = { u: [], b: [] }, plaene = w.u.map(d => gkWegPlan(d, false)).concat(w.b.map(d => gkWegPlan(d, true)));
+    const neu = { u: [], b: [], z: new Set() }, weg = { u: [], b: [] }, plaene = w.u.map(d => gkWegPlan(d, false)).concat(w.b.map(d => gkWegPlan(d, true)));
     const viele = erg.viele = !!r.viele || plaene.filter(p => p.k !== 'fort').length > GK_VIELE;
     for (const p of plaene) {
       if (p.k === 'frage' || (viele && p.k === 'einfach')) { erg.frage.push(p); continue; }
@@ -11387,6 +11396,7 @@ ${bsGruppe()}
       if (p.k === 'add' || p.k === 'ergaenzen') {
         const wb1 = wbOf(p.ay), leer = ref => bsLeer(wb1.value(p.mName, ref));
         const c0 = leer('C' + p.r), b0 = leer('B' + p.r), b1 = leer('B' + (p.r + 1));
+        if (b0 && b1) neu.z.add(d);
         if (c0) bsSetzen(p.ay, p.mName, 'C' + p.r, BS_TXT); if (b0) bsSetzen(p.ay, p.mName, 'B' + p.r, BS_B); if (b1) bsSetzen(p.ay, p.mName, 'B' + (p.r + 1), BS_E);
         wbCache.clear(); erg.neu++;
       } else if (p.k !== 'done') { if (p.k === 'conf') erg.konflikt.push({ iso: d, was: BS_TXT, jetzt: p.jetzt }); continue; }
@@ -11480,7 +11490,7 @@ ${bsGruppe()}
       if (cloud.readonly || !cloud.ready) return 'aus';
       if (S.queue && S.queue.length) return 'warten';
       if (!S.zuletztOk || Date.now() - S.zuletztOk > 30e3) return 'warten';
-      const beide = !!st.beide, zul0 = Date.parse((state.ui && state.ui.gkZuletzt) || '') || 0, frist = beide ? 270e3 : GK_MS;
+      const beide = !!st.beide, zul0 = Date.parse((state.ui && state.ui.gkZuletzt) || '') || 0, frist = beide ? 110e3 : GK_MS;
       if (beide && !sofort && !gkNeu && Date.now() - zul0 < frist) return 'gleich';
       gkNeu = false;
       wbCache.clear(); if (Y()) rebuild();
@@ -11522,7 +11532,8 @@ ${bsGruppe()}
       } else if (Number(r.v) < 3 && !state.ui.gkAlt3 && document.visibilityState === 'visible') { state.ui.gkAlt3 = 1; toast('🏖 Neu: Urlaub und Bereitschaft können jetzt in beide Richtungen abgeglichen werden. Dafür bitte einmal das Google-Skript erneuern (Import/Export → „Urlaub und Bereitschaft ⇄ Google-Kalender“).', false, 15000); }
       if (r.bsFehler) { state.ui.gkFehler = r.bsFehler; state.ui.gkFest = fest(r.bsArt); if (!state.ui.gkFest) delete state.ui.gkHash; if (!sofort && state.ui.gkFest) gkMelden(r.bsFehler, r.bsFehler); }
       else { delete state.ui.gkFehler; delete state.ui.gkFest; delete state.ui.gkGestoert; }
-      const teile = [r.neu ? `${r.neu} Urlaubstermin${r.neu > 1 ? 'e' : ''} eingetragen` : '', r.weg ? `${r.weg} Urlaubstermin${r.weg > 1 ? 'e' : ''} entfernt` : '', b.neu ? `${b.neu} Bereitschaft${b.neu > 1 ? 'en' : ''} eingetragen` : '', b.weg ? `${b.weg} Bereitschaft${b.weg > 1 ? 'en' : ''} entfernt` : ''].filter(Boolean);
+      const dp = r.doppelt || { u: 0, b: 0 }, wegU = r.weg - dp.u, wegB = (b.weg || 0) - dp.b, dpn = dp.u + dp.b;
+      const teile = [r.neu ? `${r.neu} Urlaubstermin${r.neu > 1 ? 'e' : ''} eingetragen` : '', wegU ? `${wegU} Urlaubstermin${wegU > 1 ? 'e' : ''} entfernt` : '', b.neu ? `${b.neu} Bereitschaft${b.neu > 1 ? 'en' : ''} eingetragen` : '', wegB ? `${wegB} Bereitschaft${wegB > 1 ? 'en' : ''} entfernt` : '', dpn ? `${dpn} doppelte${dpn > 1 ? '' : 'r'} Termin${dpn > 1 ? 'e' : ''} entfernt` : ''].filter(Boolean);
       if (r.beide && r.geaendert) teile.push(`${r.geaendert} Urlaubstermin${r.geaendert > 1 ? 'e' : ''} geändert`);
       if (r.hand) teile.push(`${r.hand} selbst eingetragene${r.hand > 1 ? '' : 'r'} Termin${r.hand > 1 ? 'e' : ''} angepasst`);
       const hier = erg ? [erg.neu ? `${erg.neu} Tag${erg.neu > 1 ? 'e' : ''} eingetragen` : '', erg.weg ? `${erg.weg} Tag${erg.weg > 1 ? 'e' : ''} gelöscht` : ''].filter(Boolean) : [];
@@ -11586,7 +11597,7 @@ ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwo
 <details class="gkanl" id="gkErneu"${st.beide ? '' : ' open'}><summary>Google-Skript erneuern</summary><p class="muted small">${st.beide ? 'Nur nötig, wenn die App darum bittet.' : 'Einmal nötig für den Abgleich in beide Richtungen (ca. 2 Minuten, am besten am PC).'} Die Web-App-URL bleibt gleich.</p><ol>
 <li><button type="button" class="btn sm" id="gkKopie">📋 Skript kopieren</button><details class="gkcode"><summary>Code anzeigen</summary><textarea id="gkCode" readonly rows="8" spellcheck="false" aria-label="Code des Google-Skripts"></textarea></details></li>
 <li>Auf <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a> das vorhandene Projekt öffnen, den Text ganz ersetzen und <b>💾 Speichern</b>.</li>
-<li><b>Bereitstellen</b> → <b>Bereitstellungen verwalten</b> → ✎ <b>Bearbeiten</b> → Version: <b>Neue Version</b> → <b>Bereitstellen</b>. Danach hier „Jetzt abgleichen“.</li></ol></details></div><div class="semsg" id="gkMsg" aria-live="polite"></div>`;
+<li><b>Bereitstellen</b> → <b>Bereitstellungen verwalten</b> → ✎ <b>Bearbeiten</b> → Version: <b>Neue Version</b> → <b>Bereitstellen</b> (nicht „Neue Bereitstellung“). Danach hier „Jetzt abgleichen“.</li></ol><p class="muted small">Hat Google eine <b>neue</b> Web-App-URL angezeigt? Dann hier einfügen:</p><label for="gkUrl">Neue Web-App-URL</label><input id="gkUrl" type="url" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://script.google.com/macros/s/…/exec"><div class="row"><button type="button" class="btn sm" id="gkVerb">Neue URL übernehmen</button></div></details></div><div class="semsg" id="gkMsg" aria-live="polite"></div>`;
       verdrahte(st);
       const er = $('#gkErneu', box), codeHolen = async () => {
         if (!er.open || code) return;
@@ -11659,7 +11670,7 @@ ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwo
           meld(`Abgeglichen in beide Richtungen${g || h ? `: ${[h ? `${h} Tag(e) in der Abrechnung geändert` : '', g ? `${g} Änderung(en) in Google` : ''].filter(Boolean).join(', ')}` : fr ? ' – eine Rückfrage ist noch offen' : r.spaeter ? '' : ' – beide Seiten sind gleich'}.${(g || h) && fr ? ' Eine Rückfrage ist noch offen.' : ''}${r.spaeter ? ' Änderungen aus Google folgen, sobald keine Eingabe mehr offen ist.' : ''}`, 'ok');
           const er = $('#gkErneu', box); if (er && er.open) zeichne(true).then(() => offen() && meld('Beide Richtungen sind jetzt eingerichtet.', 'ok'));
         }
-        else if (r && r.ok) { const b = r.bs || {}, neu = r.neu + (b.neu || 0), weg = r.weg + (b.weg || 0); meld(`Abgeglichen: ${r.termine} Urlaubstermin(e)${r.bs ? ` und ${b.termine} Bereitschafts-Samstag(e)` : ''} ab dem laufenden Abrechnungsmonat${neu ? `, ${neu} neu eingetragen` : ''}${weg ? `, ${weg} entfernt` : ''}.${r.bsFehler ? ' ⚠ ' + r.bsFehler : ''}`, r.bsFehler ? 'no' : 'ok'); }
+        else if (r && r.ok) { const b = r.bs || {}, neu = r.neu + (b.neu || 0), weg = r.weg + (b.weg || 0); meld(`Abgeglichen: ${r.termine} Urlaubstermin(e)${r.bs ? ` und ${b.termine} Bereitschafts-Samstag(e)` : ''} ab dem laufenden Abrechnungsmonat${neu ? `, ${neu} neu eingetragen` : ''}${weg ? `, ${weg} entfernt` : ''}.${r.bsFehler ? ' ⚠ ' + r.bsFehler : ''} ⚠ Aber nur von der Abrechnung nach Google: Dort läuft noch das alte Skript (Fassung ${Number(r.v) || 1}, nötig ist 3). Änderungen in Google kommen deshalb hier nicht an. Bitte unten „Google-Skript erneuern“. Schon eingefügt? Dann fehlt noch „Neue Version“ beim Bereitstellen.`, 'no'); const er = $('#gkErneu', box); if (er) er.open = true; }
         else if (r === 'keinjahr') meld('Für den laufenden Abrechnungsmonat ist noch kein Jahr angelegt.', 'no');
         else if (r === 'laeuft') meld('Ein Abgleich läuft gerade schon – bitte gleich erneut.', 'no');
         else if (r === 'warten' || r === 'aus') meld('Gerade keine Verbindung zum Server (oder Änderungen werden noch gesendet) – bitte gleich erneut.', 'no');
@@ -11863,7 +11874,7 @@ ${andere.length ? `<p class="muted small">Nicht übernommen (kein Samstag): ${es
           if (neu.k === 'conf' || bsLeer(w.value(neu.mName, 'B' + neu.r))) setz(neu.ay, neu.mName, 'B' + neu.r, { v: BS_B });
           if (neu.k === 'conf' || bsLeer(w.value(neu.mName, 'B' + (neu.r + 1)))) setz(neu.ay, neu.mName, 'B' + (neu.r + 1), { v: BS_E });
           done[neu.lbl] = (done[neu.lbl] || 0) + 1; nE++; wbCache.clear();
-          bsMerk[BS_MERK + p.iso] = 1;
+          bsMerk[BS_MERK + p.iso] = 1; bsMerk[BSZ_MERK + p.iso] = 2;
         }
         // auch bewusst abgewählte/vorhandene Samstage der Vorschau merken – die Automatik trägt sie dann nicht nachträglich ein
         for (const p of plans) if (['add', 'ergaenzen', 'conf', 'done'].includes(p.k)) bsMerk[BS_MERK + p.iso] = 1;
