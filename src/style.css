@@ -527,10 +527,10 @@ tfoot td,.days tfoot td.dcol{background:linear-gradient(90deg,#eef2ff,#fdf2f8)}
   .d2 .tabs .ti{font-size:20px}
   .d2 .tabs .cnt{position:absolute;margin-left:22px;margin-top:-4px}
   .d2 .tabs button{position:relative}
-  .d2 .fab{bottom:calc(84px + env(safe-area-inset-bottom) + var(--vvunten,0px))}
+  .d2 .fab{bottom:calc(84px + env(safe-area-inset-bottom) + var(--umh,0px) + var(--vvunten,0px))}
   .d2 .kpis{position:static;margin:16px 0 0;padding:0;background:none;border:0;box-shadow:none;backdrop-filter:none;grid-template-columns:1fr 1fr}
   .d2 .kpi .ks{display:block}
-  .d2 .toast{bottom:calc(90px + env(safe-area-inset-bottom) + var(--vvunten,0px))}
+  .d2 .toast{bottom:calc(90px + env(safe-area-inset-bottom) + var(--umh,0px) + var(--vvunten,0px))}
 }
 .d2 #main{display:flex;flex-direction:column}
 .d2 #main>*{flex-shrink:0}
@@ -577,7 +577,7 @@ tfoot td,.days tfoot td.dcol{background:#f3f0ff}
   html:has(body.d2){scroll-padding-top:124px;scroll-padding-bottom:160px}
   /* Platz für den runden Knopf unter der letzten Kennzahl */
   #main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
-  .d2 #main{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
+  .d2 #main{padding-bottom:calc(160px + env(safe-area-inset-bottom) + var(--umh,0px))}
   /* Beleg-Editor: Felder untereinander, nichts läuft über */
   .frow{grid-template-columns:minmax(0,1fr)}
   .frow label,.fcol,.asg{min-width:0}
@@ -1516,6 +1516,42 @@ textarea.in2.mz{width:100%}
 .k-scan{background:linear-gradient(135deg,#14b8a6,#0f766e)}.k-drucken{background:linear-gradient(135deg,#4f46e5,#7c3aed)}.k-mail{background:linear-gradient(135deg,#ec4899,#be185d)}.k-km{background:linear-gradient(135deg,#22c55e,#15803d)}.k-notiz{background:linear-gradient(135deg,#eab308,#a16207)}
 .k-gk{background:linear-gradient(135deg,#3b82f6,#1d4ed8)}
 #btnGk.dreht .ti.kach svg{animation:gkDreht 1s linear infinite}@keyframes gkDreht{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#btnGk.dreht .ti.kach{animation:none;opacity:.55}#btnGk.dreht .ti.kach svg{animation:none}}
+.k-kal{background:linear-gradient(135deg,#fb6a3a,#d9480f)}.k-pneu{background:linear-gradient(135deg,#14a098,#0b6b66)}.k-pger{background:linear-gradient(135deg,#3b82f6,#1f5fae)}.k-pauf{background:linear-gradient(135deg,#8b5cf6,#5b34a0)}
+.tabs button.t-kal.act{background:linear-gradient(135deg,#d9480f,#b93b0a)}.tabs button.t-pneu.act{background:linear-gradient(135deg,#0f7f78,#0b6b66)}.tabs button.t-pger.act{background:linear-gradient(135deg,#2563c9,#1f5fae)}.tabs button.t-pauf.act{background:linear-gradient(135deg,#7c4ddb,#5b34a0)}
+/* vier BerPlan-Reiter mehr: Reiter oben enger */
+.tabs.mitplan:not(.tabs-r):not(.mleiste){flex-wrap:wrap;max-width:100%}
+.tabs.mitplan:not(.tabs-r) button{padding-left:10px;padding-right:10px;white-space:nowrap}
+@media (max-width:1420px){.tabs.mitplan:not(.tabs-r){gap:6px}.tabs.mitplan:not(.tabs-r) .tl{display:none}.tabs.mitplan:not(.tabs-r) .ts{display:inline}}
+@media (max-width:1000px){.tabs.mitplan:not(.tabs-r) button{padding-left:5px;padding-right:5px;font-size:12.5px}.tabs.mitplan:not(.tabs-r) .ti{display:none!important}}
+/* rechte Leiste mit vielen Knöpfen: Stufen aus railStufe() */
+.tabsplit>.tabs.tabs-r.eng1.eng1{gap:0;padding:4px}.tabsplit>.tabs.tabs-r.eng1.eng1 button{padding:3px 4px 2px;gap:1px;font-size:10.5px;line-height:1.15}
+.tabsplit>.tabs.tabs-r.eng1.eng1 .ti.kach{width:25px;height:25px;border-radius:8px}.tabsplit>.tabs.tabs-r.eng1.eng1 .ti.kach svg{width:15px;height:15px}.tabsplit>.tabs.tabs-r.eng1.eng1 .tsep{margin:3px 8px}
+.tabsplit>.tabs.tabs-r.eng2.eng2 button{padding:2px 4px 1px;gap:0;font-size:10px}.tabsplit>.tabs.tabs-r.eng2.eng2 .ti.kach{width:21px;height:21px;border-radius:7px}.tabsplit>.tabs.tabs-r.eng2.eng2 .ti.kach svg{width:13px;height:13px}.tabsplit>.tabs.tabs-r.eng2.eng2 .tsep{margin:1px 8px}
+.tabsplit>.tabs.tabs-r.zwei.zwei{display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:0 1px}.tabsplit>.tabs.tabs-r.zwei.zwei button{min-width:50px;padding:2px 2px 1px}.tabsplit>.tabs.tabs-r.zwei.zwei .ti.kach{width:23px;height:23px}.tabsplit>.tabs.tabs-r.zwei.zwei .ti.kach svg{width:14px;height:14px}.tabsplit>.tabs.tabs-r.zwei.zwei .tsep{grid-column:1/-1;margin:2px 8px}
+/* Handy: Umschalter „Abrechnung | BerPlan“ (in der unteren Leiste bzw. über den Reitern) */
+.mlum{display:flex;gap:4px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--ink) 9%,var(--card));margin-bottom:8px}
+.mlum button{flex:1 1 0;border:0;border-radius:9px;background:transparent;color:var(--ink2);font:inherit;font-size:13.5px;font-weight:600;min-height:30px;padding:0;cursor:pointer}
+.mlum button.act{background:var(--card);color:var(--acc);box-shadow:0 1px 3px rgba(15,23,42,.2)}
+@media (max-width:760px){
+  body.d2:has(.mleiste.mitum){--umh:42px}
+  .d2 .tabs.mleiste.mitum{flex-wrap:wrap}.d2 .mleiste.mitum .mlg{flex-basis:20%} /* sonst Breite 0 → bliebe in der Zeile des Umschalters */
+  .d2 .mleiste .mlum{flex:1 0 100%;margin:0 0 5px}
+  .d2 .mleiste .mlum button{flex-direction:row;font-size:13.5px;min-height:30px;padding:0;border-radius:9px;color:var(--ink2)}
+  .d2 .mleiste .mlum button.act{background:var(--card);color:var(--acc);box-shadow:0 1px 3px rgba(15,23,42,.2)}
+  body:has(#kalPlatz) .mtop #mPrev,body:has(#kalPlatz) .mtop #mNext{visibility:hidden}
+}
+/* Kalender aus leoBerPlan (ab v2.58): Rahmen fest über dem Platzhalter, eigener Monatskopf, Kennzahlen und runde Knöpfe sind dort ausgeblendet */
+#kalHost{position:fixed;z-index:5;border-radius:14px;overflow:hidden;background:var(--card);display:flex;flex-direction:column}#kalHost[hidden]{display:none}
+#kalHost iframe{flex:1;min-height:0;width:100%;border:0;display:block}
+#kalHost .kalhin{display:none;padding:9px 14px;font-size:14px;color:var(--ink);background:color-mix(in srgb,#f59e0b 16%,var(--card))}#kalHost.stumm .kalhin{display:block}
+.kalhin button,.kalhin a{font:inherit;font-weight:600;color:var(--acc);background:none;border:0;padding:4px 6px;text-decoration:underline;cursor:pointer}
+#main:has(#kalPlatz)>.mhead,#main:has(#kalPlatz) .mkopf>.mhead,#main:has(#kalPlatz)>#kpis{display:none!important}
+#main:has(#kalPlatz) .tabsplit>.tabs.tabs-r{position:static}
+body #main#main:has(#kalPlatz){padding-bottom:0}
+@media (max-width:760px){body #main#main:has(#kalPlatz){min-height:0}}
+@media (min-width:761px) and (max-height:520px){body.d2:has(#kalPlatz) .side nav{display:none}.d2 #main#main:has(#kalPlatz){padding-top:8px}#main:has(#kalPlatz) .tabs{margin-bottom:6px}#main:has(#kalPlatz) .tabs button{padding:5px 8px;white-space:nowrap}}
+body:has(#kalPlatz) .fab{display:none!important}
+@media print{#kalHost{display:none!important}}
 .tabsplit>.tabs.tabs-r .cnt{top:0;right:3px;z-index:1}
 .tabsplit>.tabs.tabs-r button.xb .pt,.tabsplit>.tabs.tabs-r button.tact#btnMail .pt{top:2px;right:8px;z-index:1;box-shadow:0 0 0 2px var(--card)}
 @media (max-height:860px){ .d2 .tabsplit>.tabs.tabs-r .ti.kach{width:28px;height:28px;border-radius:9px} .d2 .tabsplit>.tabs.tabs-r .ti.kach svg{width:16px;height:16px} }
@@ -1740,11 +1776,11 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
 @media (max-width:760px){
   .d2 .tabs.mleiste{display:flex;align-items:stretch;gap:0;padding:5px 6px calc(6px + env(safe-area-inset-bottom))}
   /* v2.55: Verbindungshinweis „Offline …“ über der Handy-Leiste statt darauf */
-  body.d2:has(.tabs.mleiste) #btPill{bottom:calc(80px + env(safe-area-inset-bottom))!important}
+  body.d2:has(.tabs.mleiste) #btPill{bottom:calc(80px + env(safe-area-inset-bottom) + var(--umh,0px))!important}
   /* v2.55: Monatsreihe (Jan, Feb, …) am Handy entfernt (Wunsch des Nutzers) – Monat über ‹ ›, ☰ oder Tippen auf den Titel */
   .d2 .mstrip{display:none!important}
   .d2 .mtop .mt{cursor:pointer}
-  body.d2:has(.tabs.mleiste):has(#btPill[style*="display: block"]) .toast{bottom:calc(122px + env(safe-area-inset-bottom) + var(--vvunten,0px))}
+  body.d2:has(.tabs.mleiste):has(#btPill[style*="display: block"]) .toast{bottom:calc(122px + env(safe-area-inset-bottom) + var(--umh,0px) + var(--vvunten,0px))}
   .d2 .mleiste .mlg{display:flex;flex:4;min-width:0}
   .d2 .mleiste .mlg2{flex:2;background:color-mix(in srgb,var(--ink) 4%,var(--card));border-radius:14px;margin-left:2px}
   .d2 .mleiste .mlsep{width:1px;background:var(--line);margin:8px 3px}
@@ -1754,14 +1790,15 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
   .d2 .mleiste .mlpf{opacity:.75}
   .d2 .mleiste .ti.kach{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;font-size:0;color:var(--kc);background:color-mix(in srgb,var(--kc) 14%,var(--card))}
   .d2 .mleiste .ti.kach svg{width:20px;height:20px}
-  .d2 .mleiste .ti.k-reise{--kc:#6d4fe0}.d2 .mleiste .ti.k-kfz{--kc:#0284c7}.d2 .mleiste .ti.k-belege{--kc:#ea580c}.d2 .mleiste .ti.k-prot{--kc:#e11d48}.d2 .mleiste .ti.k-heute{--kc:#ea580c}.d2 .mleiste .ti.k-drucken{--kc:#4f46e5}
+  .d2 .mleiste .ti.k-reise{--kc:#6d4fe0}.d2 .mleiste .ti.k-kfz{--kc:#0284c7}.d2 .mleiste .ti.k-belege{--kc:#ea580c}.d2 .mleiste .ti.k-kal{--kc:#d9480f}.d2 .mleiste .ti.k-pneu{--kc:#0b7a75}.d2 .mleiste .ti.k-pger{--kc:#1f5fae}.d2 .mleiste .ti.k-pauf{--kc:#6b3fb0}.d2 .mleiste .ti.k-prot{--kc:#e11d48}.d2 .mleiste .ti.k-heute{--kc:#ea580c}.d2 .mleiste .ti.k-drucken{--kc:#4f46e5}
   .d2 .mleiste button.act .ti.kach{color:#fff;box-shadow:0 3px 8px color-mix(in srgb,var(--kc) 45%,transparent)}
+  .d2 .mleiste button.act .ti.k-kal{background:linear-gradient(135deg,#fb6a3a,#d9480f)}.d2 .mleiste button.act .ti.k-pneu{background:linear-gradient(135deg,#14a098,#0b6b66)}.d2 .mleiste button.act .ti.k-pger{background:linear-gradient(135deg,#3b82f6,#1f5fae)}.d2 .mleiste button.act .ti.k-pauf{background:linear-gradient(135deg,#8b5cf6,#5b34a0)}
   .d2 .mleiste button.act .ti.k-reise{background:linear-gradient(135deg,#6366f1,#7c3aed)}.d2 .mleiste button.act .ti.k-kfz{background:linear-gradient(135deg,#0ea5e9,#0369a1)}.d2 .mleiste button.act .ti.k-belege{background:linear-gradient(135deg,#f59e0b,#ea580c)}.d2 .mleiste button.act .ti.k-prot{background:linear-gradient(135deg,#f43f5e,#be123c)}.d2 .mleiste button.act .ti.k-drucken{background:linear-gradient(135deg,#4f46e5,#7c3aed)}
   .d2 .mleiste .cnt{position:absolute;top:0;left:calc(50% + 8px);margin:0;min-width:16px;height:16px;padding:0 4px;border-radius:9px;background:#ef4444;color:#fff;font-size:10px;font-weight:700;line-height:16px;box-shadow:0 0 0 2px var(--card)}
   .d2 .mhead.mob .period,.d2 .mhead.mob #btnHeute,.d2 .mhead.mob #btnPrint,.d2 .mhead.mob #btnMail,.d2 .mhead.mob #btnScan{display:none!important}
   .d2 .mhead.mob.mzu{display:none}
   .d2 .mkopf:has(.mhead.mob.mzu){padding:0;margin-bottom:0;box-shadow:none;background:transparent}
-  .mdmenu{position:fixed;right:8px;bottom:calc(84px + env(safe-area-inset-bottom) + var(--vvunten,0px));z-index:60;width:min(240px,calc(100vw - 16px));background:var(--card);color:var(--ink);border-radius:16px;box-shadow:0 14px 34px rgba(15,23,42,.32);padding:6px;display:flex;flex-direction:column}
+  .mdmenu{position:fixed;right:8px;bottom:calc(84px + env(safe-area-inset-bottom) + var(--umh,0px) + var(--vvunten,0px));z-index:60;width:min(240px,calc(100vw - 16px));background:var(--card);color:var(--ink);border-radius:16px;box-shadow:0 14px 34px rgba(15,23,42,.32);padding:6px;display:flex;flex-direction:column}
   .mdmenu button{display:flex;align-items:center;gap:11px;width:100%;padding:8px 10px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;font-size:15px;font-weight:500;text-align:left;cursor:pointer}
   .mdmenu button:hover,.mdmenu button:focus-visible{background:color-mix(in srgb,var(--acc) 9%,transparent);outline:none}
   .mdmenu .ti.kach{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;color:#fff;font-size:0;flex:0 0 auto}
@@ -1774,7 +1811,7 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
 .fab .fabi{display:block;width:28px;height:28px}
 /* v2.54.9: Check-in-Knopf (runder Knopf über der Kamera, nur Handy und nur eigene App) – Ortsmarke als Strich-Symbol, türkis */
 .fab.fabort{width:48px;height:48px;right:21px;bottom:calc(88px + env(safe-area-inset-bottom));background:linear-gradient(135deg,#14b8a6,#0f766e)!important;box-shadow:0 6px 18px rgba(15,118,110,.42);overflow:hidden}
-.d2 .fab.fabort{bottom:calc(154px + env(safe-area-inset-bottom) + var(--vvunten,0px))}
+.d2 .fab.fabort{bottom:calc(154px + env(safe-area-inset-bottom) + var(--umh,0px) + var(--vvunten,0px))}
 .fab.fabort .fabi{width:24px;height:24px;transition:opacity .15s}
 .fab.fabort .fabspin{display:none;position:absolute;inset:7px;border-radius:50%;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;animation:sp .8s linear infinite}
 .fab.fabort[data-busy]{cursor:progress}
@@ -1783,7 +1820,7 @@ textarea.pmz{display:block;resize:none;overflow:hidden;field-sizing:content;whit
 @media (max-width:760px){
   /* Ort-Knopf über der Kamera: unten mehr Platz, damit die letzte Kachel freizuscrollen ist */
   body:has(#fabOrt) #main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
-  body.d2:has(#fabOrt) #main{padding-bottom:calc(216px + env(safe-area-inset-bottom))}
+  body.d2:has(#fabOrt) #main{padding-bottom:calc(216px + env(safe-area-inset-bottom) + var(--umh,0px))}
   /* Hinweise links neben den runden Knöpfen, nie darüber */
   body:has(#fabOrt) .toast{right:84px}
 }
