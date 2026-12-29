@@ -932,7 +932,7 @@ async function googleApi(req, res, p, m) {
     if (!url) return fehler(e.erneut === true ? 'Keine gespeicherte Web-App-URL – bitte einfügen.' : 'Das ist keine Web-App-URL eines Google-Skripts – sie beginnt mit „https://script.google.com/macros/s/“ und endet auf „/exec“.');
     let k; try { k = await gkal.pruefen({ url, token: g.token }); } catch (x) { console.log('Google-Kalender: Verbinden fehlgeschlagen – ' + (x && x.message)); return fehler((x && x.message) || String(x), { art: (x && x.art) || 'fehler' }); }
     if (gkG() !== g) return fehler('Die Verbindung wurde inzwischen geändert – bitte erneut.');
-    const neuG = { token: g.token, url, kalName: k.kalName || GK_NAME(), at: new Date().toISOString(), v: k.v }, altGK = [GK.fehler, GK.zuletzt, GK.ergebnis];
+    const neuG = { token: g.token, url, kalName: k.kalName || GK_NAME(), at: new Date().toISOString(), v: k.v, ...(g.basis && g.url === url ? { basis: g.basis } : {}) }, altGK = [GK.fehler, GK.zuletzt, GK.ergebnis];
     secrets.google = neuG; GK.fehler = ''; GK.zuletzt = null; GK.ergebnis = null;
     try { await saveSecrets(); } catch (x) { if (secrets.google === neuG) { secrets.google = g; [GK.fehler, GK.zuletzt, GK.ergebnis] = altGK; } return fehler('Speichern fehlgeschlagen – bitte erneut.'); }
     console.log('Google-Kalender verbunden („' + secrets.google.kalName + '“)');
@@ -975,20 +975,28 @@ async function googleApi(req, res, p, m) {
     }
     if (!gkVerbunden()) return fehler('Noch nicht mit Google verbunden.', { code: 'nicht_verbunden' });
     if (GK.offen) return fehler('Ein Abgleich läuft gerade schon.', { laeuft: true }); // nicht anstellen (Fund der Prüfung v2.50: App-Zeitlimit)
+    // Noch offene ältere App-Seite (bis v2.56): ihr Abgleich kennt nur Abrechnung → Google und würde Google-Änderungen zurückdrehen (Fund der Prüfung v2.57)
+    if (!zwei && gkG() && (gkG().v >= 3 || gkG().basis)) return fehler('Es gibt eine neue App-Fassung – bitte die App einmal schließen und neu öffnen, dann läuft der Kalender-Abgleich weiter.', { art: 'neuladen' });
     GK.offen++;
     let g;
     const lauf = GK.kette.catch(() => {}).then(async () => {
       g = gkG();
       if (!gkVerbunden()) throw new gkal.GkalFehler('Noch nicht mit Google verbunden.', 'nicht_verbunden');
+      const gkBasis = async (b, v) => {
+        g = secrets.google = Object.assign({}, g, v ? { v } : {}, b ? { basis: b } : {});
+        GK.basisOffen = true;
+        try { await saveSecrets(); GK.basisOffen = false; } catch (x) { throw new gkal.GkalFehler('Der Abgleich-Stand konnte nicht gespeichert werden – später erneut.'); }
+      };
       const auftrag = { ab, bis, tage: e.tage, titel, bereitschaft: bs, fremdeTage };
       if (!zwei) return gkal.abgleich({ url: g.url, token: g.token }, auftrag);
-      const r = await gkal.abgleichBeide({ url: g.url, token: g.token }, Object.assign(auftrag, zwei, { basis: g.basis }));
+      const r = await gkal.abgleichBeide({ url: g.url, token: g.token }, Object.assign(auftrag, zwei, { basis: g.basis, merken: async (b) => {
+        if (gkG() !== g) throw new gkal.GkalFehler('Die Verbindung wurde inzwischen geändert – bitte erneut.');
+        await gkBasis(b);
+      } }));
       // gemeinsamen Stand merken (secrets.enc); erst wenn er gespeichert ist, darf die App etwas aus der Abrechnung löschen
       const basis = r.basis; delete r.basis;
       if (gkG() === g && (g.v !== r.v || (basis && JSON.stringify(basis) !== JSON.stringify(g.basis)) || GK.basisOffen)) {
-        g = secrets.google = Object.assign({}, g, { v: r.v }, basis ? { basis } : {});
-        GK.basisOffen = true;
-        try { await saveSecrets(); GK.basisOffen = false; } catch (x) { throw new gkal.GkalFehler('Der Abgleich-Stand konnte nicht gespeichert werden – später erneut.'); }
+        await gkBasis(basis, r.v);
       }
       return r;
     });

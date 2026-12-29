@@ -35,7 +35,7 @@ function termin(e) {
     getTitle: () => e.titel, setTitle: (t) => { e.titel = t; }, deleteEvent: () => { G.events = G.events.filter((x) => x !== e); }, removeAllReminders: () => { e.ohneErinnerung = true; } };
 }
 function kal(name, eigen) {
-  return { getName: () => name, isOwnedByMe: () => eigen,
+  return { getName: () => name, getId: () => 'kal-' + name, isOwnedByMe: () => eigen,
     getEvents: (a, b) => G.events.filter((e) => e.kal === name && e.start < iso(b) && e.ende > iso(a)).map(termin),
     getEventById: (id) => { const e = G.events.find((x) => x.kal === name && x.id === id); return e ? termin(e) : null; },
     createAllDayEvent: (titel, a, b, o) => { const e = { id: 'ev' + (++G.n) + '@google.com', kal: name, titel, start: iso(a), ende: iso(b), beschreibung: o && o.description, tags: {} }; G.events.push(e); return termin(e); } };

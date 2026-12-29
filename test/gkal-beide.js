@@ -14,7 +14,8 @@ const T = (e) => ({ getId: () => e.id, getTag: (k) => (e.tags && e.tags[k]) || n
   getAllDayStartDate: () => new Date(e.start), getAllDayEndDate: () => new Date(e.ende), getStartTime: () => new Date(e.start + 'T07:15:00Z'), getEndTime: () => new Date(plus(e.ende, -1) + 'T12:15:00Z'),
   setAllDayDates: (a, b) => { if (rnd() < pf) throw Error('x'); e.start = iso(a); e.ende = iso(b); }, getTitle: () => e.titel, setTitle: (t) => { e.titel = t; }, removeAllReminders() {},
   deleteEvent: () => { if (rnd() < pf) throw Error('x'); E = E.filter((x) => x !== e); } });
-const K = { getName: () => 'Familie', isOwnedByMe: () => true, getEvents: (a, b) => E.filter((e) => e.start < iso(b) && e.ende > iso(a)).map(T), getEventById: (id) => { const e = E.find((x) => x.id === id); return e ? T(e) : null; },
+let KAL = 'kal-1';
+const K = { getName: () => 'Familie', getId: () => KAL, isOwnedByMe: () => true, getEvents: (a, b) => E.filter((e) => e.start < iso(b) && e.ende > iso(a)).map(T), getEventById: (id) => { const e = E.find((x) => x.id === id); return e ? T(e) : null; },
   createAllDayEvent: (t, a, b) => { if (rnd() < pf) throw Error('x'); const e = { id: 'e' + (++n), titel: t, start: iso(a), ende: iso(b) }; E.push(e); return T(e); } };
 const c = vm.createContext({ CalendarApp: { getCalendarsByName: () => [K], getAllCalendars: () => [K] }, Utilities: { sleep() {}, parseDate: (x) => new Date(x + 'T00:00:00Z'), formatDate: iso }, Session: { getScriptTimeZone: () => 'x' },
   LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) }, ContentService: { MimeType: {}, createTextOutput: (t) => ({ t, setMimeType() { return this; } }) } });
@@ -28,39 +29,93 @@ const gU = () => { const o = new Set(); for (const e of E) if (istU(e)) for (con
 const gB = () => { const o = new Set(); for (const e of E) if (/bereitschaft/i.test(e.titel)) for (const d of app(e) ? [e.start] : tage(e)) if (wt(d) === 6) o.add(d); return o; };
 const loeschbar = (e) => app(e) || (e.titel === 'Bereitschaft' && !e.zeit && e.ende === plus(e.start, 1));
 
+// ---- feste Fälle zu den Funden der Prüfung v2.57
+async function feste() {
+  const Z = { ab: '2027-04-21', bis: '2027-12-20', zeit: [['2026-12-21', '2027-12-20']], tage: [], titel: 'Urlaub', feiertage: ['2027-05-17'], gesehen: [] };
+  const woche = ['2027-05-10', '2027-05-11', '2027-05-12', '2027-05-13', '2027-05-14'], hand = (o) => Object.assign({ id: 'h' + (++n), titel: 'Urlaub', start: '2027-05-10', ende: '2027-05-15' }, o || {});
+  let basis, best, RU, RB; const neu = () => { E = []; basis = null; best = null; RU = new Set(); RB = new Set(); KAL = 'kal-1'; };
+  const lauf = async (o, ohneApp) => {
+    const x = await gk.abgleichBeide(conf, Object.assign({}, Z, { urlaub: [...RU], bereitschaft: [...RB], bestaetigt: best, basis: basis && JSON.parse(JSON.stringify(basis)), merken: async (b) => { basis = JSON.parse(JSON.stringify(b)); } }, o || {}));
+    basis = x.basis; if (ohneApp) return x;
+    for (const [R, a] of [[RU, 'u'], [RB, 'b']]) { x.rkNeu[a].forEach((d) => R.add(d)); if (!x.viele) x.rkWeg[a].forEach((d) => R.delete(d)); }
+    best = x.lauf ? { lauf: x.lauf, neu: x.rkNeu, weg: x.viele ? { u: [], b: [] } : x.rkWeg } : best; return x;
+  };
+  const da = (d) => E.filter((e) => tage(e).includes(d)).length, pr = (t, ok, i) => { if (!ok) { console.log('  ✗ ' + t, JSON.stringify([i, [...RU], [...RB], E])); process.exit(1); } console.log('  ✓ ' + t); };
+  for (const [t, f] of [['nur umbenannt', (e) => { e.titel = 'Urlaub Kroatien'; }], ['mit Uhrzeit versehen', (e) => { e.zeit = 1; }]]) {
+    neu(); E.push(hand()); await lauf(); await lauf(); f(E[0]); let x; for (let i = 0; i < 3; i++) x = await lauf();
+    pr('Google-Termin ' + t + ' → Urlaub bleibt, kein zweiter Termin', RU.size === 5 && E.length === 1 && !x.rkWeg.u.length, x);
+    E = []; await lauf(); pr('… danach wirklich gelöscht → auch hier weg', RU.size === 0);
+  }
+  neu(); E.push(hand({ titel: 'Frei Leo' })); await lauf({ titel: 'Frei Leo' }); await lauf({ titel: 'Frei Leo' }); await lauf(); await lauf(); pr('Titel-Einstellung geändert → Urlaub bleibt', RU.size === 5 && E.length === 1, basis);
+  neu(); E.push(hand()); await lauf(); await lauf(); E = []; KAL = 'kal-2'; await lauf(); pr('anderer Kalender → nichts gelöscht, dort eingetragen', RU.size === 5 && da('2027-05-12') === 1);
+  const echt = K.createAllDayEvent, bsKaputt = () => { K.createAllDayEvent = (t, a, b) => { if (t === 'Bereitschaft') throw Error('503'); return echt(t, a, b); }; };
+  neu(); RU.add('2027-05-10'); await lauf(); await lauf(); RU.delete('2027-05-10'); RB.add('2027-05-22'); bsKaputt(); await lauf().catch(() => {}); K.createAllDayEvent = echt; RU.add('2027-05-10'); await lauf(); await lauf();
+  pr('Abbruch mittendrin, Tag wieder eingetragen → bleibt', RU.has('2027-05-10') && da('2027-05-10') === 1);
+  neu(); RB.add('2027-05-08'); await lauf(); RU.add('2027-05-10'); RB.add('2027-05-22'); bsKaputt(); await lauf().catch(() => {}); K.createAllDayEvent = echt; RU.delete('2027-05-10'); RU.add('2027-05-12'); await lauf(); await lauf();
+  pr('Abbruch mittendrin, Tag berichtigt → der falsche kommt nicht zurück', !RU.has('2027-05-10') && !da('2027-05-10') && da('2027-05-12') === 1);
+  neu(); woche.forEach((d) => RU.add(d)); await lauf(); basis = null; E[0].ende = '2027-05-22'; await lauf(); pr('ohne gemeinsamen Stand: in Google verlängert → übernommen, nichts gekürzt', RU.has('2027-05-21') && da('2027-05-21') === 1);
+  neu(); E.push(hand({ titel: 'Bereitschaft', start: '2027-05-22', ende: '2027-05-23' })); await lauf({ bsNurHin: true }); pr('Bereitschaft nur Abrechnung → Google', RB.size === 0); await lauf(); pr('… nach dem Einschalten übernommen', RB.has('2027-05-22'));
+  for (const d of ['2027-05-22', '2027-05-17']) { neu(); RU.add(d); await lauf(); await lauf(); const a = da(d); RU.delete(d); await lauf(); pr('Urlaub nur an einem freien Tag ' + d + ': eingetragen und wieder gelöscht', a === 1 && !E.length && !RU.size); }
+  const lang = []; for (let d = '2027-06-07'; d <= '2027-06-25'; d = plus(d, 1)) if (wt(d) % 6) lang.push(d);
+  neu(); E.push(hand({ start: '2027-06-07', ende: '2027-06-26' })); await lauf(); await lauf(); RU.clear(); let x = await lauf(); const f1 = !!x.frage; lang.slice(0, 8).forEach((d) => RU.add(d)); x = await lauf();
+  pr('offene Rückfrage (Google) gilt weiter, auch wenn nur noch 7 Tage übrig sind', f1 && x.frage && x.frage.u.length === 7 && da('2027-06-25') === 1, x);
+  x = await lauf({ ja: x.frage }); pr('… nach der Zustimmung gelöscht', !x.frage && !da('2027-06-25') && da('2027-06-07') === 1, x);
+  neu(); E.push(hand({ start: '2027-06-07', ende: '2027-06-26' })); await lauf(); await lauf(); E = []; x = await lauf(); const f2 = x.viele; E.push(hand({ start: '2027-06-07', ende: '2027-06-17' })); x = await lauf();
+  pr('offene Rückfrage (Abrechnung) gilt ebenso weiter', f2 && x.viele && x.rkWeg.u.length === 7 && RU.size === 15, x);
+  const id = x.lauf; x = await lauf(); pr('gleicher Stand → gleiche Kennung (kein unnötiges Speichern)', x.lauf === id);
+}
+
 (async () => {
   let laeufe = 0; const zaehl = {};
+  await feste();
   for (let r = 0; r < 250; r++) {
     E = []; let RU = new Set(), RB = new Set(), basis = null, best = null; const abs = ['2027-01-21', '2027-02-21', '2027-03-21', '2027-04-21'], bis = '2027-07-20'; let abI = 0;
-    let S = { u: new Set(), b: new Set() }, ruht = new Set(), erst = true; const prot = [];
+    let S = { u: new Set(), b: new Set() }, ruht = new Set(), erst = true, kannte = new Set(), titel = 'Urlaub'; const prot = [];
     const andere = [];
     for (const [t, st, l] of [['Urlaub Mama', '2027-03-08', 5], ['Zahnarzt', '2027-02-20', 1], ['Osterferien', '2027-03-22', 12]]) { const e = { id: 'h' + (++n), titel: t, start: st, ende: plus(st, l) }; E.push(e); andere.push([e, JSON.stringify(e)]); }
     for (let k = 0; k < 14; k++) {
       const ab = abs[abI], zd = () => plus(ab, ganz(80));
+      // bekannter Termin (beim letzten Lauf da), jetzt anderer Titel oder Uhrzeit: seine gemeinsamen Tage gelten weiter als vorhanden
+      const umb = () => E.filter((e) => e.um && !(e.titel === 'Urlaub' && !e.zeit)), ge = (d, a) => (a === 'u' ? (frei(d) ? E.some((e) => istU(e) && tage(e).includes(d)) : gU().has(d)) : gB().has(d)) || (a === 'u' && RU.has(d) && S.u.has(d) && umb().some((e) => tage(e).includes(d)));
+      const eingaben = (nur) => { const vw = (e) => !nur || nur.has(e.id); // nach einem Abbruch keine gerade erst angelegten Termine ändern (nicht zu unterscheiden von „nicht angelegt“ → werden neu angelegt)
+      if (rnd() < 0.15) { const l = E.filter((e) => !app(e) && e.titel === 'Urlaub' && !e.zeit && kannte.has(e.id)); if (l.length) { const e = l[ganz(l.length)]; e.um = 1; if (rnd() < 0.7) e.titel = 'Urlaub Kroatien'; else e.zeit = 1; prot.push(['G um', e.start, e.ende]); } }
       // ---- Eingaben in der Abrechnung
-      for (let i = ganz(3); i > 0; i--) { const d = zd(), w = rnd() < 0.6; for (let q = 0, l = 1 + ganz(9); q < l; q++) { const x = plus(d, q); if (!frei(x) && x <= bis) w ? RU.add(x) : RU.delete(x); } prot.push(['R', w ? '+' : '-', d]); }
+      for (let i = ganz(3); i > 0; i--) { const d = zd(), w = rnd() < 0.6; for (let q = 0, l = 1 + ganz(9); q < l; q++) { const x = plus(d, q); if (x <= bis && (!frei(x) || rnd() < 0.2)) w ? RU.add(x) : RU.delete(x); } prot.push(['R', w ? '+' : '-', d]); }
       for (let i = ganz(3); i > 0; i--) { let d = zd(); while (wt(d) !== 6) d = plus(d, 1); rnd() < 0.6 ? RB.add(d) : RB.delete(d); prot.push(['RB', d]); }
       if (rnd() < 0.06) { for (const d of [...RU]) if (d >= ab) RU.delete(d); for (const d of [...RB]) if (d >= ab) RB.delete(d); prot.push(['R', 'alles weg']); }
       // ---- Eingaben in Google
-      for (let i = ganz(3); i > 0; i--) { const d = zd(), a = rnd(), l = E.filter((e) => istU(e) && e.start >= ab);
+      for (let i = ganz(3); i > 0; i--) { const d = zd(), a = rnd(), l = E.filter((e) => istU(e) && e.start >= ab && vw(e));
         if (a < 0.45 || !l.length) { const e = { id: 'h' + (++n), titel: 'Urlaub', start: d, ende: plus(d, 1 + ganz(12)) }; if (e.ende <= bis) { E.push(e); prot.push(['G+', e.start, e.ende]); } }
-        else { const e = l[ganz(l.length)]; prot.push(['G', a, e.start, e.ende]); if (a < 0.65) E = E.filter((x) => x !== e); else if (a < 0.8) { const v = ganz(15) - 5; if (plus(e.start, v) >= ab) { e.start = plus(e.start, v); e.ende = plus(e.ende, v); } } else if (a < 0.9) e.ende = plus(e.ende, 1 + ganz(4)); else if (plus(e.ende, -2) > e.start) e.ende = plus(e.ende, -2); } }
-      for (let i = ganz(3); i > 0; i--) { let d = zd(); while (wt(d) !== 6) d = plus(d, 1); const l = E.filter((e) => /bereitschaft/i.test(e.titel) && e.start >= ab), a = rnd();
+        else { const e = l[ganz(l.length)]; prot.push(['G', a, e.start, e.ende]); if (a < 0.65 || nur) E = E.filter((x) => x !== e); else if (a < 0.8) { const v = ganz(15) - 5; if (plus(e.start, v) >= ab) { e.start = plus(e.start, v); e.ende = plus(e.ende, v); } } else if (a < 0.9) e.ende = plus(e.ende, 1 + ganz(4)); else if (plus(e.ende, -2) > e.start) e.ende = plus(e.ende, -2); } }
+      for (let i = ganz(3); i > 0; i--) { let d = zd(); while (wt(d) !== 6) d = plus(d, 1); const l = E.filter((e) => /bereitschaft/i.test(e.titel) && e.start >= ab && vw(e)), a = rnd();
         if (a < 0.5 || !l.length) { const x = rnd(), e = { id: 'h' + (++n), titel: x < 0.8 ? 'Bereitschaft' : 'Bereitschaft Papa', start: x > 0.9 ? plus(d, -2) : d, ende: plus(d, x > 0.9 ? 2 : 1) }; if (x > 0.7 && x < 0.8) e.zeit = 1; E.push(e); prot.push(['GB+', d, x]); }
-        else { const e = l[ganz(l.length)]; prot.push(['GB', a, e.start]); if (a < 0.8) E = E.filter((x) => x !== e); else { e.start = plus(e.start, 7); e.ende = plus(e.ende, 7); } } }
+        else { const e = l[ganz(l.length)]; prot.push(['GB', a, e.start]); if (a < 0.8 || nur) E = E.filter((x) => x !== e); else { e.start = plus(e.start, 7); e.ende = plus(e.ende, 7); } } }
+      };
+      eingaben();
       const startE = E.filter((e) => e.titel === 'Urlaub').map((e) => (e.tags ? 'APP ' : '') + e.start + '…' + e.ende).sort();
+      const auftrag = () => ({ ab, bis, zeit: [['2026-12-21', bis]], tage: [], titel: 'Urlaub', urlaub: [...RU].filter((d) => d >= plus(ab, -60)), bereitschaft: [...RB].filter((d) => d >= ab), feiertage: FEIER, gesehen: [], merken: async (b) => { basis = JSON.parse(JSON.stringify(b)); }, bestaetigt: best, basis: basis && JSON.parse(JSON.stringify(basis)) });
+      // ein umbenannter Termin zählt nur, solange er ununterbrochen gemeinsame Tage hält (danach ist er ein fremder Termin wie jeder andere)
+      const lauf = async () => { const vorB = basis, los = umb().filter((e) => !tage(e).some((d) => d >= ab && d <= bis && RU.has(d) && (gU().has(d) || S.u.has(d)))); try { return await lauf1(); } finally { if (basis !== vorB) for (const e of los) e.um = 0; } };
+      const lauf1 = async () => { let x = await gk.abgleichBeide(conf, auftrag()); basis = x.basis; laeufe++; if (x.frage) { x = await gk.abgleichBeide(conf, Object.assign(auftrag(), { ja: x.frage })); basis = x.basis; zaehl.frage = (zaehl.frage || 0) + 1; if (x.frage) throw Error('fragt noch einmal'); } return x; };
+      if (rnd() < 0.4) {
+        const vorh = new Set(E.map((e) => e.id)); pf = 0.4; let gut = 0; for (let i = 0; i < 2; i++) await lauf().then(() => { gut = 1; }, () => { zaehl.stoerung = (zaehl.stoerung || 0) + 1; }); pf = 0;
+        // was jetzt auf beiden Seiten gleich steht, ist gemeinsam – auch wenn der Lauf mittendrin abbrach; danach gleich weitere Eingaben
+        for (const [a, R] of [['u', RU], ['b', RB]]) for (const d of new Set([...R, ...gU(), ...gB(), ...S[a]])) { if (d < ab || d > bis) continue; const re = R.has(d), g = ge(d, a); if (re && g) S[a].add(d); else if (!re && !g) S[a].delete(d); }
+        if (basis) { erst = false; if (gut) kannte = new Set(E.map((e) => e.id)); for (const d of basis.rb) ruht.add(d); for (const d of ruht) if ((!gB().has(d) || RB.has(d)) && !basis.rb.includes(d)) ruht.delete(d); eingaben(vorh);
+          // war der Tag gerade in Arbeit und steht dort jetzt nur ein ganz neuer Termin, ist das eine neue Eingabe (im Zweifel nichts löschen)
+          if (basis.plan) for (const [a, R] of [['u', RU], ['b', RB]]) for (const d of [...basis.plan.neu[a], ...basis.plan.weg[a]]) { const l = E.filter((e) => tage(e).includes(d) && (a === 'u' ? istU(e) : /bereitschaft/i.test(e.titel))); if (basis.plan.weg[a].includes(d) && !ge(d, a)) S[a].delete(d); /* fort – ob durch die App oder den Nutzer, ist nicht zu erkennen */ if (!R.has(d) && l.length && l.every((e) => !app(e) && !vorh.has(e.id))) S[a].delete(d); }
+        }
+      }
       // ---- erwarteter Stand: geänderte Seite gilt; erstes Mal: beides zusammen
-      const g0 = { u: gU(), b: gB() }, R0 = { u: RU, b: RB }, soll = { u: new Set(), b: new Set() }, S1 = erst ? { u: new Set(), b: new Set() } : S;
-      for (const a of ['u', 'b']) for (const d of new Set([...R0[a], ...g0[a], ...S1[a]])) { if (d < ab || d > bis) continue; const re = R0[a].has(d), ge = g0[a].has(d), se = S1[a].has(d);
+      const alleT = new Set([...RU, ...S.u]); const g0 = { u: new Set([...gU(), ...[...alleT].filter((d) => (frei(d) ? E.some((e) => istU(e) && tage(e).includes(d)) || ge(d, 'u') : ge(d, 'u')))]), b: gB() }, umTage = new Set([...S.u].filter((d) => ge(d, 'u') && !gU().has(d))), R0 = { u: RU, b: RB }, soll = { u: new Set(), b: new Set() }, S1 = erst ? { u: new Set(), b: new Set() } : S;
+      for (const a of ['u', 'b']) for (const d of new Set([...R0[a], ...g0[a], ...S1[a]])) { if (d < ab || d > bis) continue; const re = R0[a].has(d), gd = g0[a].has(d), se = S1[a].has(d), g2 = gd;
+        if (a === 'u' && frei(d)) { if (re && (g2 || !se)) soll.u.add(d); continue; } // freie Tage zählen nur, wenn sie ausdrücklich in der Abrechnung stehen
         if (a === 'b' && ruht.has(d)) { if (re) soll.b.add(d); continue; }
-        if (re === ge ? re : !se) soll[a].add(d); }
+        if (re === gd ? re : !se) soll[a].add(d); }
       const alt = new Set(); for (const e of E) if (app(e) && istU(e)) for (const d of tage(e)) if (d < ab && !frei(d)) alt.add(d);
       const altHand = new Set(); for (const e of E) if (!app(e) && istU(e)) for (const d of tage(e)) if (d < ab && !frei(d)) altHand.add(d);
-      const auftrag = () => ({ ab, bis, zeit: [['2026-12-21', bis]], tage: [], titel: 'Urlaub', urlaub: [...RU].filter((d) => d >= plus(ab, -60)), bereitschaft: [...RB].filter((d) => d >= ab), feiertage: FEIER, gesehen: [], bestaetigt: best, basis: basis && JSON.parse(JSON.stringify(basis)) });
-      const lauf = async () => { let x = await gk.abgleichBeide(conf, auftrag()); basis = x.basis; laeufe++; if (x.frage) { x = await gk.abgleichBeide(conf, Object.assign(auftrag(), { ja: x.frage })); basis = x.basis; zaehl.frage = (zaehl.frage || 0) + 1; if (x.frage) throw Error('fragt noch einmal'); } return x; };
-      if (rnd() < 0.4) { pf = 0.4; for (let i = 0; i < 2; i++) await lauf().catch(() => { zaehl.stoerung = (zaehl.stoerung || 0) + 1; }); pf = 0; }
-      const x = await lauf(); const nochG = new Set(gB());
-      const fehl = (t, i) => { console.log('  ✗ ' + t, i || '', JSON.stringify({ r, k, ab, startE, prot: prot.slice(-14), x: Object.assign({}, x, { basis: undefined }), RU: [...RU].sort(), RB: [...RB].sort() }), E.map((e) => (app(e) ? 'APP ' : '') + e.titel + ' ' + e.start + '…' + e.ende + (e.zeit ? ' Uhrzeit' : '')).sort()); process.exit(1); };
+      const basisVor = JSON.stringify(basis && { u: basis.u, b: basis.b, rb: basis.rb, offen: basis.offen, plan: basis.plan }) + ' best ' + JSON.stringify(best); const x = await lauf(); const nochG = new Set(gB()), S0 = [...S1.u].sort().join(' ') + ' | ' + [...S1.b].sort().join(' ') + ' | ruht ' + [...ruht].sort().join(' ') + ' | basis ' + basisVor;
+      const fehl = (t, i) => { console.log('  ✗ ' + t, i || '', JSON.stringify({ r, k, ab, S0, startE, prot: prot.slice(-14), x: Object.assign({}, x, { basis: undefined }), RU: [...RU].sort(), RB: [...RB].sort() }), E.map((e) => (app(e) ? 'APP ' : '') + e.titel + ' ' + e.start + '…' + e.ende + (e.zeit ? ' Uhrzeit' : '')).sort()); process.exit(1); };
       erst = false;
       const uebernimmt = rnd() < 0.85; // sonst: App geschlossen, bevor sie übernehmen konnte
       if (uebernimmt) {
@@ -68,7 +123,10 @@ const loeschbar = (e) => app(e) || (e.titel === 'Bereitschaft' && !e.zeit && e.e
         best = x.lauf ? { lauf: x.lauf, neu: x.rkNeu, weg: x.rkWeg } : best;
         for (const [R, a] of [[RU, 'u'], [RB, 'b']]) for (const d of new Set([...R, ...soll[a]])) if (d >= ab && R.has(d) !== soll[a].has(d)) fehl('Abrechnung falsch ' + a + ' ' + d, 'soll ' + soll[a].has(d));
       }
-      for (const [G, a] of [[gU(), 'u'], [nochG, 'b']]) for (const d of new Set([...G, ...soll[a]])) { if (d < ab || d > bis) continue; if (a === 'b' && G.has(d) && !soll.b.has(d) && (ruht.has(d) || E.some((e) => /bereitschaft/i.test(e.titel) && !loeschbar(e) && tage(e).includes(d)))) continue; if (G.has(d) !== soll[a].has(d)) fehl('Google falsch ' + a + ' ' + d, 'soll ' + soll[a].has(d)); }
+      for (const [G, a] of [[gU(), 'u'], [nochG, 'b']]) for (const d of new Set([...G, ...soll[a]])) { if (d < ab || d > bis || (a === 'u' && (umTage.has(d) || frei(d)))) continue; if (a === 'b' && G.has(d) && !soll.b.has(d) && (ruht.has(d) || E.some((e) => /bereitschaft/i.test(e.titel) && !loeschbar(e) && tage(e).includes(d)))) continue; if (G.has(d) !== soll[a].has(d)) fehl('Google falsch ' + a + ' ' + d, 'soll ' + soll[a].has(d)); }
+      for (const d of soll.u) if (frei(d) && d >= ab && !E.some((e) => tage(e).includes(d) && (istU(e) || e.um))) fehl('freier Tag fehlt in Google ' + d);
+      for (const e of E) if (app(e) && istU(e) && e.start >= ab && e.ende <= bis && tage(e).every((d) => frei(d) && S1.u.has(d) && !RU.has(d) && !soll.u.has(d))) fehl('leerer Urlaubstermin bleibt ' + e.start);
+      kannte = new Set(E.map((e) => e.id));
       // gemeinsamer Stand der unabhängigen Regel
       const offen = (a) => new Set(uebernimmt ? [] : [...x.rkNeu[a], ...x.rkWeg[a]]);
       const Sn = { u: new Set(), b: new Set() };
