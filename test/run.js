@@ -438,6 +438,32 @@ async function tippe(p, ref, text) { await p.click(`.in[data-ref="${ref}"]`); aw
   const bsZ = () => A.p.evaluate(() => { const z = RKApp.bsPlan('2026-12-19'); const mo = RKApp.state.years['2026'].months[z.mName] || {}; return [mo['C' + z.r] && mo['C' + z.r].v, mo['B' + z.r] && Math.round(mo['B' + z.r].v * 1440), mo['B' + (z.r + 1)] && Math.round(mo['B' + (z.r + 1)].v * 1440)].join('|'); });
   ok('19.12.: Bereitschaft 7:15–12:15 eingetragen', (await bsZ()) === 'Bereitschaft|435|735', await bsZ());
   ok('Gerät B bekommt die Bereitschaft', await bis(() => B.p.evaluate(() => { const m = RKApp.state.years['2026'].months.Dezember || {}; return Object.values(m).some((c) => c && c.v === 'Bereitschaft'); }), 40000));
+  // Bereitschaft von Hand an einem Samstag → Zeiten 7:15–12:15 von selbst (ab v2.57.1)
+  { const alt = await A.p.evaluate(() => { const u = RKApp.state.ui, a = [RKApp.state.current, u.month, u.tab]; RKApp.state.current = '2026'; u.month = 'Dezember'; u.tab = 'reise'; u.view = 'month'; RKApp.rebuild(); RKApp.render(); return a; });
+    const zelle = (r) => A.p.evaluate((r) => { const mo = RKApp.state.years['2026'].months.Dezember || {}, f = (x) => { const c = mo[x]; return c && typeof c.v === 'number' ? Math.round(c.v * 1440) : c && c.v != null ? c.v : ''; }; return [f('C' + r), f('B' + r), f('B' + (r + 1))].join('|'); }, r);
+    const tippe = async (ref, t) => { await A.p.focus(`.in[data-ref=${ref}]`); await A.p.fill(`.in[data-ref=${ref}]`, t); await A.p.evaluate(() => document.activeElement.blur()); };
+    await tippe('C47', 'Bereitschaft'); ok('Samstag: Bereitschaft getippt → 7:15–12:15', (await zelle(47)) === 'Bereitschaft|435|735' && /7:15/.test(await A.p.inputValue('.in[data-ref=B47]')), await zelle(47));
+    await tippe('B48', ''); const z1 = await zelle(47); await A.p.evaluate(async () => { await window.BT_SHIM.syncNow(); return RKApp.bsZeitenNachtragen('2026-11-21'); });
+    ok('… gelöschte Zeit kommt nicht wieder', z1 === 'Bereitschaft|435|' && (await zelle(47)) === z1, [z1, await zelle(47)]);
+    await tippe('B48', '12:15'); await tippe('C47', ''); ok('… Eintrag geleert → Zeiten auch weg', (await zelle(47)) === '||', await zelle(47));
+    await A.p.click('[data-st="47"]'); await A.p.click('.menu [data-s="Bereitschaft"]'); ok('… ebenso über das Auswahlmenü', (await zelle(47)) === 'Bereitschaft|435|735', await zelle(47)); await tippe('C47', '');
+    for (const st of ['Urlaub', 'Krank', 'Ü-frei']) { await tippe('C47', 'Bereitschaft'); const v = await zelle(47); await tippe('C47', st); ok('… ' + st + ' statt Bereitschaft → Zeiten wieder weg', v === 'Bereitschaft|435|735' && (await zelle(47)) === st + '||', [v, await zelle(47)]); await tippe('C47', ''); }
+    await tippe('B47', '7:15'); await tippe('B48', '12:15'); await tippe('C47', 'Bereitschaft'); await tippe('C47', ''); ok('… selbst getippte 7:15–12:15 bleiben beim Leeren', (await zelle(47)) === '|435|735', await zelle(47)); await tippe('B47', ''); await tippe('B48', '');
+    const okZeit = await A.p.evaluate(() => { const S = window.BT_SHIM.state, z = S.zuletztOk; S.zuletztOk = z - 600e3; return z; });
+    await tippe('C47', 'Bereitschaft'); const zo = await zelle(47); await A.p.evaluate((z) => { window.BT_SHIM.state.zuletztOk = Math.max(z, window.BT_SHIM.state.zuletztOk || 0); }, okZeit);
+    const no = await A.p.evaluate(async () => { document.querySelector('#modal').classList.add('hidden'); await window.BT_SHIM.syncNow(); return RKApp.bsZeitenNachtragen('2026-11-21'); }); ok('ohne frischen Abgleich keine Zeiten, danach nachgetragen', zo === 'Bereitschaft||' && no === 1 && (await zelle(47)) === 'Bereitschaft|435|735', [zo, no, await zelle(47)]); await tippe('C47', '');
+    // ohne frischen Abgleich: auch in älteren Monaten nachtragen, Gelöschtes bzw. Urlaub später aufräumen
+    const alt600 = () => A.p.evaluate(() => { const S = window.BT_SHIM.state; S.zuletztOk = Date.now() - 600e3; }), nachT = (ab) => A.p.evaluate(async (ab) => { document.querySelector('#modal').classList.add('hidden'); await window.BT_SHIM.syncNow(); return RKApp.bsZeitenNachtragen(ab); }, ab);
+    await alt600(); await tippe('C47', 'Bereitschaft'); const a1 = await zelle(47); await nachT('2026-12-21'); const a2 = await zelle(47); ok('… Eingabe im älteren Monat wird trotzdem nachgetragen', a1 === 'Bereitschaft||' && a2 === 'Bereitschaft|435|735', [a1, a2]);
+    for (const st of ['', 'Urlaub']) { await tippe('C47', 'Bereitschaft'); await alt600(); await tippe('C47', st); const b1 = await zelle(47); await nachT('2026-12-21'); const b2 = await zelle(47); ok('… ohne Netz „' + (st || 'leer') + '“ statt Bereitschaft → danach aufgeräumt', b1 === st + '|435|735' && b2 === st + '||', [b1, b2]); await tippe('C47', ''); }
+    await tippe('B47', '8:00'); await tippe('B48', '13:00'); await tippe('C47', 'Bereitschaft'); const z2 = await zelle(47); await tippe('C47', '');
+    ok('… eigene Zeiten bleiben', z2 === 'Bereitschaft|480|780' && (await zelle(47)) === '|480|780', [z2, await zelle(47)]); await tippe('B47', ''); await tippe('B48', '');
+    await tippe('C45', 'Bereitschaft'); ok('Freitag: keine Zeiten', (await zelle(45)) === 'Bereitschaft||', await zelle(45)); await tippe('C45', '');
+    // schon vorhandener Samstag ohne Zeiten: einmal nachgetragen, ältere Monate nicht
+    const nach = (ab) => A.p.evaluate(async (ab) => { const e = RKApp.state.einst; for (const k of Object.keys(e)) if (k.startsWith('bsz_')) delete e[k]; const mo = RKApp.state.years['2026'].months.Dezember; mo.C47 = { v: 'Bereitschaft' }; delete mo.B47; delete mo.B48; RKApp.rebuild(); RKApp.speichern(); document.querySelector('#modal').classList.add('hidden'); await window.BT_SHIM.syncNow(); return RKApp.bsZeitenNachtragen(ab); }, ab);
+    const n0 = await nach('2026-12-13'), z0 = await zelle(47), n1 = await nach('2026-11-21');
+    ok('vorhandener Samstag ohne Zeiten wird ergänzt, ältere bleiben', n0 === 0 && z0 === 'Bereitschaft||' && n1 === 1 && (await zelle(47)) === 'Bereitschaft|435|735', [n0, z0, n1, await zelle(47)]);
+    await tippe('C47', ''); await A.p.evaluate((a) => { const u = RKApp.state.ui; [RKApp.state.current, u.month, u.tab] = a; RKApp.rebuild(); RKApp.render(); }, alt); }
   // Desktop-Datei (Kopie der Seite ohne claude.ai) holt die Bereitschaft über den Server mit Zugangscode (ab v2.7)
   const EXT = URL0 + '/api/extern/bereitschaft?von=2025-12-21&bis=2026-12-20';
   let er = await fetch(EXT);

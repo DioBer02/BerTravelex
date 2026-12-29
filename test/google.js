@@ -332,14 +332,23 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     await p.click('#gkJetzt');
     const msg = await bis(async () => { const t = await p.textContent('#gkMsg').catch(() => ''); return /Abgeglichen/.test(t) ? t : ''; }, 15000);
     ok('„Jetzt abgleichen“ meldet das Ergebnis', /Abgeglichen: 1 Urlaubstermin/.test(msg), msg);
+    ok('… und sagt deutlich, dass noch das alte Skript läuft (nur eine Richtung)', /alte Skript \(Fassung 2/.test(msg) && (await p.evaluate(() => document.querySelector('#gkMsg').classList.contains('no') && document.querySelector('#gkErneu').open)), msg);
+    ok('… im Fenster sichtbar', await p.evaluate(() => { const m = document.querySelector('#gkMsg').getBoundingClientRect(), b = document.querySelector('.gkbox').getBoundingClientRect(); return m.height > 10 && m.top >= b.top && m.bottom <= Math.min(b.bottom, innerHeight); })); if (process.env.BILD) { await p.screenshot({ path: process.env.BILD + '/alt.png' }); await p.setViewportSize({ width: 390, height: 844 }); await p.screenshot({ path: process.env.BILD + '/alt-handy.png' }); await p.setViewportSize({ width: 1400, height: 900 }); }
+    // neue Web-App-URL („Neue Bereitstellung“ statt „Neue Version“) ohne Trennen übernehmen
+    await p.fill('#gkUrl', 'https://example.org/x'); await p.click('#gkVerb'); ok('falsche neue URL abgelehnt, Verbindung bleibt', /Web-App-URL einfügen/.test(await p.textContent('#gkMsg')) && (await p.evaluate(() => RKApp.gkStatus(true))).verbunden);
+    await p.route('**/api/google/verbinden', (x) => x.abort()); await p.fill('#gkUrl', SURL2); await p.click('#gkVerb'); await bis(async () => (await p.evaluate(() => document.querySelector('#gkMsg').classList.contains('no') && !document.querySelector('#gkVerb').disabled)), 15000);
+    ok('Funkloch beim Übernehmen → keine Erfolgsmeldung, URL bleibt stehen', (await p.inputValue('#gkUrl')) === SURL2 && !/Web-App-URL einfügen/.test(await p.textContent('#gkMsg')), await p.textContent('#gkMsg')); await p.unroute('**/api/google/verbinden');
+    await p.fill('#gkUrl', SURL); await p.click('#gkVerb'); ok('neue URL übernommen', await bis(async () => /Verbunden/.test(await p.textContent('#toast')) && (await p.$('#gkJetzt')), 15000));
+    await bis(() => p.evaluate(() => /Zuletzt abgeglichen/.test((document.querySelector('#gkInfo') || {}).textContent || '')), 15000);
     // Automatik aus: kein Abgleich ohne „sofort“
     await p.evaluate(() => { RKApp.state.einst.gkAuto = 'aus'; });
     ok('Automatik aus → läuft nicht', (await p.evaluate(() => RKApp.gkLauf(false, '2026-12-21'))) === 'aus');
     await p.evaluate(() => { delete RKApp.state.einst.gkAuto; });
     // ganz ohne Knopf: Eingabe → 8 s später steht es in Google; kurze Störung → von selbst noch einmal
     G.modus = 'stoerung';
-    await p.evaluate(() => { document.querySelector('#modal').classList.add('hidden'); RKApp.state.years['2027'].months.Januar.C43 = { v: 'Bereitschaft' }; RKApp.rebuild(); RKApp.speichern(); });
-    ok('Eingabe während einer Störung → Fehler gemerkt', await bis(() => p.evaluate(() => /HTTP 503/.test(RKApp.state.ui.gkFehler || '')), 25000));
+    await p.evaluate(() => { document.querySelector('#modal').classList.add('hidden'); RKApp.state.years['2027'].months.Januar.C43 = { v: 'Bereitschaft' }; RKApp.rebuild(); RKApp.speichern();
+      const S = window.BT_SHIM.state; let echt = S.zuletztOk; const bis = Date.now() + 9500; Object.defineProperty(S, 'zuletztOk', { configurable: true, get: () => (Date.now() < bis ? 1 : echt), set: (v) => { echt = v; } }); }); // erster Versuch: noch kein frischer Abgleich („warten“) – darf die Wiederholungen nach einem Fehler nicht hinauszögern
+    ok('Eingabe während einer Störung → Fehler gemerkt', await bis(() => p.evaluate(() => /HTTP 503/.test(RKApp.state.ui.gkFehler || '')), 40000));
     G.modus = 'ok';
     // jetzt klappt der Urlaub, aber nur die Bereitschaft scheitert noch einmal: auch das wird wiederholt
     let nEin = 0; const echtC = KALS[1].createAllDayEvent; KALS[1].createAllDayEvent = (t, ...a) => { if (t === 'Bereitschaft' && !nEin++) throw new Error('kurz gestört'); return echtC(t, ...a); };
@@ -503,6 +512,11 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     await p.evaluate(() => RKApp.openGkal()); await p.waitForSelector('#gkJetzt'); if (process.env.BILD) { await p.screenshot({ path: process.env.BILD + '/fenster.png' }); await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await warte(600); await p.screenshot({ path: process.env.BILD + '/fenster-dunkel.png' }); await p.evaluate(() => { delete document.documentElement.dataset.theme; }); }
     await p.click('#gkJetzt'); const m3 = await bis(async () => { const t = await p.textContent('#gkMsg').catch(() => ''); return /beide Richtungen/.test(t) ? t : ''; }, 20000);
     ok('Fenster meldet beide Richtungen', /Abgeglichen in beide Richtungen/.test(m3), m3);
+    // App und Google nebeneinander: Klick zurück in die App sieht gleich in Google nach
+    await p.evaluate(() => { document.querySelector('#modal').classList.add('hidden'); RKApp.state.ui.gkZuletzt = new Date(Date.now() - 40e3).toISOString(); });
+    G.events.push({ id: 'fokus', kal: 'Familie', titel: 'Bereitschaft', start: '2027-02-20', ende: '2027-02-21', tags: {} });
+    await p.evaluate(() => window.dispatchEvent(new Event('focus')));
+    ok('beim Zurückklicken gleich übernommen', await bis(async () => (await rk()).b.includes('2027-02-20'), 20000), await rk());
     // Anfrage prüfen
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: [], bereitschaft: [], beide: true });
     ok('beide Richtungen ohne Zeitraum → 400', r.status === 400, r);
