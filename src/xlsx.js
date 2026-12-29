@@ -109,6 +109,7 @@
         let base = mf[ref] ? ((mf[ref].v === null && !mf[ref].f) ? null : mf[ref]) : (TPL.cells[ref] ? (TPL.cells[ref].f !== undefined ? { f: TPL.cells[ref].f } : (TPL.cells[ref].v !== undefined ? { v: TPL.cells[ref].v } : null)) : null);
         if (hiddenMerged.has(ref)) continue;
         const a = cells[ref] || null;
+        if (ref === 'X67' && !a) continue; // Summe der km (ab v2.60 in der App, = Firmenwagen km) – im Excel-Original leer
         if (norm(a) !== norm(base)) months[m][ref] = clean(a);
       }
     }

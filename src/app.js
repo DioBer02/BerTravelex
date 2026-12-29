@@ -715,26 +715,18 @@
   // Gefahrene km pro Tag (X r) werden im Ausdruck nie gedruckt, nur die Summe X68 (ab v2.21; v2.28.3 druckte sie kurz über den Haken,
   // ab v2.28.4 auf Wunsch des Nutzers wieder nie: „Gefahrene km werden im Druck nie angezeigt. Nur unten die Summe“).
   const KM_DRUCK_LEER = new Set(DAY_ROWS.map(r => 'X' + r));
-  // Ab v2.28 (Wunsch des Nutzers: „beim Druck die km an Feiertagen, Urlaub, Krank und Wochenenden ausblenden“): an diesen Tagen
-  // bleiben im Ausdruck auch Tacho Anfang (W r) und Tacho Ende (W r+1) leer. Nur der Ausdruck – Werte und Formeln bleiben.
-  // Optional (Wunsch des Nutzers): Haken in Drucken/PDF, E-Mail und Druckansicht, je Gerät state.ui.kmFrei ('zeigen' = mitdrucken).
-  const kmFreiAus = () => !(state.ui && state.ui.kmFrei === 'zeigen');
-  const KM_FREI_TXT = 'Tacho Anfang/Ende an Wochenenden, Feiertagen, Urlaub und Krank nicht drucken';
-  function kmFreiSetzen(an) { state.ui.kmFrei = an ? '' : 'zeigen'; if (!state.ui.kmFrei) delete state.ui.kmFrei; save(); }
+  // Tachostände im Ausdruck (ab v2.60, Wunsch des Nutzers: „Häkchen rein nur erster und letzter, Häkchen raus alle Stände“; bis v2.59
+  // blendete der Haken den Tacho an freien Tagen aus). Nur der Ausdruck – Werte und Formeln bleiben.
+  // Haken in Drucken/PDF, E-Mail und Druckansicht, je Gerät state.ui.kmFrei ('zeigen' = Haken raus, Schlüssel wie bisher).
+  const kmNurRand = () => !(state.ui && state.ui.kmFrei === 'zeigen');
+  const KM_RAND_NAME = 'Druck KM an/aus', KM_RAND_TXT = 'Mit Haken: nur erster und letzter km-Stand, ohne Haken: alle Stände'; // Name vom Nutzer
+  function kmRandSetzen(an) { state.ui.kmFrei = an ? '' : 'zeigen'; if (!state.ui.kmFrei) delete state.ui.kmFrei; save(); }
   function kmDruckLeer(m) {
     const leer = new Set(KM_DRUCK_LEER);
-    if (!wb || !kmFreiAus()) return leer;
-    let fills = {}; try { fills = layout.cfFills(wb, m) || {}; } catch (e) { /* ohne Füllfarben: Wochentag und Reiseanlass genügen */ }
-    try { for (const r of DAY_ROWS) {
-      const d = val(m, 'A' + r); if (typeof d !== 'number') continue;
-      const wd = E.formatValue(d, 'ddd').text.slice(0, 2);
-      const fill = String(fills[r + ',1'] || '').toUpperCase();
-      const c1 = String(val(m, 'C' + r) || '').trim().toLowerCase();
-      const frei = wd === 'Sa' || wd === 'So' || fill === '#D9D9D9' || fill === '#FFFF99' || !!String(disp(m, 'E' + (r + 1)) || '').trim()
-        || c1.startsWith('urlaub') || c1.startsWith('krank');
-      // Bereitschaft (z. B. Samstag) ist Arbeit: Tacho wird gedruckt (ab v2.28.2, Wunsch des Nutzers)
-      if (frei && !c1.includes('bereitschaft')) { leer.add('W' + r); leer.add('W' + (r + 1)); }
-    } } catch (e) { /* Monat nicht lesbar: nur die Tages-km bleiben leer */ }
+    if (!wb || !kmNurRand()) return leer;
+    const zellen = DAY_ROWS.flatMap(r => ['W' + r, 'W' + (r + 1)]);
+    const da = zellen.filter(ref => { try { const v = val(m, ref); return typeof v === 'number' && v > 0; } catch (e) { return false; } });
+    for (const ref of zellen) if (ref !== da[0] && ref !== da[da.length - 1]) leer.add(ref);
     return leer;
   }
   // Spaltengruppen der Tabelle (nur Anzeige)
@@ -1154,7 +1146,7 @@ ${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' 
     <div class="period" id="period"></div>
   </div>
   <div class="actions">
-    ${tab === 'druck' ? `<label class="mhkm" title="${KM_FREI_TXT} – nur im Ausdruck, Werte und km-Summe bleiben"><input type="checkbox" id="pvKm" ${kmFreiAus() ? 'checked' : ''}><span>Tacho an freien Tagen nicht drucken</span></label>` : ''}
+    ${tab === 'druck' ? `<label class="mhkm" title="${KM_RAND_TXT}. Werte und km-Summe bleiben."><input type="checkbox" id="pvKm" ${kmNurRand() ? 'checked' : ''}><span>${KM_RAND_NAME}</span></label>` : ''}
     ${tab === 'druck' && protArt() !== 'aus' ? `<label class="mhkm" title="Offene Zeiten des Monats als eigene Seite an den Ausdruck anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pvP" ${protDruckAn() ? 'checked' : ''}><span>Offene Zeiten anhängen</span></label>` : ''}
     ${protArt() === 'c' ? '<button class="btn ghost puhr" id="protUhr" type="button"></button>' : ''}
     ${kmHier ? `<button class="btn ghost kmjetzt${kmVor() ? ' kmvor' : ''}" id="btnKm" title="${kmTip}">${kmVor() ? '⏳ km-Stand vorgemerkt' : '⟳ km-Stand'}</button>` : ''}
@@ -1274,7 +1266,9 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const [gross, klein, kurz, kklein] = w ? [`${w[1]} – ${w[3]}`, `KW ${ti.kw} · 20${w[2]}${w[2] === w[4] ? '' : '/' + w[4]}`, `KW ${ti.kw}`, `${w[1]}–${w[3]}`] : mo ? [mo[1], mo[2], mo[1], mo[2]] : [roh, '', roh, ''];
     const seg = k => { const t = alle.find(x => x.k === k); return t ? `<button type="button" data-k="${k}" aria-pressed="${!!t.an}"${t.an ? ' class="an"' : ''} aria-label="${k === 'woche' ? 'Woche' : 'Monat'}"><span class="lang">${k === 'woche' ? 'Woche' : 'Monat'}</span><span class="kurz" aria-hidden="true">${k === 'woche' ? 'W' : 'M'}</span></button>` : ''; };
     const svg = p => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
-    const h = `<div class="mpt" aria-live="polite"><span class="lang">${esc(gross)}<small>${esc(klein)}</small></span><span class="kurz">${esc(kurz)}<small>${esc(kklein)}</small></span></div><div class="mpseg" role="group" aria-label="Ansicht">${seg('woche')}${seg('monat')}</div>${alle.some(t => t.k === 'termin') ? `<button type="button" class="ib hell" data-k="termin" aria-label="Termin anlegen">${svg(PL_ICO.termin)}</button>` : ''}<button type="button" class="ib" id="mpMehr" aria-label="Weitere Funktionen" aria-haspopup="menu" aria-expanded="false">${svg('<path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3.4"/>')}</button>`;
+    // schmales Fenster mit Maus: dort gibt es kein Wischen → ‹ › (Fund der Prüfung)
+    const maus = window.matchMedia('(hover:hover) and (pointer:fine)').matches, pf = (k, z, l) => maus && alle.some(t => t.k === k) ? `<button type="button" class="ib" data-k="${k}" aria-label="${l}">${z}</button>` : '';
+    const h = `${pf('vorher', '‹', 'Zurück')}${pf('weiter', '›', 'Weiter')}<div class="mpt" aria-live="polite"><span class="lang">${esc(gross)}<small>${esc(klein)}</small></span><span class="kurz">${esc(kurz)}<small>${esc(kklein)}</small></span></div><div class="mpseg" role="group" aria-label="Ansicht">${seg('woche')}${seg('monat')}</div>${alle.some(t => t.k === 'termin') ? `<button type="button" class="ib hell" data-k="termin" aria-label="Termin anlegen">${svg(PL_ICO.termin)}</button>` : ''}<button type="button" class="ib" id="mpMehr" aria-label="Weitere Funktionen" aria-haspopup="menu" aria-expanded="false">${svg('<path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3.4"/>')}</button>`;
     if (bar._h !== h) {
       const war = $('.menu.mpmenu'), fk = bar.contains(document.activeElement) ? document.activeElement.dataset.k || '' : null;
       bar._h = h; bar.innerHTML = h;
@@ -1381,7 +1375,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         if (e.source !== f.contentWindow || e.origin !== o || !e.data || e.data.leober !== 'kalender') return;
         KAL.da = true; clearTimeout(KAL.timer); kalHinweis(false);
         if (e.data.was === 'leiste') { KAL.leiste[e.data.ort] = Array.isArray(e.data.teile) ? e.data.teile : []; KAL.alt = false; plAn(); }
-        if (e.data.was === 'anmelden') { clearTimeout(KAL.ltT); KAL.leiste = {}; KAL.ort = KAL.ziel = ''; plAn(); } // Anmeldeseite: keine Knöpfe
+        if (e.data.was === 'anmelden') { KAL.leiste = {}; KAL.ort = KAL.ziel = ''; plAn(); clearTimeout(KAL.ltT); } // Anmeldeseite: keine Knöpfe
         if (e.data.was === 'bereit') { KAL.ort = ''; KAL.alt = false; KAL.leiste = {}; KAL.lsAn = null; plAn(); kalThema(); if (istPlan()) kalGehe(state.ui.tab); } // auch für den Kalender: der Rahmen kann mit einem anderen Bereich gestartet sein
         if (e.data.was === 'ort') kalOrt(e.data);
       });
@@ -2466,7 +2460,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     body.innerHTML = `<div class="prevbar"><span>Exakte Druckausgabe (A4, 100 %). Klick auf eine Zelle bearbeitet sie direkt – wie in Excel.</span></div>
 <div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig, leer: kmDruckLeer(m), vermerk: protVermerk(m, 0) })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${protDruckAn() ? (pvProt = protSeiten(m)).map(pg => protPageHtml(pg, true)).join('') : ''}<div class="pvbel" hidden></div></div>`;
     fitPreview();
-    const pk = $('#pvKm'); if (pk) pk.onchange = e => { kmFreiSetzen(e.target.checked); renderPreview(); }; // Schalter im Monatskopf (ab v2.28.1)
+    const pk = $('#pvKm'); if (pk) pk.onchange = e => { kmRandSetzen(e.target.checked); renderPreview(); }; // Schalter im Monatskopf (ab v2.28.1)
     const pp = $('#pvP'); if (pp) pp.onchange = e => { protDruckSetzen(e.target.checked); renderPreview(); };
     $$('.hit', body).forEach(h => h.onclick = e => cellEditor(m, h.dataset.ref, h));
     $$('.pprot', body).forEach((pgEl, k) => $$('[data-phit]', pgEl).forEach(h => h.onclick = () => { const hit = pvProt[k] && pvProt[k].hits[+h.dataset.phit]; if (hit) protZelle(m, hit, h); }));
@@ -2539,7 +2533,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
 <h2>${CAN_PRINT ? 'Drucken / PDF' : 'PDF erstellen'}</h2>
 <div class="grp"><div class="gl">Monate</div><div class="mgrid">${MONTHS.map(x => `<label class="chk"><input type="checkbox" value="${esc(x)}" ${x === m ? 'checked' : ''}>${esc(x)}</label>`).join('')}</div>
 <div class="quick"><button class="link" data-q="cur">nur aktueller Monat</button> · <button class="link" data-q="filled">alle mit Einträgen</button> · <button class="link" data-q="all">alle</button></div></div>
-<div class="grp"><div class="gl">Seiten</div><label class="chk"><input type="checkbox" id="pg1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="pg2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="pgB" checked>Gescannte Belege anhängen (Originalgröße) <span class="muted" id="pgBn"></span></label><label class="chk"><input type="checkbox" id="pgKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label>${protArt() !== 'aus' || protDruckAn() ? `<label class="chk"><input type="checkbox" id="pgP" ${protDruckAn() ? 'checked' : ''}>Offene Zeiten anhängen <span class="muted" id="pgPn"></span></label>` : ''}</div>
+<div class="grp"><div class="gl">Seiten</div><label class="chk"><input type="checkbox" id="pg1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="pg2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="pgB" checked>Gescannte Belege anhängen (Originalgröße) <span class="muted" id="pgBn"></span></label><label class="chk"><input type="checkbox" id="pgKm" ${kmNurRand() ? 'checked' : ''}>${KM_RAND_NAME} <span class="muted">(${KM_RAND_TXT})</span></label>${protArt() !== 'aus' || protDruckAn() ? `<label class="chk"><input type="checkbox" id="pgP" ${protDruckAn() ? 'checked' : ''}>Offene Zeiten anhängen <span class="muted" id="pgPn"></span></label>` : ''}</div>
 <div class="note">${CAN_PRINT ? '<b>Drucken:</b> Im Druckdialog Papierformat <b>A4</b>, Skalierung <b>100 % / Standard</b>, Ränder <b>Standard</b>, <b>Hintergrundgrafiken an</b>.<br>' : ''}<b>PDF:</b> Seitenbild identisch zum Excel-Ausdruck (A4 hoch). Beim Drucken der PDF <b>„Tatsächliche Größe“ bzw. 100 %</b> wählen – nicht „An Seite anpassen“.</div>
 <div class="mact"><button class="btn ghost" data-x>Abbrechen</button>${canShare ? '<button class="btn" data-share>⇪ Teilen</button>' : ''}<button class="btn ${CAN_PRINT ? '' : 'primary'}" data-pdf>⤓ PDF speichern</button>${CAN_PRINT ? '<button class="btn primary" data-go>🖨 Drucken</button>' : ''}</div></div>`;
     modal.classList.remove('hidden');
@@ -2552,7 +2546,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     };
     $$('.mgrid input', modal).forEach(c => c.addEventListener('change', belN));
     belN();
-    $('#pgKm').onchange = e => { kmFreiSetzen(e.target.checked); $('#print-root').innerHTML = ''; };
+    $('#pgKm').onchange = e => { kmRandSetzen(e.target.checked); $('#print-root').innerHTML = ''; };
     if ($('#pgP')) $('#pgP').onchange = e => { protDruckSetzen(e.target.checked); $('#print-root').innerHTML = ''; };
     $$('[data-q]', modal).forEach(b => b.onclick = () => {
       const filled = x => Object.entries(Y().months[x] || {}).some(([k, c]) => !(c && c.src === 'vj')) || monthReceipts(state.current, x).length > 0;
@@ -3036,7 +3030,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
 ${MLED_HTML('ml')}</div>
 <div class="grp"><div class="gl">Monate</div><div class="mgrid">${MONTHS.map(x => `<label class="chk"><input type="checkbox" value="${esc(x)}" ${x === m ? 'checked' : ''}>${esc(x)}</label>`).join('')}</div>
 <div class="quick"><button class="link" data-q="cur">nur aktueller Monat</button> · <button class="link" data-q="filled">alle mit Einträgen</button> · <button class="link" data-q="all">alle</button></div></div>
-<div class="grp"><div class="gl">Inhalt (wie beim Drucken)</div><label class="chk"><input type="checkbox" id="ml1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="ml2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="mlB" checked>Gescannte Belege anhängen <span class="muted" id="mlBn"></span></label><label class="chk"><input type="checkbox" id="mlKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label>${protArt() !== 'aus' || protDruckAn() ? `<label class="chk"><input type="checkbox" id="mlP" ${protDruckAn() ? 'checked' : ''}>Offene Zeiten anhängen</label>` : ''}</div>
+<div class="grp"><div class="gl">Inhalt (wie beim Drucken)</div><label class="chk"><input type="checkbox" id="ml1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="ml2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="mlB" checked>Gescannte Belege anhängen <span class="muted" id="mlBn"></span></label><label class="chk"><input type="checkbox" id="mlKm" ${kmNurRand() ? 'checked' : ''}>${KM_RAND_NAME} <span class="muted">(${KM_RAND_TXT})</span></label>${protArt() !== 'aus' || protDruckAn() ? `<label class="chk"><input type="checkbox" id="mlP" ${protDruckAn() ? 'checked' : ''}>Offene Zeiten anhängen</label>` : ''}</div>
 <div class="grp"><div class="gl">Betreff</div><input type="text" id="mlBetr" class="mlfeld" maxlength="200" aria-label="Betreff"></div>
 <div class="grp"><div class="gl">Nachricht</div><textarea id="mlText" class="mlfeld" rows="4" maxlength="2000" aria-label="Nachricht"></textarea></div>
 <div class="mlres hidden" id="mlRes" aria-live="polite"></div>
@@ -3061,7 +3055,7 @@ ${MLED_HTML('ml')}</div>
     };
     $$('.mgrid input', modal).forEach(c => c.addEventListener('change', belN));
     $$('#ml1,#ml2,#mlB', modal).forEach(c => c.addEventListener('change', verwerfen));
-    $('#mlKm').addEventListener('change', e => { kmFreiSetzen(e.target.checked); $('#print-root').innerHTML = ''; verwerfen(); });
+    $('#mlKm').addEventListener('change', e => { kmRandSetzen(e.target.checked); $('#print-root').innerHTML = ''; verwerfen(); });
     if ($('#mlP')) $('#mlP').addEventListener('change', e => { protDruckSetzen(e.target.checked); $('#print-root').innerHTML = ''; verwerfen(); });
     belN();
     $$('[data-q]', modal).forEach(b => b.onclick = () => {
