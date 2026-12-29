@@ -1461,7 +1461,7 @@ textarea.in2.mz{width:100%}
 .gkbox .gkcode{margin-top:6px}.gkbox .gkcode summary{cursor:pointer;font-size:12.5px;color:var(--ink3)}
 .gkbox .gkcode textarea{width:100%;box-sizing:border-box;margin-top:4px;font:11px/1.35 ui-monospace,Consolas,monospace;white-space:pre;resize:vertical}
 .gkbox #gkUrl{width:100%;box-sizing:border-box;margin:3px 0 8px}.gkbox .grp label[for=gkUrl]{display:block;margin-top:6px;font-weight:600;font-size:13.5px}
-.gkbox .gkerr{color:#b91c1c}.gkbox #gkTit{width:100%;box-sizing:border-box;margin:3px 0 6px}
+.gkrow{align-items:center}.gkrow .btn{height:auto;min-height:36px;white-space:normal;padding-top:7px;padding-bottom:7px}.gkerr{color:#b91c1c}:root[data-theme=dark] .gkerr{color:#fca5a5}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .gkerr{color:#fca5a5}}.gkbox #gkTit{width:100%;box-sizing:border-box;margin:3px 0 6px}
 .gkbox .grp label[for=gkTit]{display:block;margin-top:8px;font-weight:600;font-size:13.5px}
 
 /* ================= Farbprofile (ab v2.52, je Gerät, data-prof am html-Element; Werte: Kopf, Hervorhebung, Akzent, Akzent 2, Leiste, Leiste 2, Hintergrund, Akzent dunkel) ================= */
@@ -6987,6 +6987,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       switch (p.name) {
         case 'UID': ev.uid = p.value; break;
         case 'SUMMARY': ev.summary = unesc(p.value); break;
+        case 'DESCRIPTION': ev.beschreibung = unesc(p.value).slice(0, 2000); break;
         case 'STATUS': ev.status = p.value.toUpperCase(); break;
         case 'DTSTART': ev.start = when(p.value, p.params); break;
         case 'DTEND': ev.end = when(p.value, p.params); break;
@@ -7140,7 +7141,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       const span = e.start.allDay ? dur.days : Math.ceil(dur.ms / 864e5) + 1;
       const ex = new Set(e.exdates.map(x => keyOfWhen(x, e)));
       if (!e.recId && e.uid && overrides.has(e.uid)) for (const x of overrides.get(e.uid)) ex.add(keyOfWhen(x, e));
-      if (e.status === 'CANCELLED' || !ok(e.summary)) continue; // abgesagte Ausnahme: nur das Vorkommen fällt weg
+      if (e.status === 'CANCELLED' || !ok(e.summary, e)) continue; // abgesagte Ausnahme: nur das Vorkommen fällt weg
       const walls = occurrences(e, lo - span - 2, hi);
       for (const x of e.rdates) walls.push(x.allDay || e.start.allDay ? x.day * 864e5 + (e.start.allDay ? 0 : e.start.wall - dayOf(e.start.wall) * 864e5) : wallOf(x.ms, e.start.tz));
       const seen = new Set();
@@ -7523,7 +7524,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   let suchIdx = null; // Suchindex (v2.17), wird bei jeder Datenänderung verworfen
   function save() {
     suchIdx = null;
-    if (gkSt && gkSt.verbunden) gkBald();
+    if (gkSt ? gkSt.verbunden : window.BT_SHIM && window.BT_SHIM.google && !window.btDesktop) gkBald(); // Status noch unbekannt (Start ohne Netz): gkLauf fragt ihn ab
     clearTimeout(saveTimer);
     saveTimer = setTimeout(persist, cloud ? 700 : 250);
   }
@@ -8299,7 +8300,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.55';
+  const APP_VERSION = 'v2.56';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -11086,7 +11087,7 @@ ${bsGruppe()}
     const last = state.ui && state.ui.bsZuletzt ? `<p class="muted small">Zuletzt abgeglichen: ${esc(new Date(state.ui.bsZuletzt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</p>` : '';
     return `<div class="grp"><div class="gl">Samstag-Bereitschaft aus dem Google-Kalender „Familie“</div>
 <p class="muted">${srv ? 'Automatisch (ab v2.48) beim Öffnen der App und danach alle 3 Stunden, dazu jederzeit per Knopf' : 'Nur auf Knopfdruck'}: Samstage mit einem Termin „Bereitschaft“ kommen in die passende Abrechnung – Reiseanlass „Bereitschaft“, Beginn 7:15, Ende 12:15. Eigene Einträge werden nicht überschrieben${srv ? '; automatisch kommen nur neue Samstage dazu – nichts wird überschrieben oder entfernt, und ein von Ihnen gelöschter Bereitschafts-Samstag wird nicht erneut eingetragen. Per Knopf sehen Sie alles vorab in einer Vorschau' : '; vor dem Eintragen sehen Sie alles in einer Vorschau'}.${srv ? '' : `<span id="bsHinweis">${lok ? (ext ? ' In dieser Datei über Ihren leoBerTravelex-Server (Zugangscode ist eingerichtet); alternativ die .ics-Datei wählen.' : ' In dieser Datei: einmal „Server-Verbindung einrichten“ mit dem Zugangscode aus der leoBerTravelex-App (dort Import/Export), oder Kalender in Google exportieren und die .ics-Datei wählen.') : mcpJa || mcpOffen ? ' In dieser Ansicht über den Google-Kalender-Konnektor Ihres Claude-Kontos (beim ersten Mal fragt claude.ai nach der Erlaubnis); alternativ die .ics-Datei wählen.' : ' In dieser Ansicht: Kalender in Google exportieren und die .ics-Datei wählen.'}</span>`}</p>
-<div class="row">${srv ? '<button class="btn" id="bsSync" type="button">📅 Mit Kalender abgleichen</button>' : lok ? `${ext ? '<button class="btn" id="bsExt" type="button">📅 Mit Kalender abgleichen</button>' : ''}<button class="btn ghost" id="bsExtSetup" type="button">🔗 ${ext ? 'Server-Verbindung ändern' : 'Server-Verbindung einrichten'}</button>` : `<button class="btn" id="bsMcp" type="button"${mcpJa ? '' : ' style="display:none"'}>📅 Mit Kalender abgleichen</button>`}<label class="btn ${srv || mcpJa || mcpOffen || ext ? 'ghost ' : ''}filebtn">⤒ Kalenderdatei (.ics) wählen<input type="file" accept=".ics,text/calendar" id="bsFile" hidden></label></div>${lok ? `<div class="bsext" id="bsExtPanel" style="display:none"><label class="bsextl">Zugangscode aus der leoBerTravelex-App (Import/Export → „Zugangscode für die Desktop-Datei“):<input class="in2" id="bsExtCode" type="text" autocomplete="off" spellcheck="false" placeholder="BTK1.…"></label><div class="row"><button class="btn primary" id="bsExtSave" type="button">Verbindung speichern</button>${ext ? '<button class="btn ghost" id="bsExtDel" type="button">Verbindung entfernen</button>' : ''}</div><p class="muted small">Der Code wird nur auf diesem PC in diesem Browser gespeichert, nicht in den Abrechnungsdaten.</p></div>` : ''}${srv && window.BT_SHIM.kalSchluessel ? `<div class="bsext"><p class="muted small" id="bsKeyInfo">🔑 Zugangscode für die Desktop-Datei (Kopie der Seite auf dem PC): Stand wird geladen …</p><div class="row"><button class="btn ghost" id="bsKey" type="button">🔑 Zugangscode erzeugen</button><button class="btn ghost" id="bsKeyDel" type="button" style="display:none">Zugangscode löschen</button></div><div id="bsKeyOut"></div></div>` : ''}${srv ? `<label class="chk bsauto"><input type="checkbox" id="bsAuto"${bsAutoAn() ? ' checked' : ''}> Automatisch abgleichen (gilt für alle Geräte)</label>${bsAutoText()}` : ''}${last}${srv && window.BT_SHIM.google && !window.btDesktop ? '<div class="row gkrow"><button class="btn ghost" id="gkAuf" type="button">🏖 Urlaub → Google-Kalender …</button></div>' : ''}</div>`;
+<div class="row">${srv ? '<button class="btn" id="bsSync" type="button">📅 Mit Kalender abgleichen</button>' : lok ? `${ext ? '<button class="btn" id="bsExt" type="button">📅 Mit Kalender abgleichen</button>' : ''}<button class="btn ghost" id="bsExtSetup" type="button">🔗 ${ext ? 'Server-Verbindung ändern' : 'Server-Verbindung einrichten'}</button>` : `<button class="btn" id="bsMcp" type="button"${mcpJa ? '' : ' style="display:none"'}>📅 Mit Kalender abgleichen</button>`}<label class="btn ${srv || mcpJa || mcpOffen || ext ? 'ghost ' : ''}filebtn">⤒ Kalenderdatei (.ics) wählen<input type="file" accept=".ics,text/calendar" id="bsFile" hidden></label></div>${lok ? `<div class="bsext" id="bsExtPanel" style="display:none"><label class="bsextl">Zugangscode aus der leoBerTravelex-App (Import/Export → „Zugangscode für die Desktop-Datei“):<input class="in2" id="bsExtCode" type="text" autocomplete="off" spellcheck="false" placeholder="BTK1.…"></label><div class="row"><button class="btn primary" id="bsExtSave" type="button">Verbindung speichern</button>${ext ? '<button class="btn ghost" id="bsExtDel" type="button">Verbindung entfernen</button>' : ''}</div><p class="muted small">Der Code wird nur auf diesem PC in diesem Browser gespeichert, nicht in den Abrechnungsdaten.</p></div>` : ''}${srv && window.BT_SHIM.kalSchluessel ? `<div class="bsext"><p class="muted small" id="bsKeyInfo">🔑 Zugangscode für die Desktop-Datei (Kopie der Seite auf dem PC): Stand wird geladen …</p><div class="row"><button class="btn ghost" id="bsKey" type="button">🔑 Zugangscode erzeugen</button><button class="btn ghost" id="bsKeyDel" type="button" style="display:none">Zugangscode löschen</button></div><div id="bsKeyOut"></div></div>` : ''}${srv ? `<label class="chk bsauto"><input type="checkbox" id="bsAuto"${bsAutoAn() ? ' checked' : ''}> Automatisch abgleichen (gilt für alle Geräte)</label>${bsAutoText()}` : ''}${last}${srv && window.BT_SHIM.google && !window.btDesktop ? '<div class="row gkrow"><button class="btn ghost" id="gkAuf" type="button">🏖 Urlaub und Bereitschaft → Google-Kalender …</button><span class="muted small" id="gkStand"></span></div>' : ''}</div>`;
   }
   // ---- Automatischer Abgleich (ab v2.48, Wunsch des Nutzers: „mach die Synchronisation der Bereitschaftstage am Samstag automatisch“) ----
   // Nur eigene App (Server mit Kalender). Trägt nur neue Samstage ein bzw. ergänzt leere Zellen (wie die vorab angehakten Fälle
@@ -11141,6 +11142,7 @@ ${bsGruppe()}
       const merk = {}, done = {}; let n = 0;
       for (const t of r.termine || []) {
         if (!t || t.wd !== 6 || !/^\d{4}-\d{2}-\d{2}$/.test(t.iso || '') || t.iso < ber.von || t.iso > ber.bis) continue;
+        if (t.eigen) continue; // hat die App selbst aus der Abrechnung eingetragen (ab v2.56) – sonst käme ein gelöschter Samstag zurück
         const key = BS_MERK + t.iso; if (state.einst && state.einst[key]) continue; // schon einmal da gewesen → nie wieder automatisch
         const p = bsPlan(t.iso);
         if (p.k === 'done') { merk[key] = 1; continue; }
@@ -11184,6 +11186,7 @@ ${bsGruppe()}
     setTimeout(() => bsAutoLauf(), 8000);              // kurz nach dem Start (erster Abgleich ist dann durch)
     setTimeout(() => gkLauf(), 15000);                 // Urlaub → Google-Kalender (ab v2.49)
     setInterval(() => { bsAutoLauf(); gkLauf(); }, 10 * 60e3); // prüft alle 10 min, ob 3 bzw. 6 Std. um sind
+    window.addEventListener('online', () => gkBald());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => { bsAutoLauf(); gkLauf(); }, 5000); });
   }
   // ---- Urlaub → Google-Kalender „Familie“ (ab v2.49, Wunsch des Nutzers: „Urlaubstage, welche in der Reisekostenabrechnung
@@ -11204,8 +11207,8 @@ ${bsGruppe()}
   }
   // Urlaubstage (ISO) zwischen von und bis aus allen angelegten Abrechnungsjahren; null, wenn ein Jahr nicht lesbar ist.
   // Liegen zwischen zwei Urlaubstagen nur Wochenende/Feiertage, kommen diese dazu – ein Urlaub bleibt ein Termin (Fund der Prüfung v2.49)
-  function gkTage(von, bis) {
-    const out = [], frei = new Set();
+  function gkSuche(von, bis, re, frei) {
+    const out = [];
     for (const y of Object.keys(state.years).filter(y => /^\d{4}$/.test(y))) {
       if (`${y}-12-20` < von || `${+y - 1}-12-21` > bis) continue;
       const w = wbOf(y); if (!w) return null;
@@ -11213,12 +11216,18 @@ ${bsGruppe()}
         let d, c, h; try { d = w.value(mName, 'A' + r); c = w.value(mName, 'C' + r); h = w.value(mName, 'E' + (r + 1)); } catch (e) { return null; }
         if (typeof d !== 'number') continue;
         const iso = serialIso(d); if (!iso || iso < von || iso > bis) continue;
-        if (typeof h === 'string' && h.trim()) frei.add(iso); // Feiertag (Name in E r+1)
-        if (typeof c === 'string' && /^urlaub/i.test(c.trim())) out.push(iso);
+        if (frei && typeof h === 'string' && h.trim()) frei.add(iso); // Feiertag (Name in E r+1)
+        if (typeof c === 'string' && re.test(c.trim())) out.push(iso);
       }
     }
-    const tage = [...new Set(out)].sort(), plus = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
-    const istFrei = iso => { const wd = new Date(iso + 'T00:00:00Z').getUTCDay(); return wd === 0 || wd === 6 || frei.has(iso); };
+    return [...new Set(out)].sort();
+  }
+  // Samstage mit Reiseanlass „Bereitschaft“ (ab v2.56, Wunsch des Nutzers: „Wenn Bereitschaft an Samstagen steht, soll dies auch an dem Tag im Google-Kalender stehen“)
+  function gkBsTage(von, bis) { const t = gkSuche(von, bis, /^(?:ruf|samstags?)?[- ]?bereitschaft/i); return t && t.filter(iso => new Date(iso + 'T00:00:00Z').getUTCDay() === 6); }
+  function gkTage(von, bis) {
+    const frei = new Set(), tage = gkSuche(von, bis, /^urlaub/i, frei), bs = gkBsTage(von, bis); if (!tage || !bs) return null;
+    const plus = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+    const istFrei = iso => { if (bs.includes(iso)) return false; const wd = new Date(iso + 'T00:00:00Z').getUTCDay(); return wd === 0 || wd === 6 || frei.has(iso); };
     const erg = [];
     for (let i = 0; i < tage.length; i++) {
       erg.push(tage[i]);
@@ -11229,45 +11238,72 @@ ${bsGruppe()}
     }
     return erg;
   }
-  function gkBald() { clearTimeout(gkTimer); gkTimer = setTimeout(() => gkLauf(), 20000); }
+  // 8 s nach der letzten Eingabe (bis v2.55 20 s). Ging es gerade nicht (Abgleich läuft schon, Verbindung noch nicht frisch, Google kurz
+  // gestört), nach 20 s, 1 und 3 min erneut – vorher blieb die Eingabe bis zum 10-min-Takt liegen, bei geschlossener App bis zum nächsten Öffnen
+  const GK_NOCHMAL = [20e3, 60e3, 180e3]; let gkVersuch = 0;
+  function gkBald() { gkVersuch = 0; clearTimeout(gkTimer); gkTimer = setTimeout(() => gkLauf(), 8000); }
   async function gkLauf(sofort, testAb) {
+    const r = await gkLauf1(sofort, testAb);
+    if (r === 'laeuft' || r === 'warten' || ((r === 'fehler' || (r && r.bsFehler)) && !state.ui.gkFest)) {
+      if (navigator.onLine !== false && gkVersuch < GK_NOCHMAL.length) { clearTimeout(gkTimer); gkTimer = setTimeout(() => gkLauf(), GK_NOCHMAL[gkVersuch++]); }
+    } else gkVersuch = 0;
+    return r;
+  }
+  // Meldung einmal je Anlass – nur, wenn die App zu sehen ist (sonst liefe sie ungesehen ab; Fund der Prüfung v2.56)
+  function gkMelden(anlass, text) {
+    if (document.visibilityState !== 'visible' || state.ui.gkGestoert === anlass) return;
+    state.ui.gkGestoert = anlass; toast('🏖 Google-Kalender: ' + text, true, 15000); persist(); // nicht save(): das plante gleich den nächsten Lauf
+  }
+  async function gkLauf1(sofort, testAb) {
     const sh = window.BT_SHIM;
     if (!sh || !sh.google || window.btDesktop || !cloud || !cloud.ready || cloud.readonly) return 'aus';
     if (gkLaeuft.an) return 'laeuft';
     if (gkAus() && !sofort) return 'aus';
     const S = sh.state || {};
-    if (!S.zuletztOk || Date.now() - S.zuletztOk > 120e3 || navigator.onLine === false) { if (sofort) return 'warten'; return 'warten'; }
+    if (!S.zuletztOk || Date.now() - S.zuletztOk > 120e3 || navigator.onLine === false) return 'warten';
     const ber0 = bsBereich(); if (!ber0) return 'keinjahr';
     const ab = testAb || bsAutoAb(), bis = ber0.bis; if (ab > bis) return 'keinjahr';
     const unten = new Date(Date.parse(ab + 'T00:00:00Z') - 60 * 864e5).toISOString().slice(0, 10);
     gkLaeuft.an = true;
     try {
       const st = await gkStatus(!!sofort);
-      if (st && st.abgelaufen && state.ui.gkGestoert !== st.abGrund) { // einmal je Grund melden (Fund der Prüfung v2.50: sonst endete die Automatik still)
-        state.ui.gkGestoert = st.abGrund; toast('🏖 Google-Kalender: Verbindung gestört – bitte unter Import/Export → „Urlaub → Google-Kalender“ prüfen.', true);
-      }
+      // Fund der Prüfung v2.50: sonst endete die Automatik still; ab v2.56 auch, wenn der Server gar nicht (mehr) verbunden ist, z. B. nach einem Umzug
+      if (st && st.abgelaufen) gkMelden(st.abGrund, 'Verbindung gestört – bitte unter Import/Export → „Urlaub und Bereitschaft → Google-Kalender“ prüfen.');
+      else if (st && !st.verbunden && !gkAus() && ((gkTage(ab, bis) || []).length || (gkBsTage(ab, bis) || []).length)) gkMelden('nicht verbunden', `„${st.name}“ ist nicht verbunden – Urlaub und Bereitschaft werden dort nicht eingetragen. Einrichten: Import/Export → „Urlaub und Bereitschaft → Google-Kalender“.`);
       if (!st || !st.verbunden) return 'ohne';
+      if (state.ui.gkGestoert === 'nicht verbunden') delete state.ui.gkGestoert;
       // unmittelbar vorher mit dem Server abgleichen: ein Gerät mit altem Stand würde sonst frische Termine eines anderen Geräts
       // löschen bzw. gelöschte wieder anlegen (Fund der Prüfung v2.49); offene eigene Änderungen müssen erst gesendet sein
       if (sh.syncNow) { try { await sh.syncNow(); } catch (e) { return 'warten'; } }
       if (cloud.readonly || !cloud.ready) return 'aus';
-      if (S.queue && S.queue.length) { gkBald(); return 'warten'; }
+      if (S.queue && S.queue.length) return 'warten';
       if (!S.zuletztOk || Date.now() - S.zuletztOk > 30e3) return 'warten';
       wbCache.clear(); if (Y()) rebuild();
       const tage = gkTage(unten, bis); if (!tage) return 'fehler'; // ein Jahr nicht lesbar: lieber nichts löschen
-      const titel = gkTitel(), hash = JSON.stringify([ab, bis, tage, titel, st.kalender]);
+      const bereitschaft = gkBsTage(ab, bis); if (!bereitschaft) return 'fehler';
+      const titel = gkTitel(), hash = JSON.stringify([ab, bis, tage, bereitschaft, titel, st.kalender]);
       const zul = Date.parse((state.ui && state.ui.gkZuletzt) || '') || 0;
-      if (!sofort && hash === state.ui.gkHash && Date.now() - zul < GK_MS) return 'gleich';
-      let r; try { r = await sh.google('/urlaub', { ab, bis, tage, titel }); } catch (e) { r = { ok: false, msg: (e && e.message) || 'Google nicht erreichbar' }; }
+      const f0 = state.ui.gkFehler;
+      if (!sofort && hash === state.ui.gkHash && Date.now() - zul < (f0 ? 3600e3 : GK_MS)) { if (f0 && state.ui.gkFest) gkMelden(f0, f0); return 'gleich'; }
+      let r; try { r = await sh.google('/urlaub', { ab, bis, tage, titel, bereitschaft }); } catch (e) { r = { ok: false, msg: (e && e.message) || 'Google nicht erreichbar' }; }
       if (r && !r.ok && r.laeuft) return 'laeuft';
       state.ui.gkZuletzt = new Date().toISOString();
+      // Fehler, die sich nicht von selbst geben (`gkFest`), einmal je Text melden – sonst stünden sie nur im Fenster; bei gleichem Stand
+      // frühestens nach 1 Std. erneut versuchen (nicht alle 10 min das Skript rufen)
+      const fest = a => !!a && a !== 'fehler' && a !== 'nicht_verbunden';
       if (!r || !r.ok) {
-        state.ui.gkFehler = (r && (r.msg || r.text)) || 'Abgleich fehlgeschlagen.'; delete state.ui.gkHash;
+        state.ui.gkFehler = (r && (r.msg || r.text)) || 'Abgleich fehlgeschlagen.'; state.ui.gkFest = fest(r && r.art); if (state.ui.gkFest) state.ui.gkHash = hash; else delete state.ui.gkHash;
         if (r && (r.code === 'nicht_verbunden' || (r.art && r.art !== 'fehler'))) gkStatus(true);
-        gkInfo(); return 'fehler';
+        if (!sofort && state.ui.gkFest) gkMelden(state.ui.gkFehler, state.ui.gkFehler);
+        persist(); gkInfo(); return 'fehler';
       }
-      delete state.ui.gkFehler; state.ui.gkHash = hash;
-      if (r.neu || r.weg) toast(`🏖 Google-Kalender „${st.kalender}“: ${[r.neu ? `${r.neu} Urlaubstermin${r.neu > 1 ? 'e' : ''} eingetragen` : '', r.weg ? `${r.weg} entfernt` : ''].filter(Boolean).join(', ')}`);
+      const b = r.bs || {};
+      state.ui.gkHash = hash;
+      if (r.bsFehler) { state.ui.gkFehler = r.bsFehler; state.ui.gkFest = fest(r.bsArt); if (!state.ui.gkFest) delete state.ui.gkHash; if (!sofort && state.ui.gkFest) gkMelden(r.bsFehler, r.bsFehler); }
+      else { delete state.ui.gkFehler; delete state.ui.gkFest; delete state.ui.gkGestoert; }
+      const teile = [r.neu ? `${r.neu} Urlaubstermin${r.neu > 1 ? 'e' : ''} eingetragen` : '', r.weg ? `${r.weg} Urlaubstermin${r.weg > 1 ? 'e' : ''} entfernt` : '', b.neu ? `${b.neu} Bereitschaft${b.neu > 1 ? 'en' : ''} eingetragen` : '', b.weg ? `${b.weg} Bereitschaft${b.weg > 1 ? 'en' : ''} entfernt` : ''].filter(Boolean);
+      if (teile.length) toast(`🏖 Google-Kalender „${st.kalender}“: ${teile.join(', ')}`);
+      persist();
       gkInfo(); return r;
     } finally { gkLaeuft.an = false; }
   }
@@ -11277,12 +11313,12 @@ ${bsGruppe()}
     return `${zt ? `Zuletzt abgeglichen: ${esc(zt)}` : 'Auf diesem Gerät noch nicht abgeglichen.'}${f ? ` · <span class="gkerr">⚠ ${esc(f)}</span>` : ''}`;
   }
   function gkInfo() { const el = $('#gkInfo'); if (el) el.innerHTML = gkInfoText(); }
-  // Fenster „Urlaub → Google-Kalender“ (ab v2.50 über ein Google-Skript im Konto des Nutzers, Wunsch: „direkt im Programm einstellen“)
+  // Fenster „Urlaub und Bereitschaft → Google-Kalender“ (ab v2.50 über ein Google-Skript im Konto des Nutzers, Wunsch: „direkt im Programm einstellen“)
   async function openGkal() {
     const sh = window.BT_SHIM; if (!sh || !sh.google || window.btDesktop) { toast('Nur in der eigenen App (Webversion) möglich.', true); return; }
     const modal = $('#modal');
     if (!modal.classList.contains('hidden') && modalBusy(modal)) { toast('Bitte warten, bis der laufende Vorgang fertig ist.', true); return; }
-    modal.innerHTML = `<div class="mbox sebox gkbox" data-art="gkal"><h2>🏖 Urlaub → Google-Kalender</h2><div id="gkInhalt"><p class="muted">wird geladen …</p></div><div class="mact"><button class="btn ghost" data-x>Schließen</button></div></div>`;
+    modal.innerHTML = `<div class="mbox sebox gkbox" data-art="gkal"><h2>🏖 Urlaub und Bereitschaft → Google-Kalender</h2><div id="gkInhalt"><p class="muted">wird geladen …</p></div><div class="mact"><button class="btn ghost" data-x>Schließen</button></div></div>`;
     modal.classList.remove('hidden');
     const box = $('.gkbox', modal), inh = $('#gkInhalt', box);
     let zu = false, code = '';
@@ -11293,7 +11329,7 @@ ${bsGruppe()}
     const meld = (text, art) => { const m = $('#gkMsg', box); if (m) { m.textContent = text || ''; m.className = 'semsg' + (text ? ' ' + (art || 'lauf') : ''); } };
     const einrichten = (st) => `<div class="grp"><div class="gl">${st.abgelaufen ? '⚠ Verbindung gestört' : 'Einmalig einrichten (ca. 3 Minuten, am besten am PC)'}</div>
 ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwortet nicht mehr richtig.')}</p><p class="muted small">Wurde in Google nur die Bereitstellung geändert (z. B. „Zugriff: Jeder“), genügt „Erneut prüfen“. Sonst das Skript wie unten neu einrichten.</p><div class="row"><button type="button" class="btn sm" id="gkNeu">Erneut prüfen</button></div>` : ''}
-<p class="muted small">Google erlaubt keine Anmeldung mit E-Mail und Passwort für den Kalender. Stattdessen legen Sie mit Ihrem Google-Konto ein kleines Skript an, über das die App die Urlaubstermine einträgt – ohne Google Cloud Console.</p>
+<p class="muted small">Google erlaubt keine Anmeldung mit E-Mail und Passwort für den Kalender. Stattdessen legen Sie mit Ihrem Google-Konto ein kleines Skript an, über das die App Urlaub und Bereitschaft einträgt – ohne Google Cloud Console.</p>
 <ol class="gkschr">
 <li><b>Skript kopieren:</b> <button type="button" class="btn sm primary" id="gkKopie">📋 Skript kopieren</button><details class="gkcode"><summary>Code anzeigen</summary><textarea id="gkCode" readonly rows="8" spellcheck="false" aria-label="Code des Google-Skripts"></textarea></details></li>
 <li><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener"><b>Google Apps Script öffnen</b></a> und mit dem Google-Konto anmelden, in dem der Kalender „${esc(st.name)}“ liegt – es öffnet sich ein neues Projekt.</li>
@@ -11308,7 +11344,7 @@ ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwo
       const st = await gkStatus(neu !== false);
       if (!offen()) return;
       if (!st) { inh.innerHTML = '<p class="sehinw">Server nicht erreichbar – bitte später erneut.</p>'; return; }
-      const intro = `<p class="muted">Tage mit Reiseanlass „Urlaub“ werden automatisch als ganztägige Termine in den Google-Kalender „${esc(st.kalender || st.name)}“ eingetragen (zusammenhängende Tage als ein Termin) – ab dem laufenden Abrechnungsmonat. Wird der Urlaub hier gelöscht oder geändert, passt die App ihre Termine an. Andere Termine im Kalender werden nie verändert.</p>`;
+      const intro = `<p class="muted">Tage mit Reiseanlass „Urlaub“ werden automatisch als ganztägige Termine in den Google-Kalender „${esc(st.kalender || st.name)}“ eingetragen (zusammenhängende Tage als ein Termin), Samstage mit „Bereitschaft“ als Termin „Bereitschaft“ an diesem Tag – ab dem laufenden Abrechnungsmonat. Steht dort schon eine Bereitschaft, kommt keine zweite dazu. Wird hier etwas gelöscht oder geändert, passt die App ihre Termine an. Andere Termine im Kalender werden nie verändert.</p>`;
       if (!st.verbunden) {
         inh.innerHTML = intro + einrichten(st);
         verdrahte(st);
@@ -11317,11 +11353,20 @@ ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwo
         return;
       }
       inh.innerHTML = intro + `<div class="grp"><div class="gl">✓ Verbunden</div><p>Kalender „<b>${esc(st.kalender)}</b>“${st.seit ? ` · seit ${esc(new Date(st.seit).toLocaleDateString('de-DE'))}` : ''}</p>
-<label class="chk"><input type="checkbox" id="gkAuto"${gkAus() ? '' : ' checked'}> Urlaubstage automatisch eintragen (gilt für alle Geräte)</label>
-<label for="gkTit">Titel der Termine</label><input id="gkTit" class="in2" type="text" maxlength="80" value="${esc(gkTitel())}" placeholder="Urlaub">
+<label class="chk"><input type="checkbox" id="gkAuto"${gkAus() ? '' : ' checked'}> Urlaub und Bereitschaft automatisch eintragen (gilt für alle Geräte)</label>
+<label for="gkTit">Titel der Urlaubstermine</label><input id="gkTit" class="in2" type="text" maxlength="80" value="${esc(gkTitel())}" placeholder="Urlaub">
 <p class="muted small" id="gkInfo">${gkInfoText()}</p>
-<div class="row"><button type="button" class="btn sm primary" id="gkJetzt">Jetzt abgleichen</button><button type="button" class="btn sm ghost seweg" id="gkTrenn">Verbindung trennen</button></div></div><div class="semsg" id="gkMsg" aria-live="polite"></div>`;
+<div class="row"><button type="button" class="btn sm primary" id="gkJetzt">Jetzt abgleichen</button><button type="button" class="btn sm ghost seweg" id="gkTrenn">Verbindung trennen</button></div>
+<details class="gkanl" id="gkErneu"><summary>Google-Skript erneuern</summary><p class="muted small">Nur nötig, wenn die App darum bittet. Die Web-App-URL bleibt gleich.</p><ol>
+<li><button type="button" class="btn sm" id="gkKopie">📋 Skript kopieren</button><details class="gkcode"><summary>Code anzeigen</summary><textarea id="gkCode" readonly rows="8" spellcheck="false" aria-label="Code des Google-Skripts"></textarea></details></li>
+<li>Auf <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a> das vorhandene Projekt öffnen, den Text ganz ersetzen und <b>💾 Speichern</b>.</li>
+<li><b>Bereitstellen</b> → <b>Bereitstellungen verwalten</b> → ✎ <b>Bearbeiten</b> → Version: <b>Neue Version</b> → <b>Bereitstellen</b>. Danach hier „Jetzt abgleichen“.</li></ol></details></div><div class="semsg" id="gkMsg" aria-live="polite"></div>`;
       verdrahte(st);
+      const er = $('#gkErneu', box); if (er) er.ontoggle = async () => {
+        if (!er.open || code) return;
+        const r = await sh.google('/skript', {}).catch(() => null);
+        if (r && r.ok && typeof r.code === 'string') { code = r.code; const ta = $('#gkCode', box); if (ta) ta.value = code; }
+      };
     };
     const knopf = async (b, fn) => { if (!b || b.dataset.busy) return; b.dataset.busy = '1'; b.disabled = true; try { await fn(); } finally { delete b.dataset.busy; if (b.isConnected) b.disabled = false; } };
     const verbunden = (r) => {
@@ -11344,7 +11389,7 @@ ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwo
           code = r.code; const ta = $('#gkCode', box); if (ta) ta.value = code;
           meld('Code ist geladen – bitte noch einmal auf „📋 Skript kopieren“ tippen.', 'lauf'); return;
         }
-        try { await navigator.clipboard.writeText(code); meld('✓ Skript kopiert – weiter mit Schritt 2.', 'ok'); }
+        try { await navigator.clipboard.writeText(code); meld('✓ Skript kopiert – weiter mit dem nächsten Schritt.', 'ok'); }
         catch (e) { zeigen(); meld('Bitte den markierten Code mit Strg+C (bzw. „Kopieren“) kopieren.', 'lauf'); }
       };
       const cd = $('.gkcode', box); if (cd) cd.ontoggle = () => { const ta = $('#gkCode', box); if (cd.open && ta && code) ta.value = code; };
@@ -11382,7 +11427,7 @@ ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwo
         if (window.BT_SHIM.syncNow) await window.BT_SHIM.syncNow().catch(() => {});
         const r = await gkLauf(true);
         if (!offen()) return;
-        if (r && r.ok) meld(`Abgeglichen: ${r.termine} Urlaubstermin(e) ab dem laufenden Abrechnungsmonat${r.neu ? `, ${r.neu} neu eingetragen` : ''}${r.weg ? `, ${r.weg} entfernt` : ''}.`, 'ok');
+        if (r && r.ok) { const b = r.bs || {}, neu = r.neu + (b.neu || 0), weg = r.weg + (b.weg || 0); meld(`Abgeglichen: ${r.termine} Urlaubstermin(e)${r.bs ? ` und ${b.termine} Bereitschafts-Samstag(e)` : ''} ab dem laufenden Abrechnungsmonat${neu ? `, ${neu} neu eingetragen` : ''}${weg ? `, ${weg} entfernt` : ''}.${r.bsFehler ? ' ⚠ ' + r.bsFehler : ''}`, r.bsFehler ? 'no' : 'ok'); }
         else if (r === 'keinjahr') meld('Für den laufenden Abrechnungsmonat ist noch kein Jahr angelegt.', 'no');
         else if (r === 'laeuft') meld('Ein Abgleich läuft gerade schon – bitte gleich erneut.', 'no');
         else if (r === 'warten' || r === 'aus') meld('Gerade keine Verbindung zum Server (oder Änderungen werden noch gesendet) – bitte gleich erneut.', 'no');
@@ -11393,7 +11438,7 @@ ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwo
         if (!(await askConfirm('Verbindung zum Google-Kalender trennen? Bereits eingetragene Termine bleiben im Kalender. Zum erneuten Verbinden muss das Skript neu kopiert werden.', 'Trennen'))) return;
         const r = await sh.google('/trennen', {}).catch(e => ({ ok: false, text: e.message }));
         if (!offen()) return; if (!r.ok) { meld(r.text, 'no'); return; }
-        delete state.ui.gkHash; code = ''; toast(r.text); zeichne();
+        delete state.ui.gkHash; delete state.ui.gkFehler; state.ui.gkGestoert = 'nicht verbunden'; code = ''; toast(r.text); zeichne();
       });
     };
     zeichne();
@@ -11401,6 +11446,8 @@ ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwo
   const bsDialogOffen = (el, modal) => el.isConnected && !modal.classList.contains('hidden');
   function bsVerdrahten(modal) {
     const gka = $('#gkAuf', modal); if (gka) gka.onclick = () => openGkal();
+    const gst = $('#gkStand', modal);
+    if (gst) gkStatus().then(st => { if (gst.isConnected) gst.innerHTML = !st ? '' : !st.verbunden ? `<span class="gkerr">⚠ ${st.abgelaufen ? 'Verbindung gestört' : 'nicht verbunden'} – es wird nichts eingetragen</span>` : state.ui.gkFehler ? `<span class="gkerr">⚠ ${esc(state.ui.gkFehler)}</span>` : `✓ verbunden mit „${esc(st.kalender)}“`; });
     const ba = $('#bsAuto', modal);
     if (ba) ba.onchange = () => {
       if (cloud && (!cloud.ready || cloud.readonly)) { ba.checked = bsAutoAn(); toast('Speicher nicht verbunden – Einstellung nicht geändert.', true); return; }
@@ -11523,6 +11570,8 @@ ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwo
   function bsVorschau(termine, ber, quelle) {
     const modal = $('#modal');
     wbCache.clear(); if (Y()) rebuild(); // immer vom aktuellen Stand ausgehen
+    // Tage, die nur die App selbst nach Google geschrieben hat (ab v2.56), sind kein Beleg aus dem Kalender: sie bleiben als „nur in der Abrechnung“ entfernbar
+    const eigen = new Set(termine.filter(t => t.eigen).map(t => t.iso)); termine = termine.filter(t => !t.eigen);
     const sa = termine.filter(t => t.wd === 6), andere = termine.filter(t => t.wd !== 6);
     const kalSet = new Set(sa.map(t => t.iso));
     const plans = sa.map(t => Object.assign(bsPlan(t.iso), { iso: t.iso, titel: t.titel }));
@@ -11537,7 +11586,7 @@ ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwo
       const zeile = p => {
         const box = ['add', 'ergaenzen', 'conf', 'weg'].includes(p.k);
         const was = p.k === 'weg' ? 'entfernen' : p.k === 'conf' ? 'überschreiben' : p.k === 'ergaenzen' ? 'ergänzen' : 'eintragen';
-        return `<tr class="bs-${p.k}"><td>${box ? `<label class="chk"><input type="checkbox" data-iso="${p.iso}" ${an.has(p.iso) ? 'checked' : ''}> ${was}</label>` : (p.k === 'done' ? '✓' : '·')}</td><td><b>${dat(p.iso)}</b></td><td>${esc(p.lbl || '')}</td><td>${esc(KTXT[p.k] || '')}${p.jetzt ? ` <span class="muted">(jetzt: ${esc(p.jetzt)})</span>` : ''}</td></tr>`;
+        return `<tr class="bs-${p.k}"><td>${box ? `<label class="chk"><input type="checkbox" data-iso="${p.iso}" ${an.has(p.iso) ? 'checked' : ''}> ${was}</label>` : (p.k === 'done' ? '✓' : '·')}</td><td><b>${dat(p.iso)}</b></td><td>${esc(p.lbl || '')}</td><td>${esc(p.k === 'weg' && eigen.has(p.iso) ? 'nur in der Abrechnung, von dort im Kalender – bleibt, außer angehakt' : KTXT[p.k] || '')}${p.jetzt ? ` <span class="muted">(jetzt: ${esc(p.jetzt)})</span>` : ''}</td></tr>`;
       };
       const sortiert = alle.slice().sort((a, b) => (a.iso < b.iso ? -1 : 1));
       modal.innerHTML = `<div class="mbox bsim">
@@ -15375,7 +15424,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { checkin, checkinText, checkinEintragen, ortsliste, ckFreigeben, ckOffenListe, offlineBekannt, nlLauf, get nlSt() { return nlSt; }, kmVor, kmHolen, datenVorladen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { checkin, checkinText, checkinEintragen, ortsliste, ckFreigeben, ckOffenListe, offlineBekannt, nlLauf, get nlSt() { return nlSt; }, kmVor, kmHolen, datenVorladen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, gkBsTage, gkStatus, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();
 </script>
 </body></html>

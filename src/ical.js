@@ -94,6 +94,7 @@
       switch (p.name) {
         case 'UID': ev.uid = p.value; break;
         case 'SUMMARY': ev.summary = unesc(p.value); break;
+        case 'DESCRIPTION': ev.beschreibung = unesc(p.value).slice(0, 2000); break;
         case 'STATUS': ev.status = p.value.toUpperCase(); break;
         case 'DTSTART': ev.start = when(p.value, p.params); break;
         case 'DTEND': ev.end = when(p.value, p.params); break;
@@ -247,7 +248,7 @@
       const span = e.start.allDay ? dur.days : Math.ceil(dur.ms / 864e5) + 1;
       const ex = new Set(e.exdates.map(x => keyOfWhen(x, e)));
       if (!e.recId && e.uid && overrides.has(e.uid)) for (const x of overrides.get(e.uid)) ex.add(keyOfWhen(x, e));
-      if (e.status === 'CANCELLED' || !ok(e.summary)) continue; // abgesagte Ausnahme: nur das Vorkommen fällt weg
+      if (e.status === 'CANCELLED' || !ok(e.summary, e)) continue; // abgesagte Ausnahme: nur das Vorkommen fällt weg
       const walls = occurrences(e, lo - span - 2, hi);
       for (const x of e.rdates) walls.push(x.allDay || e.start.allDay ? x.day * 864e5 + (e.start.allDay ? 0 : e.start.wall - dayOf(e.start.wall) * 864e5) : wallOf(x.ms, e.start.tz));
       const seen = new Set();

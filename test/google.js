@@ -23,8 +23,8 @@ function server(h) {
 const G = { events: [], n: 0, modus: 'ok', aufrufe: 0, skripte: {}, ausgaben: new Map() };
 const iso = (d) => d.toISOString().slice(0, 10);
 function termin(e) {
-  return { getId: () => e.id, getTag: (k) => (e.tags || {})[k] === undefined ? null : e.tags[k], setTag: (k, v) => { e.tags = Object.assign({}, e.tags, { [k]: String(v) }); },
-    isAllDayEvent: () => true, getAllDayStartDate: () => new Date(e.start + 'T00:00:00Z'), getAllDayEndDate: () => new Date(e.ende + 'T00:00:00Z'),
+  return { getStartTime: () => new Date(e.start + 'T' + (e.von || '00:00') + ':00Z'), getEndTime: () => new Date((e.von ? e.bisTag || e.start : e.ende) + 'T' + (e.bis || '00:00') + ':00Z'), getId: () => e.id, getTag: (k) => (e.tags || {})[k] === undefined ? null : e.tags[k], setTag: (k, v) => { e.tags = Object.assign({}, e.tags, { [k]: String(v) }); },
+    isAllDayEvent: () => !e.von, getAllDayStartDate: () => new Date(e.start + 'T00:00:00Z'), getAllDayEndDate: () => new Date(e.ende + 'T00:00:00Z'),
     getTitle: () => e.titel, setTitle: (t) => { e.titel = t; }, deleteEvent: () => { G.events = G.events.filter((x) => x !== e); }, removeAllReminders: () => { e.ohneErinnerung = true; } };
 }
 function kal(name, eigen) {
@@ -70,17 +70,25 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     const k = String(Math.random()).slice(2); G.ausgaben.set(k, o);
     res.writeHead(302, { Location: GS.url + '/echo?k=' + k }); res.end();
   });
+  // geheime iCal-Adresse des Kalenders (liest der Server für Skripte der Fassung 1 und für den Import)
+  const ICS = await server((req, res) => {
+    const t = (d) => d.replace(/-/g, '');
+    res.writeHead(200, { 'Content-Type': 'text/calendar' });
+    res.end(['BEGIN:VCALENDAR', ...G.events.filter((e) => e.kal === 'Familie').flatMap((e) => ['BEGIN:VEVENT', 'UID:' + e.id, 'SUMMARY:' + e.titel, ...(e.beschreibung ? ['DESCRIPTION:' + e.beschreibung.replace(/,/g, '\\,')] : []),
+      ...(e.von ? ['DTSTART:' + t(e.start) + 'T' + e.von.replace(':', '') + '00Z', 'DTEND:' + t(e.start) + 'T' + e.bis.replace(':', '') + '00Z'] : ['DTSTART;VALUE=DATE:' + t(e.start), 'DTEND;VALUE=DATE:' + t(e.ende)]), 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n'));
+  });
   const SURL = GS.url + '/macros/s/' + DEP + '/exec', SURL2 = GS.url + '/macros/s/' + DEP2 + '/exec';
 
   const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(PORT), APP_PASSWORD: PW, DATA_DIR: path.join(TMP, 'daten'), NODE_ENV: 'test',
-    WEBDAV_USER: '', WEBDAV_PASSWORD: '', ANTHROPIC_API_KEY: '', KALENDER_ICS_URL: '', RENAULT_EMAIL: '', RENAULT_PASSWORD: '', GKAL_TEST: '1' }), stdio: ['ignore', 'pipe', 'pipe'] });
+    WEBDAV_USER: '', WEBDAV_PASSWORD: '', ANTHROPIC_API_KEY: '', KALENDER_ICS_URL: ICS.url + '/basic.ics', KAL_TEST_MS: '50', RENAULT_EMAIL: '', RENAULT_PASSWORD: '', GKAL_TEST: '1' }), stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   srv.stdout.on('data', (d) => { out += d; });
   srv.stderr.on('data', (d) => process.stderr.write('[server] ' + d));
   for (let i = 0; i < 100 && !/läuft auf/.test(out); i++) await warte(100);
   let browser = null;
-  const ende = async () => { if (browser) await browser.close().catch(() => {}); srv.kill('SIGTERM'); await new Promise((r) => srv.on('exit', r)); GS.close(); fs.rmSync(TMP, { recursive: true, force: true }); };
+  const ende = async () => { if (browser) await browser.close().catch(() => {}); srv.kill('SIGTERM'); await new Promise((r) => srv.on('exit', r)); GS.close(); ICS.close(); fs.rmSync(TMP, { recursive: true, force: true }); };
   let token = '';
+  const warteIcal = () => warte(80);
   try {
     const lr = await fetch(URL0 + '/login', { method: 'POST', body: 'password=' + PW, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual' });
     const cookie = String(lr.headers.get('set-cookie')).split(';')[0];
@@ -144,6 +152,99 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     ok('… und beim nächsten Mal nicht gelöscht', r.ok && r.neu === 0 && r.weg === 0, r);
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28', '2026-12-29'], titel: 'Urlaub' });
     ok('… entfernt, wenn der Urlaub weg ist', r.ok && r.weg === 1 && !eigene().some((x) => x.startsWith('2026-12-19')), [r, eigene()]);
+  
+    console.log('2b. Samstags-Bereitschaft (ab v2.56)');
+    // eigene Bibliotheks-Aufrufe: jede Skript-Fassung und Quelle ohne Zwischenspeicher
+    const gk = require('../lib/gkal'); process.env.GKAL_TEST = '1';
+    const U = ['2026-12-28', '2026-12-29'], Z = { ab: '2026-12-21', bis: '2027-12-20', tage: U, titel: 'Urlaub' }, conf = { url: SURL, token };
+    const bsT = () => G.events.filter((e) => /bereitschaft/i.test(e.titel)).map((e) => e.start + ':' + ((e.tags || {}).bertravelex ? 'app' : 'hand')).sort();
+    const nurU = () => eigene().filter((x) => !/Bereitschaft/.test(x));
+    const vorherU = JSON.stringify(nurU());
+    G.events.push({ id: 'handbs', kal: 'Familie', titel: 'Bereitschaft Papa', start: '2027-01-16', ende: '2027-01-17', von: '06:15', bis: '11:15', tags: {} });
+    const c2 = r2.code; // neue Fassung
+    const c1 = c2.replace('var FASSUNG = 2;', 'var FASSUNG = 1;').replace(', fremd: fremd', '').replace(/if \(!t\.isAllDayEvent\(\)\) \{[\s\S]*?continue;\n\s*\}/, 'if (!t.isAllDayEvent()) continue;'); // wie die schon eingerichtete Fassung 1
+    ok('Nachbau der Fassung 1 gelungen', c1 !== c2 && !/fremd: fremd|bisT/.test(c1));
+    for (const [name, code, fremdeTage] of [['neues Skript', c2, null], ['altes Skript + iCal', c1, async () => new Set(['2027-01-16'])]]) {
+      bereitstellen(DEP, code);
+      let x = await gk.abgleich(conf, { ...Z, bereitschaft: ['2027-01-09', '2027-01-16', '2027-01-23'], fremdeTage });
+      ok(name + ': zwei Samstage eingetragen, der von Hand eingetragene nicht doppelt', x.bs && x.bs.neu === 2 && x.neu === 0 && x.weg === 0 && JSON.stringify(bsT()) === JSON.stringify(['2027-01-09:app', '2027-01-16:hand', '2027-01-23:app']), [x, bsT()]);
+      const e1 = G.events.find((e) => e.start === '2027-01-09');
+      ok(name + ': ganztägig „Bereitschaft“ nur an diesem Tag', e1 && e1.titel === 'Bereitschaft' && e1.ende === '2027-01-10' && !e1.von, e1);
+      ok(name + ': Urlaub unverändert', JSON.stringify(nurU()) === vorherU, nurU());
+      x = await gk.abgleich(conf, { ...Z, bereitschaft: ['2027-01-09', '2027-01-16', '2027-01-23'], fremdeTage });
+      ok(name + ': gleicher Stand → nichts geändert', x.bs.neu === 0 && x.bs.weg === 0 && x.neu === 0 && x.weg === 0, x);
+      x = await gk.abgleich(conf, Z);
+      ok(name + ': ohne Angabe (alte App) bleibt die Bereitschaft stehen', !x.bs && x.weg === 0 && bsT().length === 3, [x, bsT()]);
+      x = await gk.abgleich(conf, { ...Z, titel: 'Urlaub Papa', bereitschaft: ['2027-01-23'], fremdeTage });
+      ok(name + ': gelöschter Samstag entfernt, fremder bleibt; neuer Urlaubstitel lässt Bereitschaft in Ruhe', x.bs.weg === 1 && x.geaendert === 1 && x.bs.geaendert === 0 && JSON.stringify(bsT()) === JSON.stringify(['2027-01-16:hand', '2027-01-23:app']), [x, bsT()]);
+      x = await gk.abgleich(conf, { ...Z, bereitschaft: [], fremdeTage });
+      ok(name + ': alle weg → nur der fremde bleibt', JSON.stringify(bsT()) === JSON.stringify(['2027-01-16:hand']) && JSON.stringify(nurU()) === vorherU, [x, bsT()]);
+    }
+    let y = await gk.abgleich(conf, { ...Z, bereitschaft: [], fremdeTage: async () => null });
+    ok('altes Skript ohne iCal, keine Bereitschaft → keine Meldung', y.bs && !y.bsFehler, y);
+    y = await gk.abgleich(conf, { ...Z, bereitschaft: ['2027-01-09'], fremdeTage: async () => { throw Object.assign(new Error('Kalender-Adresse ungültig'), { code: 'adresse' }); } });
+    ok('altes Skript, iCal-Adresse ungültig → dauerhafter Fehler', y.bsArt === 'ical' && !y.bs, y);
+    y = await gk.abgleich(conf, { ...Z, bereitschaft: ['2027-01-09'], fremdeTage: async () => null });
+    ok('altes Skript ohne iCal → nichts Doppeltes, Hinweis „Skript erneuern“, Urlaub gilt', !y.bs && y.bsArt === 'skript' && /Skript erneuern/.test(y.bsFehler) && y.termine === 1 && bsT().length === 1, y);
+    y = await gk.abgleich(conf, { ...Z, tage: [...U, '2027-01-07'], bereitschaft: ['2027-01-09'], fremdeTage: async () => { throw new Error('Kalender nicht erreichbar'); } });
+    ok('iCal gestört → Urlaub trotzdem eingetragen', y.neu === 1 && y.bsArt === 'fehler' && bsT().length === 1, y);
+    await gk.abgleich(conf, Z);
+    // über den Server (altes Skript, iCal)
+    r = await post('/api/google/urlaub', { ...Z, bereitschaft: ['2027-01-09', '2027-01-16'] });
+    ok('Server: Bereitschaft eingetragen, vorhandene aus dem iCal-Kalender erkannt', r.ok && r.bs && r.bs.neu === 1 && r.bs.termine === 2 && JSON.stringify(bsT()) === JSON.stringify(['2027-01-09:app', '2027-01-16:hand']), [r, bsT()]);
+    // eigener Termin: Beschreibung in Google geändert bzw. Uhrzeit gegeben
+    const ei = G.events.find((e) => e.start === '2027-01-09');
+    ei.beschreibung = 'Notiz'; await warteIcal();
+    r = await post('/api/google/urlaub', { ...Z, bereitschaft: ['2027-01-09', '2027-01-16'] });
+    ok('altes Skript: geänderte Beschreibung → eigener Termin bleibt', r.ok && r.bs.neu === 0 && r.bs.weg === 0 && G.events.includes(ei), [r, bsT()]);
+    ei.beschreibung = 'Eingetragen von leoBerTravelex (x)'; ei.von = '07:15'; ei.bis = '12:15'; await warteIcal();
+    r = await post('/api/google/urlaub', { ...Z, bereitschaft: ['2027-01-09', '2027-01-16'] });
+    ok('altes Skript: eigener Termin mit Uhrzeit → kein zweiter', r.ok && r.bs.neu === 0 && bsT().length === 2, [r, bsT()]);
+    bereitstellen(DEP, c2);
+    r = await post('/api/google/urlaub', { ...Z, bereitschaft: ['2027-01-09', '2027-01-16'] });
+    ok('neues Skript: eigener Termin mit Uhrzeit → kein zweiter', r.ok && r.bs.neu === 0 && r.bs.weg === 0 && bsT().length === 2, [r, bsT()]);
+    Object.assign(ei, { von: '18:00', bis: '08:00', bisTag: '2027-01-10' });
+    r = await post('/api/google/urlaub', { ...Z, bereitschaft: ['2027-01-09', '2027-01-16'] });
+    ok('neues Skript: Uhrzeit über Mitternacht → bleibt', r.ok && r.bs.neu === 0 && r.bs.weg === 0 && G.events.includes(ei), [r, bsT()]);
+    r = await post('/api/google/urlaub', { ...Z, ab: '2027-01-10', bereitschaft: ['2027-01-16'] });
+    ok('… auch wenn der neue Abrechnungsmonat am Folgetag beginnt', r.ok && r.bs.weg === 0 && G.events.includes(ei), [r, bsT()]);
+    // Bereitschafts-Samstag teilt einen Urlaub über „ab“ hinweg: der ältere Teil bleibt im Kalender
+    const vorTeil = JSON.stringify(nurU()), tU = ['2027-03-15', '2027-03-16', '2027-03-17', '2027-03-18', '2027-03-19'], tU2 = ['2027-03-22', '2027-03-23'];
+    await gk.abgleich(conf, { ...Z, ab: '2027-02-21', tage: [...tU, '2027-03-20', '2027-03-21', ...tU2] });
+    let te = await gk.abgleich(conf, { ...Z, ab: '2027-03-21', tage: [...tU, ...tU2], bereitschaft: [] });
+    ok('geteilter Urlaub: beide Teile stehen im Kalender', te.neu === 2 && te.weg === 1 && nurU().includes('2027-03-15…2027-03-20:Urlaub') && nurU().includes('2027-03-22…2027-03-24:Urlaub'), [te, nurU()]);
+    te = await gk.abgleich(conf, { ...Z, ab: '2027-03-21', tage: [...tU, ...tU2], bereitschaft: [] });
+    ok('… und danach ändert sich nichts mehr', te.neu === 0 && te.weg === 0, te);
+    // verlängern und zurücknehmen: der ältere Teil bleibt genau einmal
+    for (let i = 0; i < 3; i++) { await gk.abgleich(conf, { ...Z, ab: '2027-03-21', tage: [...tU, '2027-03-20', '2027-03-21', ...tU2] }); await gk.abgleich(conf, { ...Z, ab: '2027-03-21', tage: tU }); }
+    ok('dreimal verlängert und zurückgenommen → genau ein Termin', nurU().filter((x) => x.startsWith('2027-03')).join() === '2027-03-15…2027-03-20:Urlaub', nurU());
+    // Löschen bzw. Anlegen scheitert in Google einmal → nach dem nächsten Versuch stimmt es
+    const F = KALS[1], echtG = F.getEventById, echtA = F.createAllDayEvent, voll = [...tU, '2027-03-20', '2027-03-21', ...tU2], maerz = () => nurU().filter((x) => x.startsWith('2027-03')).join();
+    for (const art of ['Löschen', 'Anlegen']) {
+      await gk.abgleich(conf, { ...Z, ab: '2027-03-21', tage: voll });
+      if (art === 'Löschen') F.getEventById = (id) => { const x = echtG(id); return x && Object.assign(x, { deleteEvent: () => { throw new Error('belegt'); } }); };
+      else F.createAllDayEvent = () => { throw new Error('zu viele Termine'); };
+      for (let i = 0; i < 3; i++) await gk.abgleich(conf, { ...Z, ab: '2027-03-21', tage: [...tU, ...tU2] }).catch(() => {});
+      F.getEventById = echtG; F.createAllDayEvent = echtA;
+      await gk.abgleich(conf, { ...Z, ab: '2027-03-21', tage: [...tU, ...tU2] });
+      ok(art + ' scheitert dreimal → danach beide Teile je einmal', maerz() === '2027-03-15…2027-03-20:Urlaub,2027-03-22…2027-03-24:Urlaub', nurU());
+    }
+    await gk.abgleich(conf, { ...Z, ab: '2027-02-21', tage: [] });
+    ok('Aufgeräumt', JSON.stringify(nurU()) === vorTeil, nurU());
+    r = await post('/api/google/urlaub', { ...Z, bereitschaft: ['2027-01-16'] });
+    ok('… und wird mit dem Samstag entfernt', r.ok && r.bs.weg === 1 && !G.events.includes(ei), [r, bsT()]);
+    await post('/api/google/urlaub', { ...Z, bereitschaft: ['2027-01-09', '2027-01-16'] });
+    await warteIcal();
+    const kt = (await get('/api/kalender/bereitschaft?von=2026-12-21&bis=2027-12-20')).termine;
+    ok('Import erkennt den eigenen Termin (eigen) und den fremden', kt.length === 2 && kt[0].iso === '2027-01-09' && kt[0].eigen === true && !kt[1].eigen, kt);
+    r = await post('/api/google/urlaub', { ...Z, bereitschaft: ['2027-01-08'] });
+    ok('kein Samstag → 400', r.status === 400);
+    r = await post('/api/google/urlaub', { ...Z, bereitschaft: 'x' });
+    ok('keine Liste → 400', r.status === 400);
+    bereitstellen(DEP, c2);
+    r = await post('/api/google/urlaub', { ...Z, bereitschaft: [] });
+    ok('Server: entfernt', r.ok && r.bs.weg === 1 && bsT().length === 1, r);
+    G.events = G.events.filter((e) => e.id !== 'handbs');
     // Skript direkt: fremde Termine lassen sich auch mit gültigem Schlüssel nicht löschen
     const roh = G.skripte[DEP].doPost({ postData: { contents: JSON.stringify({ schluessel: token, aktion: 'aendern', loeschen: ['fremd1', 'fremd2'], titel: ['fremd1'], titelText: 'X' }) } });
     ok('Skript fasst fremde Termine nie an', JSON.parse(roh.t).weg === 0 && JSON.parse(roh.t).geaendert === 0 && G.events.find((e) => e.id === 'fremd1').titel === 'Geburtstag');
@@ -190,6 +291,25 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     // Urlaub am 30.12. dazu (Zeile 23 statt „Büro“) → Termin wird verlängert
     await p.evaluate(() => { RKApp.state.years['2027'].months.Januar.C23 = { v: 'Urlaub' }; RKApp.speichern(); });
     const l2 = await p.evaluate(async () => { await new Promise((r) => setTimeout(r, 1500)); await window.BT_SHIM.syncNow(); return RKApp.gkLauf(true, '2026-12-21'); });
+    // Samstags-Bereitschaft aus der App (Sa 9.1.2027 = Zeile 43; Fr 8.1. zählt nicht), automatisch über den 20-s-Zeitgeber nach save()
+    const bsE = () => G.events.filter((e) => e.titel === 'Bereitschaft').map((e) => e.start);
+    ok('App findet nur Samstage mit Bereitschaft', JSON.stringify(await p.evaluate(() => { const mo = RKApp.state.years['2027'].months.Januar; mo.C41 = { v: 'Bereitschaft' }; mo.C43 = { v: 'Bereitschaft' }; RKApp.rebuild(); return RKApp.gkBsTage('2026-12-21', '2027-12-20'); })) === JSON.stringify(['2027-01-09']));
+    const txte = await p.evaluate(() => { const mo = RKApp.state.years['2027'].months.Januar, alt = mo.C43, u = {}; for (const t of ['Rufbereitschaft', 'Keine Bereitschaft (getauscht)', 'Urlaub statt Bereitschaft']) { mo.C43 = { v: t }; RKApp.rebuild(); u[t] = RKApp.gkBsTage('2026-12-21', '2027-12-20').length; }
+      mo.C43 = alt; mo.C41 = { v: 'Urlaub' }; mo.C47 = { v: 'Urlaub' }; RKApp.rebuild(); u.br = RKApp.gkTage('2027-01-05', '2027-01-15'); mo.C41 = { v: 'Bereitschaft' }; delete mo.C47; RKApp.rebuild(); return u; });
+    ok('„Rufbereitschaft“ ja, „Keine …“/„Urlaub statt …“ nein; Bereitschaft unterbricht den Urlaubsblock', txte.Rufbereitschaft === 1 && txte['Keine Bereitschaft (getauscht)'] === 0 && txte['Urlaub statt Bereitschaft'] === 0 && JSON.stringify(txte.br) === JSON.stringify(['2027-01-08', '2027-01-11']), txte);
+    await p.evaluate(() => RKApp.speichern());
+    const l3 = await p.evaluate(async () => { await new Promise((r) => setTimeout(r, 1500)); await window.BT_SHIM.syncNow(); return RKApp.gkLauf(true, '2026-12-21'); });
+    ok('App trägt die Bereitschaft in Google ein', l3 && l3.ok && l3.bs && l3.bs.neu === 1 && JSON.stringify(bsE()) === JSON.stringify(['2027-01-09']), [l3, bsE()]);
+    await warte(80);
+    await p.click('#btnData'); await p.click('#bsSync'); await p.waitForSelector('.bstab', { timeout: 10000 });
+    const vz = await p.evaluate(() => { const r = [...document.querySelectorAll('.bstab tr')].map((x) => [x.className, x.textContent, !!x.querySelector('input:checked')]); document.querySelector('#modal [data-x]').click(); return r; });
+    ok('Vorschau: nur in der Abrechnung stehender Samstag bleibt entfernbar, nicht vorab angehakt', vz.some((x) => x[0] === 'bs-weg' && /09\.01\.|9\.1\./.test(x[1]) && /nur in der Abrechnung/.test(x[1]) && !x[2]) && !vz.some((x) => x[0] === 'bs-done'), vz);
+    await p.evaluate(() => { const mo = RKApp.state.years['2027'].months.Januar; delete mo.C41; delete mo.C43; RKApp.rebuild(); RKApp.speichern(); });
+    await warte(1500);
+    const zur = await p.evaluate(async () => { await window.BT_SHIM.syncNow(); const n = await RKApp.bsAutoLauf(true, '2026-12-21'); return [n, (RKApp.state.years['2027'].months.Januar.C43 || {}).v || null]; });
+    ok('gelöschter Samstag kommt nicht aus dem eigenen Termin zurück', zur[0] === 0 && zur[1] === null, zur);
+    const l4 = await p.evaluate(async () => { await window.BT_SHIM.syncNow(); return RKApp.gkLauf(true, '2026-12-21'); });
+    ok('… und verschwindet aus dem Kalender', l4 && l4.bs && l4.bs.weg === 1 && bsE().length === 0, [l4, bsE()]);
     ok('neuer Urlaubstag → Termin verlängert', l2 && l2.ok && l2.neu === 1 && l2.weg === 1 && JSON.stringify(eigene()) === JSON.stringify(['2026-12-10…2026-12-11:Urlaub', '2026-12-28…2026-12-31:Urlaub']), [l2, eigene()]);
     // Wochenende/Feiertage zwischen Urlaubstagen werden überbrückt (Do 31.12. + Mo 4.1. → 31.12.–4.1.)
     const br = await p.evaluate(() => { const mo = RKApp.state.years['2027'].months.Januar; mo.C25 = { v: 'Urlaub' }; mo.C33 = { v: 'Urlaub' }; RKApp.rebuild(); const t = RKApp.gkTage('2026-12-21', '2027-12-20'); delete mo.C25; delete mo.C33; RKApp.rebuild(); return t; });
@@ -205,6 +325,19 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     await p.evaluate(() => { RKApp.state.einst.gkAuto = 'aus'; });
     ok('Automatik aus → läuft nicht', (await p.evaluate(() => RKApp.gkLauf(false, '2026-12-21'))) === 'aus');
     await p.evaluate(() => { delete RKApp.state.einst.gkAuto; });
+    // ganz ohne Knopf: Eingabe → 8 s später steht es in Google; kurze Störung → von selbst noch einmal
+    G.modus = 'stoerung';
+    await p.evaluate(() => { document.querySelector('#modal').classList.add('hidden'); RKApp.state.years['2027'].months.Januar.C43 = { v: 'Bereitschaft' }; RKApp.rebuild(); RKApp.speichern(); });
+    ok('Eingabe während einer Störung → Fehler gemerkt', await bis(() => p.evaluate(() => /HTTP 503/.test(RKApp.state.ui.gkFehler || '')), 25000));
+    G.modus = 'ok';
+    // jetzt klappt der Urlaub, aber nur die Bereitschaft scheitert noch einmal: auch das wird wiederholt
+    let nEin = 0; const echtC = KALS[1].createAllDayEvent; KALS[1].createAllDayEvent = (t, ...a) => { if (t === 'Bereitschaft' && !nEin++) throw new Error('kurz gestört'); return echtC(t, ...a); };
+    ok('… und ohne Zutun nachgeholt', await bis(() => G.events.some((e) => e.titel === 'Bereitschaft' && e.start === '2027-01-09'), 100000) && nEin === 2, nEin);
+    await p.evaluate(() => { delete RKApp.state.years['2027'].months.Januar.C43; RKApp.rebuild(); RKApp.speichern(); });
+    ok('gelöscht → von selbst binnen 20 s aus dem Kalender', await bis(() => !G.events.some((e) => e.titel === 'Bereitschaft'), 20000));
+    // den selbst gestarteten Abgleich der App zu Ende laufen lassen und weitere abschalten (sonst „läuft schon“ in Abschnitt 4)
+    await p.evaluate(() => { RKApp.state.einst.gkAuto = 'aus'; });
+    await bis(async () => !(await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28', '2026-12-29'] })).laeuft, 20000);
     ok('keine Fehler in der Seite', errs.length === 0, errs);
 
     console.log('4. Fehler, Erneut prüfen, Trennen');
@@ -230,6 +363,14 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     ok('Trennen', r.ok, r);
     s = await get('/api/google');
     ok('danach nicht verbunden; Termine bleiben', !s.verbunden && !s.abgelaufen && eigene().length >= 2, s);
+    // nicht verbunden (z. B. nach Umzug des Servers): einmal melden statt still nichts zu tun
+    await p.evaluate(() => { delete RKApp.state.einst.gkAuto; });
+    const vs = await p.evaluate(async () => { document.querySelector('#modal').classList.add('hidden'); delete RKApp.state.ui.gkGestoert; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); await RKApp.gkStatus(true); await window.BT_SHIM.syncNow(); await RKApp.gkLauf(false, '2026-12-21'); delete document.visibilityState; return RKApp.state.ui.gkGestoert || null; });
+    ok('im Hintergrund wird nicht gemeldet (kommt beim Zurückkehren)', vs === null, vs);
+    const nv = await p.evaluate(async () => { document.querySelector('#modal').classList.add('hidden'); delete RKApp.state.ui.gkGestoert; await RKApp.gkStatus(true); await window.BT_SHIM.syncNow(); const a = await RKApp.gkLauf(false, '2026-12-21'), t = document.querySelector('#toast').textContent; document.querySelector('#toast').textContent = ''; await RKApp.gkLauf(false, '2026-12-21'); return [a, t, document.querySelector('#toast').textContent]; });
+    ok('nicht verbunden → genau eine Meldung', nv[0] === 'ohne' && /nicht verbunden/.test(nv[1]) && nv[2] === '', nv);
+    await p.click('#btnData'); await p.waitForSelector('#gkAuf');
+    ok('Import/Export zeigt „nicht verbunden“', !!(await bis(async () => /nicht verbunden/.test(await p.textContent('#gkStand')), 5000)));
     r = await post('/api/google/skript', {});
     ok('nach dem Trennen neuer Schlüssel', r.ok && !r.code.includes(token), r);
     // Fenster: Einrichten über die Oberfläche
