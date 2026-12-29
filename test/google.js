@@ -297,7 +297,7 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     const tage = await p.evaluate(() => RKApp.gkTage('2026-12-21', '2027-12-20'));
     ok('App findet die Urlaubstage', JSON.stringify(tage) === JSON.stringify(['2026-12-28', '2026-12-29']), tage);
     if (TEIL !== 'beide') {
-    const lauf = await p.evaluate(async () => { await window.BT_SHIM.syncNow(); return RKApp.gkLauf(true, '2026-12-21'); });
+    const lauf = await p.evaluate(async () => { await window.BT_SHIM.syncNow(); let r; for (let i = 0; i < 20; i++) { r = await RKApp.gkLauf(true, '2026-12-21'); if (r !== 'warten' && r !== 'laeuft') break; await new Promise((f) => setTimeout(f, 500)); } return r; }); // direkt nach dem Neuladen kann der erste Datenabgleich noch laufen
     ok('App gleicht ab (nichts zu tun)', lauf && lauf.ok && lauf.neu === 0 && lauf.weg === 0, lauf);
     // Urlaub am 30.12. dazu (Zeile 23 statt „Büro“) → Termin wird verlängert
     await p.evaluate(() => { RKApp.state.years['2027'].months.Januar.C23 = { v: 'Urlaub' }; RKApp.speichern(); });
@@ -325,6 +325,11 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     // Wochenende/Feiertage zwischen Urlaubstagen werden überbrückt (Do 31.12. + Mo 4.1. → 31.12.–4.1.)
     const br = await p.evaluate(() => { const mo = RKApp.state.years['2027'].months.Januar; mo.C25 = { v: 'Urlaub' }; mo.C33 = { v: 'Urlaub' }; RKApp.rebuild(); const t = RKApp.gkTage('2026-12-21', '2027-12-20'); delete mo.C25; delete mo.C33; RKApp.rebuild(); return t; });
     ok('Wochenende/Feiertag zwischen Urlaubstagen überbrückt', ['2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04'].every((d) => br.includes(d)), br);
+    // Knopf der rechten Leiste: ohne Netz nur ein Hinweis, bei altem Skript öffnet er das Fenster
+    await p.evaluate(() => { const u = RKApp.state.ui; u.reiter = 'rechts'; u.tab = 'reise'; RKApp.render(); }); await p.waitForSelector('#btnGk');
+    await p.evaluate(() => { Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }); return RKApp.gkKnopf(); });
+    ok('Knopf ohne Netz: Hinweis, kein Fenster', /Ohne Netz/.test(await p.textContent('#toast')) && !(await p.$('#gkJetzt'))); await p.evaluate(() => { delete navigator.onLine; });
+    await p.click('#btnGk'); ok('Knopf bei altem Skript: Fenster zum Erneuern', await p.waitForSelector('#gkJetzt', { timeout: 20000 }).then(() => true, () => false) && /Skript erneuern/.test(await p.textContent('#toast'))); await p.evaluate(() => { delete RKApp.state.ui.reiter; RKApp.render(); });
     // Fenster
     await p.evaluate(() => RKApp.openGkal());
     await p.waitForSelector('#gkJetzt', { timeout: 10000 });
@@ -517,6 +522,13 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     G.events.push({ id: 'fokus', kal: 'Familie', titel: 'Bereitschaft', start: '2027-02-20', ende: '2027-02-21', tags: {} });
     await p.evaluate(() => window.dispatchEvent(new Event('focus')));
     ok('beim Zurückklicken gleich übernommen', await bis(async () => (await rk()).b.includes('2027-02-20'), 20000), await rk());
+    // Knopf „Abgleich“ in der rechten Leiste (ab v2.57.2)
+    await p.evaluate(() => { const u = RKApp.state.ui; u.reiter = 'rechts'; u.tab = 'reise'; RKApp.render(); }); await p.waitForSelector('#btnGk');
+    ok('Leiste: „Abgleich“ steht unter E-Mail', await p.evaluate(() => { const k = [...document.querySelectorAll('.tabs-r>button')].map((b) => b.id || b.dataset.tab); return k.indexOf('btnGk') > k.indexOf('btnMail') && /Abgleich/.test(document.querySelector('#btnGk').textContent); }));
+    G.events.push({ id: 'knopf', kal: 'Familie', titel: 'Bereitschaft', start: '2027-02-27', ende: '2027-02-28', tags: {} });
+    await p.click('#btnGk'); const dr = await p.evaluate(() => document.querySelector('#btnGk').classList.contains('dreht')); if (process.env.BILD) await p.screenshot({ path: process.env.BILD + '/knopf.png' });
+    ok('… Klick gleicht ab, Symbol dreht sich solange', dr && await bis(async () => (await rk()).b.includes('2027-02-27') && !(await p.evaluate(() => document.querySelector('#btnGk').classList.contains('dreht'))), 20000), [dr, await rk()]);
+    await p.click('#btnGk'); ok('… nichts zu tun → „beide Seiten sind gleich“', await bis(async () => /beide Seiten sind gleich/.test(await p.textContent('#toast')), 20000), await p.textContent('#toast'));
     // Anfrage prüfen
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: [], bereitschaft: [], beide: true });
     ok('beide Richtungen ohne Zeitraum → 400', r.status === 400, r);
