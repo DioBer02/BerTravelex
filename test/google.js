@@ -524,7 +524,7 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     ok('beim Zurückklicken gleich übernommen', await bis(async () => (await rk()).b.includes('2027-02-20'), 20000), await rk());
     // Knopf „Abgleich“ in der rechten Leiste (ab v2.57.2)
     await p.evaluate(() => { const u = RKApp.state.ui; u.reiter = 'rechts'; u.tab = 'reise'; RKApp.render(); }); await p.waitForSelector('#btnGk');
-    ok('Leiste: „Abgleich“ steht unter E-Mail', await p.evaluate(() => { const k = [...document.querySelectorAll('.tabs-r>button')].map((b) => b.id || b.dataset.tab); return k.indexOf('btnGk') > k.indexOf('btnMail') && /Abgleich/.test(document.querySelector('#btnGk').textContent); }));
+    ok('Leiste: „Abgleich“ steht unter E-Mail', await p.evaluate(() => { const k = [...document.querySelectorAll('.tabs-r button')].map((b) => b.id || b.dataset.tab); return k.indexOf('btnGk') > k.indexOf('btnMail') && /Abgleich/.test(document.querySelector('#btnGk').textContent); }));
     G.events.push({ id: 'knopf', kal: 'Familie', titel: 'Bereitschaft', start: '2027-02-27', ende: '2027-02-28', tags: {} });
     await p.click('#btnGk'); const dr = await p.evaluate(() => document.querySelector('#btnGk').classList.contains('dreht')); if (process.env.BILD) await p.screenshot({ path: process.env.BILD + '/knopf.png' });
     ok('… Klick gleicht ab, Symbol dreht sich solange', dr && await bis(async () => (await rk()).b.includes('2027-02-27') && !(await p.evaluate(() => document.querySelector('#btnGk').classList.contains('dreht'))), 20000), [dr, await rk()]);
