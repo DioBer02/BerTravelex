@@ -26,7 +26,7 @@ const app = (e) => !!(e.tags && e.tags.bertravelex), tage = (e) => { const o = [
 const FEIER = ['2027-02-15', '2027-03-26', '2027-03-29', '2027-05-06', '2027-05-17'], frei = (d) => wt(d) === 0 || wt(d) === 6 || FEIER.includes(d);
 const istU = (e) => !e.zeit && (app(e) ? !/bereitschaft/i.test(e.titel) && e.tags.bertravelexart !== 'bs' : e.titel.trim().toLowerCase() === 'urlaub');
 const gU = () => { const o = new Set(); for (const e of E) if (istU(e)) for (const d of tage(e)) if (!frei(d)) o.add(d); return o; };
-const gB = () => { const o = new Set(); for (const e of E) if (/bereitschaft/i.test(e.titel)) for (const d of app(e) ? [e.start] : tage(e)) if (wt(d) === 6) o.add(d); return o; };
+const gB = () => { const o = new Set(); for (const e of E) if (/bereitschaft/i.test(e.titel)) for (const d of app(e) && wt(e.start) === 6 ? [e.start] : tage(e)) if (wt(d) === 6) o.add(d); return o; };
 const loeschbar = (e) => app(e) || (e.titel === 'Bereitschaft' && !e.zeit && e.ende === plus(e.start, 1));
 
 // ---- feste Fälle zu den Funden der Prüfung v2.57
@@ -63,6 +63,42 @@ async function feste() {
   neu(); E.push(hand({ start: '2027-06-07', ende: '2027-06-26' })); await lauf(); await lauf(); E = []; x = await lauf(); const f2 = x.viele; E.push(hand({ start: '2027-06-07', ende: '2027-06-17' })); x = await lauf();
   pr('offene Rückfrage (Abrechnung) gilt ebenso weiter', f2 && x.viele && x.rkWeg.u.length === 7 && RU.size === 15, x);
   const id = x.lauf; x = await lauf(); pr('gleicher Stand → gleiche Kennung (kein unnötiges Speichern)', x.lauf === id);
+  // ---- Funde der Nachprüfung v2.57
+  const um = (e) => { e.titel = 'Urlaub Kroatien'; e.notiz = 'Flug 8:10'; }, bsT = (o) => hand(Object.assign({ titel: 'Bereitschaft', start: '2027-05-22', ende: '2027-05-23' }, o || {}));
+  for (const [t, zeit] of [['ganztägig', 0], ['mit Uhrzeit', 1]]) {
+    neu(); RB.add('2027-05-22'); await lauf(); await lauf(); Object.assign(E[0], { start: '2027-05-21', ende: '2027-05-24', zeit }); x = await lauf(); await lauf();
+    pr('Bereitschaft der App in Google auf Fr–So verlängert (' + t + ') → Samstag bleibt, kein zweiter Termin', RB.has('2027-05-22') && E.length === 1 && !x.rkWeg.b.length, x);
+    RB.clear(); await lauf(); await lauf(); pr('… in der Abrechnung gelöscht → Termin weg', !E.length && !RB.size);
+  }
+  neu(); RB.add('2027-05-22'); await lauf(); await lauf(); Object.assign(E[0], { start: '2027-05-21', ende: '2027-05-31' }); await lauf(); pr('… über zwei Samstage: der zweite kommt dazu', RB.has('2027-05-29')); await lauf(); RB.delete('2027-05-22'); await lauf(); await lauf();
+  pr('… nur einer gelöscht → Termin bleibt, der Tag ruht', E.length === 1 && !RB.has('2027-05-22') && RB.has('2027-05-29'));
+  for (const name of ['Urlaub', 'Urlaub Kroatien']) {
+    const J = { ab: '2027-06-21' }; neu(); E.push(hand({ start: '2027-06-14', ende: '2027-06-19' })); await lauf(); await lauf(); E[0].titel = name; await lauf(); await lauf(J);
+    ['2027-06-21', '2027-06-22'].forEach((d) => RU.add(d)); await lauf(J); await lauf(J); pr('Urlaub nach dem Monatswechsel verlängert, davor selbst eingetragen (' + name + ') → nichts doppelt', da('2027-06-16') === 1 && da('2027-06-21') === 1 && da('2027-06-22') === 1);
+  }
+  neu(); E.push(bsT({ tags: { bertravelex: 'urlaub' } })); RB.add('2027-05-22'); await lauf(); await lauf(); E[0].titel = 'Dienst Praxis'; await lauf(); await lauf();
+  pr('ältere Bereitschaft der App (ohne Art-Marke) umbenannt → Samstag bleibt', RB.has('2027-05-22') && E.length === 1 && !RU.size); Object.assign(E[0], { start: '2027-05-24', ende: '2027-05-25' }); await lauf(); pr('… auf Montag verschoben → kein Urlaub', !RU.size && !RB.size);
+  neu(); RB.add('2027-05-22'); await lauf(); pr('Bereitschaft trägt die Art-Marke', E[0].tags.bertravelexart === 'bs'); basis = null; E[0].titel = 'Dienst Praxis'; await lauf(); pr('… umbenannt ohne gemeinsamen Stand → kein Urlaub', !RU.size);
+  neu(); woche.forEach((d) => RU.add(d)); await lauf(); await lauf(); um(E[0]); RU.add('2027-05-18'); await lauf(); await lauf();
+  pr('umbenannter Urlaubstermin der App verlängert → Titel und Notiz bleiben', E.length === 1 && E[0].notiz && E[0].titel === 'Urlaub Kroatien' && E[0].ende === '2027-05-19'); RU.delete('2027-05-12'); await lauf(); await lauf();
+  pr('… Tag in der Mitte gelöscht → geteilt, einer behält Titel und Notiz', E.length === 2 && E.filter((e) => e.notiz).length === 1 && !da('2027-05-12') && da('2027-05-10') === 1 && da('2027-05-18') === 1);
+  neu(); woche.forEach((d) => RU.add(d)); await lauf(); await lauf(); E[0].serie = 1; RU.delete('2027-05-14'); await lauf(); await lauf(); pr('eigener Termin als Serie wird nicht verschoben, sondern ersetzt', E.length === 1 && !E[0].serie && !da('2027-05-14'));
+  neu(); E.push(hand()); await lauf(); await lauf(); um(E[0]); await lauf(); Object.assign(E[0], { start: '2027-05-24', ende: '2027-05-29' }); x = await lauf(); const f3 = x.viele && x.verschoben; x = await lauf();
+  pr('umbenannter Termin verschoben → Rückfrage statt still zu löschen', f3 && x.viele && x.verschoben && RU.size === 5, x);
+  neu(); E.push(hand()); await lauf(); await lauf(); um(E[0]); await lauf(); E[0].ende = '2027-05-13'; x = await lauf(); pr('umbenannter Termin gekürzt → Tage automatisch weg', !x.viele && RU.size === 3, x);
+  // Schutzregeln, die der Zufallsablauf nicht berührt
+  neu(); E.push(hand({ serie: 1 }), bsT({ serie: 1 })); await lauf(); await lauf(); const vorS = JSON.stringify(E); pr('Serie übernommen', RU.size === 5 && RB.size === 1); RU.delete('2027-05-12'); RB.clear(); await lauf(); x = await lauf();
+  pr('… Tage hier gelöscht → Serie bleibt, Tage ruhen', JSON.stringify(E) === vorS && RU.size === 4 && !RB.size && !x.hand && !x.rkNeu.u.length && !x.rkNeu.b.length, x);
+  const ruf = async (o) => JSON.parse(await (await fetch(conf.url, { body: JSON.stringify(Object.assign({ schluessel: conf.token, aktion: 'aendern', titelText: 'Urlaub' }, o)) })).text());
+  x = await ruf({ hand: [{ id: E[0].id, start: E[0].start, ende: E[0].ende }], loeschen: [E[1].id], verschieben: [{ id: E[0].id, start: '2027-05-11', ende: '2027-05-12' }] }); pr('Skript lässt Serien und selbst eingetragene Termine stehen', x.ok && !x.hand && !x.weg && !x.geaendert && JSON.stringify(E) === vorS, x);
+  neu(); E.push(hand()); x = await ruf({ hand: [{ id: E[0].id, start: '2027-05-10', ende: '2027-05-14' }] }); pr('Skript: inzwischen geänderter Termin bleibt', !x.hand && E.length === 1, x);
+  neu(); E.push(hand(), bsT()); await lauf(); await lauf(); RU.clear(); RB.clear(); await lauf({ behalten: { u: woche, b: ['2027-05-22'] } }); pr('„Wieder eintragen“ → steht wieder in der Abrechnung', RU.size === 5 && RB.size === 1 && E.length === 2);
+  neu(); woche.forEach((d) => RU.add(d)); RB.add('2027-05-22'); await lauf(); await lauf(); E = []; await lauf({ behalten: { u: woche, b: ['2027-05-22'] } }); pr('„Behalten“ → steht wieder in Google', RU.size === 5 && RB.size === 1 && da('2027-05-12') === 1 && da('2027-05-22') === 1);
+  neu(); E.push(bsT()); await lauf({ gesehen: ['2027-05-22'] }); await lauf(); pr('erster Lauf: hier schon einmal gelöschter Samstag kommt nicht zurück', !RB.size && E.length === 1);
+  neu(); E.push(hand({ start: '2027-12-13', ende: '2028-01-08' })); await lauf({ bis: '2027-12-20' }); await lauf(); pr('Urlaub über das letzte angelegte Jahr hinaus → nur bis 20.12., Termin bleibt ganz', !RU.has('2027-12-21') && RU.has('2027-12-20') && E.length === 1 && E[0].ende === '2028-01-08');
+  neu(); E.push(hand({ start: '2027-06-28', ende: '2027-07-10' })); const L = { zeit: [['2026-12-21', '2027-06-30'], ['2027-07-05', '2027-12-20']] }; await lauf(L); x = await lauf(L); pr('Lücke im Zeitraum (Jahr nicht angelegt) → nicht eingetragen, nicht gelöscht', RU.has('2027-06-30') && !RU.has('2027-07-01') && RU.has('2027-07-05') && E[0].ende === '2027-07-10' && !x.hand, x);
+  neu(); E.push(hand({ start: '2027-06-07', ende: '2027-06-19' })); await lauf(); await lauf(); ['2027-06-09', '2027-06-10'].forEach((d) => RU.delete(d)); K.createAllDayEvent = () => { throw Error('503'); }; await lauf().catch(() => {}); K.createAllDayEvent = echt;
+  pr('Anlegen scheitert → selbst eingetragener Termin bleibt ganz', E.length === 1 && E[0].start === '2027-06-07' && E[0].ende === '2027-06-19'); await lauf(); pr('… beim nächsten Lauf geteilt', !da('2027-06-09') && da('2027-06-07') === 1 && da('2027-06-18') === 1);
 }
 
 (async () => {
@@ -89,7 +125,7 @@ async function feste() {
         else { const e = l[ganz(l.length)]; prot.push(['G', a, e.start, e.ende]); if (a < 0.65 || nur) E = E.filter((x) => x !== e); else if (a < 0.8) { const v = ganz(15) - 5; if (plus(e.start, v) >= ab) { e.start = plus(e.start, v); e.ende = plus(e.ende, v); } } else if (a < 0.9) e.ende = plus(e.ende, 1 + ganz(4)); else if (plus(e.ende, -2) > e.start) e.ende = plus(e.ende, -2); } }
       for (let i = ganz(3); i > 0; i--) { let d = zd(); while (wt(d) !== 6) d = plus(d, 1); const l = E.filter((e) => /bereitschaft/i.test(e.titel) && e.start >= ab && vw(e)), a = rnd();
         if (a < 0.5 || !l.length) { const x = rnd(), e = { id: 'h' + (++n), titel: x < 0.8 ? 'Bereitschaft' : 'Bereitschaft Papa', start: x > 0.9 ? plus(d, -2) : d, ende: plus(d, x > 0.9 ? 2 : 1) }; if (x > 0.7 && x < 0.8) e.zeit = 1; E.push(e); prot.push(['GB+', d, x]); }
-        else { const e = l[ganz(l.length)]; prot.push(['GB', a, e.start]); if (a < 0.8 || nur) E = E.filter((x) => x !== e); else { e.start = plus(e.start, 7); e.ende = plus(e.ende, 7); } } }
+        else { const e = l[ganz(l.length)]; prot.push(['GB', a, e.start]); if (a < 0.8 || nur) E = E.filter((x) => x !== e); else if (a < 0.9 || !app(e) || wt(e.start) !== 6) { e.start = plus(e.start, 7); e.ende = plus(e.ende, 7); } else { e.start = plus(e.start, -1); e.ende = plus(e.ende, 1); } } }
       };
       eingaben();
       const startE = E.filter((e) => e.titel === 'Urlaub').map((e) => (e.tags ? 'APP ' : '') + e.start + '…' + e.ende).sort();
@@ -98,10 +134,11 @@ async function feste() {
       const lauf = async () => { const vorB = basis, los = umb().filter((e) => !tage(e).some((d) => d >= ab && d <= bis && RU.has(d) && (gU().has(d) || S.u.has(d)))); try { return await lauf1(); } finally { if (basis !== vorB) for (const e of los) e.um = 0; } };
       const lauf1 = async () => { let x = await gk.abgleichBeide(conf, auftrag()); basis = x.basis; laeufe++; if (x.frage) { x = await gk.abgleichBeide(conf, Object.assign(auftrag(), { ja: x.frage })); basis = x.basis; zaehl.frage = (zaehl.frage || 0) + 1; if (x.frage) throw Error('fragt noch einmal'); } return x; };
       if (rnd() < 0.4) {
-        const vorh = new Set(E.map((e) => e.id)); pf = 0.4; let gut = 0; for (let i = 0; i < 2; i++) await lauf().then(() => { gut = 1; }, () => { zaehl.stoerung = (zaehl.stoerung || 0) + 1; }); pf = 0;
+        const vorh = new Set(E.map((e) => e.id)), wo = new Map(E.map((e) => [e.id, e.start + e.ende])); pf = 0.4; let gut = 0; for (let i = 0; i < 2; i++) await lauf().then(() => { gut = 1; }, () => { zaehl.stoerung = (zaehl.stoerung || 0) + 1; }); pf = 0;
         // was jetzt auf beiden Seiten gleich steht, ist gemeinsam – auch wenn der Lauf mittendrin abbrach; danach gleich weitere Eingaben
         for (const [a, R] of [['u', RU], ['b', RB]]) for (const d of new Set([...R, ...gU(), ...gB(), ...S[a]])) { if (d < ab || d > bis) continue; const re = R.has(d), g = ge(d, a); if (re && g) S[a].add(d); else if (!re && !g) S[a].delete(d); }
-        if (basis) { erst = false; if (gut) kannte = new Set(E.map((e) => e.id)); for (const d of basis.rb) ruht.add(d); for (const d of ruht) if ((!gB().has(d) || RB.has(d)) && !basis.rb.includes(d)) ruht.delete(d); eingaben(vorh);
+        if (basis) { erst = false; if (gut) kannte = new Set(E.map((e) => e.id)); for (const d of basis.rb) ruht.add(d); for (const d of ruht) if ((!gB().has(d) || RB.has(d)) && !basis.rb.includes(d)) ruht.delete(d);
+          eingaben(new Set(E.filter((e) => wo.get(e.id) === e.start + e.ende).map((e) => e.id))); // auch gerade erst verlängerte nicht
           // war der Tag gerade in Arbeit und steht dort jetzt nur ein ganz neuer Termin, ist das eine neue Eingabe (im Zweifel nichts löschen)
           if (basis.plan) for (const [a, R] of [['u', RU], ['b', RB]]) for (const d of [...basis.plan.neu[a], ...basis.plan.weg[a]]) { const l = E.filter((e) => tage(e).includes(d) && (a === 'u' ? istU(e) : /bereitschaft/i.test(e.titel))); if (basis.plan.weg[a].includes(d) && !ge(d, a)) S[a].delete(d); /* fort – ob durch die App oder den Nutzer, ist nicht zu erkennen */ if (!R.has(d) && l.length && l.every((e) => !app(e) && !vorh.has(e.id))) S[a].delete(d); }
         }
@@ -114,8 +151,9 @@ async function feste() {
         if (re === gd ? re : !se) soll[a].add(d); }
       const alt = new Set(); for (const e of E) if (app(e) && istU(e)) for (const d of tage(e)) if (d < ab && !frei(d)) alt.add(d);
       const altHand = new Set(); for (const e of E) if (!app(e) && istU(e)) for (const d of tage(e)) if (d < ab && !frei(d)) altHand.add(d);
-      const basisVor = JSON.stringify(basis && { u: basis.u, b: basis.b, rb: basis.rb, offen: basis.offen, plan: basis.plan }) + ' best ' + JSON.stringify(best); const x = await lauf(); const nochG = new Set(gB()), S0 = [...S1.u].sort().join(' ') + ' | ' + [...S1.b].sort().join(' ') + ' | ruht ' + [...ruht].sort().join(' ') + ' | basis ' + basisVor;
+      const basisVor = JSON.stringify(basis && { u: basis.u, b: basis.b, rb: basis.rb, offen: basis.offen, plan: basis.plan }) + ' best ' + JSON.stringify(best); const appVor = new Set(E.filter((e) => app(e) && istU(e)).flatMap(tage)), handVor = E.filter((e) => !app(e) && istU(e)).map((e) => [e, new Set(tage(e))]); const x = await lauf(); const nochG = new Set(gB()), S0 = [...S1.u].sort().join(' ') + ' | ' + [...S1.b].sort().join(' ') + ' | ruht ' + [...ruht].sort().join(' ') + ' | basis ' + basisVor;
       const fehl = (t, i) => { console.log('  ✗ ' + t, i || '', JSON.stringify({ r, k, ab, S0, startE, prot: prot.slice(-14), x: Object.assign({}, x, { basis: undefined }), RU: [...RU].sort(), RB: [...RB].sort() }), E.map((e) => (app(e) ? 'APP ' : '') + e.titel + ' ' + e.start + '…' + e.ende + (e.zeit ? ' Uhrzeit' : '')).sort()); process.exit(1); };
+      for (const e of E) if (app(e) && istU(e)) for (const d of tage(e)) if (!frei(d) && !appVor.has(d)) for (const [h, t] of handVor) if (t.has(d) && E.includes(h) && tage(h).includes(d)) fehl('App-Termin neben selbst eingetragenem ' + d);
       erst = false;
       const uebernimmt = rnd() < 0.85; // sonst: App geschlossen, bevor sie übernehmen konnte
       if (uebernimmt) {

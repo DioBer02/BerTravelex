@@ -454,6 +454,37 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     ok('… nach 1 min ohne Eingabe übernommen, Feld zeigt es', !z.spaeter && (await rk()).u.includes('2027-02-10') && (await p.inputValue('.in[data-ref=C45]')) === 'Urlaub', [z, await p.inputValue('.in[data-ref=C45]')]);
     await p.evaluate(() => document.activeElement.blur()); await lf();
     ok('… und bleibt nach dem Verlassen des Feldes', (await rk()).u.includes('2027-02-10') && gT('cur') === '2027-02-10…2027-02-11');
+    // ---- Funde der Nachprüfung v2.57: anderes Fenster davor (Feld bleibt das aktive), danach App verdeckt
+    const weg = () => p.evaluate(() => { document.activeElement.dispatchEvent(new FocusEvent('blur')); RKApp.gkFeld.t -= 61000; }), zu = () => p.evaluate(() => { window.dispatchEvent(new Event('pagehide')); }), feld = () => p.inputValue('.in[data-ref=C47]');
+    await p.focus('.in[data-ref=C47]'); await weg(); G.events.push({ id: 'fen', kal: 'Familie', titel: 'Urlaub', start: '2027-02-11', ende: '2027-02-12', tags: {} });
+    await lf(); const fw = await feld(); await zu(); await lf(); R = await rk();
+    ok('Fenster gewechselt: Urlaub aus Google bleibt, wenn die App danach verdeckt wird', fw === 'Urlaub' && R.u.includes('2027-02-11') && gT('fen') === '2027-02-11…2027-02-12', [fw, R.u, gT('fen')]);
+    await p.evaluate(() => document.activeElement.blur()); await p.focus('.in[data-ref=C47]'); await weg(); G.events = G.events.filter((e) => e.id !== 'fen');
+    await lf(); const fw2 = await feld(); await zu(); await lf(); R = await rk();
+    ok('… ebenso umgekehrt: in Google Gelöschtes kommt nicht zurück', fw2 === '' && !R.u.includes('2027-02-11') && !G.events.some((e) => e.start <= '2027-02-11' && e.ende > '2027-02-11' && e.titel === 'Urlaub'), [fw2, R.u]);
+    // anderes Gerät ändert die Zelle, während das Feld im Hintergrund steht
+    await p.evaluate(async () => { await fetch('/api/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ops: [{ op: 'update', id: 'y2027-m02', data: { ov: { C47: { v: 'Kunde Drei' } } } }] }) }); await window.BT_SHIM.syncNow(); });
+    const fw3 = await bis(async () => (await feld()) === 'Kunde Drei', 8000); await zu();
+    ok('… Änderung eines anderen Geräts erscheint im Feld und bleibt', fw3 && (await p.evaluate(() => (RKApp.state.years['2027'].months.Februar.C47 || {}).v)) === 'Kunde Drei', await feld());
+    // getippt, dann Fenster gewechselt: gespeichert, zählt danach als vergessen; weiter tippen geht nicht verloren
+    await p.fill('.in[data-ref=C47]', 'Kunde Vier'); await weg(); G.events.push({ id: 'fen2', kal: 'Familie', titel: 'Urlaub', start: '2027-02-12', ende: '2027-02-13', tags: {} });
+    z = await lf(); await p.keyboard.type(' A'); await zu();
+    ok('getippt und Fenster gewechselt → Übernahme läuft weiter, Weitertippen bleibt', !z.spaeter && (await rk()).u.includes('2027-02-12') && /Kunde Vier A|A/.test(await p.evaluate(() => (RKApp.state.years['2027'].months.Februar.C47 || {}).v)), [z, await feld()]);
+    await p.evaluate(() => document.activeElement.blur()); G.events = G.events.filter((e) => e.id !== 'fen2'); await lf('delete mo.Februar.C47');
+    // Auswahlfeld: gespeichert ist gespeichert
+    const sel = await p.evaluate(() => { const e = document.querySelector('#tabbody select.in[data-ref]'); if (!e) return null; e.focus(); e.selectedIndex = e.options.length - 1; e.dispatchEvent(new Event('change', { bubbles: true })); RKApp.gkFeld.t -= 61000; return document.activeElement === e ? e.dataset.ref : 'x'; });
+    G.events.push({ id: 'sel', kal: 'Familie', titel: 'Urlaub', start: '2027-02-12', ende: '2027-02-13', tags: {} }); z = await lf();
+    ok('Cursor nach einer Auswahl im Auswahlfeld hält nichts auf', sel && sel !== 'x' && !z.spaeter && (await rk()).u.includes('2027-02-12'), [sel, z]);
+    await p.evaluate(() => document.activeElement.blur()); G.events = G.events.filter((e) => e.id !== 'sel'); await lf(sel ? `delete mo.Februar['${sel}']` : '');
+    // zwei Rückfragen: „Später“ bei der ersten hält die zweite nicht auf
+    G.events.push({ id: 'zwei', kal: 'Familie', titel: 'Urlaub', start: '2027-03-01', ende: '2027-03-20', tags: {} }, { id: 'zwei2', kal: 'Familie', titel: 'Urlaub', start: '2027-04-12', ende: '2027-04-13', tags: {} });
+    await lf(); await lf("mo.April.AH49 = { v: 'Notiz' }"); G.events = G.events.filter((e) => e.id !== 'zwei2');
+    await lf("for (const k of Object.keys(mo['März'])) if (mo['März'][k].v === 'Urlaub') delete mo['März'][k]");
+    const t1 = await p.textContent('#dlg'); await p.click('#dlg [data-n]'); await warte(200); const t2 = await p.textContent('#dlg');
+    ok('„Später“ bei der ersten Rückfrage → die zweite kommt trotzdem', /fehlt ein Tag/.test(t1) && /12\.04\.2027/.test(t1) && /übrigen Angaben/.test(t1) && /In der Abrechnung fehlen 15 Tage/.test(t2), [t1, t2]);
+    await p.click('#dlg [data-y]'); await lf(); await p.evaluate(() => { const b = document.querySelector('#dlg [data-n]'); if (b) b.click(); });
+    ok('… und wird ausgeführt', gT('zwei') === null && (await rk()).u.includes('2027-04-12'), G.events);
+    await p.evaluate(() => { delete RKApp.state.ui.gkGefragt; }); await lf(); await p.click('#dlg [data-y]'); await warte(300); await lf('delete mo.April.AH49');
     // älterer Import mischt sich nicht mehr ein
     ok('alter Bereitschafts-Import ruht', (await p.evaluate(async () => { delete RKApp.state.einst.gkAuto; const r = await RKApp.bsAutoLauf(true, '2026-12-21'); RKApp.state.einst.gkAuto = 'aus'; return r; })) === 'beide');
     // ganz von selbst (Zeitgeber), nicht während einer Eingabe

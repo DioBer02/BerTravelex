@@ -7839,7 +7839,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     if (state.current && !MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+state.current);
     if (touched.has(state.current) || !wb) rebuild();
     const a = document.activeElement;
-    if (a && a.classList && (a.classList.contains('in') || a.classList.contains('in2') || a.classList.contains('cein') || a.classList.contains('ulin') || (a.closest && a.closest('#mlEmpf, #tabbody .protb')))) { refreshMonth(); renderSide(); }
+    if (a && a.classList && (a.classList.contains('in') || a.classList.contains('in2') || a.classList.contains('cein') || a.classList.contains('ulin') || (a.closest && a.closest('#mlEmpf, #tabbody .protb')))) { refreshMonth(); feldNeu(); renderSide(); }
     else if (!$('#scan.open')) render(); else renderSide();
   }
   function cloudFlush() {
@@ -9033,7 +9033,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
       inp.addEventListener('change', () => { if (inp.tagName === 'SELECT') commitInput(inp); });
       inp.addEventListener('keydown', e => {
         if (e.key === 'Enter' && (inp.tagName !== 'TEXTAREA' || inp.classList.contains('mz'))) { e.preventDefault(); if (isMobile()) moveNext(inp); else moveVert(inp, e.shiftKey ? -1 : 1); }
-        else if (e.key === 'Escape') { e.stopPropagation(); if (inp.tagName === 'SELECT') { inp.blur(); refreshMonth(); return; } inp.value = editString(m, inp.dataset.ref); inp.blur(); }
+        else if (e.key === 'Escape') { e.stopPropagation(); if (inp.tagName === 'SELECT') { inp.blur(); refreshMonth(); return; } inp.value = inp.dataset.orig = editString(m, inp.dataset.ref); inp.blur(); }
         else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && ((inp.tagName === 'INPUT' && !inp.getAttribute('list')) || (inp.classList.contains('mz') && mzRand(inp, e.key === 'ArrowDown')))) { e.preventDefault(); moveVert(inp, e.key === 'ArrowDown' ? 1 : -1); }
       });
     });
@@ -9163,15 +9163,29 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   const zeigerLos = () => { zeigerUnten = false; if (sideWartet) { sideWartet = false; setTimeout(renderSide, 0); } };
   document.addEventListener('pointerdown', () => { zeigerUnten = true; }, true);
   document.addEventListener('pointerup', zeigerLos, true); document.addEventListener('pointercancel', zeigerLos, true);
+  // Verliert nur das Fenster den Fokus (anderes Programm davor), bleibt das Feld document.activeElement und refreshMonth lässt es stehen.
+  // Der übernommene Wert gilt dann weiter als „unverändert“ – sonst schriebe ein veraltetes Feld beim Verdecken/Schließen über das, was
+  // inzwischen aus Google oder von einem anderen Gerät kam (Fund der Nachprüfung v2.57)
+  function feldFertig(inp) {
+    if (inp.tagName !== 'SELECT' && document.activeElement === inp) inp.dataset.orig = inp.value; else delete inp.dataset.orig;
+    if (gkFeld.el === inp) gkFeld.wert = inp.value;
+  }
+  // aktives Feld ohne offene Eingabe zeigt den neuen Stand der Zelle
+  function feldNeu() {
+    const a = document.activeElement;
+    if (!a || !a.matches || !a.matches('.in[data-ref]') || a.tagName === 'SELECT' || a.dataset.orig === undefined || a.value !== a.dataset.orig) return;
+    const v = editString(state.ui.month, a.dataset.ref); if (v === a.value) return;
+    a.value = a.dataset.orig = v; if (gkFeld.el === a) gkFeld.wert = a.value; if (a.classList.contains('mz')) mzHoehe([a]);
+  }
   function commitInput(inp) {
     const m = state.ui.month; const ref = inp.dataset.ref; const kind = inp.dataset.kind;
-    if (inp.tagName !== 'SELECT' && inp.dataset.orig !== undefined && inp.value === inp.dataset.orig) { delete inp.dataset.orig; refreshMonth(); return; }
+    if (inp.tagName !== 'SELECT' && inp.dataset.orig !== undefined && inp.value === inp.dataset.orig) { feldFertig(inp); refreshMonth(); return; }
     const before = JSON.stringify(ovs(m)[ref]);
     let entry;
     const raw = inp.tagName === 'SELECT' ? inp.value.replace('.', ',') : (kind === 'text' ? (inp.classList.contains('mz') ? inp.value.replace(/[\r\n]+/g, ' ') : inp.value) : inp.value.trim()); // Kfz-Bemerkung (Y69) darf Zeilenumbrüche haben
     try { entry = entryFromInput(m, ref, raw, kind); }
     catch (err) { toast(err.message, true); inp.classList.add('err'); setTimeout(() => inp.classList.remove('err'), 2500); return; }
-    delete inp.dataset.orig;
+    feldFertig(inp);
     // Formelzelle geleert -> Automatik wiederherstellen
     if (inp.dataset.formula && (inp.value.trim() === '')) entry = undefined;
     const wasOdo = isOdoCell(ovs(m)[ref]);
@@ -11300,8 +11314,7 @@ ${bsGruppe()}
     save(); persist(); if (window.BT_SHIM && window.BT_SHIM.syncNow) window.BT_SHIM.syncNow(); // gleich senden, nicht erst nach der üblichen Pause
     const a = document.activeElement;
     if (a && a.matches && a.matches('input, textarea, select, [contenteditable]')) {
-      refreshMonth(); renderSide();
-      if (a.matches('.in[data-ref]') && a.dataset.orig !== undefined && a.value === a.dataset.orig) { a.value = a.dataset.orig = editString(state.ui.month, a.dataset.ref); gkFeld.wert = a.value; } // das vergessene Feld selbst
+      refreshMonth(); feldNeu(); renderSide(); // auch das vergessene Feld selbst
     } else if (!$('#scan.open')) render(); else renderSide();
   }
   const gkTagText = l => { const t = l.map(x => isoDe(x)); return t.slice(0, 6).join(', ') + (t.length > 6 ? ` und ${t.length - 6} weitere` : ''); };
@@ -11339,11 +11352,11 @@ ${bsGruppe()}
     return erg;
   }
   // Rückfrage mit zwei Wegen und „Später“; dieselbe Frage kommt von selbst höchstens alle 12 Std.
-  function gkFragen(titel, text, liste, ja, nein, sofort) {
-    const k = titel + '|' + liste.join('|'), g = state.ui.gkGefragt;
+  function gkFragen(art, titel, text, liste, ja, nein, sofort) {
+    const k = titel + '|' + liste.join('|'), alle = state.ui.gkGefragt || {}, g = alle[art]; // je Fragenart gemerkt
     if (!sofort && g && g.k === k && Date.now() - g.t < 12 * 3600e3) return Promise.resolve(null);
     if (document.visibilityState !== 'visible' || !$('#dlg').classList.contains('hidden')) return Promise.resolve(null);
-    state.ui.gkGefragt = { k, t: Date.now() }; persist();
+    state.ui.gkGefragt = Object.assign({}, alle, { [art]: { k, t: Date.now() } }); persist();
     return new Promise(res => {
       const d = dialog(`<div data-art="gkfrage"><h2 style="margin-top:0">${esc(titel)}</h2><p>${esc(text)}</p><ul class="gkliste">${liste.slice(0, 40).map(x => `<li>${esc(x)}</li>`).join('')}${liste.length > 40 ? `<li>… und ${liste.length - 40} weitere</li>` : ''}</ul><div class="mact gkfr"><button class="btn ghost" data-n>Später</button><button class="btn" data-b>${esc(nein)}</button><button class="btn primary" data-y>${esc(ja)}</button></div></div>`);
       const done = v => { closeDialog(); res(v); };
@@ -11353,24 +11366,30 @@ ${bsGruppe()}
     });
   }
   async function gkRueckfragen(r, erg, sofort) {
+    const tageT = n => n > 1 ? `fehlen ${n} Tage` : 'fehlt ein Tag', auf = n => n > GK_VIELE ? ' auf einmal' : '';
+    const vergiss = art => { if (state.ui.gkGefragt) delete state.ui.gkGefragt[art]; };
+    let a = null;
     if (erg.frage.length) {
-      const a = await gkFragen('Im Google-Kalender gelöscht', erg.viele ? `Im Google-Kalender fehlen ${erg.frage.length > 1 ? `${erg.frage.length} Tage` : 'noch ein Tag'}${erg.frage.length > GK_VIELE ? ' auf einmal' : ''}. Auch aus der Abrechnung löschen?` : 'Diese Tage fehlen jetzt im Google-Kalender, in der Abrechnung steht dort aber noch mehr. Den Eintrag trotzdem löschen? Die übrigen Angaben des Tages bleiben stehen.',
+      const n = erg.frage.length, mehr = erg.frage.some(p => p.mehr);
+      const txt = `Im Google-Kalender ${tageT(n)}${auf(n)}.${r.verschoben ? ' Ein umbenannter Termin wurde dort auf andere Tage verschoben – aus Google zählen nur Termine mit genau dem Titel „Urlaub“.' : ''}${mehr ? ' In der Abrechnung steht dort noch mehr.' : ''} Auch aus der Abrechnung löschen?${mehr ? ' Die übrigen Angaben des Tages bleiben stehen.' : ''}`;
+      a = await gkFragen('g', 'Im Google-Kalender gelöscht', txt,
         erg.frage.map(p => `${isoDe(p.iso, true)}: ${p.bs ? BS_TXT : 'Urlaub'}${p.mehr ? ` – ${p.mehr}` : ''}`), 'Hier auch löschen', 'Behalten (wieder in Google)', sofort);
-      if (a === null) return;
+    }
+    if (a !== null) {
       if (!canWrite()) return;
       const tage = bs => erg.frage.filter(p => p.bs === bs).map(p => p.iso);
       if (a) {
-        if (!(await gkFrisch())) { delete state.ui.gkGefragt; toast('Gerade keine Verbindung zum Server – es wurde nichts gelöscht. Die Frage kommt gleich noch einmal.', true); gkWarteFrei(); return; }
+        if (!(await gkFrisch())) { vergiss('g'); toast('Gerade keine Verbindung zum Server – es wurde nichts gelöscht. Die Frage kommt gleich noch einmal.', true); gkWarteFrei(); return; }
         wbCache.clear(); if (Y()) rebuild();
         const weg = { u: [], b: [] }; for (const p0 of erg.frage) { const p = gkWegPlan(p0.iso, p0.bs); if (p.k !== 'fort') gkTagLoeschen(p); weg[p.bs ? 'b' : 'u'].push(p.iso); }
         gkGemerkt(r.lauf, { u: [], b: [] }, weg); toast(`${weg.u.length + weg.b.length} Tag(e) aus der Abrechnung gelöscht.`);
       } else { gkAntwort = Object.assign({}, gkAntwort, { behalten: { u: tage(false), b: tage(true) } }); state.ui.gkHash = null; gkBald(); }
-      delete state.ui.gkGefragt;
-    } else if (r.frage) {
+      vergiss('g');
+    } else if (r.frage) { // auch wenn die erste Frage mit „Später“ offen blieb
       const l = r.frage.u.map(d => [d, 'Urlaub']).concat(r.frage.b.map(d => [d, BS_TXT])).sort((x, y) => (x[0] < y[0] ? -1 : 1));
-      const a = await gkFragen('Viele Tage in der Abrechnung gelöscht', `In der Abrechnung fehlen ${l.length} Tage, die im Google-Kalender noch stehen. Auch in Google löschen?`, l.map(([d, t]) => `${isoDe(d, true)}: ${t}`), 'In Google auch löschen', 'Wieder eintragen', sofort);
-      if (a === null) return;
-      gkAntwort = Object.assign({}, gkAntwort, { [a ? 'ja' : 'behalten']: r.frage }); delete state.ui.gkGefragt; state.ui.gkHash = null; gkBald();
+      const n = l.length, ja = await gkFragen('r', n > GK_VIELE ? 'Viele Tage in der Abrechnung gelöscht' : 'In der Abrechnung gelöscht', `In der Abrechnung ${tageT(n)}${auf(n)}, im Google-Kalender ${n > 1 ? 'stehen sie' : 'steht er'} noch. Auch in Google löschen?`, l.map(([d, t]) => `${isoDe(d, true)}: ${t}`), 'In Google auch löschen', 'Wieder eintragen', sofort);
+      if (ja === null) return;
+      gkAntwort = Object.assign({}, gkAntwort, { [ja ? 'ja' : 'behalten']: r.frage }); vergiss('r'); state.ui.gkHash = null; gkBald();
     }
   }
   // 8 s nach der letzten Eingabe (bis v2.55 20 s). Ging es gerade nicht (Abgleich läuft schon, Verbindung noch nicht frisch, Google kurz
@@ -11458,6 +11477,7 @@ ${bsGruppe()}
       if (r.bsFehler) { state.ui.gkFehler = r.bsFehler; state.ui.gkFest = fest(r.bsArt); if (!state.ui.gkFest) delete state.ui.gkHash; if (!sofort && state.ui.gkFest) gkMelden(r.bsFehler, r.bsFehler); }
       else { delete state.ui.gkFehler; delete state.ui.gkFest; delete state.ui.gkGestoert; }
       const teile = [r.neu ? `${r.neu} Urlaubstermin${r.neu > 1 ? 'e' : ''} eingetragen` : '', r.weg ? `${r.weg} Urlaubstermin${r.weg > 1 ? 'e' : ''} entfernt` : '', b.neu ? `${b.neu} Bereitschaft${b.neu > 1 ? 'en' : ''} eingetragen` : '', b.weg ? `${b.weg} Bereitschaft${b.weg > 1 ? 'en' : ''} entfernt` : ''].filter(Boolean);
+      if (r.beide && r.geaendert) teile.push(`${r.geaendert} Urlaubstermin${r.geaendert > 1 ? 'e' : ''} geändert`);
       if (r.hand) teile.push(`${r.hand} selbst eingetragene${r.hand > 1 ? '' : 'r'} Termin${r.hand > 1 ? 'e' : ''} angepasst`);
       const hier = erg ? [erg.neu ? `${erg.neu} Tag${erg.neu > 1 ? 'e' : ''} eingetragen` : '', erg.weg ? `${erg.weg} Tag${erg.weg > 1 ? 'e' : ''} gelöscht` : ''].filter(Boolean) : [];
       const meldung = [hier.length ? `Aus Google in die Abrechnung übernommen: ${hier.join(', ')}` : '', teile.length ? `Google-Kalender „${st.kalender}“: ${teile.join(', ')}` : '', erg && erg.konfliktNeu ? `Nicht übernommen, weil in der Abrechnung schon etwas steht: ${state.ui.gkKonflikt}` : ''].filter(Boolean).join(' · ');
@@ -11589,8 +11609,8 @@ ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwo
         const r = await gkLauf(true);
         if (!offen()) return;
         if (r && r.ok && r.beide) {
-          const b = r.bs || {}, g = r.neu + r.weg + (b.neu || 0) + (b.weg || 0) + (r.hand || 0), h = r.erg ? r.erg.neu + r.erg.weg : 0;
-          meld(`Abgeglichen in beide Richtungen${g || h ? `: ${[h ? `${h} Tag(e) in der Abrechnung geändert` : '', g ? `${g} Änderung(en) in Google` : ''].filter(Boolean).join(', ')}` : ' – beide Seiten sind gleich'}.${r.spaeter ? ' Änderungen aus Google folgen, sobald keine Eingabe mehr offen ist.' : ''}`, 'ok');
+          const b = r.bs || {}, g = r.neu + r.weg + (r.geaendert || 0) + (b.neu || 0) + (b.weg || 0) + (r.hand || 0), h = r.erg ? r.erg.neu + r.erg.weg : 0, fr = !!(r.frage || (r.erg && r.erg.frage.length));
+          meld(`Abgeglichen in beide Richtungen${g || h ? `: ${[h ? `${h} Tag(e) in der Abrechnung geändert` : '', g ? `${g} Änderung(en) in Google` : ''].filter(Boolean).join(', ')}` : fr ? ' – eine Rückfrage ist noch offen' : r.spaeter ? '' : ' – beide Seiten sind gleich'}.${(g || h) && fr ? ' Eine Rückfrage ist noch offen.' : ''}${r.spaeter ? ' Änderungen aus Google folgen, sobald keine Eingabe mehr offen ist.' : ''}`, 'ok');
           const er = $('#gkErneu', box); if (er && er.open) zeichne(true).then(() => offen() && meld('Beide Richtungen sind jetzt eingerichtet.', 'ok'));
         }
         else if (r && r.ok) { const b = r.bs || {}, neu = r.neu + (b.neu || 0), weg = r.weg + (b.weg || 0); meld(`Abgeglichen: ${r.termine} Urlaubstermin(e)${r.bs ? ` und ${b.termine} Bereitschafts-Samstag(e)` : ''} ab dem laufenden Abrechnungsmonat${neu ? `, ${neu} neu eingetragen` : ''}${weg ? `, ${weg} entfernt` : ''}.${r.bsFehler ? ' ⚠ ' + r.bsFehler : ''}`, r.bsFehler ? 'no' : 'ok'); }
