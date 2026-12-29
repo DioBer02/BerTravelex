@@ -420,10 +420,40 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     await lf(); await lf(); G.events = G.events.filter((e) => e.id !== 'lang2');
     z = await lf(); R = await rk();
     ok('15 Tage in Google weg → Abrechnung erst nach Rückfrage', R.u.filter((d) => d >= '2027-03-01' && d <= '2027-03-19').length === 15 && /15 Tage/.test(await p.textContent('#dlg')), [z, R]);
-    await p.setViewportSize({ width: 390, height: 844 }); if (process.env.BILD) await p.screenshot({ path: process.env.BILD + '/frage-handy.png' }); await p.setViewportSize({ width: 1400, height: 900 }); if (process.env.BILD) await p.screenshot({ path: process.env.BILD + '/frage-pc.png' });
+    await p.setViewportSize({ width: 390, height: 844 }); if (process.env.BILD) await p.screenshot({ path: process.env.BILD + '/frage-handy.png' }); await p.setViewportSize({ width: 1400, height: 900 }); if (process.env.BILD) { await p.screenshot({ path: process.env.BILD + '/frage-pc.png' }); await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await p.screenshot({ path: process.env.BILD + '/frage-dunkel.png' }); await p.evaluate(() => { delete document.documentElement.dataset.theme; }); }
     await p.click('#dlg [data-y]'); await lf(); R = await rk();
     ok('… nach „Hier auch löschen“ leer', !R.u.some((d) => d >= '2027-03-01'), R);
     ok('andere Termine unberührt', gT('geb') === '2026-12-28…2026-12-29' && gT('mama') === '2027-02-08…2027-02-13');
+    // ---- Funde der Prüfung v2.57
+    // anderes Gerät trägt am selben Tag etwas ein, während Google antwortet → nicht überschreiben
+    G.events.push({ id: 'zg', kal: 'Familie', titel: 'Urlaub', start: '2027-04-06', ende: '2027-04-07', tags: {} });
+    await p.evaluate(() => { const s = window.BT_SHIM, g = s.google; s.google = async (pf, b) => { const x = await g(pf, b); if (pf === '/urlaub') { s.google = g; await fetch('/api/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ops: [{ op: 'set', id: 'y2027-m04', data: { v: 1, ov: { C37: { v: 'Kunde Zwei' } } } }] }) }); } return x; }; });
+    z = await lf(); let c37 = await p.evaluate(() => (RKApp.state.years['2027'].months.April.C37 || {}).v);
+    ok('Eintrag eines zweiten Geräts während des Abgleichs bleibt', c37 === 'Kunde Zwei' && z.rkNeu.u.includes('2027-04-06') && /06\.04\.2027.*Kunde Zwei/.test(await p.evaluate(() => RKApp.state.ui.gkKonflikt || '')), [z, c37]);
+    G.events = G.events.filter((e) => e.id !== 'zg');
+    // eigene Formel im Reiseanlass wird weder überschrieben noch still gelöscht
+    G.events.push({ id: 'fo', kal: 'Familie', titel: 'Urlaub', start: '2027-04-07', ende: '2027-04-08', tags: {} });
+    z = await lf("mo.April.C39 = { f: '\"\"' }");
+    ok('eigene Formel bleibt stehen', (await p.evaluate(() => (RKApp.state.years['2027'].months.April.C39 || {}).f)) === '""' && /eigene Formel/.test(await p.evaluate(() => RKApp.state.ui.gkKonflikt || '')), z);
+    G.events = G.events.filter((e) => e.id !== 'fo'); await lf('delete mo.April.C39; delete mo.April.C37');
+    // in Google nur umbenannt → bleibt; danach wirklich gelöscht → weg
+    G.events.push({ id: 'umb', kal: 'Familie', titel: 'Urlaub', start: '2027-04-12', ende: '2027-04-15', tags: {} });
+    await lf(); await lf(); G.events.find((e) => e.id === 'umb').titel = 'Urlaub Kroatien'; await lf(); z = await lf(); R = await rk();
+    ok('Google-Termin umbenannt → Urlaub bleibt, kein zweiter Termin', R.u.filter((d) => d.startsWith('2027-04')).length === 3 && G.events.filter((e) => e.start.startsWith('2027-04')).length === 1, [R, G.events]);
+    G.events = G.events.filter((e) => e.id !== 'umb'); await lf(); R = await rk();
+    ok('… danach gelöscht → auch hier weg', !R.u.some((d) => d.startsWith('2027-04')), R);
+    // noch offene Seite der vorigen Fassung (ohne „beide“)
+    { const vorE = JSON.stringify(G.events), a0 = G.aufrufe, x = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2027-04-20'], bereitschaft: [] });
+      ok('ältere App-Seite: Hinweis statt Abgleich in eine Richtung', x.ok === false && x.art === 'neuladen' && /neue App-Fassung/.test(x.msg) && JSON.stringify(G.events) === vorE && G.aufrufe === a0 && !(await get('/api/google')).fehler, x); }
+    // Cursor in einem Feld vergessen: nach 1 min ohne Tippen wird übernommen, auch in genau diesem Feld
+    await p.evaluate(() => { RKApp.state.ui.month = 'Februar'; RKApp.state.ui.tab = 'reise'; RKApp.rebuild(); });
+    G.events.push({ id: 'cur', kal: 'Familie', titel: 'Urlaub', start: '2027-02-10', ende: '2027-02-11', tags: {} });
+    await p.focus('.in[data-ref=C45]'); z = await lf();
+    ok('Cursor im Feld → wartet', z.spaeter === true && !(await rk()).u.includes('2027-02-10'), z);
+    await p.evaluate(() => { RKApp.gkFeld.t -= 61000; }); z = await lf();
+    ok('… nach 1 min ohne Eingabe übernommen, Feld zeigt es', !z.spaeter && (await rk()).u.includes('2027-02-10') && (await p.inputValue('.in[data-ref=C45]')) === 'Urlaub', [z, await p.inputValue('.in[data-ref=C45]')]);
+    await p.evaluate(() => document.activeElement.blur()); await lf();
+    ok('… und bleibt nach dem Verlassen des Feldes', (await rk()).u.includes('2027-02-10') && gT('cur') === '2027-02-10…2027-02-11');
     // älterer Import mischt sich nicht mehr ein
     ok('alter Bereitschafts-Import ruht', (await p.evaluate(async () => { delete RKApp.state.einst.gkAuto; const r = await RKApp.bsAutoLauf(true, '2026-12-21'); RKApp.state.einst.gkAuto = 'aus'; return r; })) === 'beide');
     // ganz von selbst (Zeitgeber), nicht während einer Eingabe
@@ -434,7 +464,7 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     if (tipp) ok('während einer Eingabe wird nichts eingetragen', !(await rk()).b.includes('2027-02-06'));
     await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); RKApp.speichern(); });
     ok('danach ohne Zutun übernommen', await bis(async () => (await rk()).b.includes('2027-02-06'), 25000), await rk());
-    await p.evaluate(() => RKApp.openGkal()); await p.waitForSelector('#gkJetzt'); if (process.env.BILD) await p.screenshot({ path: process.env.BILD + '/fenster.png' });
+    await p.evaluate(() => RKApp.openGkal()); await p.waitForSelector('#gkJetzt'); if (process.env.BILD) { await p.screenshot({ path: process.env.BILD + '/fenster.png' }); await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await p.screenshot({ path: process.env.BILD + '/fenster-dunkel.png' }); await p.evaluate(() => { delete document.documentElement.dataset.theme; }); }
     await p.click('#gkJetzt'); const m3 = await bis(async () => { const t = await p.textContent('#gkMsg').catch(() => ''); return /beide Richtungen/.test(t) ? t : ''; }, 20000);
     ok('Fenster meldet beide Richtungen', /Abgeglichen in beide Richtungen/.test(m3), m3);
     // Anfrage prüfen
