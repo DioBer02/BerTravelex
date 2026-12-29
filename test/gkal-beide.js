@@ -92,13 +92,9 @@ async function feste() {
   neu(); E.push(hand()); await lauf(); await lauf(); um(E[0]); await lauf(); Object.assign(E[0], { start: '2027-05-24', ende: '2027-05-29' }); x = await lauf(); const f3 = x.viele && x.verschoben; x = await lauf();
   pr('umbenannter Termin verschoben → Rückfrage statt still zu löschen', f3 && x.viele && x.verschoben && RU.size === 5, x);
   neu(); E.push(hand()); await lauf(); await lauf(); um(E[0]); await lauf(); E[0].ende = '2027-05-13'; x = await lauf(); pr('umbenannter Termin gekürzt → Tage automatisch weg', !x.viele && RU.size === 3, x);
-  // ---- doppelte Termine (ab v2.57.1, Meldung des Nutzers)
-  const eig = (o) => hand(Object.assign({ tags: { bertravelex: 'urlaub' } }, o || {}));
-  neu(); woche.forEach((d) => RU.add(d)); RB.add('2027-05-22'); E.push(hand(), eig(), bsT(), bsT({ tags: { bertravelex: 'urlaub', bertravelexart: 'bs' } })); x = await lauf();
-  pr('App-Termin neben gleichem selbst eingetragenen → der doppelte der App geht weg', E.length === 2 && !E.some(app) && x.doppelt.u === 1 && x.doppelt.b === 1 && RU.size === 5 && RB.size === 1, x);
-  await lauf(); E = []; await lauf(); pr('… den übrigen in Google gelöscht → auch in der Abrechnung weg', !RU.size && !RB.size && !E.length);
-  neu(); woche.forEach((d) => RU.add(d)); E.push(hand({ ende: '2027-05-13' }), eig()); await lauf(); await lauf(); pr('… nur teilweise überdeckt → App-Termin bleibt', E.length === 2 && da('2027-05-14') === 1);
-  neu(); woche.forEach((d) => RU.add(d)); E.push(hand(), eig({ titel: 'Urlaub Kroatien', notiz: 'Flug' })); await lauf(); await lauf(); pr('… umbenannter App-Termin bleibt', E.length === 2 && E.some((e) => e.notiz));
+  // ---- zwei gleiche Termine: keiner wird von selbst entfernt (der andere kann jemand anderem gehören oder Notizen tragen); erst wenn beide weg sind, ist der Urlaub gelöscht
+  neu(); woche.forEach((d) => RU.add(d)); E.push(hand(), hand({ tags: { bertravelex: 'urlaub' } })); await lauf(); await lauf(); const zwei = E.length; E.pop(); await lauf(); await lauf(); const f5 = zwei === 2 && E.length === 1 && RU.size === 5; E = []; await lauf(); await lauf();
+  pr('zwei gleiche Termine: einer gelöscht → Urlaub bleibt, beide gelöscht → weg', f5 && !RU.size && !E.length);
   // Schutzregeln, die der Zufallsablauf nicht berührt
   neu(); E.push(hand({ serie: 1 }), bsT({ serie: 1 })); await lauf(); await lauf(); const vorS = JSON.stringify(E); pr('Serie übernommen', RU.size === 5 && RB.size === 1); RU.delete('2027-05-12'); RB.clear(); await lauf(); x = await lauf();
   pr('… Tage hier gelöscht → Serie bleibt, Tage ruhen', JSON.stringify(E) === vorS && RU.size === 4 && !RB.size && !x.hand && !x.rkNeu.u.length && !x.rkNeu.b.length, x);
