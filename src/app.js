@@ -3809,7 +3809,7 @@ ${bsGruppe()}
   function gkBald() { gkVersuch = 0; clearTimeout(gkTimer); gkTimer = setTimeout(() => gkLauf(), 8000); }
   async function gkLauf(sofort, testAb) {
     const r = await gkLauf1(sofort, testAb);
-    if (r === 'laeuft' || r === 'warten' || (r === 'fehler' && !state.ui.gkFest)) {
+    if (r === 'laeuft' || r === 'warten' || ((r === 'fehler' || (r && r.bsFehler)) && !state.ui.gkFest)) {
       if (navigator.onLine !== false && gkVersuch < GK_NOCHMAL.length) { clearTimeout(gkTimer); gkTimer = setTimeout(() => gkLauf(), GK_NOCHMAL[gkVersuch++]); }
     } else gkVersuch = 0;
     return r;
@@ -3864,7 +3864,7 @@ ${bsGruppe()}
       }
       const b = r.bs || {};
       state.ui.gkHash = hash;
-      if (r.bsFehler) { state.ui.gkFehler = r.bsFehler; state.ui.gkFest = fest(r.bsArt); if (!sofort && state.ui.gkFest) gkMelden(r.bsFehler, r.bsFehler); }
+      if (r.bsFehler) { state.ui.gkFehler = r.bsFehler; state.ui.gkFest = fest(r.bsArt); if (!state.ui.gkFest) delete state.ui.gkHash; if (!sofort && state.ui.gkFest) gkMelden(r.bsFehler, r.bsFehler); }
       else { delete state.ui.gkFehler; delete state.ui.gkFest; delete state.ui.gkGestoert; }
       const teile = [r.neu ? `${r.neu} Urlaubstermin${r.neu > 1 ? 'e' : ''} eingetragen` : '', r.weg ? `${r.weg} Urlaubstermin${r.weg > 1 ? 'e' : ''} entfernt` : '', b.neu ? `${b.neu} Bereitschaft${b.neu > 1 ? 'en' : ''} eingetragen` : '', b.weg ? `${b.weg} Bereitschaft${b.weg > 1 ? 'en' : ''} entfernt` : ''].filter(Boolean);
       if (teile.length) toast(`🏖 Google-Kalender „${st.kalender}“: ${teile.join(', ')}`);

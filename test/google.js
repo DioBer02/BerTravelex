@@ -215,6 +215,20 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     ok('geteilter Urlaub: beide Teile stehen im Kalender', te.neu === 2 && te.weg === 1 && nurU().includes('2027-03-15…2027-03-20:Urlaub') && nurU().includes('2027-03-22…2027-03-24:Urlaub'), [te, nurU()]);
     te = await gk.abgleich(conf, { ...Z, ab: '2027-03-21', tage: [...tU, ...tU2], bereitschaft: [] });
     ok('… und danach ändert sich nichts mehr', te.neu === 0 && te.weg === 0, te);
+    // verlängern und zurücknehmen: der ältere Teil bleibt genau einmal
+    for (let i = 0; i < 3; i++) { await gk.abgleich(conf, { ...Z, ab: '2027-03-21', tage: [...tU, '2027-03-20', '2027-03-21', ...tU2] }); await gk.abgleich(conf, { ...Z, ab: '2027-03-21', tage: tU }); }
+    ok('dreimal verlängert und zurückgenommen → genau ein Termin', nurU().filter((x) => x.startsWith('2027-03')).join() === '2027-03-15…2027-03-20:Urlaub', nurU());
+    // Löschen bzw. Anlegen scheitert in Google einmal → nach dem nächsten Versuch stimmt es
+    const F = KALS[1], echtG = F.getEventById, echtA = F.createAllDayEvent, voll = [...tU, '2027-03-20', '2027-03-21', ...tU2], maerz = () => nurU().filter((x) => x.startsWith('2027-03')).join();
+    for (const art of ['Löschen', 'Anlegen']) {
+      await gk.abgleich(conf, { ...Z, ab: '2027-03-21', tage: voll });
+      if (art === 'Löschen') F.getEventById = (id) => { const x = echtG(id); return x && Object.assign(x, { deleteEvent: () => { throw new Error('belegt'); } }); };
+      else F.createAllDayEvent = () => { throw new Error('zu viele Termine'); };
+      for (let i = 0; i < 3; i++) await gk.abgleich(conf, { ...Z, ab: '2027-03-21', tage: [...tU, ...tU2] }).catch(() => {});
+      F.getEventById = echtG; F.createAllDayEvent = echtA;
+      await gk.abgleich(conf, { ...Z, ab: '2027-03-21', tage: [...tU, ...tU2] });
+      ok(art + ' scheitert dreimal → danach beide Teile je einmal', maerz() === '2027-03-15…2027-03-20:Urlaub,2027-03-22…2027-03-24:Urlaub', nurU());
+    }
     await gk.abgleich(conf, { ...Z, ab: '2027-02-21', tage: [] });
     ok('Aufgeräumt', JSON.stringify(nurU()) === vorTeil, nurU());
     r = await post('/api/google/urlaub', { ...Z, bereitschaft: ['2027-01-16'] });
@@ -316,7 +330,9 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     await p.evaluate(() => { document.querySelector('#modal').classList.add('hidden'); RKApp.state.years['2027'].months.Januar.C43 = { v: 'Bereitschaft' }; RKApp.rebuild(); RKApp.speichern(); });
     ok('Eingabe während einer Störung → Fehler gemerkt', await bis(() => p.evaluate(() => /HTTP 503/.test(RKApp.state.ui.gkFehler || '')), 25000));
     G.modus = 'ok';
-    ok('… und ohne Zutun nachgeholt', await bis(() => G.events.some((e) => e.titel === 'Bereitschaft' && e.start === '2027-01-09'), 40000));
+    // jetzt klappt der Urlaub, aber nur die Bereitschaft scheitert noch einmal: auch das wird wiederholt
+    let nEin = 0; const echtC = KALS[1].createAllDayEvent; KALS[1].createAllDayEvent = (t, ...a) => { if (t === 'Bereitschaft' && !nEin++) throw new Error('kurz gestört'); return echtC(t, ...a); };
+    ok('… und ohne Zutun nachgeholt', await bis(() => G.events.some((e) => e.titel === 'Bereitschaft' && e.start === '2027-01-09'), 100000) && nEin === 2, nEin);
     await p.evaluate(() => { delete RKApp.state.years['2027'].months.Januar.C43; RKApp.rebuild(); RKApp.speichern(); });
     ok('gelöscht → von selbst binnen 20 s aus dem Kalender', await bis(() => !G.events.some((e) => e.titel === 'Bereitschaft'), 20000));
     ok('keine Fehler in der Seite', errs.length === 0, errs);
