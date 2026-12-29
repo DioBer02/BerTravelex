@@ -393,7 +393,7 @@
       if (state.current) rebuild();
       render();
       if (legacy.length || allDocIds().some(id => localDirty(id))) cloudFlush();
-      bsAutoPlanen();
+      bsAutoPlanen(); bsZeitenPlanen();
       setTimeout(einstHinweisZeigen, 6000);
       return;
     }
@@ -603,10 +603,11 @@
   }
   function ovs(sheet) { if (sheet === 'Info') return Y().info; const ms = Y().months; return ms[sheet] || (ms[sheet] = {}); }
   function setCell(sheet, ref, entry) {
-    const o = ovs(sheet);
+    const o = ovs(sheet), bsVor = /^C\d+$/.test(ref) ? bsText(sheet, ref) : null;
     if (entry === undefined) delete o[ref]; else o[ref] = entry;
     wb.sheets[sheet].ov = o;
     recalc(); save();
+    if (bsVor !== null) bsZeitenZu(sheet, +ref.slice(1), bsVor);
     if (/^[B-H]\d+$/.test(ref) && syncTachoKm()) { save(); rebuild(); } // Zeile geändert → gefahrene km neu
   }
   function baseEntry(sheet, ref) { return wb.sheets[sheet].base(ref); }
@@ -3516,6 +3517,49 @@ ${bsGruppe()}
   const bsZeit = v => (typeof v === 'number' ? E.formatValue(v, 'h:mm').text : '');
   const bsGleich = (v, t) => typeof v === 'number' && Math.abs(v - t) < 1e-6;
   const bsLeer = v => v === null || v === undefined || v === '';
+  // Samstag mit „Bereitschaft“ bekommt immer 7:15–12:15 (ab v2.57.1, Wunsch des Nutzers: „Wenn Samstags Bereitschaft eingetragen ist, trage in
+  // der RK auch die Zeit 7:15 bis 12:15 ein“) – sofort beim Eintragen von Hand; nur leere Zellen, eigene Zeiten und Formeln bleiben.
+  // Wird der Eintrag wieder geleert, gehen genau diese Zeiten mit. `einst.bsz_<Datum>` = schon einmal eingetragen: später gelöschte Zeiten kommen nicht wieder.
+  const BS_RE = /^(?:ruf|samstags?)?[- ]?bereitschaft/i, BSZ_MERK = 'bsz_';
+  const bsText = (sheet, ref) => { const v = val(sheet, ref); return v === null || v === undefined ? '' : String(v).trim(); };
+  function bsZeitenZu(sheet, r, vor) {
+    if (!MONTHS.includes(sheet) || !DAY_ROWS.includes(r)) return;
+    const jetzt = bsText(sheet, 'C' + r), war = BS_RE.test(vor), ist = BS_RE.test(jetzt); if (war === ist) return;
+    const s = val(sheet, 'A' + r), iso = typeof s === 'number' ? serialIso(s) : null; if (!iso || new Date(iso + 'T00:00:00Z').getUTCDay() !== 6) return;
+    const z1 = 'B' + r, z2 = 'B' + (r + 1), a = val(sheet, z1), b = val(sheet, z2), o = ovs(sheet), formel = [z1, z2].some(x => o[x] && o[x].f);
+    if (formel) return;
+    if (ist && (bsLeer(a) || bsGleich(a, BS_B)) && (bsLeer(b) || bsGleich(b, BS_E))) {
+      state.einst = Object.assign({}, state.einst || {}, { [BSZ_MERK + iso]: 1 });
+      if (bsLeer(a)) setCell(sheet, z1, { v: BS_B }); if (bsLeer(b)) setCell(sheet, z2, { v: BS_E });
+    } else if (!jetzt && bsGleich(a, BS_B) && bsGleich(b, BS_E)) for (const x of [z1, z2]) { const g = baseEntry(sheet, x); setCell(sheet, x, g && (g.f || g.v != null) ? { v: null } : undefined); }
+  }
+  // Schon vorhandene Samstage ohne Zeiten einmal ergänzen – nur ab dem laufenden Abrechnungsmonat, nie während einer Eingabe
+  function bsZeitenNachtragen(testAb) {
+    if (!cloud || !cloud.ready || cloud.readonly || gkBeschaeftigt()) return 'spaeter';
+    const S = window.BT_SHIM && window.BT_SHIM.state; if (S && (!S.zuletztOk || Date.now() - S.zuletztOk > 120e3 || navigator.onLine === false)) return 'warten';
+    const ber = bsBereich(), ab = testAb || bsAutoAb(); if (!ber || ab > ber.bis) return 0;
+    wbCache.clear(); if (Y()) rebuild();
+    const merk = {}; let n = 0;
+    for (const iso of gkBsTage(ab, ber.bis) || []) {
+      const key = BSZ_MERK + iso; if (state.einst && state.einst[key]) continue;
+      const z = bsZeile(iso), w = state.years[z.ay] && wbOf(z.ay); if (!w || z.r < 5 || z.r > 65) continue;
+      const z1 = 'B' + z.r, z2 = 'B' + (z.r + 1), a = w.value(z.mName, z1), b = w.value(z.mName, z2); merk[key] = 1;
+      if (gkFormel(z, z1, z2) || !(bsLeer(a) || bsGleich(a, BS_B)) || !(bsLeer(b) || bsGleich(b, BS_E)) || !(bsLeer(a) || bsLeer(b))) continue;
+      if (bsLeer(a)) bsSetzen(z.ay, z.mName, z1, BS_B); if (bsLeer(b)) bsSetzen(z.ay, z.mName, z2, BS_E); n++;
+    }
+    if (!Object.keys(merk).length) return 0;
+    state.einst = Object.assign({}, state.einst || {}, merk); suchIdx = null; wbCache.clear(); if (Y()) rebuild(); save();
+    if (n) {
+      const a = document.activeElement;
+      if (a && a.matches && a.matches('input, textarea, select, [contenteditable]')) { refreshMonth(); feldNeu(); renderSide(); } else render();
+      toast(`📅 Bereitschaft 7:15–12:15 bei ${n} Samstag${n > 1 ? 'en' : ''} ergänzt.`);
+    }
+    return n;
+  }
+  function bsZeitenPlanen() {
+    setTimeout(() => bsZeitenNachtragen(), 5000); setInterval(() => bsZeitenNachtragen(), 5 * 60e3);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => bsZeitenNachtragen(), 4000); });
+  }
   // Abrechnungsjahre → Kalenderbereich (21.12. Vorjahr bis 20.12.)
   function bsBereich() {
     const ys = Object.keys(state.years).filter(y => /^\d{4}$/.test(y)).map(Number).sort((a, b) => a - b);
@@ -3735,7 +3779,7 @@ ${bsGruppe()}
         if (!c) bsSetzen(p.ay, p.mName, 'C' + p.r, BS_TXT);
         if (leer('B' + p.r)) bsSetzen(p.ay, p.mName, 'B' + p.r, BS_B);
         if (leer('B' + (p.r + 1))) bsSetzen(p.ay, p.mName, 'B' + (p.r + 1), BS_E);
-        merk[key] = 1; done[p.lbl] = (done[p.lbl] || 0) + 1; n++; wbCache.clear();
+        merk[key] = 1; merk[BSZ_MERK + t.iso] = 1; done[p.lbl] = (done[p.lbl] || 0) + 1; n++; wbCache.clear();
       }
       if (!Object.keys(merk).length) { bsAutoInfo(); return 0; }
       state.einst = Object.assign({}, state.einst || {}, merk);
@@ -3806,7 +3850,7 @@ ${bsGruppe()}
     return [...new Set(out)].sort();
   }
   // Samstage mit Reiseanlass „Bereitschaft“ (ab v2.56, Wunsch des Nutzers: „Wenn Bereitschaft an Samstagen steht, soll dies auch an dem Tag im Google-Kalender stehen“)
-  function gkBsTage(von, bis) { const t = gkSuche(von, bis, /^(?:ruf|samstags?)?[- ]?bereitschaft/i); return t && t.filter(iso => new Date(iso + 'T00:00:00Z').getUTCDay() === 6); }
+  function gkBsTage(von, bis) { const t = gkSuche(von, bis, BS_RE); return t && t.filter(iso => new Date(iso + 'T00:00:00Z').getUTCDay() === 6); }
   function gkTage(von, bis) {
     const frei = new Set(), tage = gkSuche(von, bis, /^urlaub/i, frei), bs = gkBsTage(von, bis); if (!tage || !bs) return null;
     const plus = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -3874,6 +3918,7 @@ ${bsGruppe()}
   function gkGemerkt(lauf, neu, weg) {
     const alt = state.einst && state.einst.gkQ && state.einst.gkQ.lauf === lauf ? state.einst.gkQ : null, zus = (a, b) => [...new Set([...(a || []), ...b])].sort();
     const q = { lauf, neu: { u: zus(alt && alt.neu.u, neu.u), b: zus(alt && alt.neu.b, neu.b) }, weg: { u: zus(alt && alt.weg.u, weg.u), b: zus(alt && alt.weg.b, weg.b) } }, merk = {};
+    for (const d of neu.b) merk[BSZ_MERK + d] = 1; // Zeiten sind schon eingetragen
     for (const d of neu.b.concat(weg.b)) merk[BS_MERK + d] = 1; // der ältere Kalender-Import trägt diese Samstage nicht noch einmal ein
     state.einst = Object.assign({}, state.einst || {}, merk, { gkQ: q });
     suchIdx = null; wbCache.clear(); if (Y()) rebuild();
@@ -8176,5 +8221,5 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { checkin, checkinText, checkinEintragen, ortsliste, ckFreigeben, ckOffenListe, offlineBekannt, nlLauf, get nlSt() { return nlSt; }, kmVor, kmHolen, datenVorladen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, gkBsTage, gkSuche, gkStatus, gkFeld, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { bsZeitenNachtragen, checkin, checkinText, checkinEintragen, ortsliste, ckFreigeben, ckOffenListe, offlineBekannt, nlLauf, get nlSt() { return nlSt; }, kmVor, kmHolen, datenVorladen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, gkBsTage, gkSuche, gkStatus, gkFeld, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();
