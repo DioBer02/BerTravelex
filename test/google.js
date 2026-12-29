@@ -7,9 +7,16 @@ const vm = require('vm');
 const fs = require('fs'); const path = require('path');
 const { chromium } = require('playwright');
 
+// Zwei unabhängige Hälften, ohne Angabe gleichzeitig (halbe Wartezeit): node test/google.js [basis|beide]
+const TEIL = process.argv[2] || '';
+if (!TEIL) {
+  Promise.all(['basis', 'beide'].map((x) => new Promise((f) => { const c = spawn(process.execPath, [__filename, x], { env: process.env }); let o = ''; for (const s of [c.stdout, c.stderr]) s.on('data', (d) => { o += d; }); c.on('close', (code) => { console.log('== ' + x + '\n' + o); f(code); }); })))
+    .then((l) => process.exit(l.some((c) => c !== 0) ? 1 : 0));
+  return;
+}
 const ROOT = path.join(__dirname, '..');
 const TMP = path.join(__dirname, 'tmp', 'google-' + process.pid);
-const PORT = 3974, URL0 = 'http://127.0.0.1:' + PORT, PW = 'test-passwort';
+const PORT = TEIL === 'beide' ? 3975 : 3974, URL0 = 'http://127.0.0.1:' + PORT, PW = 'test-passwort';
 const DEP = 'AKfycbTestBereitstellung0123456789', DEP2 = 'AKfycbAnderesSkript9876543210abc';
 let fehler = 0;
 const ok = (name, cond, info) => { console.log((cond ? '  ✓ ' : '  ✗ ') + name + (info !== undefined && !cond ? ' – ' + (typeof info === 'string' ? info : JSON.stringify(info)) : '')); if (!cond) fehler++; };
@@ -24,7 +31,7 @@ const G = { events: [], n: 0, modus: 'ok', aufrufe: 0, skripte: {}, ausgaben: ne
 const iso = (d) => d.toISOString().slice(0, 10);
 function termin(e) {
   return { getStartTime: () => new Date(e.start + 'T' + (e.von || '00:00') + ':00Z'), getEndTime: () => new Date((e.von ? e.bisTag || e.start : e.ende) + 'T' + (e.bis || '00:00') + ':00Z'), getId: () => e.id, getTag: (k) => (e.tags || {})[k] === undefined ? null : e.tags[k], setTag: (k, v) => { e.tags = Object.assign({}, e.tags, { [k]: String(v) }); },
-    isAllDayEvent: () => !e.von, getAllDayStartDate: () => new Date(e.start + 'T00:00:00Z'), getAllDayEndDate: () => new Date(e.ende + 'T00:00:00Z'),
+    isAllDayEvent: () => !e.von, isRecurringEvent: () => !!e.serie, setAllDayDates: (a, b) => { e.start = iso(a); e.ende = iso(b); }, getAllDayStartDate: () => new Date(e.start + 'T00:00:00Z'), getAllDayEndDate: () => new Date(e.ende + 'T00:00:00Z'),
     getTitle: () => e.titel, setTitle: (t) => { e.titel = t; }, deleteEvent: () => { G.events = G.events.filter((x) => x !== e); }, removeAllReminders: () => { e.ohneErinnerung = true; } };
 }
 function kal(name, eigen) {
@@ -109,7 +116,8 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     ok('Skript-Code mit Schlüssel und Kalender „Familie“', r.ok && token.length >= 30 && /var KALENDER = "Familie"/.test(r.code) && /function doPost/.test(r.code), r);
     const r2 = await post('/api/google/skript', {});
     ok('Schlüssel bleibt beim zweiten Abruf gleich', r2.code === r.code);
-    bereitstellen(DEP, r.code);
+    const c3 = r.code, alsV2 = (c) => c.replace('var FASSUNG = 3;', 'var FASSUNG = 2;').replace(', hand: hand', ''); // Abschnitte 2–4 mit dem bisherigen Skript, 3b mit Fassung 3
+    bereitstellen(DEP, alsV2(c3));
     bereitstellen(DEP2, r.code.replace(token, 'x'.repeat(token.length))); // Skript mit anderem Schlüssel
     r = await post('/api/google/verbinden', { url: 'https://example.com/macros/s/' + DEP + '/exec' });
     ok('fremde Adresse abgelehnt (keine Anfrage)', !r.ok && /Web-App-URL/.test(r.text) && G.aufrufe === 0, r);
@@ -134,6 +142,7 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     ok('Status: verbunden, Kalender Familie', s.verbunden && s.kalender === 'Familie', s);
     ok('Schlüssel und Adresse nie im Status', !JSON.stringify(s).includes(token) && !JSON.stringify(s).includes(DEP));
 
+    if (TEIL !== 'beide') {
     console.log('2. Abgleich');
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-01', '2026-12-28', '2026-12-29', '2026-12-30', '2027-01-05'], titel: 'Urlaub' });
     ok('zwei Blöcke angelegt', r.ok && r.neu === 2 && r.weg === 0, r);
@@ -161,7 +170,7 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     const nurU = () => eigene().filter((x) => !/Bereitschaft/.test(x));
     const vorherU = JSON.stringify(nurU());
     G.events.push({ id: 'handbs', kal: 'Familie', titel: 'Bereitschaft Papa', start: '2027-01-16', ende: '2027-01-17', von: '06:15', bis: '11:15', tags: {} });
-    const c2 = r2.code; // neue Fassung
+    const c2 = alsV2(r2.code);
     const c1 = c2.replace('var FASSUNG = 2;', 'var FASSUNG = 1;').replace(', fremd: fremd', '').replace(/if \(!t\.isAllDayEvent\(\)\) \{[\s\S]*?continue;\n\s*\}/, 'if (!t.isAllDayEvent()) continue;'); // wie die schon eingerichtete Fassung 1
     ok('Nachbau der Fassung 1 gelungen', c1 !== c2 && !/fremd: fremd|bisT/.test(c1));
     for (const [name, code, fremdeTage] of [['neues Skript', c2, null], ['altes Skript + iCal', c1, async () => new Set(['2027-01-16'])]]) {
@@ -273,6 +282,7 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     s = await get('/api/google');
     ok('Ausnahme im Skript → echte Meldung, Verbindung bleibt', !r.ok && /too many times/.test(r.text) && s.verbunden, [r, s]);
 
+    }
     console.log('3. App');
     browser = await chromium.launch();
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -286,6 +296,7 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     await bis(() => p.evaluate(() => !!RKApp.state.years['2027']));
     const tage = await p.evaluate(() => RKApp.gkTage('2026-12-21', '2027-12-20'));
     ok('App findet die Urlaubstage', JSON.stringify(tage) === JSON.stringify(['2026-12-28', '2026-12-29']), tage);
+    if (TEIL !== 'beide') {
     const lauf = await p.evaluate(async () => { await window.BT_SHIM.syncNow(); return RKApp.gkLauf(true, '2026-12-21'); });
     ok('App gleicht ab (nichts zu tun)', lauf && lauf.ok && lauf.neu === 0 && lauf.weg === 0, lauf);
     // Urlaub am 30.12. dazu (Zeile 23 statt „Büro“) → Termin wird verlängert
@@ -340,6 +351,103 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     await bis(async () => !(await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28', '2026-12-29'] })).laeuft, 20000);
     ok('keine Fehler in der Seite', errs.length === 0, errs);
 
+    }
+    if (TEIL !== 'basis') {
+    if (TEIL === 'beide') await p.evaluate(() => { RKApp.state.years['2027'].months.Januar.C23 = { v: 'Urlaub' }; RKApp.rebuild(); RKApp.speichern(); });
+    console.log('3b. Beide Richtungen (ab v2.57)');
+    // nur dieser Abschnitt mit Skript-Fassung 3; vorher Zustand sichern
+    const evVor = G.events.slice();
+    G.events = [
+      { id: 'geb', kal: 'Familie', titel: 'Geburtstag', start: '2026-12-28', ende: '2026-12-29', tags: {} },
+      { id: 'mama', kal: 'Familie', titel: 'Urlaub Mama', start: '2027-02-08', ende: '2027-02-13', tags: {} },
+      { id: 'papau', kal: 'Familie', titel: 'Urlaub', start: '2027-01-25', ende: '2027-01-30', tags: {} },
+      { id: 'papab', kal: 'Familie', titel: 'Bereitschaft', start: '2027-01-16', ende: '2027-01-17', tags: {} },
+      { id: 'eigenu', kal: 'Familie', titel: 'Urlaub', start: '2026-12-28', ende: '2026-12-31', tags: { bertravelex: 'urlaub' } }];
+    // Automatik des Zeitgebers aus dem Weg: jeder Lauf hier ausdrücklich
+    await p.evaluate(async () => { document.querySelector('#modal').classList.add('hidden'); if (document.activeElement) document.activeElement.blur(); const e = RKApp.state.einst; for (const k of Object.keys(e)) if (k.startsWith('bsa_')) delete e[k]; e.gkAuto = 'aus'; delete RKApp.state.ui.gkAlt3; RKApp.speichern(); await RKApp.gkStatus(true); });
+    const lf = (vorher) => p.evaluate(async (v) => { if (v) { new Function('mo', 'st', v)(RKApp.state.years['2027'].months, RKApp.state); RKApp.rebuild(); RKApp.speichern(); } await new Promise((r) => setTimeout(r, 1000)); for (let i = 0; i < 40; i++) { await window.BT_SHIM.syncNow(); const r = await RKApp.gkLauf(true, '2026-12-21'); if (r !== 'warten' && r !== 'laeuft') { await new Promise((q) => setTimeout(q, 500)); return JSON.parse(JSON.stringify(r)); } await new Promise((q) => setTimeout(q, 250)); } return 'nie'; }, vorher || '');
+    const rk = () => p.evaluate(() => ({ u: RKApp.gkSuche('2026-12-21', '2027-12-20', /^urlaub/i), b: RKApp.gkBsTage('2026-12-21', '2027-12-20') }));
+    const gT = (id) => { const e = G.events.find((x) => x.id === id); return e ? e.start + '…' + e.ende : null; };
+    let z = await lf();
+    ok('altes Skript: weiter nur Abrechnung → Google, nichts übernommen', z.ok && !z.beide && (await rk()).u.length === 3, [z, await rk()]);
+    ok('… mit einmaligem Hinweis „Skript erneuern“', /beide Richtungen/.test(await p.textContent('#toast')) && (await p.evaluate(() => RKApp.state.ui.gkAlt3)) === 1);
+    bereitstellen(DEP, c3);
+    z = await lf(); let R = await rk();
+    ok('erster Lauf: Urlaub und Bereitschaft aus Google stehen in der Abrechnung', z.beide && ['2027-01-25', '2027-01-26', '2027-01-27', '2027-01-28', '2027-01-29'].every((d) => R.u.includes(d)) && R.u.length === 8 && JSON.stringify(R.b) === '["2027-01-16"]', [z, R]);
+    ok('… Bereitschaft mit Beginn 7:15 und Ende 12:15', JSON.stringify(await p.evaluate(() => { const m = RKApp.state.years['2027'].months.Januar; return [m.B57, m.B58].map((x) => Math.round(((x || {}).v || 0) * 1440)); })) === '[435,735]');
+    ok('… „Urlaub Mama“ nicht, nichts gelöscht, nichts doppelt', !R.u.some((d) => d >= '2027-02-01') && G.events.length === 5, [R, G.events]);
+    z = await lf();
+    ok('zweiter Lauf: beide Seiten gleich', z.beide && !z.neu && !z.weg && !z.hand && !z.lauf && !z.bs.neu, z);
+    ok('Status: beide Richtungen', (await get('/api/google')).beide === true && !JSON.stringify(await get('/api/google')).includes('2027-01-25'));
+    // Google: Urlaub verschoben, Bereitschaft gelöscht
+    Object.assign(G.events.find((e) => e.id === 'papau'), { start: '2027-01-26', ende: '2027-02-02' });
+    G.events = G.events.filter((e) => e.id !== 'papab');
+    z = await lf(); R = await rk();
+    ok('in Google verschoben/gelöscht → Abrechnung folgt', z.beide && !R.u.includes('2027-01-25') && R.u.includes('2027-02-01') && R.b.length === 0, [z, R]);
+    ok('… Zeiten der Bereitschaft auch weg', await p.evaluate(() => { const m = RKApp.state.years['2027'].months.Januar; return !['B57', 'B58', 'C57'].some((k) => m[k] && m[k].v); }));
+    ok('… Meldung', /Aus Google in die Abrechnung übernommen/.test(await p.textContent('#toast')), await p.textContent('#toast'));
+    z = await lf();
+    ok('… danach Ruhe, nichts kommt zurück', z.beide && !z.neu && !z.weg && !z.hand && !z.lauf && G.events.length === 4, [z, G.events]);
+    // Abrechnung: ein Tag weg → selbst eingetragener Google-Termin wird gekürzt; ganz weg → gelöscht
+    z = await lf("delete mo.Februar.C17"); // Mi 27.1.2027
+    ok('Tag in der Abrechnung gelöscht → eigener Google-Termin geteilt, Rest bleibt', z.hand === 1 && z.neu === 1 && gT('papau') === '2027-01-28…2027-02-02' && G.events.some((e) => e.start === '2027-01-26' && e.ende === '2027-01-27' && e.titel === 'Urlaub'), [z, G.events, await rk()]);
+    // Tag mit weiteren Angaben: Rückfrage
+    await lf("mo.Januar.C71 = { v: 'x' }; delete mo.Januar.C71; mo.Februar.C27 = { v: 'Urlaub' }; mo.Februar.AH27 = { v: 'Notiz' }"); // Mo 1.2. steht schon; Notiz dazu
+    G.events = G.events.filter((e) => e.id !== 'papau' && !(e.start <= '2027-02-01' && e.ende > '2027-02-01'));
+    z = await lf(); R = await rk();
+    ok('in Google gelöscht, Tag hat eine Bemerkung → bleibt und fragt nach', R.u.includes('2027-02-01') && !R.u.includes('2027-01-28') && await p.isVisible('#dlg [data-art=gkfrage]') && /01\.02\.2027.*weitere Angaben/.test(await p.textContent('#dlg')), [z, R, await p.textContent('#dlg')]);
+    await p.click('#dlg [data-n]');
+    z = await lf(); await p.click('#dlg [data-y]'); await warte(300); R = await rk();
+    ok('… „Hier auch löschen“: Eintrag weg, Bemerkung bleibt', !R.u.includes('2027-02-01') && (await p.evaluate(() => (RKApp.state.years['2027'].months.Februar.AH27 || {}).v)) === 'Notiz', R);
+    // behalten
+    await lf("mo.Februar.C27 = { v: 'Urlaub' }");
+    G.events = G.events.filter((e) => !(e.start <= '2027-02-01' && e.ende > '2027-02-01'));
+    await lf(); await p.click('#dlg [data-b]'); await lf(); await lf(); R = await rk();
+    ok('… „Behalten“: wieder in Google eingetragen', R.u.includes('2027-02-01') && G.events.some((e) => e.start <= '2027-02-01' && e.ende > '2027-02-01' && e.titel === 'Urlaub'), [R, G.events]);
+    // Belegter Tag wird nie überschrieben
+    G.events.push({ id: 'konf', kal: 'Familie', titel: 'Urlaub', start: '2027-02-03', ende: '2027-02-05', tags: {} });
+    z = await lf("mo.Februar.C31 = { v: 'Kunde' }"); R = await rk(); // Mi 3.2.
+    ok('Google-Urlaub auf belegtem Tag → nicht überschrieben, gemeldet; freier Tag übernommen', !R.u.includes('2027-02-03') && R.u.includes('2027-02-04') && (await p.evaluate(() => RKApp.state.years['2027'].months.Februar.C31.v)) === 'Kunde' && /03\.02\.2027.*Kunde/.test(await p.evaluate(() => RKApp.state.ui.gkKonflikt || '')) && gT('konf') === '2027-02-03…2027-02-05', [z, R]);
+    // viele Tage auf einmal
+    G.events.push({ id: 'lang', kal: 'Familie', titel: 'Urlaub', start: '2027-03-01', ende: '2027-03-20', tags: {} });
+    await lf(); await lf();
+    ok('drei Wochen aus Google übernommen', (await rk()).u.filter((d) => d >= '2027-03-01' && d <= '2027-03-19').length === 15);
+    z = await lf("for (const m of ['März']) for (const k of Object.keys(mo[m])) if (mo[m][k].v === 'Urlaub') delete mo[m][k]");
+    ok('15 Tage in der Abrechnung weg → Google erst nach Rückfrage', z.frage && gT('lang') === '2027-03-01…2027-03-20' && /15 Tage/.test(await p.textContent('#dlg')), [z, await p.textContent('#dlg')]);
+    await p.click('#dlg [data-y]'); z = await lf();
+    ok('… nach „In Google auch löschen“ entfernt', gT('lang') === null, [z, G.events]);
+    G.events.push({ id: 'lang2', kal: 'Familie', titel: 'Urlaub', start: '2027-03-01', ende: '2027-03-20', tags: {} });
+    await lf(); await lf(); G.events = G.events.filter((e) => e.id !== 'lang2');
+    z = await lf(); R = await rk();
+    ok('15 Tage in Google weg → Abrechnung erst nach Rückfrage', R.u.filter((d) => d >= '2027-03-01' && d <= '2027-03-19').length === 15 && /15 Tage/.test(await p.textContent('#dlg')), [z, R]);
+    await p.setViewportSize({ width: 390, height: 844 }); if (process.env.BILD) await p.screenshot({ path: process.env.BILD + '/frage-handy.png' }); await p.setViewportSize({ width: 1400, height: 900 }); if (process.env.BILD) await p.screenshot({ path: process.env.BILD + '/frage-pc.png' });
+    await p.click('#dlg [data-y]'); await lf(); R = await rk();
+    ok('… nach „Hier auch löschen“ leer', !R.u.some((d) => d >= '2027-03-01'), R);
+    ok('andere Termine unberührt', gT('geb') === '2026-12-28…2026-12-29' && gT('mama') === '2027-02-08…2027-02-13');
+    // älterer Import mischt sich nicht mehr ein
+    ok('alter Bereitschafts-Import ruht', (await p.evaluate(async () => { delete RKApp.state.einst.gkAuto; const r = await RKApp.bsAutoLauf(true, '2026-12-21'); RKApp.state.einst.gkAuto = 'aus'; return r; })) === 'beide');
+    // ganz von selbst (Zeitgeber), nicht während einer Eingabe
+    G.events.push({ id: 'selbst', kal: 'Familie', titel: 'Bereitschaft', start: '2027-02-06', ende: '2027-02-07', tags: {} });
+    await p.evaluate(() => { document.querySelector('#modal').classList.add('hidden'); delete RKApp.state.einst.gkAuto; const i = document.querySelector('#app input:not([type=hidden])'); if (i) i.focus(); delete RKApp.state.ui.gkHash; window.gkZ0 = RKApp.state.ui.gkZuletzt; RKApp.speichern(); });
+    ok('Abgleich läuft auch während einer Eingabe', await bis(() => p.evaluate(() => RKApp.state.ui.gkZuletzt !== window.gkZ0), 25000)); await warte(1000);
+    const tipp = await p.evaluate(() => !!(document.activeElement && document.activeElement.matches('input')));
+    if (tipp) ok('während einer Eingabe wird nichts eingetragen', !(await rk()).b.includes('2027-02-06'));
+    await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); RKApp.speichern(); });
+    ok('danach ohne Zutun übernommen', await bis(async () => (await rk()).b.includes('2027-02-06'), 25000), await rk());
+    await p.evaluate(() => RKApp.openGkal()); await p.waitForSelector('#gkJetzt'); if (process.env.BILD) await p.screenshot({ path: process.env.BILD + '/fenster.png' });
+    await p.click('#gkJetzt'); const m3 = await bis(async () => { const t = await p.textContent('#gkMsg').catch(() => ''); return /beide Richtungen/.test(t) ? t : ''; }, 20000);
+    ok('Fenster meldet beide Richtungen', /Abgeglichen in beide Richtungen/.test(m3), m3);
+    // Anfrage prüfen
+    r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: [], bereitschaft: [], beide: true });
+    ok('beide Richtungen ohne Zeitraum → 400', r.status === 400, r);
+    // zurück zum bisherigen Skript für Abschnitt 4
+    await p.evaluate(() => { RKApp.state.einst.gkAuto = 'aus'; document.querySelector('#modal').classList.add('hidden'); });
+    await bis(async () => !(await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28', '2026-12-29', '2026-12-30'] })).laeuft, 20000);
+    G.events = evVor; bereitstellen(DEP, alsV2(c3));
+    ok('keine Fehler in der Seite', errs.length === 0, errs);
+
+    }
+    if (TEIL !== 'beide') {
     console.log('4. Fehler, Erneut prüfen, Trennen');
     G.modus = 'weg';
     r = await post('/api/google/urlaub', { ab: '2026-12-21', bis: '2027-12-20', tage: ['2026-12-28'] });
@@ -388,6 +496,7 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     ok('Fenster: verbunden über die eingefügte URL', /Familie/.test(await p.textContent('.gkbox')));
     ok('keine Fehler in der Seite', errs.length === 0, errs);
     ok('Server-Protokoll ohne Schlüssel und Adresse', !out.includes(token) && !out.includes(DEP) && !out.includes(r.code.match(/var SCHLUESSEL = "([^"]+)"/)[1]));
+    }
   } catch (e) { fehler++; console.log('  ✗ Ausnahme: ' + (e && e.stack || e)); }
   await ende();
   console.log(fehler ? `\n${fehler} Prüfung(en) fehlgeschlagen` : '\nAlle Google-Kalender-Prüfungen bestanden');
