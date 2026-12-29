@@ -715,26 +715,18 @@
   // Gefahrene km pro Tag (X r) werden im Ausdruck nie gedruckt, nur die Summe X68 (ab v2.21; v2.28.3 druckte sie kurz über den Haken,
   // ab v2.28.4 auf Wunsch des Nutzers wieder nie: „Gefahrene km werden im Druck nie angezeigt. Nur unten die Summe“).
   const KM_DRUCK_LEER = new Set(DAY_ROWS.map(r => 'X' + r));
-  // Ab v2.28 (Wunsch des Nutzers: „beim Druck die km an Feiertagen, Urlaub, Krank und Wochenenden ausblenden“): an diesen Tagen
-  // bleiben im Ausdruck auch Tacho Anfang (W r) und Tacho Ende (W r+1) leer. Nur der Ausdruck – Werte und Formeln bleiben.
-  // Optional (Wunsch des Nutzers): Haken in Drucken/PDF, E-Mail und Druckansicht, je Gerät state.ui.kmFrei ('zeigen' = mitdrucken).
-  const kmFreiAus = () => !(state.ui && state.ui.kmFrei === 'zeigen');
-  const KM_FREI_TXT = 'Tacho Anfang/Ende an Wochenenden, Feiertagen, Urlaub und Krank nicht drucken';
-  function kmFreiSetzen(an) { state.ui.kmFrei = an ? '' : 'zeigen'; if (!state.ui.kmFrei) delete state.ui.kmFrei; save(); }
+  // Tachostände im Ausdruck (ab v2.60, Wunsch des Nutzers: „Häkchen rein nur erster und letzter, Häkchen raus alle Stände“; bis v2.59
+  // blendete der Haken den Tacho an freien Tagen aus). Nur der Ausdruck – Werte und Formeln bleiben.
+  // Haken in Drucken/PDF, E-Mail und Druckansicht, je Gerät state.ui.kmFrei ('zeigen' = Haken raus, Schlüssel wie bisher).
+  const kmNurRand = () => !(state.ui && state.ui.kmFrei === 'zeigen');
+  const KM_RAND_NAME = 'Druck KM an/aus', KM_RAND_TXT = 'Mit Haken: nur erster und letzter km-Stand, ohne Haken: alle Stände'; // Name vom Nutzer
+  function kmRandSetzen(an) { state.ui.kmFrei = an ? '' : 'zeigen'; if (!state.ui.kmFrei) delete state.ui.kmFrei; save(); }
   function kmDruckLeer(m) {
     const leer = new Set(KM_DRUCK_LEER);
-    if (!wb || !kmFreiAus()) return leer;
-    let fills = {}; try { fills = layout.cfFills(wb, m) || {}; } catch (e) { /* ohne Füllfarben: Wochentag und Reiseanlass genügen */ }
-    try { for (const r of DAY_ROWS) {
-      const d = val(m, 'A' + r); if (typeof d !== 'number') continue;
-      const wd = E.formatValue(d, 'ddd').text.slice(0, 2);
-      const fill = String(fills[r + ',1'] || '').toUpperCase();
-      const c1 = String(val(m, 'C' + r) || '').trim().toLowerCase();
-      const frei = wd === 'Sa' || wd === 'So' || fill === '#D9D9D9' || fill === '#FFFF99' || !!String(disp(m, 'E' + (r + 1)) || '').trim()
-        || c1.startsWith('urlaub') || c1.startsWith('krank');
-      // Bereitschaft (z. B. Samstag) ist Arbeit: Tacho wird gedruckt (ab v2.28.2, Wunsch des Nutzers)
-      if (frei && !c1.includes('bereitschaft')) { leer.add('W' + r); leer.add('W' + (r + 1)); }
-    } } catch (e) { /* Monat nicht lesbar: nur die Tages-km bleiben leer */ }
+    if (!wb || !kmNurRand()) return leer;
+    const zellen = DAY_ROWS.flatMap(r => ['W' + r, 'W' + (r + 1)]);
+    const da = zellen.filter(ref => { try { const v = val(m, ref); return typeof v === 'number' && v > 0; } catch (e) { return false; } });
+    for (const ref of zellen) if (ref !== da[0] && ref !== da[da.length - 1]) leer.add(ref);
     return leer;
   }
   // Spaltengruppen der Tabelle (nur Anzeige)
@@ -754,7 +746,7 @@
   function shell() {
     document.body.innerHTML = `
 <div id="app">
-  <div class="mtop"><button class="ib" id="mMenu" aria-label="Menü">☰</button><button class="ib" id="mPrev" aria-label="Vormonat">‹</button><div class="mt" id="mTitle"></div><button class="ib" id="mNext" aria-label="Folgemonat">›</button><button class="ib" id="mSuche" aria-label="Suchen"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg></button><button class="ib" id="mModus" aria-label="Dunkelmodus">☾</button></div>
+  <div class="mtop"><button class="ib" id="mMenu" aria-label="Menü">☰</button><div class="mplan" id="mPlan" role="toolbar" aria-label="leoBerPlan" hidden></div><button class="ib" id="mPrev" aria-label="Vormonat">‹</button><div class="mt" id="mTitle"></div><button class="ib" id="mNext" aria-label="Folgemonat">›</button><button class="ib" id="mSuche" aria-label="Suchen"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg></button><button class="ib" id="mModus" aria-label="Dunkelmodus">☾</button></div>
   <div class="mstrip" id="mStrip"></div>
   <div class="scrim" id="scrim"></div>
   <aside class="side">
@@ -950,7 +942,7 @@
 <div class="grp"><div class="gl">Reiter <span class="muted">(Reise · Kfz · Belege · Druck)</span></div><div class="seg"><button class="${state.ui.reiter !== 'rechts' ? 'act' : ''}" data-reiter="">▭ Eigene Zeile</button><button class="${state.ui.reiter === 'rechts' ? 'act' : ''}" data-reiter="rechts">⇥ Rechts neben der Tabelle, schmal</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Spart eine Zeile über der Tabelle (am Handy bleiben die Reiter wie gewohnt).</div></div>
 <div class="grp"><div class="gl">Offene Zeiten <span class="muted">(Wartezeiten, Arbeit ohne Auftrag, Sonstiges – zum Ausprobieren, die Einträge bleiben bei jeder Variante gleich)</span></div><div class="seg">${[['a', '▤ A · Am Tag'], ['b', '⏱ B · Eigener Reiter'], ['c', '▶ C · Start/Stopp'], ['aus', 'Aus']].map(([k, t]) => `<button class="${protArt() === k ? 'act' : ''}" data-protart="${k}">${t}</button>`).join('')}</div><div class="muted" style="font-size:12.5px;margin-top:4px">${esc(PROT_INFO[protArt()])}</div></div>
 <div class="grp"><div class="gl">Kennzahlen <span class="muted">(Karten unten mit der Maus ziehen, am Handy lange drücken und ziehen)</span></div><div class="seg"><button data-kpistd${state.ui.kpi ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
-<div class="grp"><div class="gl">Rechte Leiste <span class="muted">(Gruppen an der farbigen Überschrift ziehen, Symbole direkt; am Touchscreen vorher lange drücken)</span></div><div class="seg"><button data-railstd${state.ui.railOrd ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
+<div class="grp"><div class="gl">Rechte Leiste <span class="muted">(farbige Überschrift: Klick klappt die Gruppe ein oder aus, Ziehen verschiebt sie; Symbole direkt ziehen; am Touchscreen vorher lange drücken)</span></div><div class="seg"><button data-railstd${state.ui.railOrd || state.ui.railZu ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
 <div class="grp"><div class="gl">Farbprofil <span class="muted">(Seitenleiste, Kopfleiste, Kennzahlen, Reiter, Knöpfe)</span></div><div class="sws">${sw('prof', '', 'Standard', 'linear-gradient(135deg,#4f46e5 50%,#db2777 50%)', profOk(farben.prof))}${Object.entries(FARBPROFILE).map(([key, [n, a, b]]) => sw('prof', key, n, `linear-gradient(135deg,${a} 50%,${b} 50%)`, profOk(farben.prof))).join('')}</div></div>
 <div class="grp"><div class="gl">Hintergrund – zart</div><div class="sws">${sw('bg', '', 'Standard', '#f3f5fa', farben.bg)}${row('bg', BG_ZART, 'z:', farben.bg)}</div></div>
 <div class="grp"><div class="gl">Hintergrund – kräftig <span class="muted">(Seite rund um die Inhalte, Eingabefelder bleiben hell)</span></div><div class="sws">${row('bg', BG_KRAFT, 'k:', farben.bg)}</div></div>
@@ -962,7 +954,7 @@
       $$('[data-mreiter]', modal).forEach(b => b.onclick = () => { state.ui.mreiter = b.dataset.mreiter; save(); applyDesign(); draw(); $('[data-mreiter].act', modal).focus(); });
       $$('[data-protart]', modal).forEach(b => b.onclick = () => { state.ui.protArt = b.dataset.protart; if (state.ui.protArt === 'a') delete state.ui.protArt; save(); if (Y() && state.ui.month && state.ui.view !== 'info') renderMonth(); draw(); $('[data-protart].act', modal).focus(); });
       $$('[data-reiter]', modal).forEach(b => b.onclick = () => { state.ui.reiter = b.dataset.reiter; save(); if (Y()) render(); draw(); $('[data-reiter].act', modal).focus(); });
-      const rs = $('[data-railstd]', modal); if (rs) rs.onclick = () => { delete state.ui.railOrd; save(); if (Y() && state.ui.month && state.ui.view !== 'info') renderMonth(); draw(); toast('Gruppen und Symbole der Leiste wieder in der Standard-Reihenfolge.'); $('[data-x]', modal).focus(); };
+      const rs = $('[data-railstd]', modal); if (rs) rs.onclick = () => { delete state.ui.railOrd; delete state.ui.railZu; save(); if (Y() && state.ui.month && state.ui.view !== 'info') renderMonth(); draw(); toast('Gruppen und Symbole der Leiste wieder in der Standard-Reihenfolge, alle Gruppen ausgeklappt.'); $('[data-x]', modal).focus(); };
       const ks = $('[data-kpistd]', modal); if (ks) ks.onclick = () => { delete state.ui.kpi; save(); if (Y() && state.ui.month && state.ui.view !== 'info') { renderKpis(state.ui.month); fitTable(); } draw(); toast('Kennzahlen wieder in der Standard-Reihenfolge.'); $('[data-x]', modal).focus(); };
       $$('[data-fk]', modal).forEach(b => b.onclick = () => { setFarbe(b.dataset.fk, b.dataset.fv); draw(); const f = $(`[data-fk="${b.dataset.fk}"][data-fv="${b.dataset.fv}"]`, modal); if (f) f.focus(); });
       $('[data-x]', modal).onclick = () => modal.classList.add('hidden');
@@ -1154,7 +1146,7 @@ ${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' 
     <div class="period" id="period"></div>
   </div>
   <div class="actions">
-    ${tab === 'druck' ? `<label class="mhkm" title="${KM_FREI_TXT} – nur im Ausdruck, Werte und km-Summe bleiben"><input type="checkbox" id="pvKm" ${kmFreiAus() ? 'checked' : ''}><span>Tacho an freien Tagen nicht drucken</span></label>` : ''}
+    ${tab === 'druck' ? `<label class="mhkm" title="${KM_RAND_TXT}. Werte und km-Summe bleiben."><input type="checkbox" id="pvKm" ${kmNurRand() ? 'checked' : ''}><span>${KM_RAND_NAME}</span></label>` : ''}
     ${tab === 'druck' && protArt() !== 'aus' ? `<label class="mhkm" title="Offene Zeiten des Monats als eigene Seite an den Ausdruck anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pvP" ${protDruckAn() ? 'checked' : ''}><span>Offene Zeiten anhängen</span></label>` : ''}
     ${protArt() === 'c' ? '<button class="btn ghost puhr" id="protUhr" type="button"></button>' : ''}
     ${kmHier ? `<button class="btn ghost kmjetzt${kmVor() ? ' kmvor' : ''}" id="btnKm" title="${kmTip}">${kmVor() ? '⏳ km-Stand vorgemerkt' : '⟳ km-Stand'}</button>` : ''}
@@ -1252,8 +1244,68 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     const bar = $('#planBar'); if (!bar) return;
     const an = !!Y() && istPlan() && state.ui.view !== 'info' && !!kalUrl() && designOf() === 'b' && !(mqPhone && mqPhone.matches) && !KAL.alt;
     if (document.body.classList.contains('planleiste') !== an) { document.body.classList.toggle('planleiste', an); bar.hidden = !an; if (!an) scrollActMonth(); setTimeout(kalLage, 0); }
-    if (istPlan() && KAL.da && KAL.lsAn !== an) { KAL.lsAn = an; kalSende({ was: 'leiste', an }); } // sonst zeigt BerPlan seine eigenen Knöpfe
+    const hand = !!Y() && state.ui.tab === 'kal' && state.ui.view !== 'info' && !!kalUrl() && !!(mqPhone && mqPhone.matches) && !KAL.alt; // Handy: nur der Kalender (mpBauen)
+    if (istPlan() && KAL.da && KAL.lsAn !== (an || hand)) {
+      KAL.lsAn = an || hand; kalSende({ was: 'leiste', an: KAL.lsAn }); // sonst zeigt BerPlan seine eigenen Knöpfe
+      clearTimeout(KAL.ltT); if (KAL.lsAn && !Object.keys(KAL.leiste).length) KAL.ltT = setTimeout(() => { if (KAL.lsAn && !Object.keys(KAL.leiste).length) { KAL.alt = true; plAn(); } }, 6000); // ältere Fassung antwortet nicht
+    }
     if (an) plBauen(bar);
+    mpBauen(hand);
+  }
+  // Handy (ab v2.60, Wunsch des Nutzers: „das nach oben, damit mehr Platz für den Kalender bleibt, Woche und Monat gleich“; gewählt: A – eine Zeile):
+  // Zeitraum, Woche/Monat und „+“ in der blauen Kopfzeile, alles andere im Menü ⋮. Geblättert wird im Kalender mit Wischen.
+  const MP_MENU = { heute: 'Heute', ord: 'Zeilen / Spalten', suche: 'Termine suchen', papier: 'Gelöschte Termine', neu: 'Neu laden', einst: 'Einstellungen' };
+  const mpTeile = () => (KAL.da && KAL.leiste.kal) || [];
+  function mpBauen(an) {
+    const bar = $('#mPlan'), alle = mpTeile(); if (!bar) return;
+    an = an && alle.some(t => t.k === 'monat'); // solange nichts gemeldet ist (lädt, Anmeldeseite, ältere Fassung), bleibt die gewohnte Kopfzeile
+    const anders = document.body.classList.contains('mitmplan') !== an;
+    if (anders) { document.body.classList.toggle('mitmplan', an); bar.hidden = !an; setTimeout(kalLage, 0); }
+    if (!an) { if (anders && $('.menu.mpmenu')) closeMenus(); return; }
+    const ti = alle.find(t => t.art === 'titel') || {}, roh = String(ti.t || ''), w = /^(\d\d\.\d\d\.)(\d\d)\s*[-–]\s*(\d\d\.\d\d\.)(\d\d)$/.exec(roh), mo = /^(\D+) (\d{4})$/.exec(roh);
+    const [gross, klein, kurz, kklein] = w ? [`${w[1]} – ${w[3]}`, `KW ${ti.kw} · 20${w[2]}${w[2] === w[4] ? '' : '/' + w[4]}`, `KW ${ti.kw}`, `${w[1]}–${w[3]}`] : mo ? [mo[1], mo[2], mo[1], mo[2]] : [roh, '', roh, ''];
+    const seg = k => { const t = alle.find(x => x.k === k); return t ? `<button type="button" data-k="${k}" aria-pressed="${!!t.an}"${t.an ? ' class="an"' : ''} aria-label="${k === 'woche' ? 'Woche' : 'Monat'}"><span class="lang">${k === 'woche' ? 'Woche' : 'Monat'}</span><span class="kurz" aria-hidden="true">${k === 'woche' ? 'W' : 'M'}</span></button>` : ''; };
+    const svg = p => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+    // schmales Fenster mit Maus: dort gibt es kein Wischen → ‹ › (Fund der Prüfung)
+    const maus = window.matchMedia('(hover:hover) and (pointer:fine)').matches, pf = (k, z, l) => maus && alle.some(t => t.k === k) ? `<button type="button" class="ib" data-k="${k}" aria-label="${l}">${z}</button>` : '';
+    const h = `${pf('vorher', '‹', 'Zurück')}${pf('weiter', '›', 'Weiter')}<div class="mpt" aria-live="polite"><span class="lang">${esc(gross)}<small>${esc(klein)}</small></span><span class="kurz">${esc(kurz)}<small>${esc(kklein)}</small></span></div><div class="mpseg" role="group" aria-label="Ansicht">${seg('woche')}${seg('monat')}</div>${alle.some(t => t.k === 'termin') ? `<button type="button" class="ib hell" data-k="termin" aria-label="Termin anlegen">${svg(PL_ICO.termin)}</button>` : ''}<button type="button" class="ib" id="mpMehr" aria-label="Weitere Funktionen" aria-haspopup="menu" aria-expanded="false">${svg('<path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3.4"/>')}</button>`;
+    if (bar._h !== h) {
+      const war = $('.menu.mpmenu'), fk = bar.contains(document.activeElement) ? document.activeElement.dataset.k || '' : null;
+      bar._h = h; bar.innerHTML = h;
+      $$('[data-k]', bar).forEach(b => b.onclick = () => mpDruck(b.dataset.k));
+      const mehr = $('#mpMehr', bar); mehr.onclick = () => mpMenu(mehr);
+      if (war) { war._anchor = mehr; mehr.setAttribute('aria-expanded', 'true'); } // offenes Menü gehört jetzt zum neuen Knopf
+      if (fk !== null) { const b = fk ? $(`[data-k="${CSS.escape(fk)}"]`, bar) : mehr; if (b) b.focus({ preventScroll: true }); }
+    }
+    mpStufe();
+  }
+  function mpDruck(k) { closeMenus(); if (PL_FENSTER.includes(k)) KAL.f.focus(); kalSende({ was: 'knopf', k, ort: 'kal' }); }
+  function mpMenu(btn) {
+    const war = $('.menu.mpmenu'); closeMenus(); if (war) return;
+    const alle = mpTeile(), nicht = ['vorher', 'weiter', 'woche', 'monat', 'termin', 'titel'];
+    const punkte = alle.filter(t => t.art === 'knopf' && !nicht.includes(t.k)).map(t => [t.k, MP_MENU[t.k] || String(t.t || t.tipp || t.k), t.k === 'heute' ? RAIL_ICO.heute : t.k === 'seite' ? PL_ICO[t.an ? 'eine' : 'scroll'] : PL_ICO[t.k] || PL_ICO.auf]);
+    punkte.sort((a, b) => (Object.keys(MP_MENU).indexOf(a[0]) + 99) % 99 - (Object.keys(MP_MENU).indexOf(b[0]) + 99) % 99);
+    punkte.push(['_dunkel', isDark() ? 'Hell' : 'Dunkel', isDark() ? '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/>' : '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 7 7 0 0 0 20 14.5z"/>']);
+    const m = document.createElement('div'); m.className = 'menu plmenu mpmenu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'Weitere Funktionen');
+    m.innerHTML = punkte.map(([k, l, i]) => `<button type="button" role="menuitem" data-v="${esc(k)}"><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>${esc(l)}</button>`).join('');
+    document.body.appendChild(m); m._anchor = btn; btn.setAttribute('aria-expanded', 'true');
+    m._place = () => { m.style.right = '8px'; m.style.left = 'auto'; m.style.top = $('.mtop').getBoundingClientRect().bottom + 4 + 'px'; }; m._place();
+    const it = $$('button', m), zu = () => { const a = m._anchor; closeMenus(); if (a.isConnected) a.focus({ preventScroll: true }); };
+    it[0].focus({ preventScroll: true });
+    m.addEventListener('keydown', e => {
+      const i = it.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); it[(i + (e.key === 'ArrowDown' ? 1 : -1) + it.length) % it.length].focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); zu(); } else if (e.key === 'Tab') zu();
+    });
+    it.forEach(b => b.onclick = () => { const k = b.dataset.v; if (k === '_dunkel') { zu(); setModus(isDark() ? 'light' : 'dark'); } else mpDruck(k); });
+    const weg = e => { if (!m.isConnected || !(m.contains(e.target) || m._anchor.contains(e.target))) { if (m.isConnected) closeMenus(); document.removeEventListener('pointerdown', weg, true); } };
+    setTimeout(() => document.addEventListener('pointerdown', weg, true), 0);
+  }
+  // Schmale Handys: erst kleinere Schrift, dann „KW 53“ groß, zuletzt W/M statt Woche/Monat
+  function mpStufe() {
+    const bar = $('#mPlan'); if (!bar || bar.hidden) return;
+    const t = $('.mpt', bar);
+    for (const st of [[], ['m1'], ['m1', 'm2'], ['m1', 'm2', 'm3']]) { bar.classList.remove('m1', 'm2', 'm3'); bar.classList.add(...st); if (!t || t.scrollWidth <= t.clientWidth + 1) break; }
   }
   function plBauen(bar) {
     const ort = planOrt(state.ui.tab), teile = (KAL.da && KAL.leiste[ort]) || [], ti = teile.find(t => t.art === 'titel');
@@ -1308,8 +1360,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     for (const st of PL_ST) { b.remove('p1', 'p2', 'p3', 'p4'); b.add(...st); if (bar.scrollWidth <= bar.clientWidth + 1) break; }
     if (KAL.host && !KAL.host.hidden) kalLage(); // die Leiste kann dabei höher oder niedriger geworden sein
   }
-  window.addEventListener('resize', plStufe);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(plStufe).catch(() => {});
+  window.addEventListener('resize', () => { plStufe(); mpStufe(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { plStufe(); mpStufe(); }).catch(() => {});
   function kalHinweis(an) { if (KAL.host) KAL.host.classList.toggle('stumm', !!an); if (an) kalLage(); }
   function kalLaden(neu) { clearTimeout(KAL.timer); KAL.da = false; KAL.ort = KAL.ziel = ''; kalHinweis(false); KAL.f.src = kalUrl() + (neu ? '?neu=' + Date.now() : '') + ({ pger: '#geraete', pauf: '#auftrag' }[state.ui.tab] || '#kalender'); /* gleiche Adresse mit # würde nicht neu laden */ KAL.timer = setTimeout(() => { if (!KAL.da) kalHinweis(true); }, 12000); }
   function kalZeigen() {
@@ -1323,8 +1375,8 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
         if (e.source !== f.contentWindow || e.origin !== o || !e.data || e.data.leober !== 'kalender') return;
         KAL.da = true; clearTimeout(KAL.timer); kalHinweis(false);
         if (e.data.was === 'leiste') { KAL.leiste[e.data.ort] = Array.isArray(e.data.teile) ? e.data.teile : []; KAL.alt = false; plAn(); }
-        if (e.data.was === 'anmelden') { clearTimeout(KAL.ltT); KAL.leiste = {}; KAL.ort = KAL.ziel = ''; plAn(); } // Anmeldeseite: keine Knöpfe
-        if (e.data.was === 'bereit') { KAL.ort = ''; KAL.alt = false; KAL.leiste = {}; KAL.lsAn = null; plAn(); clearTimeout(KAL.ltT); KAL.ltT = setTimeout(() => { if (KAL.lsAn && !Object.keys(KAL.leiste).length) { KAL.alt = true; plAn(); } }, 6000); kalThema(); if (istPlan()) kalGehe(state.ui.tab); } // auch für den Kalender: der Rahmen kann mit einem anderen Bereich gestartet sein
+        if (e.data.was === 'anmelden') { KAL.leiste = {}; KAL.ort = KAL.ziel = ''; plAn(); clearTimeout(KAL.ltT); } // Anmeldeseite: keine Knöpfe
+        if (e.data.was === 'bereit') { KAL.ort = ''; KAL.alt = false; KAL.leiste = {}; KAL.lsAn = null; plAn(); kalThema(); if (istPlan()) kalGehe(state.ui.tab); } // auch für den Kalender: der Rahmen kann mit einem anderen Bereich gestartet sein
         if (e.data.was === 'ort') kalOrt(e.data);
       });
       // ein Klick in den Kalender kommt hier nicht an → offene Menüs trotzdem schließen
@@ -1427,6 +1479,18 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // [[Gruppe, [Knöpfe]], …] aus der flachen Reihenfolge
   const railBloecke = f => f.reduce((a, k) => { if (RAIL_GR[k]) a.push([k, []]); else a[a.length - 1][1].push(k); return a; }, []);
   const railZahl = rail => $$('.rgr', rail).forEach(g => { const n = $$('button', g).length; g.style.setProperty('--n', n || 1); g.classList.toggle('leer', !n); });
+  // Einklappen (ab v2.60, Wunsch des Nutzers: „mache die Felder einklappbar, so können andere Felder größer werden“): Klick auf die Überschrift; je Gerät state.ui.railZu
+  const railZu = () => (Array.isArray(state.ui.railZu) ? state.ui.railZu : []).filter(k => RAIL_GR[k]);
+  function railKlapp(g, zu, merken = true) {
+    const [, name] = RAIL_GR[g.dataset.g], t = $('.rgt', g); g.classList.toggle('zu', zu); t.setAttribute('aria-expanded', String(!zu));
+    t.title = `${name} – ${zu ? 'ausklappen' : 'einklappen'}; ziehen, um die Gruppe zu verschieben`;
+    if (!merken) return;
+    const l = railZu().filter(k => k !== g.dataset.g); if (zu) l.push(g.dataset.g);
+    if (l.length) state.ui.railZu = l; else delete state.ui.railZu;
+    save();
+    if (zu && xOffen && $(`[data-xpan="${xOffen}"]`, g)) xZu(false);
+    railMessen();
+  }
   function railGruppen() {
     const rail = $('#main .tabsplit>.tabs.tabs-r'); if (!rail) return;
     const kn = new Map([...rail.children].map(el => [railKey(el), el]));
@@ -1435,7 +1499,9 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
       const g = document.createElement('div'), [kurz, name] = RAIL_GR[k], da = ks.filter(x => kn.has(x));
       g.className = 'rgr rg-' + kurz; g.dataset.g = k; g.setAttribute('role', 'group'); g.setAttribute('aria-label', name);
       if (!da.length && !std.get(k).some(x => kn.has(x))) g.classList.add('fehlt'); // Knöpfe hier gerade nicht vorhanden (km-Stand/Notiz nur in Kfz, BerPlan nur in der eigenen App)
-      g.innerHTML = `<span class="rgt" title="${name} – ziehen, um die Gruppe zu verschieben">${name}</span>`;
+      g.innerHTML = `<span class="rgt" role="button" tabindex="0">${name}</span>`; railKlapp(g, railZu().includes(k), false);
+      const t = $('.rgt', g); t.onclick = e => { if (e && e.detail) RZ.klapp = { t: Date.now(), x: e.clientX, y: e.clientY }; railKlapp(g, !g.classList.contains('zu')); };
+      t.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) t.onclick(); } };
       da.forEach(x => g.appendChild(kn.get(x))); rail.appendChild(g);
     });
     railZahl(rail);
@@ -1444,7 +1510,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   function rzEnde(abbruch) {
     clearTimeout(RZ.t); RZ.t = null;
     if (RZ.an) {
-      if (abbruch && RZ.vorher) RZ.vorher.forEach(([g, kn]) => { kn.forEach(b => g.appendChild(b)); RZ.rail.appendChild(g); });
+      if (abbruch && RZ.vorher) RZ.vorher.forEach(([g, kn, zu]) => { kn.forEach(b => g.appendChild(b)); RZ.rail.appendChild(g); railKlapp(g, zu, false); });
+      const hin = $('.rgr.wohin', RZ.rail); if (hin) { hin.classList.remove('wohin'); if (!abbruch) hin.appendChild(RZ.el); }
       RZ.el.classList.remove('rzieh'); RZ.rail.classList.remove('rzieht');
       if (!abbruch) {
         const f = railFolge(), gr = $$('.rgr', RZ.rail); let neu;
@@ -1455,6 +1522,9 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
           const wk = railKey(RZ.el); // der gezogene Knopf ist kein Anker (sonst wanderten km-Stand/Notiz mit)
           f.filter(k => !neu.includes(k)).forEach(k => { const vor = f.slice(0, f.indexOf(k)).reverse().find(v => neu.includes(v) && v !== wk); neu.splice(vor ? neu.indexOf(vor) + 1 : 0, 0, k); });
         }
+        const ziel = RZ.el.closest('.rgr'), zu = railZu();
+        if (!RZ.el.dataset.g && ziel && zu.includes(ziel.dataset.g)) state.ui.railZu = zu.filter(k => k !== ziel.dataset.g); // in eine eingeklappte Gruppe gezogen: geht auf
+        gr.forEach(g => railKlapp(g, railZu().includes(g.dataset.g), false));
         state.ui.railOrd = neu; save();
         if (!RZ.rail.isConnected && state.ui.view !== 'info' && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName)) setTimeout(renderMonth, 0); // während des Ziehens neu gezeichnet (Abgleich)
       }
@@ -1464,7 +1534,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     RZ.el = RZ.rail = RZ.vorher = null; RZ.an = false;
   }
   function rzStart() {
-    RZ.an = true; RZ.vorher = $$('.rgr', RZ.rail).map(g => [g, $$('button', g)]);
+    RZ.an = true; RZ.vorher = $$('.rgr', RZ.rail).map(g => [g, $$('button', g), g.classList.contains('zu')]);
     RZ.el.classList.add('rzieh'); RZ.rail.classList.add('rzieht');
     try { RZ.el.setPointerCapture(RZ.id); } catch (e) {}
   }
@@ -1487,6 +1557,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
       return;
     }
     const g = gr.find(x => y < x.getBoundingClientRect().bottom + 3) || gr[gr.length - 1]; if (!g) return;
+    gr.forEach(x => x.classList.toggle('wohin', x === g && g.classList.contains('zu') && g !== RZ.el.parentElement)); // eingeklappte Gruppe: nur Rahmen, nichts rutscht weg; beim Loslassen kommt der Knopf hinein und sie geht auf
+    if (g.classList.contains('zu')) return;
     const sib = $$('button', g).filter(el => el !== RZ.el), zwei = RZ.rail.classList.contains('zwei');
     const ziel = sib.find(el => { const r = el.getBoundingClientRect(); return zwei ? y < r.top || (y < r.bottom && e.clientX < r.left + r.width / 2) : y < r.top + r.height / 2; });
     if (ziel) { if (RZ.el.nextElementSibling !== ziel) { g.insertBefore(RZ.el, ziel); railZahl(RZ.rail); } }
@@ -1524,6 +1596,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   window.addEventListener('touchmove', e => { if (RZ.an) e.preventDefault(); }, { passive: false }); // sonst scrollt der Browser und bricht das Ziehen ab
   document.addEventListener('pointercancel', e => { if (RZ.el && e.pointerId === RZ.id) rzEnde(true); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && RZ.an) { e.preventDefault(); e.stopPropagation(); rzEnde(true); } }, true);
+  // Doppelklick auf eine Überschrift: Sie rutscht beim Umklappen weg – der zweite Klick an derselben Stelle träfe sonst einen anderen Knopf
+  document.addEventListener('click', e => { const k = RZ.klapp; if (k && e.detail && Date.now() - k.t < 450 && Math.hypot(e.clientX - k.x, e.clientY - k.y) < 9) { e.preventDefault(); e.stopPropagation(); } }, true);
   document.addEventListener('click', e => { if (Date.now() < RZ.sperre && RZ.gezogen && RZ.gezogen.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } RZ.sperre = 0; RZ.gezogen = null; }, true);
   document.addEventListener('contextmenu', e => { if ((RZ.an || RZ.t) && e.target.closest && e.target.closest('.tabs-r')) e.preventDefault(); }, true);
   const railIco = k => `<span class="ti kach k-${k}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${RAIL_ICO[k]}</svg></span>`;
@@ -1561,12 +1635,12 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     setz(Math.floor(Math.min(spUnten - kopfUnten - 4, platz)));
   }
   // Knöpfe nehmen die ganze Höhe ein; reicht sie nicht, stufenweise enger, dann zweispaltig, zuletzt Überschriften nur als Farbstreifen
-  const RAIL_ST = ['weit', 'st1', 'st2', 'st3', 'zwei', 'kopf0'];
+  const RAIL_ST = ['gross', 'weit', 'st1', 'st2', 'st3', 'zwei', 'kopf0'];
   function railStufe(rail) {
     rail.classList.remove(...RAIL_ST);
     const passt = () => rail.scrollHeight <= rail.clientHeight + 1;
-    if (passt()) { const b = $$('button', rail).filter(x => x.offsetHeight); if (b.length && Math.min(...b.map(x => x.offsetHeight)) > 76) { rail.classList.add('weit'); if (!passt()) rail.classList.remove('weit'); } return; }
-    for (const c of RAIL_ST.slice(1)) { rail.classList.add(c); if (passt()) return; }
+    if (passt()) { const b = $$('button', rail).filter(x => x.offsetHeight); const h = b.length ? Math.min(...b.map(x => x.offsetHeight)) : 0; for (const [c, ab] of [['gross', 100], ['weit', 76]]) if (h > ab) { rail.classList.add(c); if (passt()) return; rail.classList.remove(c); } return; }
+    for (const c of RAIL_ST.slice(2)) { rail.classList.add(c); if (passt()) return; }
   }
   let fitT = null;
   window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitTable, 80); });
@@ -2386,7 +2460,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     body.innerHTML = `<div class="prevbar"><span>Exakte Druckausgabe (A4, 100 %). Klick auf eine Zelle bearbeitet sie direkt – wie in Excel.</span></div>
 <div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig, leer: kmDruckLeer(m), vermerk: protVermerk(m, 0) })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${protDruckAn() ? (pvProt = protSeiten(m)).map(pg => protPageHtml(pg, true)).join('') : ''}<div class="pvbel" hidden></div></div>`;
     fitPreview();
-    const pk = $('#pvKm'); if (pk) pk.onchange = e => { kmFreiSetzen(e.target.checked); renderPreview(); }; // Schalter im Monatskopf (ab v2.28.1)
+    const pk = $('#pvKm'); if (pk) pk.onchange = e => { kmRandSetzen(e.target.checked); renderPreview(); }; // Schalter im Monatskopf (ab v2.28.1)
     const pp = $('#pvP'); if (pp) pp.onchange = e => { protDruckSetzen(e.target.checked); renderPreview(); };
     $$('.hit', body).forEach(h => h.onclick = e => cellEditor(m, h.dataset.ref, h));
     $$('.pprot', body).forEach((pgEl, k) => $$('[data-phit]', pgEl).forEach(h => h.onclick = () => { const hit = pvProt[k] && pvProt[k].hits[+h.dataset.phit]; if (hit) protZelle(m, hit, h); }));
@@ -2459,7 +2533,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
 <h2>${CAN_PRINT ? 'Drucken / PDF' : 'PDF erstellen'}</h2>
 <div class="grp"><div class="gl">Monate</div><div class="mgrid">${MONTHS.map(x => `<label class="chk"><input type="checkbox" value="${esc(x)}" ${x === m ? 'checked' : ''}>${esc(x)}</label>`).join('')}</div>
 <div class="quick"><button class="link" data-q="cur">nur aktueller Monat</button> · <button class="link" data-q="filled">alle mit Einträgen</button> · <button class="link" data-q="all">alle</button></div></div>
-<div class="grp"><div class="gl">Seiten</div><label class="chk"><input type="checkbox" id="pg1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="pg2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="pgB" checked>Gescannte Belege anhängen (Originalgröße) <span class="muted" id="pgBn"></span></label><label class="chk"><input type="checkbox" id="pgKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label>${protArt() !== 'aus' || protDruckAn() ? `<label class="chk"><input type="checkbox" id="pgP" ${protDruckAn() ? 'checked' : ''}>Offene Zeiten anhängen <span class="muted" id="pgPn"></span></label>` : ''}</div>
+<div class="grp"><div class="gl">Seiten</div><label class="chk"><input type="checkbox" id="pg1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="pg2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="pgB" checked>Gescannte Belege anhängen (Originalgröße) <span class="muted" id="pgBn"></span></label><label class="chk"><input type="checkbox" id="pgKm" ${kmNurRand() ? 'checked' : ''}>${KM_RAND_NAME} <span class="muted">(${KM_RAND_TXT})</span></label>${protArt() !== 'aus' || protDruckAn() ? `<label class="chk"><input type="checkbox" id="pgP" ${protDruckAn() ? 'checked' : ''}>Offene Zeiten anhängen <span class="muted" id="pgPn"></span></label>` : ''}</div>
 <div class="note">${CAN_PRINT ? '<b>Drucken:</b> Im Druckdialog Papierformat <b>A4</b>, Skalierung <b>100 % / Standard</b>, Ränder <b>Standard</b>, <b>Hintergrundgrafiken an</b>.<br>' : ''}<b>PDF:</b> Seitenbild identisch zum Excel-Ausdruck (A4 hoch). Beim Drucken der PDF <b>„Tatsächliche Größe“ bzw. 100 %</b> wählen – nicht „An Seite anpassen“.</div>
 <div class="mact"><button class="btn ghost" data-x>Abbrechen</button>${canShare ? '<button class="btn" data-share>⇪ Teilen</button>' : ''}<button class="btn ${CAN_PRINT ? '' : 'primary'}" data-pdf>⤓ PDF speichern</button>${CAN_PRINT ? '<button class="btn primary" data-go>🖨 Drucken</button>' : ''}</div></div>`;
     modal.classList.remove('hidden');
@@ -2472,7 +2546,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     };
     $$('.mgrid input', modal).forEach(c => c.addEventListener('change', belN));
     belN();
-    $('#pgKm').onchange = e => { kmFreiSetzen(e.target.checked); $('#print-root').innerHTML = ''; };
+    $('#pgKm').onchange = e => { kmRandSetzen(e.target.checked); $('#print-root').innerHTML = ''; };
     if ($('#pgP')) $('#pgP').onchange = e => { protDruckSetzen(e.target.checked); $('#print-root').innerHTML = ''; };
     $$('[data-q]', modal).forEach(b => b.onclick = () => {
       const filled = x => Object.entries(Y().months[x] || {}).some(([k, c]) => !(c && c.src === 'vj')) || monthReceipts(state.current, x).length > 0;
@@ -2956,7 +3030,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
 ${MLED_HTML('ml')}</div>
 <div class="grp"><div class="gl">Monate</div><div class="mgrid">${MONTHS.map(x => `<label class="chk"><input type="checkbox" value="${esc(x)}" ${x === m ? 'checked' : ''}>${esc(x)}</label>`).join('')}</div>
 <div class="quick"><button class="link" data-q="cur">nur aktueller Monat</button> · <button class="link" data-q="filled">alle mit Einträgen</button> · <button class="link" data-q="all">alle</button></div></div>
-<div class="grp"><div class="gl">Inhalt (wie beim Drucken)</div><label class="chk"><input type="checkbox" id="ml1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="ml2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="mlB" checked>Gescannte Belege anhängen <span class="muted" id="mlBn"></span></label><label class="chk"><input type="checkbox" id="mlKm" ${kmFreiAus() ? 'checked' : ''}>${KM_FREI_TXT}</label>${protArt() !== 'aus' || protDruckAn() ? `<label class="chk"><input type="checkbox" id="mlP" ${protDruckAn() ? 'checked' : ''}>Offene Zeiten anhängen</label>` : ''}</div>
+<div class="grp"><div class="gl">Inhalt (wie beim Drucken)</div><label class="chk"><input type="checkbox" id="ml1" checked>Seite 1 – Reisekostenabrechnung</label><label class="chk"><input type="checkbox" id="ml2" checked>Seite 2 – Kraftfahrzeug-Kosten</label><label class="chk"><input type="checkbox" id="mlB" checked>Gescannte Belege anhängen <span class="muted" id="mlBn"></span></label><label class="chk"><input type="checkbox" id="mlKm" ${kmNurRand() ? 'checked' : ''}>${KM_RAND_NAME} <span class="muted">(${KM_RAND_TXT})</span></label>${protArt() !== 'aus' || protDruckAn() ? `<label class="chk"><input type="checkbox" id="mlP" ${protDruckAn() ? 'checked' : ''}>Offene Zeiten anhängen</label>` : ''}</div>
 <div class="grp"><div class="gl">Betreff</div><input type="text" id="mlBetr" class="mlfeld" maxlength="200" aria-label="Betreff"></div>
 <div class="grp"><div class="gl">Nachricht</div><textarea id="mlText" class="mlfeld" rows="4" maxlength="2000" aria-label="Nachricht"></textarea></div>
 <div class="mlres hidden" id="mlRes" aria-live="polite"></div>
@@ -2981,7 +3055,7 @@ ${MLED_HTML('ml')}</div>
     };
     $$('.mgrid input', modal).forEach(c => c.addEventListener('change', belN));
     $$('#ml1,#ml2,#mlB', modal).forEach(c => c.addEventListener('change', verwerfen));
-    $('#mlKm').addEventListener('change', e => { kmFreiSetzen(e.target.checked); $('#print-root').innerHTML = ''; verwerfen(); });
+    $('#mlKm').addEventListener('change', e => { kmRandSetzen(e.target.checked); $('#print-root').innerHTML = ''; verwerfen(); });
     if ($('#mlP')) $('#mlP').addEventListener('change', e => { protDruckSetzen(e.target.checked); $('#print-root').innerHTML = ''; verwerfen(); });
     belN();
     $$('[data-q]', modal).forEach(b => b.onclick = () => {
@@ -8229,7 +8303,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const seiten = []; let pg = null, y = 0;
     const T = (x, yy, t, sz, b, col) => pg.texte.push({ x, y: yy, t: N(t), sz, b: !!b, col: col || '#111111' });
     const FL = (x, yy, w, h, color) => pg.fills.push({ x, y: yy, w, h, color, r: 0 });
-    // Klickflächen für die Bearbeitung in der Druckansicht (ab v2.53.6): f = t (Tag) | a | v | b | x (Dauer → Fenster) | g | pdat
+    // Klickflächen für die Bearbeitung in der Druckansicht (ab v2.53.6): f = t (Tag) | a | v | b | x (Dauer → Fenster) | g
     const H = (x, yy, w, h, f, e) => pg.hits.push(Object.assign({ x, y: yy, w, h, f }, e ? { iso: e.iso, id: e.id } : {}));
     const kopf = () => { FL(L, y, W, 6.4, '#E5E7EB'); COL.forEach(([t], i) => T(xs[i] + 1.4, y + 4.4, t, F, true)); T(xG + 1.4, y + 4.4, 'Grund / Tätigkeit', F, true); y += 6.4; };
     const neu = mitKopf => { pg = { fills: [], texte: [], hits: [] }; seiten.push(pg); T(L, 20, `Offene Zeiten ${m} ${state.current}`, 14, true); T(L, 26, [zr, name].filter(Boolean).join('   ·   '), 8.5, false, '#444444'); FL(L, 28.5, W, 0.35, '#111111'); y = 33; if (mitKopf) kopf(); };
@@ -8263,7 +8337,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     }
     FL(L, y, W, 0.35, '#111111');
     const arten = Object.keys(PROT_ART).filter(a => ein.some(e => e.a === a)), offen = ein.filter(e => protDauer(e) === null).length;
-    if (y + 6 + 9 + arten.length * 5 + 7 + (offen ? 5 : 0) + 24 > UNTEN) neu(false); else y += 6;
+    if (y + 6 + 9 + arten.length * 5 + 7 + (offen ? 5 : 0) + 4 > UNTEN) neu(false); else y += 6;
     T(L, y + 4, 'Summen', 9.5, true); y += 9;
     let ges = 0;
     for (const a of arten) {
@@ -8273,46 +8347,29 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     FL(L + 2, y - 3.4, 110, 0.25, '#9CA3AF');
     T(L + 2, y + 1.2, 'Gesamt', F, true); T(L + 40, y + 1.2, `${protHM(ges)} Std.`, F, true); T(L + 64, y + 1.2, `(${protDez(ges)} Std.)`, F, false, '#444444'); y += 7;
     if (offen) { T(L + 2, y, `${offen === 1 ? '1 Eintrag' : offen + ' Einträge'} ohne Ende – nicht in der Summe`, 7.5, false, '#B45309'); y += 5; }
-    // Datum vom Druck und Unterschrift wie in der RK-Abrechnung (hinterlegtes Unterschriftsbild, Feld „Unterschrift (Techniker)“) – ab v2.53.1
-    y += 16; FL(L, y, 60, 0.3, '#111111'); FL(L + 80, y, 100, 0.3, '#111111');
-    // Datum: Druckdatum (heute) oder in der Druckansicht je Abrechnungsmonat geändert (einst.pdat_<Jahr>-<MM>, ab v2.53.6)
-    const pd = protDruckDatum(m), dz = n => String(n).padStart(2, '0');
-    T(L + 1, y - 1.6, `${dz(pd.getDate())}.${dz(pd.getMonth() + 1)}.${pd.getFullYear()}`, 10);
-    H(L, y - 7, 60, 10, 'pdat');
-    const sg = sigSrc(); if (sg) pg.bild = { src: sg, x: L + 82, y: y - 13, w: 13 * 47.92 / 33.46, h: 13 };
-    T(L, y + 4, 'Datum', 7.5, false, '#444444'); T(L + 80, y + 4, 'Unterschrift (Techniker)', 7.5, false, '#444444');
     if (seiten.length > 1) seiten.forEach((p, i) => { pg = p; const t = `Seite ${i + 1}/${seiten.length}`; T(RR - txtMm(N(t), 7.5) * 1.08, 290, t, 7.5, false, '#666666'); });
     return seiten;
   }
   // Änderungen im Anhang (ab v2.53.6, Wunsch des Nutzers: „soll alles im Anhang änderbar sein“, „Änderungen im Anhang werden auch in
   // der Abrechnung übernommen“): Klick auf Tag/Art/von/bis/Grund der Seite „Offene Zeiten“ in der Druckansicht ändert den Eintrag selbst
   // (gilt überall: Liste, Tagesfenster, Ausdruck, andere Geräte); Dauer öffnet das Tagesfenster; Summen bleiben berechnet
-  const protPdatKey = m => `pdat_${state.current}-${String(MONTHS.indexOf(m) + 1).padStart(2, '0')}`;
-  function protDruckDatum(m) {
-    const v = state.einst && state.einst[protPdatKey(m)];
-    if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) { const d = new Date(v + 'T12:00:00'); if (!isNaN(d)) return d; }
-    return new Date();
-  }
   const protRein = e => { const o = { t: e.t, a: e.a, v: e.v || '', b: e.b || '', g: e.g || '', z: e.z || Date.now() }; if (e.i) o.i = 1; if (e.l) o.l = 1; return o; };
   function protZelle(m, hit, anchor) {
     closeMenus(); const alte = $('.menu.celled'); if (alte) alte.remove();
     if (hit.f === 'x') { protDialog(hit.iso, { edit: hit.id }); return; }
     const finde = () => hit.id ? protTag(hit.iso).find(x => x.id === hit.id) : null;
-    const e0 = finde(); if (hit.f !== 'pdat' && !e0) { toast('Dieser Eintrag wurde inzwischen gelöscht (anderes Gerät).', true); return; }
-    const TITEL = { t: 'Tag', a: 'Art', v: 'von', b: 'bis', g: 'Grund / Tätigkeit', pdat: 'Datum (unter dem Protokoll)' };
-    const pk = protPdatKey(m), pv = state.einst && state.einst[pk];
+    const e0 = finde(); if (!e0) { toast('Dieser Eintrag wurde inzwischen gelöscht (anderes Gerät).', true); return; }
+    const TITEL = { t: 'Tag', a: 'Art', v: 'von', b: 'bis', g: 'Grund / Tätigkeit' };
     let feld = '';
     const tage = monatIsos(m).map(x => x.iso);
     if (hit.f === 't') feld = `<input class="cein" type="date" value="${esc(hit.iso)}"${tage.length ? ` min="${tage[0]}" max="${tage[tage.length - 1]}"` : ''}>`;
     else if (hit.f === 'a') feld = `<div class="seg part" role="group" aria-label="Art">${protArtKnoepfe(e0.a)}</div>`;
     else if (hit.f === 'v' || hit.f === 'b') feld = `<input ${ZEIT_EIN.replace('class="zt"', 'class="cein zt"')} value="${esc(e0[hit.f] || '')}">`;
-    else if (hit.f === 'g') feld = `<textarea class="cein pmz" rows="3" maxlength="1000">${esc(e0.g || '')}</textarea>`;
-    else feld = `<input class="cein" type="date" value="${esc(typeof pv === 'string' ? pv : isoLocal(new Date()))}">`;
+    else feld = `<textarea class="cein pmz" rows="3" maxlength="1000">${esc(e0.g || '')}</textarea>`;
     const ed = document.createElement('div'); ed.className = 'menu celled pzed';
-    ed.innerHTML = `<div class="ceh"><b>Offene Zeiten · ${esc(TITEL[hit.f])}</b>${e0 ? `<span class="lock">${esc(isoDe(hit.iso, true))}</span>` : ''}</div>${feld}
+    ed.innerHTML = `<div class="ceh"><b>Offene Zeiten · ${esc(TITEL[hit.f])}</b><span class="lock">${esc(isoDe(hit.iso, true))}</span></div>${feld}
 ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile, Strg+Enter = übernehmen</div>' : ''}${hit.f === 'b' ? '<div class="muted" style="font-size:12px">leer = noch offen</div>' : ''}
-<div class="ceb">${hit.f === 'a' ? '' : '<button class="btn sm primary">Übernehmen</button>'}${hit.f === 'pdat' && typeof pv === 'string' ? '<button class="btn sm ghost" data-reset>Heute (automatisch)</button>' : ''}<button class="btn sm ghost" data-ganz>Ganzer Eintrag …</button><button class="btn sm ghost" data-x>Abbrechen</button></div>`;
-    if (hit.f === 'pdat') $('[data-ganz]', ed).remove();
+<div class="ceb">${hit.f === 'a' ? '' : '<button class="btn sm primary">Übernehmen</button>'}<button class="btn sm ghost" data-ganz>Ganzer Eintrag …</button><button class="btn sm ghost" data-x>Abbrechen</button></div>`;
     document.body.appendChild(ed);
     const rc = anchor.getBoundingClientRect();
     ed.style.left = Math.max(8, Math.min(window.innerWidth - 340, rc.left)) + 'px';
@@ -8325,13 +8382,6 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
     const y0 = state.current;
     const apply = (wert) => {
       if (state.current !== y0) { zu(); return; }
-      if (hit.f === 'pdat') {
-        const v = wert === null ? null : inp.value;
-        if (v !== null && !/^\d{4}-\d{2}-\d{2}$/.test(v)) { toast('Bitte ein Datum wählen.', true); return; }
-        state.einst = Object.assign({}, state.einst || {});
-        if (v === null || v === isoLocal(new Date()) && typeof pv !== 'string') delete state.einst[pk]; else state.einst[pk] = v;
-        save(); zu(); if (state.ui.tab === 'druck') renderPreview(); return;
-      }
       const e = finde(); if (!e) { toast('Dieser Eintrag wurde inzwischen gelöscht (anderes Gerät).', true); zu(); return; }
       const neu = protRein(e);
       if (hit.f === 'a') neu.a = wert;
@@ -8353,7 +8403,6 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
     };
     const pr = $('.primary', ed); if (pr) pr.onclick = () => apply();
     $$('[data-pa]', ed).forEach(b => b.onclick = () => apply(b.dataset.pa));
-    const rs = $('[data-reset]', ed); if (rs) rs.onclick = () => apply(null);
     const gz = $('[data-ganz]', ed); if (gz) gz.onclick = () => { zu(); protDialog(hit.iso, { edit: hit.id }); };
     $('[data-x]', ed).onclick = zu;
     ed.addEventListener('keydown', ev => {
@@ -8365,14 +8414,12 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
     const dl = { offX: 0, offY: 0, fills: [], texts: [], borders: [], img: null, rimgs: [], labels: [] };
     for (const f of pg.fills) dl.fills.push({ x: f.x * MM, y: f.y * MM, w: f.w * MM, h: f.h * MM, color: f.color, r: 0 });
     for (const t of pg.texte) dl.labels.push({ x: t.x * MM, y: t.y * MM, t: t.t, sz: t.sz, b: !!t.b, col: t.col });
-    if (pg.bild) dl.img = { src: pg.bild.src, x: pg.bild.x * MM, y: pg.bild.y * MM, w: pg.bild.w * MM, h: pg.bild.h * MM };
     return dl;
   }
   function protPageHtml(pg, bearbeitbar) {
     const pt = v => (v * MM).toFixed(2) + 'pt'; let h = '<div class="xl-page rpage pprot">';
     for (const f of pg.fills) h += `<div class="rkf" style="left:${pt(f.x)};top:${pt(f.y)};width:${pt(f.w)};height:${pt(f.h)};background:${f.color}"></div>`;
     for (const t of pg.texte) h += `<div class="rlbl" style="left:${pt(t.x)};top:${((t.y * MM) - t.sz * 0.905).toFixed(2)}pt;font-size:${t.sz}pt;color:${t.col};font-weight:${t.b ? 700 : 400}">${esc(t.t)}</div>`;
-    if (pg.bild) h += `<img class="sig" alt="" src="${esc(pg.bild.src)}" style="position:absolute;left:${pt(pg.bild.x)};top:${pt(pg.bild.y)};width:${pt(pg.bild.w)};height:${pt(pg.bild.h)}">`;
     if (bearbeitbar && pg.hits) h += pg.hits.map((x, i) => `<div class="phit" data-phit="${i}" title="Klicken zum Ändern" style="left:${pt(x.x)};top:${pt(x.y)};width:${pt(x.w)};height:${pt(x.h)}"></div>`).join('');
     return h + '</div>';
   }
