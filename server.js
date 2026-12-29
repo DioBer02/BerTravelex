@@ -954,9 +954,11 @@ async function googleApi(req, res, p, m) {
     // Samstags-Bereitschaft (ab v2.56); fehlt die Angabe, bleiben die Bereitschafts-Termine unangetastet
     const bs = e.bereitschaft;
     if (bs !== undefined && (!Array.isArray(bs) || bs.length > 400 || !bs.every((d) => typeof d === 'string' && echtesDatum(d) && d >= ab && d <= bis && new Date(d + 'T00:00:00Z').getUTCDay() === 6))) return json(res, 400, { ok: false, code: 'bad_request', msg: 'Ungültige Bereitschaftstage.' });
-    const fremdeTage = async () => { // Skript-Fassung 1: von Hand eingetragene Bereitschaft aus dem iCal-Kalender (ohne die eigenen Termine)
+    // Skript-Fassung 1: von Hand eingetragene Bereitschaft aus dem iCal-Kalender, ohne die eigenen Termine (Kennung; Beschreibung nur
+    // für gerade erst angelegte). Eigene mit nachträglicher Uhrzeit sieht dieses Skript nicht → als belegt zählen, sonst entstünde ein zweiter.
+    const fremdeTage = async (ids) => {
       if (!kalUrl()) return null;
-      return new Set(ical.days(await kalHolen(), ab, bis, bsFremd).map((x) => x.iso));
+      return new Set(ical.days(await kalHolen(), ab, bis, (t, ev) => gkal.istBs(t) && !ids.has(ev.uid) && (bsFremd(t, ev) || !ev.start.allDay)).map((x) => x.iso));
     };
     if (!gkVerbunden()) return fehler('Noch nicht mit Google verbunden.', { code: 'nicht_verbunden' });
     if (GK.offen) return fehler('Ein Abgleich läuft gerade schon.', { laeuft: true }); // nicht anstellen (Fund der Prüfung v2.50: App-Zeitlimit)
@@ -1003,7 +1005,7 @@ function speicherEingabe(s) {
 }
 
 // Bereitschafts-Termine, die nicht die App selbst angelegt hat
-const bsFremd = (titel, ev) => gkal.istBs(titel) && !String(ev.beschreibung || '').startsWith(gkal.VON_APP);
+const bsFremd = (titel, ev) => gkal.istBs(titel) && !String(ev.beschreibung || '').includes(gkal.VON_APP);
 // Antwort des Bereitschafts-Abgleichs (App und Desktop-Datei)
 const echtesDatum = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x) && !isNaN(Date.parse(x + 'T00:00:00Z')) && new Date(x + 'T00:00:00Z').toISOString().slice(0, 10) === x;
 async function kalAntwort(von, bis, maxJahre) {

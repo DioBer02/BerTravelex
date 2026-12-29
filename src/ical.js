@@ -94,7 +94,7 @@
       switch (p.name) {
         case 'UID': ev.uid = p.value; break;
         case 'SUMMARY': ev.summary = unesc(p.value); break;
-        case 'DESCRIPTION': ev.beschreibung = unesc(p.value).slice(0, 300); break;
+        case 'DESCRIPTION': ev.beschreibung = unesc(p.value).slice(0, 2000); break;
         case 'STATUS': ev.status = p.value.toUpperCase(); break;
         case 'DTSTART': ev.start = when(p.value, p.params); break;
         case 'DTEND': ev.end = when(p.value, p.params); break;
