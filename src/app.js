@@ -1111,7 +1111,8 @@
   <button class="tact" id="btnScan" title="Beleg scannen">${ti('scan', '📷')}<span class="ts">Scannen</span></button>
   <button class="tact prim" id="btnPrint" title="${printLbl}">${ti('drucken', '🖨')}<span class="ts">${OWN_PAGE ? 'Drucken' : 'PDF'}</span></button>
   <button class="tact" id="btnMail" title="Ausdruck per E-Mail senden">${ti('mail', '✉️')}<span class="ts">E-Mail</span><i class="pt" aria-hidden="true"></i></button>${protArt() === 'a' || protArt() === 'c' ? `
-  <button class="tact" id="btnProt" title="Offene Zeiten – alle Einträge des Monats">${ti('prot', '⏱')}<span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>` : ''}`;
+  <button class="tact" id="btnProt" title="Offene Zeiten – alle Einträge des Monats">${ti('prot', '⏱')}<span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>` : ''}${tabsR && gkMoeglich() ? `
+  <button class="tact" id="btnGk" type="button" title="${GK_TIP}">${ti('gk', '🔄')}<span class="ts">Abgleich</span></button>` : ''}`;
     const nProt = protArt() === 'b' ? protMonat(m).length : 0;
     const mobHtml = `<div class="tabs mleiste" role="group" aria-label="Ansicht"><div class="mlg">
   <button data-tab="reise" class="${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${railIco('reise')}<span class="ts">Reise</span></button>
@@ -1161,6 +1162,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     kopfBeobachten();
     $('#btnPrint').onclick = () => openPrintDialog();
     $('#btnMail').onclick = () => mailSchnell(); mailNeu();
+    if ($('#btnGk')) { $('#btnGk').onclick = () => gkKnopf(); gkKnopfZeigen(); }
     if ($('#btnProt')) $('#btnProt').onclick = () => protMonatDialog();
     $('#btnHeute').onclick = goToday;
     if ($('#mHeute')) $('#mHeute').onclick = goToday;
@@ -1225,6 +1227,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     scan: '<path d="M3 8V5.5A2.5 2.5 0 0 1 5.5 3H8M16 3h2.5A2.5 2.5 0 0 1 21 5.5V8M21 16v2.5a2.5 2.5 0 0 1-2.5 2.5H16M8 21H5.5A2.5 2.5 0 0 1 3 18.5V16"/><path d="M7 12h10"/>',
     drucken: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
     mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/>',
+    gk: '<path d="M20 11a8 8 0 0 0-14.3-4L3.5 9.5M3.5 4.5v5h5M4 13a8 8 0 0 0 14.3 4l2.2-2.5M20.5 19.5v-5h-5"/>',
     km: '<path d="M4.5 18a8.5 8.5 0 1 1 15 0"/><path d="m12 13 4-4.5"/><circle cx="12" cy="13" r="1.4"/>',
     notiz: '<path d="M14.5 3.5H6A2 2 0 0 0 4 5.5v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3.5V9h6M8 13h8M8 16.5h5"/>',
     prot: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.8M10 2.5h4M12 2.5V6M18.5 6.5l1.3-1.3"/>',
@@ -1233,8 +1236,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // Reihenfolge der Leiste frei verschiebbar (ab v2.52, Wunsch des Nutzers: „die Icons sollen verschiebbar sein“): je Gerät state.ui.railOrd,
   // '|' = Trennlinie; Maus ab 6 px ziehen, Finger 450 ms lang drücken, Esc bricht ab; fehlende/neue Knöpfe an ihrem Standardplatz
   // 'ptag' = Kachel „Protokoll“ unter E-Mail (ab v2.53.2, Varianten A/C; Wunsch des Nutzers: „hier noch ein Symbol fürs Tagesprotokoll“)
-  const RAIL_STD = ['reise', 'kfz', 'belege', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', '|2', 'km', 'not'];
-  const railKey = el => el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnProt: 'ptag' })[el.id] || (el.classList.contains('tsep2') ? '|2' : el.classList.contains('tsep') ? '|' : '');
+  const RAIL_STD = ['reise', 'kfz', 'belege', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', 'gk', '|2', 'km', 'not'];
+  const railKey = el => el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnProt: 'ptag', btnGk: 'gk' })[el.id] || (el.classList.contains('tsep2') ? '|2' : el.classList.contains('tsep') ? '|' : '');
   function railFolge() {
     const s = Array.isArray(state.ui.railOrd) ? state.ui.railOrd.filter((k, i, a) => RAIL_STD.includes(k) && a.indexOf(k) === i) : [];
     const out = s.slice();
@@ -4130,6 +4133,44 @@ ${bsGruppe()}
     return `${zt ? `Zuletzt abgeglichen: ${esc(zt)}` : 'Auf diesem Gerät noch nicht abgeglichen.'}${f ? ` · <span class="gkerr">⚠ ${esc(f)}</span>` : ''}${state.ui && state.ui.gkKonflikt ? ` · Nicht aus Google übernommen: ${esc(state.ui.gkKonflikt)}` : ''}`;
   }
   function gkInfo() { const el = $('#gkInfo'); if (el) el.innerHTML = gkInfoText(); }
+  // Ergebnis eines von Hand gestarteten Abgleichs als Text (Fenster und Knopf der rechten Leiste)
+  function gkErgebnis(r) {
+    if (r && r.ok && r.beide) {
+      const b = r.bs || {}, g = r.neu + r.weg + (r.geaendert || 0) + (b.neu || 0) + (b.weg || 0) + (r.hand || 0), h = r.erg ? r.erg.neu + r.erg.weg : 0, fr = !!(r.frage || (r.erg && r.erg.frage.length));
+      return { art: 'ok', geaendert: !!(g || h), text: `Abgeglichen in beide Richtungen${g || h ? `: ${[h ? `${h} Tag(e) in der Abrechnung geändert` : '', g ? `${g} Änderung(en) in Google` : ''].filter(Boolean).join(', ')}` : fr ? ' – eine Rückfrage ist noch offen' : r.spaeter ? '' : ' – beide Seiten sind gleich'}.${(g || h) && fr ? ' Eine Rückfrage ist noch offen.' : ''}${r.spaeter ? ' Änderungen aus Google folgen, sobald keine Eingabe mehr offen ist.' : ''}` };
+    }
+    if (r && r.ok) {
+      const b = r.bs || {}, neu = r.neu + (b.neu || 0), weg = r.weg + (b.weg || 0);
+      return { art: 'no', text: `Abgeglichen: ${r.termine} Urlaubstermin(e)${r.bs ? ` und ${b.termine} Bereitschafts-Samstag(e)` : ''} ab dem laufenden Abrechnungsmonat${neu ? `, ${neu} neu eingetragen` : ''}${weg ? `, ${weg} entfernt` : ''}.${r.bsFehler ? ' ⚠ ' + r.bsFehler : ''} ⚠ Aber nur von der Abrechnung nach Google: Dort läuft noch das alte Skript (Fassung ${Number(r.v) || 1}, nötig ist 3). Änderungen in Google kommen deshalb hier nicht an. Bitte unten „Google-Skript erneuern“. Schon eingefügt? Dann fehlt noch „Neue Version“ beim Bereitstellen.` };
+    }
+    if (r === 'keinjahr') return { art: 'no', text: 'Für den laufenden Abrechnungsmonat ist noch kein Jahr angelegt.' };
+    if (r === 'laeuft') return { art: 'no', text: 'Ein Abgleich läuft gerade schon – bitte gleich erneut.' };
+    if (r === 'warten' || r === 'aus') return { art: 'no', text: 'Gerade keine Verbindung zum Server (oder Änderungen werden noch gesendet) – bitte gleich erneut.' };
+    return { art: 'no', text: (state.ui && state.ui.gkFehler) || 'Abgleich fehlgeschlagen.' };
+  }
+  // Knopf „Abgleich“ in der rechten Leiste (ab v2.57.2, Wunsch des Nutzers: „dorthin einen synch button, der diesen Abgleich manuell durchführt“)
+  const gkMoeglich = () => !!(window.BT_SHIM && window.BT_SHIM.google && !window.btDesktop);
+  const GK_TIP = 'Urlaub und Bereitschaft jetzt mit dem Google-Kalender abgleichen';
+  let gkKnopfAn = false;
+  function gkKnopfZeigen() { const b = $('#btnGk'); if (b) { b.classList.toggle('dreht', gkKnopfAn); b.setAttribute('aria-busy', gkKnopfAn ? 'true' : 'false'); b.title = gkKnopfAn ? 'Wird gerade abgeglichen …' : GK_TIP; } }
+  async function gkKnopf() {
+    if (gkKnopfAn) return;
+    if (offlineBekannt()) { toast('🔄 Ohne Netz nicht möglich' + (gkAus() ? ' – bitte später erneut.' : ' – der automatische Abgleich holt es nach, sobald wieder Netz da ist.'), true, 6000); return; }
+    gkKnopfAn = true; gkKnopfZeigen();
+    try {
+      let r = null; const ende = Date.now() + 45e3;
+      for (;;) { // läuft der automatische Abgleich gerade oder wird noch gesendet: kurz warten statt abzuweisen
+        r = await gkLauf(true);
+        if ((r !== 'laeuft' && r !== 'warten') || Date.now() > ende || offlineBekannt()) break;
+        await new Promise(f => setTimeout(f, 1500));
+      }
+      if (r === 'ohne') { toast('🔄 Der Google-Kalender ist noch nicht verbunden.', true, 6000); openGkal(); return; }
+      const t = gkErgebnis(r);
+      if (r && r.ok && !r.beide) { toast('🔄 Nur von der Abrechnung nach Google abgeglichen – bitte das Google-Skript erneuern.', true, 9000); openGkal(); }
+      else if (!t.geaendert && !(r && r.erg && r.erg.konfliktNeu)) toast('🔄 ' + t.text, t.art === 'no', t.art === 'no' ? 8000 : 3200); // Änderungen meldet gkLauf selbst (genauer)
+    } catch (e) { toast('🔄 Abgleich fehlgeschlagen: ' + ((e && e.message) || e), true, 8000); }
+    finally { gkKnopfAn = false; gkKnopfZeigen(); }
+  }
   // Fenster „Urlaub und Bereitschaft → Google-Kalender“ (ab v2.50 über ein Google-Skript im Konto des Nutzers, Wunsch: „direkt im Programm einstellen“)
   async function openGkal() {
     const sh = window.BT_SHIM; if (!sh || !sh.google || window.btDesktop) { toast('Nur in der eigenen App (Webversion) möglich.', true); return; }
@@ -4246,17 +4287,11 @@ ${st.abgelaufen ? `<p class="gkerr">${esc(st.abGrund || 'Das Google-Skript antwo
         if (window.BT_SHIM.syncNow) await window.BT_SHIM.syncNow().catch(() => {});
         const r = await gkLauf(true);
         if (!offen()) return;
-        if (r && r.ok && r.beide) {
-          const b = r.bs || {}, g = r.neu + r.weg + (r.geaendert || 0) + (b.neu || 0) + (b.weg || 0) + (r.hand || 0), h = r.erg ? r.erg.neu + r.erg.weg : 0, fr = !!(r.frage || (r.erg && r.erg.frage.length));
-          meld(`Abgeglichen in beide Richtungen${g || h ? `: ${[h ? `${h} Tag(e) in der Abrechnung geändert` : '', g ? `${g} Änderung(en) in Google` : ''].filter(Boolean).join(', ')}` : fr ? ' – eine Rückfrage ist noch offen' : r.spaeter ? '' : ' – beide Seiten sind gleich'}.${(g || h) && fr ? ' Eine Rückfrage ist noch offen.' : ''}${r.spaeter ? ' Änderungen aus Google folgen, sobald keine Eingabe mehr offen ist.' : ''}`, 'ok');
-          const er = $('#gkErneu', box); if (er && er.open) zeichne(true).then(() => offen() && meld('Beide Richtungen sind jetzt eingerichtet.', 'ok'));
-        }
-        else if (r && r.ok) { const b = r.bs || {}, neu = r.neu + (b.neu || 0), weg = r.weg + (b.weg || 0); meld(`Abgeglichen: ${r.termine} Urlaubstermin(e)${r.bs ? ` und ${b.termine} Bereitschafts-Samstag(e)` : ''} ab dem laufenden Abrechnungsmonat${neu ? `, ${neu} neu eingetragen` : ''}${weg ? `, ${weg} entfernt` : ''}.${r.bsFehler ? ' ⚠ ' + r.bsFehler : ''} ⚠ Aber nur von der Abrechnung nach Google: Dort läuft noch das alte Skript (Fassung ${Number(r.v) || 1}, nötig ist 3). Änderungen in Google kommen deshalb hier nicht an. Bitte unten „Google-Skript erneuern“. Schon eingefügt? Dann fehlt noch „Neue Version“ beim Bereitstellen.`, 'no'); const er = $('#gkErneu', box); if (er) er.open = true; }
-        else if (r === 'keinjahr') meld('Für den laufenden Abrechnungsmonat ist noch kein Jahr angelegt.', 'no');
-        else if (r === 'laeuft') meld('Ein Abgleich läuft gerade schon – bitte gleich erneut.', 'no');
-        else if (r === 'warten' || r === 'aus') meld('Gerade keine Verbindung zum Server (oder Änderungen werden noch gesendet) – bitte gleich erneut.', 'no');
-        else if (r === 'ohne') zeichne(true);
-        else { meld((state.ui && state.ui.gkFehler) || 'Abgleich fehlgeschlagen.', 'no'); const s2 = await gkStatus(true); if (offen() && s2 && !s2.verbunden) zeichne(false); }
+        if (r === 'ohne') { zeichne(true); return; }
+        const t = gkErgebnis(r); meld(t.text, t.art);
+        if (r && r.ok && r.beide) { const er = $('#gkErneu', box); if (er && er.open) zeichne(true).then(() => offen() && meld('Beide Richtungen sind jetzt eingerichtet.', 'ok')); }
+        else if (r && r.ok) { const er = $('#gkErneu', box); if (er) er.open = true; }
+        else if (typeof r === 'string' && !['keinjahr', 'laeuft', 'warten', 'aus'].includes(r)) { const s2 = await gkStatus(true); if (offen() && s2 && !s2.verbunden) zeichne(false); }
       });
       const tr = $('#gkTrenn', box); if (tr) tr.onclick = () => knopf(tr, async () => {
         if (!(await askConfirm('Verbindung zum Google-Kalender trennen? Bereits eingetragene Termine bleiben im Kalender. Zum erneuten Verbinden muss das Skript neu kopiert werden.', 'Trennen'))) return;
@@ -8249,5 +8284,5 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { bsZeitenNachtragen, checkin, checkinText, checkinEintragen, ortsliste, ckFreigeben, ckOffenListe, offlineBekannt, nlLauf, get nlSt() { return nlSt; }, kmVor, kmHolen, datenVorladen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, gkBsTage, gkSuche, gkStatus, gkFeld, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { gkKnopf, bsZeitenNachtragen, checkin, checkinText, checkinEintragen, ortsliste, ckFreigeben, ckOffenListe, offlineBekannt, nlLauf, get nlSt() { return nlSt; }, kmVor, kmHolen, datenVorladen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, gkBsTage, gkSuche, gkStatus, gkFeld, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();

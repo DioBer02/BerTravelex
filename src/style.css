@@ -1514,6 +1514,8 @@ textarea.in2.mz{width:100%}
 .tabsplit>.tabs.tabs-r .tsep{margin:5px 8px}
 .k-reise{background:linear-gradient(135deg,#6366f1,#7c3aed)}.k-kfz{background:linear-gradient(135deg,#0ea5e9,#0369a1)}.k-belege{background:linear-gradient(135deg,#f59e0b,#ea580c)}.k-druck{background:linear-gradient(135deg,#64748b,#334155)}
 .k-scan{background:linear-gradient(135deg,#14b8a6,#0f766e)}.k-drucken{background:linear-gradient(135deg,#4f46e5,#7c3aed)}.k-mail{background:linear-gradient(135deg,#ec4899,#be185d)}.k-km{background:linear-gradient(135deg,#22c55e,#15803d)}.k-notiz{background:linear-gradient(135deg,#eab308,#a16207)}
+.k-gk{background:linear-gradient(135deg,#3b82f6,#1d4ed8)}
+#btnGk.dreht .ti.kach svg{animation:gkDreht 1s linear infinite}@keyframes gkDreht{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#btnGk.dreht .ti.kach{animation:none;opacity:.55}#btnGk.dreht .ti.kach svg{animation:none}}
 .tabsplit>.tabs.tabs-r .cnt{top:0;right:3px;z-index:1}
 .tabsplit>.tabs.tabs-r button.xb .pt,.tabsplit>.tabs.tabs-r button.tact#btnMail .pt{top:2px;right:8px;z-index:1;box-shadow:0 0 0 2px var(--card)}
 @media (max-height:860px){ .d2 .tabsplit>.tabs.tabs-r .ti.kach{width:28px;height:28px;border-radius:9px} .d2 .tabsplit>.tabs.tabs-r .ti.kach svg{width:16px;height:16px} }
