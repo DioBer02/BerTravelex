@@ -951,6 +951,13 @@ async function googleApi(req, res, p, m) {
     const unten = new Date(Date.parse(ab) - 62 * 864e5).toISOString().slice(0, 10);
     if (!Array.isArray(e.tage) || e.tage.length > 1500 || !e.tage.every((d) => typeof d === 'string' && echtesDatum(d) && d >= unten && d <= bis)) return json(res, 400, { ok: false, code: 'bad_request', msg: 'Ungültige Urlaubstage.' });
     const titel = txt(e.titel, 80).replace(/[\x00-\x1f\x7f]/g, ' ').trim() || 'Urlaub';
+    // Samstags-Bereitschaft (ab v2.56); fehlt die Angabe, bleiben die Bereitschafts-Termine unangetastet
+    const bs = e.bereitschaft;
+    if (bs !== undefined && (!Array.isArray(bs) || bs.length > 400 || !bs.every((d) => typeof d === 'string' && echtesDatum(d) && d >= ab && d <= bis && new Date(d + 'T00:00:00Z').getUTCDay() === 6))) return json(res, 400, { ok: false, code: 'bad_request', msg: 'Ungültige Bereitschaftstage.' });
+    const fremdeTage = async () => { // Skript-Fassung 1: von Hand eingetragene Bereitschaft aus dem iCal-Kalender (ohne die eigenen Termine)
+      if (!kalUrl()) return null;
+      return new Set(ical.days(await kalHolen(), ab, bis, bsFremd).map((x) => x.iso));
+    };
     if (!gkVerbunden()) return fehler('Noch nicht mit Google verbunden.', { code: 'nicht_verbunden' });
     if (GK.offen) return fehler('Ein Abgleich läuft gerade schon.', { laeuft: true }); // nicht anstellen (Fund der Prüfung v2.50: App-Zeitlimit)
     GK.offen++;
@@ -958,14 +965,16 @@ async function googleApi(req, res, p, m) {
     const lauf = GK.kette.catch(() => {}).then(async () => {
       g = gkG();
       if (!gkVerbunden()) throw new gkal.GkalFehler('Noch nicht mit Google verbunden.', 'nicht_verbunden');
-      return gkal.urlaubAbgleich({ url: g.url, token: g.token }, { ab, bis, tage: e.tage, titel });
+      return gkal.abgleich({ url: g.url, token: g.token }, { ab, bis, tage: e.tage, titel, bereitschaft: bs, fremdeTage });
     });
     GK.kette = lauf;
     lauf.catch(() => {}).then(() => { GK.offen = Math.max(0, GK.offen - 1); });
     try {
       const r = await lauf;
-      GK.zuletzt = new Date().toISOString(); GK.fehler = ''; GK.ergebnis = r;
+      GK.zuletzt = new Date().toISOString(); GK.fehler = r.bsFehler || ''; GK.ergebnis = r;
       if (r.neu || r.weg || r.geaendert) console.log(`Google-Kalender: Urlaub abgeglichen (${r.neu} neu, ${r.weg} entfernt, ${r.geaendert} geändert)`);
+      if (r.bs && (r.bs.neu || r.bs.weg)) console.log(`Google-Kalender: Bereitschaft abgeglichen (${r.bs.neu} neu, ${r.bs.weg} entfernt)`);
+      if (r.bsFehler) console.log('Google-Kalender: Bereitschaft nicht abgeglichen – ' + r.bsFehler);
       return json(res, 200, Object.assign({ ok: true }, r));
     } catch (x) {
       GK.fehler = (x && x.message) || String(x); GK.zuletzt = new Date().toISOString();
@@ -993,6 +1002,8 @@ function speicherEingabe(s) {
   return { url, benutzer, unterordner, passwort };
 }
 
+// Bereitschafts-Termine, die nicht die App selbst angelegt hat
+const bsFremd = (titel, ev) => gkal.istBs(titel) && !String(ev.beschreibung || '').startsWith(gkal.VON_APP);
 // Antwort des Bereitschafts-Abgleichs (App und Desktop-Datei)
 const echtesDatum = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x) && !isNaN(Date.parse(x + 'T00:00:00Z')) && new Date(x + 'T00:00:00Z').toISOString().slice(0, 10) === x;
 async function kalAntwort(von, bis, maxJahre) {
@@ -1003,7 +1014,9 @@ async function kalAntwort(von, bis, maxJahre) {
   if (!kalUrl()) return { status: 200, body: { ok: false, code: 'adresse', msg: (DESK ? 'Die Kalender-Adresse in den Programm-Einstellungen ist' : 'KALENDER_ICS_URL ist ' + WO + ' eingetragen, aber') + ' keine gültige Adresse – bitte nur die „geheime Adresse im iCal-Format“ (beginnt mit https://) ohne Anführungszeichen eintragen.' } };
   try {
     const text = await kalHolen();
-    const termine = ical.days(text, von, bis, 'Bereitschaft');
+    // eigen: diesen Tag hat nur die App selbst aus der Abrechnung eingetragen (ab v2.56) – zählt nicht als neuer Kalendereintrag
+    const fremd = new Set(ical.days(text, von, bis, bsFremd).map((x) => x.iso));
+    const termine = ical.days(text, von, bis, 'Bereitschaft').map((x) => (fremd.has(x.iso) ? x : Object.assign(x, { eigen: true })));
     return { status: 200, body: { ok: true, termine, abgerufen: new Date(KAL.at).toISOString() } };
   } catch (e) {
     const eigen = typeof e.code === 'string' && ['offline', 'adresse', 'fehler'].includes(e.code);
@@ -1061,7 +1074,7 @@ const kalUrl = () => {
 const KAL = { text: null, at: 0, key: '', laeuft: null };
 async function kalHolen() {
   const url = kalUrl(); const key = crypto.createHash('sha256').update(url).digest('hex');
-  if (KAL.text && KAL.key === key && Date.now() - KAL.at < 60000) return KAL.text; // eine Minute zwischenspeichern
+  if (KAL.text && KAL.key === key && Date.now() - KAL.at < (env.NODE_ENV === 'test' && Number(env.KAL_TEST_MS) || 60000)) return KAL.text; // eine Minute zwischenspeichern
   if (KAL.laeuft) return KAL.laeuft;
   KAL.laeuft = (async () => {
     let r;

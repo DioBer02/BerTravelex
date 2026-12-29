@@ -1449,7 +1449,7 @@ textarea.in2.mz{width:100%}
 .gkbox .gkcode{margin-top:6px}.gkbox .gkcode summary{cursor:pointer;font-size:12.5px;color:var(--ink3)}
 .gkbox .gkcode textarea{width:100%;box-sizing:border-box;margin-top:4px;font:11px/1.35 ui-monospace,Consolas,monospace;white-space:pre;resize:vertical}
 .gkbox #gkUrl{width:100%;box-sizing:border-box;margin:3px 0 8px}.gkbox .grp label[for=gkUrl]{display:block;margin-top:6px;font-weight:600;font-size:13.5px}
-.gkbox .gkerr{color:#b91c1c}.gkbox #gkTit{width:100%;box-sizing:border-box;margin:3px 0 6px}
+.gkerr{color:#b91c1c}:root[data-theme=dark] .gkerr{color:#fca5a5}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .gkerr{color:#fca5a5}}.gkbox #gkTit{width:100%;box-sizing:border-box;margin:3px 0 6px}
 .gkbox .grp label[for=gkTit]{display:block;margin-top:8px;font-weight:600;font-size:13.5px}
 
 /* ================= Farbprofile (ab v2.52, je Gerät, data-prof am html-Element; Werte: Kopf, Hervorhebung, Akzent, Akzent 2, Leiste, Leiste 2, Hintergrund, Akzent dunkel) ================= */
