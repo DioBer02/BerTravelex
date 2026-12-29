@@ -23,7 +23,7 @@ function server(h) {
 const G = { events: [], n: 0, modus: 'ok', aufrufe: 0, skripte: {}, ausgaben: new Map() };
 const iso = (d) => d.toISOString().slice(0, 10);
 function termin(e) {
-  return { getStartTime: () => new Date(e.start + 'T' + (e.von || '00:00') + ':00Z'), getEndTime: () => new Date((e.von ? e.start : e.ende) + 'T' + (e.bis || '00:00') + ':00Z'), getId: () => e.id, getTag: (k) => (e.tags || {})[k] === undefined ? null : e.tags[k], setTag: (k, v) => { e.tags = Object.assign({}, e.tags, { [k]: String(v) }); },
+  return { getStartTime: () => new Date(e.start + 'T' + (e.von || '00:00') + ':00Z'), getEndTime: () => new Date((e.von ? e.bisTag || e.start : e.ende) + 'T' + (e.bis || '00:00') + ':00Z'), getId: () => e.id, getTag: (k) => (e.tags || {})[k] === undefined ? null : e.tags[k], setTag: (k, v) => { e.tags = Object.assign({}, e.tags, { [k]: String(v) }); },
     isAllDayEvent: () => !e.von, getAllDayStartDate: () => new Date(e.start + 'T00:00:00Z'), getAllDayEndDate: () => new Date(e.ende + 'T00:00:00Z'),
     getTitle: () => e.titel, setTitle: (t) => { e.titel = t; }, deleteEvent: () => { G.events = G.events.filter((x) => x !== e); }, removeAllReminders: () => { e.ohneErinnerung = true; } };
 }
@@ -203,6 +203,20 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     bereitstellen(DEP, c2);
     r = await post('/api/google/urlaub', { ...Z, bereitschaft: ['2027-01-09', '2027-01-16'] });
     ok('neues Skript: eigener Termin mit Uhrzeit → kein zweiter', r.ok && r.bs.neu === 0 && r.bs.weg === 0 && bsT().length === 2, [r, bsT()]);
+    Object.assign(ei, { von: '18:00', bis: '08:00', bisTag: '2027-01-10' });
+    r = await post('/api/google/urlaub', { ...Z, bereitschaft: ['2027-01-09', '2027-01-16'] });
+    ok('neues Skript: Uhrzeit über Mitternacht → bleibt', r.ok && r.bs.neu === 0 && r.bs.weg === 0 && G.events.includes(ei), [r, bsT()]);
+    r = await post('/api/google/urlaub', { ...Z, ab: '2027-01-10', bereitschaft: ['2027-01-16'] });
+    ok('… auch wenn der neue Abrechnungsmonat am Folgetag beginnt', r.ok && r.bs.weg === 0 && G.events.includes(ei), [r, bsT()]);
+    // Bereitschafts-Samstag teilt einen Urlaub über „ab“ hinweg: der ältere Teil bleibt im Kalender
+    const vorTeil = JSON.stringify(nurU()), tU = ['2027-03-15', '2027-03-16', '2027-03-17', '2027-03-18', '2027-03-19'], tU2 = ['2027-03-22', '2027-03-23'];
+    await gk.abgleich(conf, { ...Z, ab: '2027-02-21', tage: [...tU, '2027-03-20', '2027-03-21', ...tU2] });
+    let te = await gk.abgleich(conf, { ...Z, ab: '2027-03-21', tage: [...tU, ...tU2], bereitschaft: [] });
+    ok('geteilter Urlaub: beide Teile stehen im Kalender', te.neu === 2 && te.weg === 1 && nurU().includes('2027-03-15…2027-03-20:Urlaub') && nurU().includes('2027-03-22…2027-03-24:Urlaub'), [te, nurU()]);
+    te = await gk.abgleich(conf, { ...Z, ab: '2027-03-21', tage: [...tU, ...tU2], bereitschaft: [] });
+    ok('… und danach ändert sich nichts mehr', te.neu === 0 && te.weg === 0, te);
+    await gk.abgleich(conf, { ...Z, ab: '2027-02-21', tage: [] });
+    ok('Aufgeräumt', JSON.stringify(nurU()) === vorTeil, nurU());
     r = await post('/api/google/urlaub', { ...Z, bereitschaft: ['2027-01-16'] });
     ok('… und wird mit dem Samstag entfernt', r.ok && r.bs.weg === 1 && !G.events.includes(ei), [r, bsT()]);
     await post('/api/google/urlaub', { ...Z, bereitschaft: ['2027-01-09', '2027-01-16'] });
@@ -297,6 +311,14 @@ const eigene = () => G.events.filter((e) => e.tags && e.tags.bertravelex === 'ur
     await p.evaluate(() => { RKApp.state.einst.gkAuto = 'aus'; });
     ok('Automatik aus → läuft nicht', (await p.evaluate(() => RKApp.gkLauf(false, '2026-12-21'))) === 'aus');
     await p.evaluate(() => { delete RKApp.state.einst.gkAuto; });
+    // ganz ohne Knopf: Eingabe → 8 s später steht es in Google; kurze Störung → von selbst noch einmal
+    G.modus = 'stoerung';
+    await p.evaluate(() => { document.querySelector('#modal').classList.add('hidden'); RKApp.state.years['2027'].months.Januar.C43 = { v: 'Bereitschaft' }; RKApp.rebuild(); RKApp.speichern(); });
+    ok('Eingabe während einer Störung → Fehler gemerkt', await bis(() => p.evaluate(() => /HTTP 503/.test(RKApp.state.ui.gkFehler || '')), 25000));
+    G.modus = 'ok';
+    ok('… und ohne Zutun nachgeholt', await bis(() => G.events.some((e) => e.titel === 'Bereitschaft' && e.start === '2027-01-09'), 40000));
+    await p.evaluate(() => { delete RKApp.state.years['2027'].months.Januar.C43; RKApp.rebuild(); RKApp.speichern(); });
+    ok('gelöscht → von selbst binnen 20 s aus dem Kalender', await bis(() => !G.events.some((e) => e.titel === 'Bereitschaft'), 20000));
     ok('keine Fehler in der Seite', errs.length === 0, errs);
 
     console.log('4. Fehler, Erneut prüfen, Trennen');

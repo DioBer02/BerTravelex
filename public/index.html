@@ -7524,7 +7524,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   let suchIdx = null; // Suchindex (v2.17), wird bei jeder Datenänderung verworfen
   function save() {
     suchIdx = null;
-    if (gkSt && gkSt.verbunden) gkBald();
+    if (gkSt ? gkSt.verbunden : window.BT_SHIM && window.BT_SHIM.google && !window.btDesktop) gkBald(); // Status noch unbekannt (Start ohne Netz): gkLauf fragt ihn ab
     clearTimeout(saveTimer);
     saveTimer = setTimeout(persist, cloud ? 700 : 250);
   }
@@ -11186,6 +11186,7 @@ ${bsGruppe()}
     setTimeout(() => bsAutoLauf(), 8000);              // kurz nach dem Start (erster Abgleich ist dann durch)
     setTimeout(() => gkLauf(), 15000);                 // Urlaub → Google-Kalender (ab v2.49)
     setInterval(() => { bsAutoLauf(); gkLauf(); }, 10 * 60e3); // prüft alle 10 min, ob 3 bzw. 6 Std. um sind
+    window.addEventListener('online', () => gkBald());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => { bsAutoLauf(); gkLauf(); }, 5000); });
   }
   // ---- Urlaub → Google-Kalender „Familie“ (ab v2.49, Wunsch des Nutzers: „Urlaubstage, welche in der Reisekostenabrechnung
@@ -11237,19 +11238,29 @@ ${bsGruppe()}
     }
     return erg;
   }
-  function gkBald() { clearTimeout(gkTimer); gkTimer = setTimeout(() => gkLauf(), 20000); }
+  // 8 s nach der letzten Eingabe (bis v2.55 20 s). Ging es gerade nicht (Abgleich läuft schon, Verbindung noch nicht frisch, Google kurz
+  // gestört), nach 20 s, 1 und 3 min erneut – vorher blieb die Eingabe bis zum 10-min-Takt liegen, bei geschlossener App bis zum nächsten Öffnen
+  const GK_NOCHMAL = [20e3, 60e3, 180e3]; let gkVersuch = 0;
+  function gkBald() { gkVersuch = 0; clearTimeout(gkTimer); gkTimer = setTimeout(() => gkLauf(), 8000); }
+  async function gkLauf(sofort, testAb) {
+    const r = await gkLauf1(sofort, testAb);
+    if (r === 'laeuft' || r === 'warten' || (r === 'fehler' && !state.ui.gkFest)) {
+      if (navigator.onLine !== false && gkVersuch < GK_NOCHMAL.length) { clearTimeout(gkTimer); gkTimer = setTimeout(() => gkLauf(), GK_NOCHMAL[gkVersuch++]); }
+    } else gkVersuch = 0;
+    return r;
+  }
   // Meldung einmal je Anlass – nur, wenn die App zu sehen ist (sonst liefe sie ungesehen ab; Fund der Prüfung v2.56)
   function gkMelden(anlass, text) {
     if (document.visibilityState !== 'visible' || state.ui.gkGestoert === anlass) return;
     state.ui.gkGestoert = anlass; toast('🏖 Google-Kalender: ' + text, true, 15000); persist(); // nicht save(): das plante gleich den nächsten Lauf
   }
-  async function gkLauf(sofort, testAb) {
+  async function gkLauf1(sofort, testAb) {
     const sh = window.BT_SHIM;
     if (!sh || !sh.google || window.btDesktop || !cloud || !cloud.ready || cloud.readonly) return 'aus';
     if (gkLaeuft.an) return 'laeuft';
     if (gkAus() && !sofort) return 'aus';
     const S = sh.state || {};
-    if (!S.zuletztOk || Date.now() - S.zuletztOk > 120e3 || navigator.onLine === false) { if (sofort) return 'warten'; return 'warten'; }
+    if (!S.zuletztOk || Date.now() - S.zuletztOk > 120e3 || navigator.onLine === false) return 'warten';
     const ber0 = bsBereich(); if (!ber0) return 'keinjahr';
     const ab = testAb || bsAutoAb(), bis = ber0.bis; if (ab > bis) return 'keinjahr';
     const unten = new Date(Date.parse(ab + 'T00:00:00Z') - 60 * 864e5).toISOString().slice(0, 10);
@@ -11265,7 +11276,7 @@ ${bsGruppe()}
       // löschen bzw. gelöschte wieder anlegen (Fund der Prüfung v2.49); offene eigene Änderungen müssen erst gesendet sein
       if (sh.syncNow) { try { await sh.syncNow(); } catch (e) { return 'warten'; } }
       if (cloud.readonly || !cloud.ready) return 'aus';
-      if (S.queue && S.queue.length) { gkBald(); return 'warten'; }
+      if (S.queue && S.queue.length) return 'warten';
       if (!S.zuletztOk || Date.now() - S.zuletztOk > 30e3) return 'warten';
       wbCache.clear(); if (Y()) rebuild();
       const tage = gkTage(unten, bis); if (!tage) return 'fehler'; // ein Jahr nicht lesbar: lieber nichts löschen
