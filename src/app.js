@@ -1368,7 +1368,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     if (!KAL.host) {
       const url = kalUrl(), o = new URL(url).origin, h = document.createElement('div'); h.id = 'kalHost'; h.hidden = true;
       h.innerHTML = `<div class="kalhin" role="status">leoBerPlan meldet sich nicht. <button type="button" data-kal="neu">Erneut laden</button> <a href="${esc(url)}#kalender" target="_blank" rel="noopener">In eigenem Fenster öffnen</a></div>`;
-      const f = document.createElement('iframe'); f.name = 'leober-kalender'; f.title = 'leoBerPlan'; f.setAttribute('allow', `geolocation ${o}; clipboard-read ${o}; clipboard-write ${o}; fullscreen ${o}; web-share ${o}`);
+      const f = document.createElement('iframe'); f.name = 'leober-kalender'; f.title = 'leoBerPlan'; f.setAttribute('allow', `geolocation ${o}; clipboard-read ${o}; clipboard-write ${o}; fullscreen ${o}; web-share ${o}; display-capture ${o}`);
       h.appendChild(f); document.body.appendChild(h); KAL.host = h; KAL.f = f;
       $('[data-kal=neu]', h).onclick = () => kalLaden(true);
       window.addEventListener('message', e => {
