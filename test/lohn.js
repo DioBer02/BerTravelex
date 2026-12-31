@@ -87,7 +87,7 @@ async function tabelleApp(browser) {
     ok('… Jahr nutzt die ganze Breite', await p.evaluate(() => Math.abs(document.querySelector('.lzeile').getBoundingClientRect().width - document.querySelector('#lohnZeile').getBoundingClientRect().width) < 2));
     ok('… gewählter Monat hervorgehoben, Hinweis auf mehrere Abrechnungen', await p.textContent('.ltt th.jetzt') === 'Dezember' && /Mehrere Abrechnungen.*Dezember/.test(await txt()));
     if (BILD) await p.locator('#lohnZeile').screenshot({ path: BILD + '-tab-jahr.png' });
-    await p.click('[data-lt="zu"]'); ok('Ausblenden …', !(await txt())); await p.reload(); await p.waitForFunction(() => window.RKApp && RKApp.state.current === '2026'); await p.evaluate(() => { const u = RKApp.state.ui; u.month = 'November'; u.tab = 'belege'; u.view = 'month'; RKApp.render(); }); await warte(300);
+    await p.click('[data-lt="zu"]'); ok('Ausblenden …', !(await txt())); await p.reload(); await p.waitForFunction(() => window.RKApp && RKApp.state.current === '2026'); await p.evaluate(() => { const u = RKApp.state.ui; u.month = 'November'; u.tab = 'abr'; u.view = 'month'; RKApp.render(); }); await warte(300);
     ok('… bleibt nach dem Neuladen', !(await txt()) && await p.getAttribute('[data-lt="zu"]', 'aria-expanded') === 'false'); await p.click('[data-lt="monat"]'); await p.waitForSelector('#lohnTab .ltt'); ok('… „Monat“ blendet wieder ein, richtiger Monat', /Urlaubsgeld Muster 1.500,00/.test(await txt()));
     ok('Keine Beträge gespeichert oder im Ausdruck', await p.evaluate(() => !/Grundgehalt|Urlaubsgeld/.test(JSON.stringify(RKApp.state)) && !Object.keys(localStorage).some((k) => /Grundgehalt|Urlaubsgeld/.test(localStorage.getItem(k))) && !/Urlaubsgeld/.test((document.querySelector('#print-root') || {}).textContent || '')));
     const h = await seite({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); await fertig(h); await h.waitForSelector('#lohnTab .ltt', { timeout: 20000 });
@@ -96,7 +96,7 @@ async function tabelleApp(browser) {
     if (BILD) await h.locator('#lohnZeile').screenshot({ path: BILD + '-tab-handy-jahr.png' });
     { // zweites Gerät: PDF-Leser fehlt, dann ist die PDF noch nicht da, dann kommt sie – ohne Zutun
       const g = await seite({ viewport: { width: 375, height: 667 }, serviceWorkers: 'block' }); let sperre = 'leser'; await g.route(/pdfjs-|\/api\/beleg\//, (r) => (sperre === 'leser' ? /pdfjs-/ : /api.beleg/).test(r.request().url()) && sperre ? r.abort() : r.continue());
-      await g.reload(); await g.waitForFunction(() => window.RKApp && RKApp.state.current === '2026'); await g.evaluate(() => { const u = RKApp.state.ui; u.month = 'November'; u.tab = 'belege'; u.view = 'month'; RKApp.render(); }); await fertig(g);
+      await g.reload(); await g.waitForFunction(() => window.RKApp && RKApp.state.current === '2026'); await g.evaluate(() => { const u = RKApp.state.ui; u.month = 'November'; u.tab = 'abr'; u.view = 'month'; RKApp.render(); }); await fertig(g);
       const a = await g.evaluate(() => document.querySelector('#lohnTab').innerText); sperre = ''; const da = await bis(() => g.evaluate(() => !!document.querySelector('#lohnTab .ltt')), 25000); ok('Zweites Gerät: sagt ehrlich, was fehlt, und liest später von selbst', !/noch nicht vorhanden/.test(a) && a.length > 10 && da, a);
       ok('Dunkles Design: gewählter Knopf lesbar', await g.evaluate(() => { document.documentElement.dataset.theme = 'dark'; const c = getComputedStyle(document.querySelector('.lseg [aria-pressed=true]')).color; return c === 'rgb(13, 16, 32)'; })); await g.context().close(); }
     { const id = await p.evaluate(() => { const e = RKApp.lohnAlle().find((x) => x.m === '2026-10'), id = e.id; delete e.id; RKApp.lohnSetzen(id, Object.assign(e, { m: '2026-09' })); return id; }); await p.click('[data-lt="jahr"]'); await fertig(); ok('Jahr: Hinweis, wenn die PDF einen anderen Monat nennt', !!id && /anderen Monat: September/.test(await txt()) && /Ohne Abrechnung: Oktober/.test(await txt()), await txt()); }
@@ -154,10 +154,48 @@ async function start(browser, PORT) {
       await ctx.route('https://apps.datev.de/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'Attrappe' }));
       const p = await ctx.newPage(); p.on('pageerror', (e) => perr.push(e.message)); await p.goto(URL0 + '/');
       await p.waitForFunction(() => window.RKApp && RKApp.state.current === '2026', null, { timeout: 30000 });
-      await p.evaluate(() => { const u = RKApp.state.ui; u.month = 'Dezember'; u.tab = 'belege'; u.view = 'month'; u.reiter = 'rechts'; RKApp.render(); }); return p;
+      await p.evaluate(() => { const u = RKApp.state.ui; u.month = 'Dezember'; u.tab = 'abr'; u.view = 'month'; u.reiter = 'rechts'; RKApp.render(); }); return p;
     };
     return { srv, H, seite, perr };
   } catch (e) { srv.kill(); throw e; }
+}
+
+// Eigener Bereich „Abrechnungen“ (ab v2.69) im gemeinsamen Knopf mit „Belege“: Auswahl öffnen, wechseln, Tastatur, Lage je Ansicht
+async function bereich(browser) {
+  const { srv, seite, perr } = await start(browser, PORT + 8);
+  try {
+    console.log('Belege und Abrechnungen in einem Knopf');
+    const p = await seite({ viewport: { width: 1500, height: 900 } }), B = '.tabs [data-tab=belege]', offen = (q = p) => q.locator('.bgmenu').count(), txt = (q = p) => q.evaluate((b) => { const k = document.querySelector(b); return [...k.querySelectorAll('.ts,.tl')].filter((x) => x.offsetWidth).map((x) => x.textContent.trim()).join(); }, B);
+    const lage = (q) => q.evaluate((b) => { const k = document.querySelector(b).getBoundingClientRect(), m = document.querySelector('.bgmenu').getBoundingClientRect(); return { da: m.left >= 0 && m.top >= 0 && m.right <= innerWidth && m.bottom <= innerHeight, unter: m.top >= k.bottom, ueber: m.bottom <= k.top, links: m.right <= k.left, seite: document.documentElement.scrollWidth <= innerWidth }; }, B);
+    const bild = async (q, n) => { if (BILD) await q.screenshot({ path: BILD + '-' + n + '.png' }); };
+    await p.evaluate(() => { const u = RKApp.state.ui; u.railOrd = ['|1', 'reise', 'belege', 'kfz', '|', 'lohn', 'scan', 'mail']; u.tab = 'reise'; RKApp.render(); });
+    ok('Alte Anordnung mit „Lohn“ bleibt, ohne das Symbol', await p.evaluate(() => { const l = [...document.querySelectorAll('.rgr')].map((g) => g.dataset.g + ':' + [...g.querySelectorAll('button')].map((b) => b.dataset.tab || b.id).join()); return l[0] === '|1:reise,belege,kfz' && !document.querySelector('#btnLohn') && l.some((x) => x.startsWith('|:btnScan')); }));
+    await p.evaluate(() => { delete RKApp.state.ui.railOrd; RKApp.render(); });
+    for (const [des, wo] of [['b', 'links'], ['c', 'unter'], ['a', 'links']]) {
+      await p.click('#btnDesign'); await p.click('[data-des=' + des + ']'); await p.click('#modal [data-x]'); await p.click('.tabs [data-tab=reise]'); await warte(250);
+      await p.click(B); const l = await lage(p); ok(`Design ${des}: Auswahl öffnet neben dem Knopf`, l.da && l[wo] && l.seite && await p.getAttribute(B, 'aria-expanded') === 'true', l); await bild(p, 'menu-' + des);
+      if (des === 'b') { await p.evaluate(() => { const g = document.querySelector('.rgr[data-g="|"] .rgt'); g.click(); }); await warte(200); const n = await lage(p); ok('… bleibt am Knopf, wenn sich die Leiste ändert', n.da && n.links, n); await p.evaluate(() => document.querySelector('.rgr[data-g="|"] .rgt').click()); await warte(200); }
+      await p.click('[data-bg=abr]'); await warte(200); ok('… „Abrechnungen“: eigene Seite, ohne Belege', !(await offen()) && await p.evaluate((b) => RKApp.state.ui.tab === 'abr' && !!document.querySelector('#tabbody > #lohnZeile .lzeile') && !document.querySelector('.rhead') && document.querySelector(b).classList.contains('act'), B) && await txt() === 'Abrechnungen', await txt());
+      ok('… Beschriftung passt in den Knopf und die Leiste', await p.evaluate((b) => { const k = document.querySelector(b), r = k.getBoundingClientRect(), l = document.querySelector('.tabs-r'); return [...k.querySelectorAll('.ts')].every((x) => { const q = x.getBoundingClientRect(); return q.left >= r.left - 1 && q.right <= r.right + 1; }) && l.scrollWidth <= l.clientWidth + 1; }, B)); await bild(p, 'abr-' + des);
+      await p.click(B); await p.click('[data-bg=belege]'); await warte(150); ok('… „Belege“: nur Belege, keine Abrechnungen darunter', await p.evaluate(() => RKApp.state.ui.tab === 'belege' && !!document.querySelector('.rhead') && !document.querySelector('#lohnZeile')) && await txt() === 'Belege');
+    }
+    await p.focus(B); await p.keyboard.press('Enter'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await warte(150); ok('Tastatur: Enter, Pfeil, Enter', await p.evaluate((b) => RKApp.state.ui.tab === 'abr' && document.activeElement === document.querySelector(b), B));
+    await p.keyboard.press('Enter'); await p.keyboard.press('Escape'); ok('… Esc schließt nur die Auswahl', !(await offen()) && await p.evaluate((b) => RKApp.state.ui.tab === 'abr' && document.activeElement === document.querySelector(b), B));
+    await p.click(B); await p.click(B); ok('Zweiter Klick schließt', !(await offen())); await p.click(B); await p.mouse.click(700, 700); ok('Klick daneben schließt', !(await offen()));
+    await p.click('#btnDesign'); await p.click('[data-des=c]'); await p.click('#modal [data-x]'); await p.evaluate(() => { RKApp.state.ui.month = 'November'; RKApp.render(); }); ok('Monat wechseln bleibt bei den Abrechnungen', /Abrechnungen November 2026/.test(await p.textContent('#lohnZeile')));
+    await p.reload(); await p.waitForFunction(() => window.RKApp && RKApp.state.current === '2026' && document.querySelector('#tabbody')); ok('… auch nach dem Neuladen', await p.evaluate(() => RKApp.state.ui.tab === 'abr' && !!document.querySelector('#lohnZeile .lzeile')));
+    { const a = await p.locator(B).boundingBox(), z = await p.locator('.tabs-r [data-tab=druck]').boundingBox(); await p.mouse.move(a.x + 20, a.y + 20); await p.mouse.down(); await p.mouse.move(z.x + 5, z.y + 20, { steps: 8 }); await p.mouse.up(); await warte(200); ok('Ziehen verschiebt den Knopf und öffnet nichts', !(await offen()) && await p.evaluate(() => (RKApp.state.ui.railOrd || []).join().includes('|4,belege'))); }
+    for (const [b, plan] of [[390, 0], [360, 1], [320, 1]]) {
+      const h = await seite({ viewport: { width: b, height: 760 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+      for (const d of ['b', 'a']) {
+        await h.evaluate(([d, plan]) => { if (plan) localStorage.setItem('btKalTest', 'http://localhost:1/'); RKApp.state.ui.design = d; document.body.classList.toggle('d2', d === 'b'); document.body.classList.toggle('d1', d === 'a'); RKApp.state.ui.tab = 'reise'; RKApp.render(); }, [d, plan]); await warte(200);
+        await h.tap(B); const l = await lage(h); await bild(h, `handy-menu-${d}-${b}`); await h.tap('[data-bg=abr]'); await warte(200); await bild(h, `handy-abr-${d}-${b}`);
+        ok(`Handy ${b} px, Design ${d}: Auswahl und Seite`, l.da && l.seite && (d === 'a' || l.ueber) && await h.evaluate((q) => { const k = document.querySelector(q), r = k.getBoundingClientRect(); return !!document.querySelector('#lohnZeile .lzeile') && document.documentElement.scrollWidth <= innerWidth && [...k.querySelectorAll('.ts,.tl')].filter((x) => x.offsetWidth).every((x) => { const c = x.getBoundingClientRect(); return c.left >= r.left - 2 && c.right <= r.right + 2; }); }, B), [l, await txt(h)]);
+      }
+      await h.context().close();
+    }
+    ok('Bereich: keine Skriptfehler', !perr.length, perr);
+  } finally { srv.kill(); }
 }
 
 async function app(browser) {
@@ -169,8 +207,8 @@ async function app(browser) {
     await fetch(URL0 + '/api/beleg/ltest1', { method: 'DELETE', headers: H });
     const p = await seite({ viewport: { width: 1400, height: 900 } });
     console.log('PC');
-    ok('Zeile im Reiter Belege', /Abrechnungen Dezember 2026.*2026 - Dezember - LA\.pdf.*noch nicht da.*2026 - Dezember - RK\.pdf.*noch nicht da/s.test(await p.textContent('#lohnZeile')) && await p.locator('#lohnZeile .lpdf a[data-datev]').getAttribute('href') === 'https://apps.datev.de/ano/de/dashboard');
-    await p.click('#btnLohn'); await p.waitForSelector('#lohnInhalt .lmon');
+    ok('Eigener Reiter „Abrechnungen“', /Abrechnungen Dezember 2026.*2026 - Dezember - LA\.pdf.*noch nicht da.*2026 - Dezember - RK\.pdf.*noch nicht da/s.test(await p.textContent('#lohnZeile')) && await p.locator('#lohnZeile .lpdf a[data-datev]').getAttribute('href') === 'https://apps.datev.de/ano/de/dashboard');
+    await p.click('[data-lz="dialog"]'); await p.waitForSelector('#lohnInhalt .lmon');
     ok('Leiste „Lohn“ öffnet das Fenster beim offenen Monat', /Dezember/.test(await p.textContent('.lmon.act')));
     const [neu] = await Promise.all([p.waitForEvent('popup'), p.click('#modal [data-datev]')]);
     ok('„DATEV öffnen“: eigenes Fenster, ohne Verbindung zur App', neu.url() === 'https://apps.datev.de/ano/de/dashboard' && await neu.evaluate(() => window.opener === null && document.referrer === '')); await neu.close();
@@ -215,7 +253,7 @@ async function app(browser) {
       await p.click('[data-voll]'); await warte(500); ok('… Vollbild mit Umschalter', await p.evaluate(() => { const t = document.querySelector('.lansicht .ltabs').getBoundingClientRect(), z = document.querySelector('.lseiten').getBoundingClientRect(); return t.bottom <= z.top + 1 && z.height > innerHeight * 0.75 && z.bottom <= innerHeight; })); if (BILD) await p.screenshot({ path: BILD + '-monat-voll.png' });
       await p.click('#dlg [data-n]'); ok('… Schließen: zurück im Reiter Belege', await p.evaluate(() => document.querySelector('#dlg').classList.contains('hidden') && document.querySelector('#modal').classList.contains('hidden'))); }
     if (BILD) await p.screenshot({ path: BILD + '-belege.png' });
-    ok('Nicht im Ausdruck', !/Brutto\/Netto|Lohnabrechnung/.test(await p.evaluate(async () => { RKApp.state.ui.tab = 'druck'; RKApp.render(); await new Promise((r) => setTimeout(r, 900)); const t = document.querySelector('#tabbody').innerText; RKApp.state.ui.tab = 'belege'; RKApp.render(); return t; })));
+    ok('Nicht im Ausdruck', !/Brutto\/Netto|Lohnabrechnung/.test(await p.evaluate(async () => { RKApp.state.ui.tab = 'druck'; RKApp.render(); await new Promise((r) => setTimeout(r, 900)); const t = document.querySelector('#tabbody').innerText; RKApp.state.ui.tab = 'abr'; RKApp.render(); return t; })));
     const auf = async () => (await (await fetch(URL0 + '/api/sync?since=0', { headers: H })).json());
     const s = await bis(async () => { const j = await auf(); const d = j.docs.find((x) => x.id === 'lohn-2026'); return j.imgs.filter((x) => x.data && x.data.t === 'application/pdf').length === 4 && d && Object.values(d.data.d).filter((x) => x && x.m).length === 4; }, 15000);
     ok('Server: genau die vier PDFs, Angaben unter lohn-2026', s, (await auf()).imgs);
@@ -239,13 +277,13 @@ async function app(browser) {
     const eins = (q) => q.evaluate((i) => RKApp.lohnAlle().filter((e) => e.id === i).map((e) => e.m + '|' + !!e.h + e.k).join(), idD);
     await h.context().setOffline(true); await setz(h, '2027-02'); await setz(p, '2025-12'); await warte(2500); await h.context().setOffline(false);
     ok('Monat auf beiden geändert: ein Eintrag, überall gleich, vollständig', await bis(async () => { const a = await eins(p), b = await eins(h); return a === b && /^20\d\d-\d\d\|true1$/.test(a) && a.startsWith('2027-02'); }, 45000), [await eins(p), await eins(h)]);
-    await h.context().setOffline(true); await setz(h, '2026-11'); await p.click('#btnLohn'); await p.click('[data-lj2="1"]'); await p.click('[data-ym="2027-02"]'); await p.click('[data-weg]'); await p.click('#dlg [data-y]'); await warte(2500); await h.context().setOffline(false);
+    await h.context().setOffline(true); await setz(h, '2026-11'); await p.click('[data-lz="dialog"]'); await p.click('[data-lj2="1"]'); await p.click('[data-ym="2027-02"]'); await p.click('[data-weg]'); await p.click('#dlg [data-y]'); await warte(2500); await h.context().setOffline(false);
     ok('Hier gelöscht, dort geändert: bleibt gelöscht', await bis(async () => !(await eins(p)) && !(await eins(h)) && !(await h.evaluate(() => navigator.onLine === false)), 45000)); await warte(4000); ok('… auch nach dem nächsten Abgleich', !(await eins(p)) && !(await eins(h)), [await eins(p), await eins(h)]);
     await legeAb(p, ['dez-korrektur.pdf']); ok('… und lässt sich neu ablegen', /abgelegt/.test(await p.textContent('#toast')) && (await liste(p)).split(',').length === 5, await liste(p));
     { const q = await p.evaluate(() => RKApp.lohnAlle().find((e) => e.m === '2026-10').id); await p.evaluate(async (i) => { const db = await window.claude.use('db'); await db.collection('data/users/owner/lists/belege').doc(i).delete(); }, q); await warte(1500);
       ok('Datei verschwunden, Angaben da …', await bis(async () => !(await p.evaluate(async (i) => RKApp.lohnLesen({ id: i, k: 1 }), q)), 8000), await p.evaluate(async (i) => { const db = await window.claude.use('db'); const r = await fetch('/api/beleg/' + i); return [window.BT_SHIM && 1, r.status, i, String(db.collection)]; }, q)); await legeAb(p, ['okt.pdf']); ok('… erneutes Ablegen ergänzt sie statt „schon vorhanden“', !!(await p.evaluate(async (i) => RKApp.lohnLesen({ id: i, k: 1 }), q)) && (await liste(p)).split('2026-10').length === 2); }
     await legeAb(p, ['nachberechnung2.pdf', 'nachberechnung3.pdf']); ok('Gleicher Inhalt zweimal in der Warteliste: nur einmal', await p.locator('.lwart').count() === 1, await p.locator('.lwart').count());
-    await p.click('#modal [data-x]'); ok('Wartende PDF: Hinweis in der Zeile', /1 PDF wartet auf den Monat/.test(await p.textContent('#lohnZeile'))); await p.click('#btnLohn'); ok('… nach dem Neuöffnen noch da', await p.locator('.lwart').count() === 1);
+    await p.click('#modal [data-x]'); ok('Wartende PDF: Hinweis in der Zeile', /1 PDF wartet auf den Monat/.test(await p.textContent('#lohnZeile'))); await p.click('[data-lz="dialog"]'); ok('… nach dem Neuöffnen noch da', await p.locator('.lwart').count() === 1);
     await p.locator('.lwart [data-lj]').selectOption('2025'); await p.evaluate(() => document.querySelector('[data-ym$="-03"]').click()); ok('… gewähltes Jahr bleibt beim Neuzeichnen', await p.locator('.lwart [data-lj]').inputValue() === '2025');
     await p.locator('.lwart [data-verwerfen]').click(); await p.click('#modal [data-x]');
 
@@ -256,7 +294,7 @@ async function app(browser) {
     console.log('Datensicherung');
     await p.evaluate(() => document.querySelector('#btnData').click()); const [ds] = await Promise.all([p.waitForEvent('download'), p.click('#exJson')]); const js = JSON.parse(fs.readFileSync(await ds.path(), 'utf8'));
     ok('PDFs in der Sicherung', Object.keys(js.lohnPdf).length === 5); fs.writeFileSync(path.join(TMP, 'sicherung.json'), JSON.stringify(js));
-    await p.click('#modal [data-x]'); await p.click('#btnLohn'); await p.click('[data-ym="2026-10"]'); await p.click('[data-weg]'); await p.click('#dlg [data-y]'); await bis(async () => !(await liste(p)).includes('2026-10')); ok('Oktober gelöscht', !(await liste(p)).includes('2026-10')); await p.click('#modal [data-x]');
+    await p.click('#modal [data-x]'); await p.click('[data-lz="dialog"]'); await p.click('[data-ym="2026-10"]'); await p.click('[data-weg]'); await p.click('#dlg [data-y]'); await bis(async () => !(await liste(p)).includes('2026-10')); ok('Oktober gelöscht', !(await liste(p)).includes('2026-10')); await p.click('#modal [data-x]');
     await p.evaluate(() => document.querySelector('#btnData').click()); await p.setInputFiles('#imJson', path.join(TMP, 'sicherung.json')); await p.click('#dlg [data-y]');
     ok('Sicherung laden ergänzt nur die fehlende PDF', await bis(async () => (await liste(p)) === '2026-10l,2026-12l,2026-12l,2026-12l,2027-01l'), await liste(p));
     ok('… und sie ist lesbar', await p.evaluate(async () => !!(await RKApp.lohnLesen(RKApp.lohnAlle().find((e) => e.m === '2026-10')))));
@@ -269,12 +307,12 @@ async function ordner(browser) {
   try {
     console.log('Lohn-Ordner');
     // echte Ordner-Zugriffe über den privaten Speicher des Browsers (gleiche Schnittstelle wie der gewählte Ordner auf der Festplatte)
-    const p = await seite({ viewport: { width: 1400, height: 900 } }); await p.click('#btnLohn'); await legeAb(p, ['okt.pdf', 'dez.pdf']); await p.click('#modal [data-x]'); await warte(800); await p.waitForFunction(() => !BT_SHIM.state.queue.length, null, { timeout: 15000 });
+    const p = await seite({ viewport: { width: 1400, height: 900 } }); await p.click('[data-lz="dialog"]'); await legeAb(p, ['okt.pdf', 'dez.pdf']); await p.click('#modal [data-x]'); await warte(800); await p.waitForFunction(() => !BT_SHIM.state.queue.length, null, { timeout: 15000 });
     const o = await seite({ viewport: { width: 1400, height: 900 } }), hin = (n, als) => o.evaluate(async ([b, name]) => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('Lohn', { create: true }), w = await (await d.getFileHandle(name, { create: true })).createWritable(); await w.write(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))); await w.close(); }, [fs.readFileSync(path.join(TMP, n)).toString('base64'), als || n]);
     await o.evaluate(() => { window.showDirectoryPicker = async (x) => { window.__wahl = x; return (await navigator.storage.getDirectory()).getDirectoryHandle('Lohn', { create: true }); }; });
     await bis(async () => (await liste(o)) === (await liste(p))); const vorher = await liste(o), mehr = async () => (await liste(o)).split(',').length - vorher.split(',').length;
     await hin('dez.pdf'); await hin('ordner-aug.pdf', 'Download (1).pdf'); await hin('rk.pdf', 'Reisekosten Nov.pdf'); await hin('ordner-doppelmonat.pdf'); await hin('leer.pdf'); await hin('scan.pdf', 'Hotel Dezember 2026.pdf'); await hin('hotel.pdf', 'Hotel 2026-10.pdf'); await hin('scan.pdf', 'Lohn 2026-09.pdf'); await hin('bild.pdf'); await hin('ordner-juni.pdf', 'Download.pdf.crdownload');
-    await o.click('#btnLohn'); ok('Ohne Ordner: Angebot unter „PDF wählen“', /Verzeichnis für deine Abrechnungen festlegen/.test(await o.textContent('#lohnOrd.leer')));
+    await o.click('[data-lz="dialog"]'); ok('Ohne Ordner: Angebot unter „PDF wählen“', /Verzeichnis für deine Abrechnungen festlegen/.test(await o.textContent('#lohnOrd.leer')));
     if (BILD) await o.screenshot({ path: BILD + '-ordner-leer.png' });
     await o.click('[data-lo="wahl"]');
     ok('Ordner gewählt: neue Abrechnung liegt von selbst bei August, vorhandene bleibt einmal', await bis(async () => await mehr() === 1 && (await liste(o)).includes('2026-08l'), 20000), [vorher, await liste(o)]);
@@ -294,7 +332,7 @@ async function ordner(browser) {
     await o.reload(); await o.waitForFunction(() => window.RKApp && RKApp.state.current === '2026', null, { timeout: 30000 }); await o.evaluate(() => RKApp.lohnOrdnerPruefen()); await hin('ordner-juni.pdf');
     ok('Nach dem Neustart: Ordner gemerkt, nur Neues kommt dazu', await bis(async () => (await liste(o)).includes('2026-06l'), 25000) && await mehr() === 2, await liste(o));
     await o.evaluate(() => { const v = FileSystemHandle.prototype.queryPermission; window.__frei = false; FileSystemHandle.prototype.queryPermission = async function () { return window.__frei ? v.call(this, { mode: 'read' }) : 'prompt'; }; FileSystemHandle.prototype.requestPermission = async () => (window.__frei ? 'granted' : 'denied'); });
-    await o.click('#btnLohn'); ok('Erlaubnis fehlt: Knopf und Hinweis', await o.waitForSelector('[data-lo="frei"]', { timeout: 5000 }).then(() => true, () => false));
+    await o.click('[data-lz="dialog"]'); ok('Erlaubnis fehlt: Knopf und Hinweis', await o.waitForSelector('[data-lo="frei"]', { timeout: 5000 }).then(() => true, () => false));
     await o.evaluate(() => { window.__frei = true; }); await o.click('[data-lo="frei"]'); ok('… nach „Zugriff erlauben“ wieder bereit', await bis(async () => /wird geprüft/.test(await o.textContent('#lohnOrd')) && !(await o.locator('[data-lo="frei"]').count()), 6000));
     await o.click('[data-lo="weg"]'); await hin('ordner-mai.pdf'); await o.evaluate(() => RKApp.lohnOrdnerPruefen()); ok('Trennen: nichts kommt mehr dazu, Abgelegtes bleibt', await mehr() === 2 && await o.locator('#lohnOrd.leer').count() === 1);
     ok('Dateien im Ordner unverändert', await o.evaluate(async () => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('Lohn'), n = []; for await (const x of d.keys()) n.push(x); return n.length; }) === 14);
@@ -476,10 +514,10 @@ async function stoerungen(browser) {
     await q.evaluate(async (l) => { const w = await navigator.storage.getDirectory(); window.__lege = async (ord, name, b) => { const d = await w.getDirectoryHandle(ord, { create: true }), x = await (await d.getFileHandle(name, { create: true })).createWritable(); await x.write(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))); await x.close(); };
       window.__ord = 'A'; window.showDirectoryPicker = async () => w.getDirectoryHandle(window.__ord, { create: true }); for (const [n, b] of l) await window.__lege('A', n, b); window.__alt = File.prototype.arrayBuffer; window.__sperre = 1; File.prototype.arrayBuffer = function () { if (this.name === 'a00.pdf' && window.__sperre-- > 0) return Promise.reject(new DOMException('locked', 'NotReadableError')); return window.__alt.call(this); };
     }, [...Array(24)].map((_, i) => ['a' + String(i).padStart(2, '0') + '.pdf', lohn(['Januar', 'Februar', 'März', 'April'][i % 4] + ' ' + (2010 + (i >> 2))).toString('base64')]));
-    await q.click('#btnLohn'); await q.click('[data-lo="wahl"]'); await bis(async () => (await liste(q)).split(',').length >= 6, 20000);
+    await q.click('[data-lz="dialog"]'); await q.click('[data-lo="wahl"]'); await bis(async () => (await liste(q)).split(',').length >= 6, 20000);
     const [w1] = [await q.evaluate(async (b) => { const f = new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], 'hand.pdf', { type: 'application/pdf' }), d = new DataTransfer(); d.items.add(f); document.querySelector('.mbox.lohn').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: d })); await new Promise((r) => setTimeout(r, 50)); document.querySelector('#modal [data-x]').click(); return document.querySelector('#modal').classList.contains('hidden'); }, lohn('Mai 2026').toString('base64'))];
     ok('Während der Ordner einliest von Hand hineingezogen: geht nicht verloren', await bis(async () => await da('2026-05') === 1, 10000), await liste(q));
-    await q.evaluate(() => { const m = document.querySelector('#modal'); if (m.classList.contains('hidden')) document.querySelector('#btnLohn').click(); }); await q.click('[data-lo="weg"]'); await warte(700); const n1 = (await liste(q)).split(',').length; await warte(2500);
+    await q.evaluate(() => { const m = document.querySelector('#modal'); if (m.classList.contains('hidden')) document.querySelector('[data-lz="dialog"]').click(); }); await q.click('[data-lo="weg"]'); await warte(700); const n1 = (await liste(q)).split(',').length; await warte(2500);
     ok('Trennen hält das Einlesen an', n1 < 27 && (await liste(q)).split(',').length === n1, [w1, n1, await liste(q)]);
     await q.click('[data-lo="wahl"]'); ok('Kurz gesperrte Datei wird von selbst erneut versucht, danach alles genau einmal da', await bis(async () => (await liste(q)).split(',').filter((x) => x.startsWith('201')).length === 24, 40000) && new Set((await liste(q)).split(',').filter((x) => x.startsWith('201'))).size === 24, await liste(q));
     { await q.evaluate((b) => { window.__sperre2 = true; const alt = File.prototype.arrayBuffer; File.prototype.arrayBuffer = function () { return this.name === 'zu.pdf' && window.__sperre2 ? Promise.reject(new DOMException('locked', 'NotReadableError')) : alt.call(this); }; window.__n = 0; return window.__lege('A', 'zu.pdf', b).then(() => {}); }, lohn('Mai 2010').toString('base64'));
@@ -489,7 +527,7 @@ async function stoerungen(browser) {
     // PDF-Leser nicht ladbar, danach wieder da; Server nicht erreichbar, danach wieder da
     const q2 = await seite({ viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' }); let zu = true, still = false; await q2.route('**/pdfjs-*', (x) => (zu ? x.abort() : x.continue())); await q2.route('**/api/sync*', (x) => (still ? x.abort() : x.continue()));
     await q2.evaluate(async ([rk, m]) => { const w = await navigator.storage.getDirectory(), d = await w.getDirectoryHandle('B', { create: true }); for (const [n, b] of [['Reisekosten Nov.pdf', rk], ['Abrechnung.pdf', m]]) { const x = await (await d.getFileHandle(n, { create: true })).createWritable(); await x.write(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))); await x.close(); } window.showDirectoryPicker = async () => d; }, [fs.readFileSync(path.join(TMP, 'rk.pdf')).toString('base64'), lohn('März 2025').toString('base64')]);
-    const vor2 = await liste(q2); await q2.click('#btnLohn'); await q2.click('[data-lo="wahl"]'); ok('PDF-Leser nicht ladbar: nichts abgelegt, Hinweis im Fenster', await bis(async () => /wird erneut versucht/.test(await q2.textContent('#lohnOrd')), 12000) && await liste(q2) === vor2 && !(await q2.locator('.lwart').count()), await q2.textContent('#lohnOrd'));
+    const vor2 = await liste(q2); await q2.click('[data-lz="dialog"]'); await q2.click('[data-lo="wahl"]'); ok('PDF-Leser nicht ladbar: nichts abgelegt, Hinweis im Fenster', await bis(async () => /wird erneut versucht/.test(await q2.textContent('#lohnOrd')), 12000) && await liste(q2) === vor2 && !(await q2.locator('.lwart').count()), await q2.textContent('#lohnOrd'));
     zu = false; ok('… danach richtig erkannt', await bis(async () => (await liste(q2)).includes('2025-03l') && /Reisekosten Nov/.test(await q2.textContent('.lfremd').catch(() => '')), 25000), await liste(q2));
     { const [erg, neu] = await q2.evaluate(async (b) => { // „Ausblenden“ während der Ordner auf den Abgleich wartet: bleibt ausgeblendet
         const d = await window.showDirectoryPicker(), x = await (await d.getFileHandle('mai25.pdf', { create: true })).createWritable(); await x.write(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))); await x.close(); const alt = BT_SHIM.syncNow; BT_SHIM.syncNow = async () => { await new Promise((r) => setTimeout(r, 1500)); return alt(); };
@@ -520,7 +558,7 @@ async function artefakt(browser) {
       window.claude = { use: async (n) => { if (n === 'db') return { collection: col }; if (n === 'user') return { id: async () => 'u', name: async () => '' }; if (n === 'downloads') return { save: async (x) => { window.__dl = x.filename; } }; throw new Error('fehlt'); } };
     });
     await p.goto('http://127.0.0.1:' + web.address().port + '/'); await p.waitForFunction(() => window.RKApp && RKApp.state.current === '2026', null, { timeout: 30000 });
-    await p.evaluate(() => { const u = RKApp.state.ui; u.month = 'Dezember'; u.tab = 'belege'; u.view = 'month'; RKApp.render(); RKApp.lohnDialog(); });
+    await p.evaluate(() => { const u = RKApp.state.ui; u.month = 'Dezember'; u.tab = 'abr'; u.view = 'month'; RKApp.render(); RKApp.lohnDialog(); });
     await legeAb(p, ['gross.pdf']);
     const z = await p.evaluate(async () => { const e = RKApp.lohnAlle()[0], u = e && await RKApp.lohnLesen(e); return { m: e && e.m, k: e && e.k, n: u && u.length, max: window.__max }; });
     ok('Artefakt: 700-KB-PDF in Teilen abgelegt und wieder zusammengesetzt', z.m === '2026-11' && z.k > 3 && z.max < 256 * 1024 && z.n === 28 + Math.ceil(fs.statSync(path.join(TMP, 'gross.pdf')).size / 3) * 4, z);
@@ -547,7 +585,7 @@ async function artefakt(browser) {
     'kaputt.pdf': Buffer.from('%PDF-1.4\nkein echtes pdf'), 'bild.pdf': Buffer.from('nur text'), 'gross.pdf': lohn('November 2026', 700000), 'riesig.pdf': lohn('Juli 2026', 3300000) };
   for (const [n, b] of Object.entries(f)) fs.writeFileSync(path.join(TMP, n), b);
   const browser = await require('playwright').chromium.launch();
-  const r = await Promise.allSettled([app, ordner, stoerungen, artefakt, tabelleApp, verzeichnis, funde, funde2].filter((f) => !process.env.NUR || process.env.NUR.split(',').includes(f.name)).map((f) => f(browser))); r.forEach((x) => { if (x.status === 'rejected') ok('Ablauf', false, String(x.reason && x.reason.stack).slice(0, 700)); });
+  const r = await Promise.allSettled([app, ordner, stoerungen, artefakt, tabelleApp, verzeichnis, funde, funde2, bereich].filter((f) => !process.env.NUR || process.env.NUR.split(',').includes(f.name)).map((f) => f(browser))); r.forEach((x) => { if (x.status === 'rejected') ok('Ablauf', false, String(x.reason && x.reason.stack).slice(0, 700)); });
   await browser.close(); fs.rmSync(TMP, { recursive: true, force: true });
   console.log(fehler ? `\n${fehler} Fehler` : '\nAlles in Ordnung'); process.exit(fehler ? 1 : 0);
 })();

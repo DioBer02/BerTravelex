@@ -1910,11 +1910,20 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 
 /* Lohnabrechnungen (ab v2.63) */
 .k-lohn{background:linear-gradient(135deg,#10b981,#047857)}
+.tabs button.t-abr.act{background:linear-gradient(135deg,#047857,#065f46)}:root[data-prof] .tabs button.t-abr.act{background:linear-gradient(135deg,var(--p-h1),var(--p-a2d))}
+.tabsplit>.tabs.tabs-r button.act .cnt{background:var(--acc);color:#fff}
+.tabs [data-tab=belege] .mlpf{flex:0 0 auto;margin-left:3px;opacity:.75;vertical-align:-1px}
+.menu.bgmenu{z-index:60;min-width:220px;border-radius:14px}.menu.bgmenu button{display:flex;align-items:center;gap:11px;font-size:15px;min-height:46px;color:var(--ink)}.menu.bgmenu button>span:not(.ti){flex:1 1 auto}
+.bgmenu .ti.kach{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;color:#fff;font-size:0;flex:0 0 auto}.bgmenu .ti.kach svg{width:17px;height:17px}
+.bgmenu small{font-size:12.5px;color:var(--ink2);font-weight:500}.bgmenu em{font-style:normal;font-size:12px;font-weight:700;min-width:22px;padding:0 6px;border-radius:11px;line-height:22px;text-align:center;background:var(--acc);color:#fff}
+@media print{.bgmenu{display:none!important}}
+@media (max-width:760px){.d2 .mleiste .ti.k-lohn{--kc:#047857}.d2 .mleiste button.act .ti.k-lohn{background:linear-gradient(135deg,#10b981,#047857)}}
 .lzeile{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
 .lzt .muted{display:flex;min-width:0;white-space:nowrap}.lzt .muted>span{overflow:hidden;text-overflow:ellipsis}.lzt .muted>em{flex:0 0 auto;font-style:normal;white-space:pre}.lwarn{color:#b45309;font-weight:600;font-size:13.5px}
 .lpdfs{flex:1 1 100%;min-width:0}.lpdf{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line2);min-height:50px}.lpdf>i{flex:0 0 24px;text-align:center;font-style:normal;font-weight:700;color:var(--ink3)}.lpdf.da>i{color:#059669}
 .lpdf>span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2)}.lpdf.da>span{font-weight:600;color:var(--ink)}.lpdf small{margin-left:10px;font-size:12.5px;color:var(--ink2)}.lpdf .btn,.ldat{padding:7px 13px;font-size:13.5px;text-decoration:none;color:var(--ink)}.lzeile>.ldat{margin-left:auto}
 .ldat{white-space:nowrap;flex:0 0 auto}@media (max-width:950px){.lpdf small{display:block;margin:0}.lpdf>span{white-space:normal;overflow-wrap:anywhere}}
+#tabbody>#lohnZeile>.lzeile{margin-top:4px;margin-bottom:14px}
 .lzi{font-size:22px}.lzt{flex:1 1 180px;display:flex;flex-direction:column;min-width:0}
 .mbox.lohn{width:min(760px,94vw)}
 .lweg{border:1.5px dashed var(--line);border-radius:14px;padding:6px 14px;margin-bottom:14px}

@@ -863,7 +863,7 @@
   function drawer(open) { $('#app').classList.toggle('drawer', !!open); }
   // Welches Fenster gerade in #modal offen ist ('data' = Import/Export, 'look' = Aussehen), sonst ''
   function modalArt() { const m = $('#modal'), b = m && !m.classList.contains('hidden') && m.firstElementChild; return (b && b.dataset.art) || ''; }
-  const NAV_ART = { btnData: 'data', btnDesign: 'look', btnProt: 'protmon', btnLohn: 'lohn' };
+  const NAV_ART = { btnData: 'data', btnDesign: 'look', btnProt: 'protmon' };
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
@@ -1129,10 +1129,12 @@ ${d === 'c' ? '' : `<div class="grp"><div class="gl">Monate <span class="muted">
   <button class="tact prim" id="btnPrint" title="${printLbl}">${ti('drucken', '🖨')}<span class="ts">${OWN_PAGE ? 'Drucken' : 'PDF'}</span></button>
   <button class="tact" id="btnMail" title="Ausdruck per E-Mail senden">${ti('mail', '✉️')}<span class="ts">E-Mail</span><i class="pt" aria-hidden="true"></i></button>${protArt() === 'a' || protArt() === 'c' ? `
   <button class="tact" id="btnProt" title="Offene Zeiten – alle Einträge des Monats">${ti('prot', '⏱')}<span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>` : ''}${tabsR && gkMoeglich() ? `
-  <button class="tact" id="btnGk" type="button" title="${GK_TIP}">${ti('gk', '🔄')}<span class="ts">Abgleich</span></button>` : ''}${tabsR ? `
-  <button class="tact" id="btnLohn" type="button" title="Lohn- und Reisekostenabrechnungen">${ti('lohn', '💶')}<span class="ts">Lohn</span></button>` : ''}${oben && kmHier ? `
+  <button class="tact" id="btnGk" type="button" title="${GK_TIP}">${ti('gk', '🔄')}<span class="ts">Abgleich</span></button>` : ''}${oben && kmHier ? `
   <button class="tact${kmVor() ? ' kmvor' : ''}" id="btnKm" type="button" title="${kmTip}">${ti('kmj', '⟳')}<span class="ts">${kmVor() ? 'vorgemerkt' : 'km holen'}</span></button>` : ''}`;
     const nProt = protArt() === 'b' ? protMonat(m).length : 0;
+    // Belege und Abrechnungen (ab v2.69, Wunsch des Nutzers: „fass beide zusammen als Dropdown“): ein Knopf, zeigt den offenen Bereich; Klick öffnet belegMenu
+    const abr = tab === 'abr', pfeil = '<svg class="mlpf" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    const belegKnopf = kurz => `<button data-tab="belege" class="${mob ? '' : abr ? 't-abr' : 't-belege'} ${abr || tab === 'belege' ? 'act' : ''}" title="Belege und Abrechnungen" aria-haspopup="menu" aria-expanded="false">${abr ? ti('lohn', '💶') : ti('belege', '🧾')}${mob ? '' : `<span class="tl">${abr ? 'Abrechnungen' : 'Belege'}${pfeil}</span>`}<span class="ts">${abr ? kurz : 'Belege'}${pfeil}</span>${nRec && !abr ? ` <span class="cnt">${nRec}</span>` : ''}</button>`;
     // leoBerPlan (ab v2.58, gewählt: Variante B „Bereiche einzeln in der Leiste“): vier eigene Reiter; am Handy Umschalter „Abrechnung | BerPlan“
     const plan = !!kalUrl(), planAn = istPlan(tab), halb = plan && isMobile();
     const umHtml = halb ? `<div class="mlum" role="group" aria-label="Bereich"><button type="button" data-um="a" class="${planAn ? '' : 'act'}" aria-pressed="${!planAn}">Abrechnung</button><button type="button" data-um="p" class="${planAn ? 'act' : ''}" aria-pressed="${planAn}">BerPlan</button></div>` : '';
@@ -1140,7 +1142,7 @@ ${d === 'c' ? '' : `<div class="grp"><div class="gl">Monate <span class="muted">
     const mobHtml = halb && planAn ? `<div class="tabs mleiste mitum" role="group" aria-label="Ansicht">${umHtml}<div class="mlg">${planHtml}</div></div>` : `<div class="tabs mleiste${halb ? ' mitum' : ''}" role="group" aria-label="Ansicht">${umHtml}<div class="mlg">
   <button data-tab="reise" class="${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${railIco('reise')}<span class="ts">Reise</span></button>
   <button data-tab="kfz" class="${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${railIco('kfz')}<span class="ts">Kfz</span></button>
-  <button data-tab="belege" class="${tab === 'belege' ? 'act' : ''}" title="Belege">${railIco('belege')}<span class="ts">Belege</span>${nRec ? `<span class="cnt">${nRec}</span>` : ''}</button>
+  ${belegKnopf('LA / RK')}
 ${protArt() === 'b' ? `  <button data-tab="prot" class="${tab === 'prot' ? 'act' : ''}" title="Offene Zeiten">${railIco('prot')}<span class="ts">Zeiten</span>${nProt ? `<span class="cnt">${nProt}</span>` : ''}</button>
 ` : ''}</div><span class="mlsep" aria-hidden="true"></span><div class="mlg mlg2">
   <button type="button" id="mHeute" class="mlh" title="Zum heutigen Tag springen">${railIco('heute')}<span class="ts">Heute</span></button>
@@ -1149,7 +1151,7 @@ ${protArt() === 'b' ? `  <button data-tab="prot" class="${tab === 'prot' ? 'act'
     const tabsHtml = mob ? mobHtml : halb && planAn ? `${umHtml}<div class="tabs">${planHtml}</div>` : `${umHtml}<div class="tabs${plan && !halb ? ' mitplan' : ''}${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
   <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${ti('reise', '🗓')}<span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${ti('kfz', '🚗')}<span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
-  <button data-tab="belege" class="t-belege ${tab === 'belege' ? 'act' : ''}" title="Belege">${ti('belege', '🧾')}<span class="tl">Belege</span><span class="ts">Belege</span>${nRec ? ` <span class="cnt">${nRec}</span>` : ''}</button>
+  ${belegKnopf('Abrechnungen')}
 ${planHtml}  <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht">${ti('druck', '🖨')}<span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
 ${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' ? 'act' : ''}" title="Offene Zeiten">${ti('prot', '⏱')}<span class="tl">Offene Zeiten</span><span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>
 ` : ''}${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
@@ -1179,9 +1181,9 @@ ${oben ? '' : kopfHtml}
 ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"></section></div>` : tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + (kopf ? '</div>' : '') + '<section id="tabbody"></section>'}
 <section class="kpis" id="kpis"></section>
 <button class="fab" id="fabScan" aria-label="Beleg scannen"><svg class="fabi" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button>${ortOk() ? `<button class="fab fabort" id="fabOrt" type="button" aria-label="Check-in: aktuellen Ort beim heutigen Tag eintragen" title="Check-in – aktuellen Ort beim heutigen Tag eintragen (sucht im Gerät, auch ohne Netz; ${CK_QUELLE})"${ckSt.laeuft ? ' data-busy="1" aria-busy="true"' : ''}><svg class="fabi" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.2s-6.6-5.7-6.6-11.1a6.6 6.6 0 0 1 13.2 0c0 5.4-6.6 11.1-6.6 11.1z"/><circle cx="12" cy="10.1" r="2.5"/></svg><span class="fabspin" aria-hidden="true"></span></button>` : ''}`;
-    $$('.tabs button[data-tab]', main).forEach(b => b.onclick = () => { const k = b.dataset.tab; if (istPlan(k)) kalGehe(k); state.ui.tab = k; save(); renderMonth(); });
+    $$('.tabs button[data-tab]', main).forEach(b => b.onclick = () => { const k = b.dataset.tab; if (k === 'belege') { belegMenu(b); return; } if (istPlan(k)) kalGehe(k); state.ui.tab = k; save(); renderMonth(); });
     $$('.mlum button', main).forEach(b => b.onclick = () => { const p = b.dataset.um === 'p'; if (p === istPlan()) return; state.ui.tab = p ? KAL.letztP || 'kal' : KAL.letztA || 'reise'; save(); renderMonth(); });
-    railGruppen();
+    railGruppen(); belegMenuNeu();
     $('#prevM').onclick = () => stepMonth(-1);
     $('#nextM').onclick = () => stepMonth(1);
     kopfBeobachten();
@@ -1189,7 +1191,6 @@ ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"
     $('#btnMail').onclick = () => mailSchnell(); mailNeu();
     if ($('#btnGk')) { $('#btnGk').onclick = () => gkKnopf(); gkKnopfZeigen(); }
     if ($('#btnProt')) $('#btnProt').onclick = () => protMonatDialog();
-    if ($('#btnLohn')) $('#btnLohn').onclick = () => lohnDialog();
     $('#btnHeute').onclick = goToday;
     if ($('#mHeute')) $('#mHeute').onclick = goToday;
     if ($('#mDruck')) $('#mDruck').onclick = e => mDruckMenu(e.currentTarget);
@@ -1201,6 +1202,7 @@ ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"
       if (isMobile() && (cloud || !ARTIFACT)) { const bleibt = new Set(monthReceipts(y0, m).flatMap(r => bildIds(r, r.id))); for (const id of [...imgCache.keys()]) if (!bleibt.has(id)) imgCache.delete(id); } // Handy: nur Bilder des offenen Monats im Speicher
       receiptItems([m]).catch(() => {}); }, 1200); }
     if (tab === 'belege') { kalLage(); xOffen = null; renderReceipts(); refreshMonth(); scrHalt(); return; }
+    if (tab === 'abr') { kalLage(); xOffen = null; $('#tabbody').innerHTML = '<div id="lohnZeile"></div>'; lohnZeile(); refreshMonth(); scrHalt(); return; } // eigener Bereich „Abrechnungen“ (ab v2.69)
     if (planAn) { xOffen = null; $('#tabbody').innerHTML = '<div id="kalPlatz"></div>'; refreshMonth(); kalZeigen(); return; }
     kalLage();
     if (tab === 'prot') { xOffen = null; renderProtTab(); refreshMonth(); protUhrNeu(); scrHalt(); return; }
@@ -1422,6 +1424,36 @@ ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"
     const rail = $('#main .tabsplit>.tabs.tabs-r'); if (rail && !quer && (rail !== KAL.rail || KAL.hoch !== hoch)) { KAL.rail = rail; KAL.hoch = hoch; railMessen(); }
   }
   // Druck-Menü der Handy-Leiste (v2.54.8): Druckansicht, Drucken, PDF speichern, E-Mail, weitere Optionen (Monate/Seiten wählen)
+  // Auswahl „Belege | Abrechnungen“ am gemeinsamen Knopf (ab v2.69): unter, neben oder (Handy-Leiste unten) über dem Knopf
+  function belegMenu(btn) {
+    const war = $('.menu.bgmenu'); closeMenus(); { const d = $('#mDruckMenu'); if (d && d._zu) d._zu(); } if (war) return;
+    const n = monthReceipts(state.current, state.ui.month).length, t = state.ui.tab;
+    const ico = k => `<span class="ti kach k-${k}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${RAIL_ICO[k]}</svg></span>`;
+    const m = document.createElement('div'); m.className = 'menu plmenu bgmenu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'Belege und Abrechnungen');
+    m.innerHTML = [['belege', 'belege', 'Belege', n ? `<em>${n}</em>` : ''], ['abr', 'lohn', 'Abrechnungen', '<small>LA und RK</small>']].map(([k, i, l, z]) => `<button type="button" role="menuitemradio" aria-checked="${t === k}" data-bg="${k}">${ico(i)}<span>${l}</span>${z}</button>`).join('');
+    document.body.appendChild(m); m._anchor = btn; btn.setAttribute('aria-expanded', 'true');
+    m._place = () => {
+      const a = m._anchor, q = a.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, seite = a.closest('.tabs-r') && !a.closest('.oben');
+      const x = seite ? q.left - w - 8 : q.left, y = seite ? q.top : q.bottom + 6 + h > innerHeight - 8 ? q.top - h - 8 : q.bottom + 6;
+      m.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + 'px';
+    }; m._place();
+    const it = $$('button', m), zu = () => { const a = m._anchor; closeMenus(); if (a.isConnected) a.focus({ preventScroll: true }); };
+    (it.find(b => b.dataset.bg === t) || it[0]).focus({ preventScroll: true });
+    m.addEventListener('keydown', e => {
+      const i = it.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); it[(i + (e.key === 'ArrowDown' ? 1 : -1) + it.length) % it.length].focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); zu(); } else if (e.key === 'Tab') zu();
+    });
+    it.forEach(b => b.onclick = () => { closeMenus(); state.ui.tab = b.dataset.bg; save(); renderMonth(); const k = $('.tabs [data-tab=belege]'); if (k) k.focus({ preventScroll: true }); });
+    const weg = e => { if (!m.isConnected || !(m.contains(e.target) || m._anchor.contains(e.target))) { if (m.isConnected) closeMenus(); document.removeEventListener('pointerdown', weg, true); } };
+    document.addEventListener('pointerdown', weg, true); // sofort: geöffnet wird beim Klick, dessen pointerdown schon vorbei ist
+  }
+  // Leiste neu gezeichnet, während das Menü offen ist (Abgleich): am neuen Knopf festmachen
+  function belegMenuNeu() {
+    const m = $('.menu.bgmenu'), k = m && $('.tabs [data-tab=belege]'); if (!m) return; if (!k || !k.offsetWidth) { closeMenus(); return; }
+    m._anchor = k; k.setAttribute('aria-expanded', 'true'); m._place();
+  }
+  window.addEventListener('resize', () => { if ($('.menu.bgmenu')) closeMenus(); });
   function mDruckMenu(btn) {
     const alt = $('#mDruckMenu'); if (alt) { alt._zu(); return; }
     const m = state.ui.month;
@@ -1485,8 +1517,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // „mache die 4 Panele verschiebbar“): Fläche mit farbiger Überschrift; die Überschrift ist der Griff zum Verschieben der ganzen Gruppe.
   // Die Trennzeichen der bisherigen Reihenfolge ('|3', '|4', '|', '|2') sind jetzt die Gruppen – gespeicherte Reihenfolgen gelten weiter
   const RAIL_GR = { '|1': ['a', 'Abrechnung'], '|3': ['p', 'BerPlan'], '|4': ['d', 'Ausdruck'], '|': ['t', 'Aktionen'], '|2': ['f', 'Fahrzeug'] };
-  const RAIL_STD = ['|1', 'reise', 'kfz', 'belege', '|3', 'kal', 'pneu', 'pger', 'pauf', '|4', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', 'gk', 'lohn', '|2', 'kmj', 'km', 'not'];
-  const railKey = el => el.dataset.g || el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnProt: 'ptag', btnGk: 'gk', btnLohn: 'lohn', btnKm: 'kmj' })[el.id] || '';
+  const RAIL_STD = ['|1', 'reise', 'kfz', 'belege', 'abr', '|3', 'kal', 'pneu', 'pger', 'pauf', '|4', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', 'gk', '|2', 'kmj', 'km', 'not'];
+  const railKey = el => el.dataset.g || el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnProt: 'ptag', btnGk: 'gk', btnKm: 'kmj' })[el.id] || '';
   function railFolge() {
     const s = Array.isArray(state.ui.railOrd) ? state.ui.railOrd.filter((k, i, a) => RAIL_STD.includes(k) && a.indexOf(k) === i) : [];
     if (s.length && !s.includes('|3') && !s.includes('|4')) { // Reihenfolge von vor v2.58: nur ein Block vor dem ersten Trennzeichen → Druck/Offene Zeiten in die Gruppe „Ausdruck“
@@ -2232,7 +2264,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     { const nb = $('[data-xpan="not"]'); if (nb) { const t = val(m, 'Y69'); nb.dataset.st = t !== null && t !== undefined && String(t).trim() !== '' ? 'hat' : ''; } }
     const body = $('#tabbody'); if (!body) return;
     if (state.ui.tab === 'druck') { renderPreview(); return; }
-    if (state.ui.tab === 'belege' || istPlan()) return;
+    if (state.ui.tab === 'belege' || state.ui.tab === 'abr' || istPlan()) return;
     if (state.ui.tab === 'prot') { protListeNeu(); return; }
     const fills = layout.cfFills(wb, m);
     const todayS = isoSerial(isoLocal(new Date())); let firstRow = true;
@@ -3555,7 +3587,7 @@ ${MLED_HTML('ml')}</div>
 </div>
 ${ARTIFACT && !window.BT_SHIM ? '' : `<div class="card form mlkarte" id="pdfOrt">
   <h3>📁 PDF-Speicherort <span class="muted">– nur dieses Gerät</span></h3>
-  <p class="muted small">Beim Klick auf „E-Mail“ wird das PDF (Seite 1 + 2 mit Belegen) ohne Rückfrage in diesem Ordner gespeichert, z. B. „2026 - Dezember - RK.pdf“ (derselbe Monat wird überschrieben). Wählst du hier dasselbe Verzeichnis wie für die Abrechnungen im Reiter „Belege“, liest die App die RK dort gleich wieder ein. Nach einem Neustart des Browsers fragt er evtl. erneut nach dem Zugriff. Ohne Ordner kommt der Speichern-Dialog.</p>
+  <p class="muted small">Beim Klick auf „E-Mail“ wird das PDF (Seite 1 + 2 mit Belegen) ohne Rückfrage in diesem Ordner gespeichert, z. B. „2026 - Dezember - RK.pdf“ (derselbe Monat wird überschrieben). Wählst du hier dasselbe Verzeichnis wie für den Reiter „Abrechnungen“, liest die App die RK dort gleich wieder ein. Nach einem Neustart des Browsers fragt er evtl. erneut nach dem Zugriff. Ohne Ordner kommt der Speichern-Dialog.</p>
   <div class="ortzeile"><span id="pdfOrtName" class="muted">…</span></div>
   <div class="row"><button type="button" class="btn sm" id="pdfOrtWahl">Ordner wählen …</button><button type="button" class="btn sm ghost" id="pdfOrtWeg">Entfernen</button></div>
 </div>`}
@@ -7801,7 +7833,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       }
       h += '</div>';
     }
-    body.innerHTML = h + '<div id="lohnZeile"></div>'; lohnZeile();
+    body.innerHTML = h;
     $('[data-scan]', body).onclick = startScan;
     $('[data-add]', body).onclick = () => addReceipt();
     $$('.rcard', body).forEach(card => {
@@ -8657,7 +8689,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
       lohnSetzen(erst.id, s ? Object.assign(e, { s: s.s, t: s.t }) : e, rest.map(x => x.id)); for (const x of rest) lohnDateiWeg(x).catch(() => {});
     }
   }
-  // Bereich unten im Reiter „Belege“ (auch der Weg am Handy), ab v2.66 „A – Zwei Zeilen“: Verzeichnis und Synch, je eine Zeile für LA und RK, dann die Tabelle
+  // Eigener Reiter „Abrechnungen“ (`abr`, ab v2.69; vorher unten im Reiter „Belege“), auch am Handy; ab v2.66 „A – Zwei Zeilen“: Verzeichnis und Synch, je eine Zeile für LA und RK, dann die Tabelle
   function lohnZeile() {
     const z = $('#lohnZeile'); if (!z || !Y()) return;
     const ym = lohnYm(), l = lohnMonat(ym);
@@ -9157,7 +9189,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt die Lohnabr
         const rand = e.target === el && downRand; downRand = false;
         if (!rand || modalBusy(el)) return;
         // Klick auf den Rand genau über ⚙ / ⇅ / 🎨: gleiches Fenster → schließen, anderes → wechseln
-        const nav = (document.elementsFromPoint ? document.elementsFromPoint(e.clientX, e.clientY) : []).map(x => x.closest && x.closest('#btnInfo,#btnData,#btnDesign,#btnProt,#btnLohn')).find(Boolean);
+        const nav = (document.elementsFromPoint ? document.elementsFromPoint(e.clientX, e.clientY) : []).map(x => x.closest && x.closest('#btnInfo,#btnData,#btnDesign,#btnProt')).find(Boolean);
         const art = modalArt();
         el.classList.add('hidden');
         if (nav && sichtbar(nav) && NAV_ART[nav.id] !== art) nav.click();
