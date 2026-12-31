@@ -1946,7 +1946,7 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 .lseg{display:inline-flex;border:1px solid var(--line);border-radius:11px;overflow:hidden}
 .lseg button{border:0;background:var(--surf);color:var(--ink);font:inherit;font-size:13.5px;padding:8px 13px;min-height:38px;cursor:pointer}.lseg button+button{border-left:1px solid var(--line)}.lseg button[aria-pressed=true]{background:var(--acc);color:#fff}
 .ltb{flex:1 1 100%;min-width:0;margin-top:4px}.ltb[hidden]{display:none}.ltb p{margin:6px 2px}.lthin{font-size:13px;line-height:1.5;color:var(--ink2)}
-.ltt:not(.jahr){max-width:640px}.ltt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14.5px}
+.lzeile:not(.breit){max-width:880px;margin-inline:auto}.lzeile:not(.breit) .ltb>*{max-width:640px;margin-inline:auto}.ltt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14.5px}
 .ltt :is(th,td){padding:6px 12px;border-bottom:1px solid var(--line2);text-align:right;white-space:nowrap;font-weight:400;color:var(--ink)}.ltt th:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere;hyphens:auto}
 .ltt em{font-style:normal;font-size:12.5px;color:var(--ink2);margin-left:10px}.ltt i{font-style:normal;color:var(--ink3)}.ltt td.m{color:var(--bad)}
 .ltt .g th{background:color-mix(in srgb,var(--acc) 8%,var(--card));color:var(--acc);font-size:13px;font-weight:700}.ltt .k th{font-size:13px;font-weight:600;color:var(--ink2)}
@@ -16342,7 +16342,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   function lohnZeile() {
     const z = $('#lohnZeile'); if (!z || !Y()) return;
     const ym = lohnYm(), l = lohnMonat(ym);
-    z.innerHTML = `<div class="lzeile"><span class="lzi" aria-hidden="true">💶</span><div class="lzt"><b>Lohnabrechnung ${esc(ymDe(ym))}</b><span class="muted">${l.length ? `${l.length === 1 ? '1 PDF' : l.length + ' PDFs'} abgelegt – nicht im Ausdruck` : 'noch nicht abgelegt'}${LO.wartet.length ? ` · ${LO.wartet.length === 1 ? '1 PDF wartet' : LO.wartet.length + ' PDFs warten'} auf den Monat` : ''}</span></div>${lohnTabKnopf(ym)}${l.length ? '<button type="button" class="btn" data-lz="sehen">Ansehen</button>' : ''}<button type="button" class="btn${l.length ? ' ghost' : ''}" data-lz="ab">Lohnabrechnung abrufen</button><div class="ltb" id="lohnTab"></div></div>`;
+    z.innerHTML = `<div class="lzeile${ltArt() === 'jahr' && !ltZu() && ltListe(ym.slice(0, 4)).length ? ' breit' : ''}"><span class="lzi" aria-hidden="true">💶</span><div class="lzt"><b>Lohnabrechnung ${esc(ymDe(ym))}</b><span class="muted">${l.length ? `${l.length === 1 ? '1 PDF' : l.length + ' PDFs'} abgelegt – nicht im Ausdruck` : 'noch nicht abgelegt'}${LO.wartet.length ? ` · ${LO.wartet.length === 1 ? '1 PDF wartet' : LO.wartet.length + ' PDFs warten'} auf den Monat` : ''}</span></div>${lohnTabKnopf(ym)}${l.length ? '<button type="button" class="btn" data-lz="sehen">Ansehen</button>' : ''}<button type="button" class="btn${l.length ? ' ghost' : ''}" data-lz="ab">Lohnabrechnung abrufen</button><div class="ltb" id="lohnTab"></div></div>`;
     lohnTab(ym);
     $$('[data-lz]', z).forEach(b => b.onclick = () => (b.dataset.lz === 'sehen' ? lohnAnsehen((l.find(e => e.a === 'l') || l[0]).id) : lohnDialog(ym)));
   }
