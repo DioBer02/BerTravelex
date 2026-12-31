@@ -1980,20 +1980,25 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 .k-kmj{background:linear-gradient(135deg,#14b8a6,#0f766e)}
 #btnKm.tact.busy{opacity:.65;cursor:progress}.tabsplit>.tabs.tabs-r .rgr #btnKm.kmvor{color:var(--warn)}
 .tabsplit.oben{display:block}
-.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r{flex-direction:row;align-items:stretch;top:0;z-index:20;margin:0 0 10px;padding:5px;gap:8px;overflow:visible;box-shadow:var(--sh),0 -22px 0 12px var(--pgb);--kach:32px;--ksvg:19px;--kpad:4px 9px 3px;--kfs:12.5px}
-.tabsplit.oben .rgr.rgr{flex:var(--n,1) 0 auto;flex-direction:row;gap:2px;padding:12px 4px 3px}
-.tabsplit.oben>.tabs.tabs-r.tabs-r .rgr button{flex:1 0 auto;min-width:50px;padding:var(--kpad);gap:3px;font-size:var(--kfs);line-height:1.2;white-space:nowrap}
-.tabsplit.oben .rgr:not(.zu) .rgt.rgt.rgt{position:absolute;left:0;right:0;top:0;height:9px;margin:0;padding:0;font-size:0;z-index:1}
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r{flex-direction:row;align-items:stretch;top:0;z-index:20;margin:0 0 6px;padding:4px;gap:6px;border-radius:12px;overflow:visible;box-shadow:var(--sh),0 -22px 0 12px var(--pgb);--kach:24px;--ksvg:15px;--kpad:2px 8px;--kfs:11.5px}
+.tabsplit.oben .rgr.rgr{flex:var(--n,1) 0 auto;flex-direction:row;gap:2px;padding:8px 4px 1px;border-radius:9px}
+.tabsplit.oben>.tabs.tabs-r.tabs-r .rgr button{flex:1 0 auto;min-width:50px;padding:var(--kpad);gap:1px;font-size:var(--kfs);line-height:1.15;white-space:nowrap}
+.tabsplit.oben .rgr:not(.zu) .rgt.rgt.rgt{position:absolute;left:0;right:0;top:0;height:6px;margin:0;padding:0;font-size:0;z-index:1}
 .tabsplit.oben .rgr:not(.zu) .rgt.rgt.rgt::before{left:50%;top:50%;width:4px;height:4px;margin:-3px 0 0 -3px}
 .tabsplit.oben .rgr:not(.zu) .rgt.rgt.rgt::after{inset:-4px 0 -3px;width:auto;height:auto;margin:0;opacity:1;background:none}
 .tabsplit.oben .tabs-r .rgr.zu.zu.zu{display:flex;flex:0 0 auto;padding:0}
 .tabsplit.oben .tabs-r .rgr.zu.zu.zu .rgt{display:flex;align-items:center;margin:0;padding:0 16px 0 20px;border-radius:11px;font-size:12px}
 .tabsplit.oben .tabs-r:not(.rzieht) .rgr.zu.leer.leer.leer,.tabsplit.oben .tabs-r .rgr.zu.leer.leer.fehlt.fehlt{display:none}
 .tabsplit.oben .rzieht .rgr.leer:not(.fehlt){min-width:54px;min-height:0}
-.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.st1{--kpad:4px 5px 3px;--kfs:12px}
-.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.st2{--kpad:3px 3px 2px;--kfs:11.5px;--kach:29px;--ksvg:17px;gap:6px}
-.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.st3{--kpad:3px 1px 2px;--kfs:10.5px;--kach:27px;--ksvg:16px;gap:4px;padding:4px}.tabsplit.oben .st3 .rgr.rgr{gap:0;padding-left:2px;padding-right:2px}
-.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.zwei{flex-wrap:wrap;--kpad:3px 6px 2px;--kfs:12px;--kach:29px;--ksvg:17px;gap:6px}
+/* passt es in eine Zeile: Text neben dem Symbol (neb, enger neb2), sonst darunter (Grundform, dann st1 …) – gewählt: Muster B, ab v2.68 */
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.neb{--kpad:3px 9px;--kfs:13px}.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.neb2{--kpad:3px 5px;--kfs:12px}
+.tabsplit.oben>.tabs.tabs-r.tabs-r:is(.neb,.neb2) .rgr button{flex-direction:row;align-items:center;justify-content:center;gap:7px}.tabsplit.oben>.tabs.tabs-r.tabs-r.neb2 .rgr button{gap:5px}.tabsplit.oben>.tabs.tabs-r.tabs-r:is(.neb,.neb2) .rgr button>.cnt{position:static;flex:none}
+/* Zustandspunkt an die Ecke des Symbols, ohne Platz zu brauchen (Breite + Abstand + Ränder = 0) */
+.tabsplit.oben>.tabs.tabs-r.tabs-r:is(.neb,.neb2) .rgr button>.ti{order:-2}.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r:is(.neb,.neb2) .rgr button:is(.xb,#btnMail)>.pt{position:relative;order:-1;align-self:flex-start;flex:none;top:-1px;right:auto;margin:0 -4px 0 -11px}.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.neb2 .rgr button:is(.xb,#btnMail)>.pt{margin-left:-9px}
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.st1{--kpad:2px 5px}
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.st2{--kpad:2px 3px;--kfs:11px;gap:5px}
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.st3{--kpad:2px 1px;--kfs:10.5px;gap:4px}.tabsplit.oben .st3 .rgr.rgr{gap:0;padding-left:2px;padding-right:2px}
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.zwei{flex-wrap:wrap;--kpad:2px 6px;--kfs:11.5px;gap:5px}
 .tabsplit.oben .zwei .rgr.rgr.rgr{display:flex;grid-template-columns:none}.tabsplit.oben .zwei:not(.rzieht) .rgr.rgr.leer,.tabsplit.oben .zwei .rgr.rgr.leer.fehlt{display:none}
 .tabsplit.oben>.mhead{display:none}
 .tabsplit.oben>.mhead.mit{display:flex;justify-content:flex-end;padding:0;margin-bottom:8px;border:0;background:none!important;box-shadow:none}.tabsplit.oben>.mhead.mit>div:first-child{display:none}
