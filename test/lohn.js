@@ -1,7 +1,7 @@
 'use strict';
 // Lohnabrechnungen (ab v2.63): node test/lohn.js
 // Monat/Art erkennen (rein), Server nimmt nur echte PDFs an, Fenster am PC (ablegen, doppelt, bestätigen, verschieben, löschen, Ausdruck unberührt),
-// zweites Gerät am Handy, Lohn-Ordner (ab v2.64), Datensicherung hin und zurück, Artefakt-Speicher mit 256-KB-Grenze (PDF in Teilen). Alle PDFs sind selbst gebaut.
+// Lohn-Tabelle Monat/Jahr (ab v2.65), zweites Gerät am Handy, Lohn-Ordner (ab v2.64), Datensicherung hin und zurück, Artefakt-Speicher mit 256-KB-Grenze (PDF in Teilen). Alle PDFs sind selbst gebaut.
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'); const path = require('path'); const http = require('http');
 const ROOT = path.join(__dirname, '..'), TMP = path.join(__dirname, 'tmp', 'lohn-' + process.pid);
@@ -14,8 +14,9 @@ const L = require('../src/lohn.js');
 
 function pdf(zeilen, fuell = 0, seiten = 1) {
   const obj = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'], kids = [];
+  const lage = seiten === 'lage'; if (lage) { obj[2] = obj[2].replace('Helvetica', 'Courier'); seiten = zeilen.length; }
   for (let s = 0; s < seiten; s++) {
-    const t = 'BT /F1 13 Tf 40 780 Td 20 TL ' + zeilen.map((z) => '(' + z.replace(/[()\\]/g, '\\$&') + ') Tj T*').join(' ') + ' ET';
+    const t = lage ? zeilen[s].map(([x, y, g, z]) => 'BT /F1 ' + g + ' Tf 1 0 0 1 ' + x.toFixed(2) + ' ' + (842 - y).toFixed(2) + ' Tm (' + z.replace(/[()\\]/g, '\\$&') + ') Tj ET').join(' ') : 'BT /F1 13 Tf 40 780 Td 20 TL ' + zeilen.map((z) => '(' + z.replace(/[()\\]/g, '\\$&') + ') Tj T*').join(' ') + ' ET';
     obj.push('<< /Length ' + Buffer.byteLength(t, 'latin1') + ' >>\nstream\n' + t + '\nendstream');
     obj.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ' + obj.length + ' 0 R >>'); kids.push(obj.length + ' 0 R');
   }
@@ -29,6 +30,68 @@ function pdf(zeilen, fuell = 0, seiten = 1) {
 }
 const POSTEN = ['Personal-Nr. 00042  Steuerklasse 1  Muster, Max', 'Grundgehalt 3.000,00', 'Gesamt-Brutto 3.000,00', 'Lohnsteuer 300,00  Kirchensteuer 0,00  Krankenkasse Muster', 'Auszahlungsbetrag 2.000,00', 'Diese Seite ist frei erfunden und dient nur dem Test.'];
 const lohn = (monat, fuell, extra) => pdf(['Abrechnung der Brutto/Netto-Bezüge für ' + monat, ...POSTEN, ...(extra || [])], fuell);
+
+// Formular wie bei DATEV (Lage der Überschriften und Spalten wie im Vordruck LNGN16, Inhalt frei erfunden): [x, y von oben, Größe, Text]
+const e2 = (c) => (Math.abs(c) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }) + (c < 0 ? '-' : ''), e3 = (c) => e2(c).replace(',', '');
+function formular(o) {
+  const t = [], L = (x, y, s, g = 5) => t.push([x, y, g, s]), R = (e, y, s, g = 5) => t.push([e - s.length * 0.6 * g, y, g, s]), W = (e, y, c, f = e2) => { const s = f(c), m = /-$/.test(s) ? 1 : 0; t.push([e - (s.length - m) * 6, y, 10, s]); };
+  L(45, 45, 'Abrechnung der Brutto/Netto-Bezüge'); L(243, 45, 'für ' + o.m, 10); L(45, 56, 'Personal-Nr.'); L(45, 66, '00042', 10); L(400, 284, 'Freibetrag 1');
+  L(45, 284, 'Brutto-Bezüge'); L(45, 296, 'Lohnart'); L(76.6, 296, 'Bezeichnung'); L(262.6, 296, 'Einheit'); R(327, 296, 'Menge'); R(381, 296, 'Faktor'); L(388.6, 296, 'Prozentsatz'); L(430.6, 296, 'St'); L(436.6, 294, '4', 4); L(448.6, 296, 'SV'); L(466.6, 296, 'GB'); R(561, 296, 'Betrag');
+  o.bez.forEach((b, i) => { const y = 309 + i * 12; L(45.4, y, b[0], 10); L(75.4, y, b[1], 10); if (b[3]) { L(262, y, b[3][0], 10); R(327, y, b[3][1], 10); R(381, y, b[3][2], 10); if (b[3][3]) R(424, y, b[3][3], 10); } L(429.4, y, 'L', 10); L(447.4, y, 'L', 10); L(465.4, y, b[4] || 'J', 10); W(561.3, y, b[2]); });
+  R(561, 464, 'Gesamt-Brutto'); L(45, 476, 'Steuer/Sozialversicherung'); W(561.3, 477, o.B); L(45, 488, 'St'); L(45, 488, 'St'); R(129, 488, 'Steuer-Brutto'); R(207, 488, 'Lohnsteuer'); R(279, 488, 'Kirchensteuer'); R(351, 488, 'Solidaritätszuschlag'); R(561, 488, 'Steuerrechtliche Abzüge');
+  o.st.forEach((z, i) => { const y = 501 + i * 12; L(45.4, y, 'LS'[i], 10); W(129.3, y, o.B, e3); [207.3, 279.3, 351.3].forEach((e, j) => { if (z[j]) W(e, y, z[j], e3); }); W(561.3, y, z[3] || z[0] + z[1] + z[2]); });
+  L(45, 536, 'SV'); [[105, 'KV-Brutto'], [159, 'RV-Brutto'], [213, 'AV-Brutto'], [267, 'PV-Brutto'], [321, 'KV-Beitrag'], [375, 'RV-Beitrag'], [423, 'AV-Beitrag'], [477, 'PV-Beitrag'], [561, 'SV-rechtliche Abzüge']].forEach(([e, s]) => R(e, 536, s)); L(477.4, 534, '6', 4);
+  o.sv.forEach((z, i) => { const y = 549 + i * 12; L(45.4, y, 'LE'[i], 10); [105.3, 159.3, 213.3, 267.3].forEach((e) => W(e, y, o.B, e3)); [321.3, 375.3, 423.3, 477.3].forEach((e, j) => { if (z[j]) W(e, y, z[j], e3); }); L(429.4, y, '2', 10); W(561.3, y, z[0] + z[1] + z[2] + z[3]); });
+  R(561, 584, 'Netto-Verdienst'); L(45, 596, 'Verdienstbescheinigung'); L(297, 596, 'Netto-Bezüge/Netto-Abzüge'); W(561.3, 597, o.N); L(45, 609, 'Gesamt-Brutto'); W(165.3, 609, 4711000, e3); L(172.6, 609, 'SV-Brutto'); L(297, 608, 'Lohnart'); L(328.6, 608, 'Bezeichnung'); R(561, 608, 'Betrag');
+  o.netto.forEach((b, i) => { const y = 621 + i * 12; L(297.4, y, b[0], 10); L(327.4, y, b[1], 10); W(561.3, y, b[2]); }); L(45, 633, 'Lohnsteuer'); W(165.3, 633, 990400, e3); L(172.6, 621, 'KV-Beitrag'); W(279.3, 621, 516452, e3);
+  R(345, 752, 'SV-AG-Anteil'); W(345.3, 765, 94478, e3); R(561, 752, 'Auszahlungsbetrag'); W(561.3, 765, o.A); return t;
+}
+const stuecke = (t) => ({ b: 595, i: t.map(([x, y, g, s]) => ({ s, x, y, g, e: x + s.length * 0.6 * g })) });
+function muster(m, i = 0, d = {}) {
+  const bez = [['1000', 'Grundgehalt', 300000], ['1200', 'Überstunden, 25%', 2250 * (i + 2), ['Std', (i + 2) + ',00', '18,00', '125,00']], ['3040', 'Umwandlung Muster', -8500, null, 'N'], ...(i === 1 ? [['4000', 'Urlaubsgeld Muster', 150000]] : [])];
+  const B = bez.filter((b) => b[4] !== 'N').reduce((s, b) => s + b[2], 0), st = [[38507, 3083, i], ...(i === 1 ? [[31200, 2808, 0]] : [])], sv = [[27880, 30504, 4264, 7544]], N = B - st.flat().reduce((s, v) => s + v, 0) - sv.flat().reduce((s, v) => s + v, 0), netto = [['9100', 'Jobticket Muster', -2500], ['9200', 'Erstattung', 1234]];
+  return formular(Object.assign({ m, bez, st, sv, netto, B, N, A: N - 2500 + 1234 }, d));
+}
+const formPdf = (...s) => pdf(s, 0, 'lage');
+function reinTabelle() {
+  console.log('Tabelle lesen');
+  const T = (s, m) => L.tabelle(s.map(stuecke), m), q = (l) => l.map((x) => (x.nr || '') + x.n + ':' + x.b).join('|');
+  let t = T([muster('Dezember 2026', 1)], '2026-12');
+  ok('Monat, Summen und Prüfung', t.ym === '2026-12' && t.pruef && t.B === 456750 && t.S === 75599 && t.V === 70192 && t.N === 310959 && t.A === 309693, t);
+  ok('Bezüge mit Menge, Faktor, Prozent und „nicht im Gesamt-Brutto“', q(t.bez) === '1000Grundgehalt:300000|1200Überstunden, 25%:6750|3040Umwandlung Muster:-8500|4000Urlaubsgeld Muster:150000' && [t.bez[1].me, t.bez[1].ei, t.bez[1].fa, t.bez[1].pr].join() === '3,00,Std,18,00,125,00' && t.bez[2].gb === 'N', t.bez);
+  ok('Steuern und Beiträge ohne gedrucktes Komma, mehrere Zeilen zusammengezählt', q(t.st) === 'Lohnsteuer:69707|Kirchensteuer:5891|Solidaritätszuschlag:1' && q(t.sv) === 'Krankenversicherung:27880|Rentenversicherung:30504|Arbeitslosenversicherung:4264|Pflegeversicherung:7544', [t.st, t.sv]);
+  ok('Netto-Abzug mit Minus und Netto-Bezug, ohne die Verdienstbescheinigung daneben', q(t.netto) === '9100Jobticket Muster:-2500|9200Erstattung:1234', t.netto);
+  t = T([muster('November 2026'), muster('Dezember 2026', 1)], '2026-11'); ok('Mehrere Abrechnungen in einer PDF: der abgelegte Monat zählt', t.ym === '2026-11' && t.B === 304500 && t.weitere === 1 && T([muster('Dezember 2026', 1), muster('November 2026')], '2026-12').B === 456750, t);
+  t = T([muster('Dezember 2026', 0, { B: 304600 })], '2026-12'); ok('Summen gehen nicht auf → Hinweis', t && t.pruef === false, t);
+  t = T([muster('Dezember 2026', 0, { st: [[38507, 3083, 0, 41600]] })], '2026-12'); ok('Unbekannter Abzug wird genannt, nicht verschwiegen', q(t.st).endsWith('Weitere Steuern:10') && !t.pruef, t.st);
+  ok('Einzeln gesetzte Buchstaben und ganze Zeilen am Stück', (() => { const s = stuecke(muster('Dezember 2026', 1)), z = { b: 595, i: s.i.flatMap((o) => [...o.s].map((c, i) => ({ s: c, x: o.x + i * 0.6 * o.g, e: o.x + (i + 1) * 0.6 * o.g, y: o.y, g: o.g }))) }; const r = L.tabelle([z], '2026-12'); return r && r.pruef && r.bez[1].n === 'Überstunden, 25%'; })());
+  ok('Anderes Dokument, leere Seite: keine Tabelle', T([[[45, 45, 10, 'Abrechnung der Brutto/Netto-Bezüge'], [45, 80, 10, 'Gesamt-Brutto 3.000,00'], [45, 95, 10, 'Auszahlungsbetrag 2.000,00']]]) === null && L.tabelle([{ b: 595, i: [] }]) === null && L.tabelle([]) === null);
+}
+async function tabelleApp(browser) {
+  const { srv, seite, perr } = await start(browser, PORT + 3);
+  try {
+    const p = await seite({ viewport: { width: 1400, height: 1000 } }), txt = () => p.evaluate(() => { const t = document.querySelector('#lohnTab'); return t.hidden ? '' : t.innerText.replace(/\s+/g, ' ').trim(); }), fertig = (q = p) => q.waitForFunction(() => { const t = document.querySelector('#lohnTab'); return t && !/gelesen …/.test(t.textContent); }, null, { timeout: 20000 });
+    const ab = async (q, ...n) => { await q.evaluate(() => RKApp.lohnDialog()); await legeAb(q, n); await q.click('#modal [data-x]'); await fertig(q); };
+    ok('Tabelle: ohne Abrechnung nichts zu sehen', !(await p.locator('.lseg').count()) && !(await txt()));
+    await ab(p, 't-okt.pdf', 't-nov.pdf', 't-dez.pdf', 'dez-korrektur.pdf'); await p.waitForSelector('#lohnTab .ltt');
+    let t = await txt(); ok('Monat: von den Bezügen bis zur Auszahlung', ['Brutto-Bezüge Grundgehalt 3.000,00', 'Überstunden, 25%4,00 Std × 18,00 × 125 % 90,00', 'Umwandlung Musterzählt nicht zum Gesamt-Brutto −85,00', 'Gesamt-Brutto 3.090,00', 'Lohnsteuer −385,07', 'Pflegeversicherung −75,44', 'Jobticket Muster −25,00', 'Erstattung 12,34', 'Auszahlungsbetrag 1.95'].every((s) => t.includes(s)) && !/vergleichen/.test(t), t);
+    ok('… die lesbare von zwei Abrechnungen ist gewählt', await p.locator('.ltabs [data-ltpdf]').count() === 2 && await p.getAttribute('[data-ltpdf] >> nth=0', 'aria-pressed') === 'true');
+    if (BILD) { await p.evaluate(() => document.querySelector('#toast').classList.add('hidden')); await warte(400); await p.locator('#lohnZeile').screenshot({ path: BILD + '-tab-monat.png' }); }
+    await p.click('[data-ltpdf] >> nth=1'); await fertig(); ok('… die andere sagt, dass sie nicht auslesbar ist', /nicht als Tabelle auslesen/.test(await txt()), await txt()); await p.click('[data-ltpdf] >> nth=0'); await fertig();
+    await p.click('[data-lt="jahr"]'); await p.waitForSelector('.ltt.jahr'); t = await p.evaluate(() => [...document.querySelectorAll('.ltt.jahr tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim()).join(';')));
+    ok('Jahr: Monate nebeneinander mit Summe', t[0] === '2026;Oktober;November;Dezember;Summe' && t.includes('Grundgehalt;3.000,00;3.000,00;3.000,00;9.000,00') && t.includes('Urlaubsgeld Muster;–;1.500,00;–;1.500,00') && t.includes('Gesamt-Brutto;3.045,00;4.567,50;3.090,00;10.702,50') && t.some((z) => z.startsWith('Steuern;−415,90;−755,99;−415,92;')), t);
+    ok('… gewählter Monat hervorgehoben, Hinweis auf mehrere Abrechnungen', await p.textContent('.ltt th.jetzt') === 'Dezember' && /Mehrere Abrechnungen.*Dezember/.test(await txt()));
+    if (BILD) await p.locator('#lohnZeile').screenshot({ path: BILD + '-tab-jahr.png' });
+    await p.click('[data-lt="zu"]'); ok('Ausblenden …', !(await txt())); await p.reload(); await p.waitForFunction(() => window.RKApp && RKApp.state.current === '2026'); await p.evaluate(() => { const u = RKApp.state.ui; u.month = 'November'; u.tab = 'belege'; u.view = 'month'; RKApp.render(); }); await warte(300);
+    ok('… bleibt nach dem Neuladen', !(await txt()) && await p.getAttribute('[data-lt="zu"]', 'aria-expanded') === 'false'); await p.click('[data-lt="monat"]'); await p.waitForSelector('#lohnTab .ltt'); ok('… „Monat“ blendet wieder ein, richtiger Monat', /Urlaubsgeld Muster 1.500,00/.test(await txt()));
+    ok('Keine Beträge gespeichert oder im Ausdruck', await p.evaluate(() => !/Grundgehalt|Urlaubsgeld/.test(JSON.stringify(RKApp.state)) && !Object.keys(localStorage).some((k) => /Grundgehalt|Urlaubsgeld/.test(localStorage.getItem(k))) && !/Urlaubsgeld/.test((document.querySelector('#print-root') || {}).textContent || '')));
+    const h = await seite({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); await fertig(h); await h.waitForSelector('#lohnTab .ltt', { timeout: 20000 });
+    ok('Handy: Monatstabelle passt in die Breite', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.ltt').getBoundingClientRect().right <= innerWidth)); if (BILD) { await h.locator('#lohnZeile').scrollIntoViewIfNeeded(); await h.locator('#lohnZeile').screenshot({ path: BILD + '-tab-handy.png' }); }
+    await h.tap('[data-lt="jahr"]'); await h.waitForSelector('.ltt.jahr'); ok('Handy: Jahr rollt nur in der Tabelle, Bezeichnung bleibt stehen', await h.evaluate(() => { const w = document.querySelector('.ltw'); w.scrollLeft = 9999; return document.documentElement.scrollWidth <= innerWidth && w.scrollLeft > 0 && [...w.querySelectorAll('tr:not(.g) th:first-child')].every((x) => x.scrollWidth <= x.clientWidth) && Math.abs(w.querySelector('.s th').getBoundingClientRect().left - w.getBoundingClientRect().left) < 2; }));
+    if (BILD) await h.locator('#lohnZeile').screenshot({ path: BILD + '-tab-handy-jahr.png' });
+    ok('Tabelle: keine Skriptfehler', !perr.length, perr);
+  } finally { srv.kill(); }
+}
 
 function rein() {
   console.log('Monat und Art erkennen');
@@ -136,7 +199,7 @@ async function app(browser) {
       if (BILD) await p.screenshot({ path: BILD + '-monat.png' });
       await p.locator('.ltabs [data-pdf]').nth(1).click(); await p.locator('.ltabs [data-pdf]').nth(2).click(); await p.waitForSelector('.lseiten canvas', { timeout: 20000 }); await warte(1200); const b = await st(); ok('… umschalten, auch schnell hintereinander: richtige PDF, einmal', b.an === 2 && b.id === a.ids[2] && await p.locator('.lseiten canvas').count() === 1, b);
       const name = await p.locator('.ltabs [data-pdf]').nth(2).getAttribute('title'); const [d3] = await Promise.all([p.waitForEvent('download'), p.click('#dlg [data-sichern]')]); ok('… „Speichern“ nimmt die gezeigte PDF', !!name && fs.readFileSync(await d3.path()).equals(fs.readFileSync(path.join(TMP, name))), name);
-      await p.click('[data-voll]'); await warte(500); ok('… Vollbild mit Umschalter', await p.evaluate(() => { const t = document.querySelector('.ltabs').getBoundingClientRect(), z = document.querySelector('.lseiten').getBoundingClientRect(); return t.bottom <= z.top + 1 && z.height > innerHeight * 0.75 && z.bottom <= innerHeight; })); if (BILD) await p.screenshot({ path: BILD + '-monat-voll.png' });
+      await p.click('[data-voll]'); await warte(500); ok('… Vollbild mit Umschalter', await p.evaluate(() => { const t = document.querySelector('.lansicht .ltabs').getBoundingClientRect(), z = document.querySelector('.lseiten').getBoundingClientRect(); return t.bottom <= z.top + 1 && z.height > innerHeight * 0.75 && z.bottom <= innerHeight; })); if (BILD) await p.screenshot({ path: BILD + '-monat-voll.png' });
       await p.click('#dlg [data-n]'); ok('… Schließen: zurück im Reiter Belege', await p.evaluate(() => document.querySelector('#dlg').classList.contains('hidden') && document.querySelector('#modal').classList.contains('hidden'))); }
     if (BILD) await p.screenshot({ path: BILD + '-belege.png' });
     ok('Nicht im Ausdruck', !/Brutto\/Netto|Lohnabrechnung/.test(await p.evaluate(async () => { RKApp.state.ui.tab = 'druck'; RKApp.render(); await new Promise((r) => setTimeout(r, 900)); const t = document.querySelector('#tabbody').innerText; RKApp.state.ui.tab = 'belege'; RKApp.render(); return t; })));
@@ -147,7 +210,7 @@ async function app(browser) {
     console.log('Zweites Gerät (Handy)');
     const h = await seite({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     ok('PDFs vom PC sind da', await bis(async () => (await liste(h)) === (await liste(p)), 30000)); // Abruf alle 20 s
-    { await h.click('[data-lz="sehen"]'); await h.waitForSelector('.lseiten canvas', { timeout: 20000 }); await h.click('[data-voll]'); await warte(400); ok('Handy: Monatsansicht im Vollbild passt', await h.evaluate(() => { const q = (s) => document.querySelector(s).getBoundingClientRect(), t = q('.ltabs'), z = q('.lseiten'), m = q('.lansicht .mact'); return t.bottom <= z.top + 1 && z.bottom <= m.top + 1 && m.bottom <= innerHeight && z.height > innerHeight * 0.5 && document.documentElement.scrollWidth <= innerWidth; })); if (BILD) await h.screenshot({ path: BILD + '-monat-handy.png' }); await h.click('#dlg [data-n]'); }
+    { await h.click('[data-lz="sehen"]'); await h.waitForSelector('.lseiten canvas', { timeout: 20000 }); await h.click('[data-voll]'); await warte(400); ok('Handy: Monatsansicht im Vollbild passt', await h.evaluate(() => { const q = (s) => document.querySelector(s).getBoundingClientRect(), t = q('.lansicht .ltabs'), z = q('.lseiten'), m = q('.lansicht .mact'); return t.bottom <= z.top + 1 && z.bottom <= m.top + 1 && m.bottom <= innerHeight && z.height > innerHeight * 0.5 && document.documentElement.scrollWidth <= innerWidth; })); if (BILD) await h.screenshot({ path: BILD + '-monat-handy.png' }); await h.click('#dlg [data-n]'); }
     await h.click('[data-lz="ab"]'); await h.waitForSelector('.lmon'); ok('Fenster passt ins Handy', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.mbox.lohn').scrollWidth <= document.querySelector('.mbox.lohn').clientWidth));
     if (BILD) await h.screenshot({ path: BILD + '-handy.png' });
     ok('PDF-Leser liegt für offline bereit', await bis(() => h.evaluate(async () => { for (const n of await caches.keys()) for (const r of await (await caches.open(n)).keys()) if (/pdfjs-/.test(r.url)) return !!navigator.serviceWorker.controller; return false; }), 30000));
@@ -297,16 +360,16 @@ async function artefakt(browser) {
 }
 
 (async () => {
-  rein();
+  rein(); reinTabelle();
   fs.rmSync(TMP, { recursive: true, force: true }); fs.mkdirSync(TMP, { recursive: true });
-  const f = { 'okt.pdf': lohn('Oktober 2026'), 'dez.pdf': lohn('Dezember 2026'), 'dez-neu-erzeugt.pdf': lohn('Dezember 2026', 50), 'dez-korrektur.pdf': lohn('Dezember 2026', 0, ['Korrektur', 'Nachzahlung 10,00']), 'jan27.pdf': lohn('Januar 2027'), 'ordner-aug.pdf': lohn('August 2026'), 'ordner-juli.pdf': lohn('Juli 2026'), 'ordner-juni.pdf': lohn('Juni 2026'), 'ordner-mai.pdf': lohn('Mai 2026'), 'leer.pdf': Buffer.alloc(0), 'ordner-juli2.pdf': lohn('Juli 2026', 60), 'scan.pdf': pdf(['']), 'hotel.pdf': pdf(['Hotel Muster Rechnung Nr. 4711', 'MwSt % Brutto Netto MwSt', '7 % 107,00 100,00 7,00', 'Diese Seite ist frei erfunden und dient nur dem Test.']),
+  const f = { 't-okt.pdf': formPdf(muster('Oktober 2026')), 't-nov.pdf': formPdf(muster('November 2026', 1)), 't-dez.pdf': formPdf(muster('Dezember 2026', 2)), 'okt.pdf': lohn('Oktober 2026'), 'dez.pdf': lohn('Dezember 2026'), 'dez-neu-erzeugt.pdf': lohn('Dezember 2026', 50), 'dez-korrektur.pdf': lohn('Dezember 2026', 0, ['Korrektur', 'Nachzahlung 10,00']), 'jan27.pdf': lohn('Januar 2027'), 'ordner-aug.pdf': lohn('August 2026'), 'ordner-juli.pdf': lohn('Juli 2026'), 'ordner-juni.pdf': lohn('Juni 2026'), 'ordner-mai.pdf': lohn('Mai 2026'), 'leer.pdf': Buffer.alloc(0), 'ordner-juli2.pdf': lohn('Juli 2026', 60), 'scan.pdf': pdf(['']), 'hotel.pdf': pdf(['Hotel Muster Rechnung Nr. 4711', 'MwSt % Brutto Netto MwSt', '7 % 107,00 100,00 7,00', 'Diese Seite ist frei erfunden und dient nur dem Test.']),
     'rk.pdf': pdf(['Reisekostenabrechnung der Fahrten für November 2026', 'Muster, Max', 'Diese Seite ist frei erfunden und dient nur dem Test.']), 'ordner-doppelmonat.pdf': pdf(['Abrechnung der Bezüge für März 2026', 'Nachberechnung für Februar 2026', ...POSTEN]),
     'nachberechnung2.pdf': pdf(['Abrechnung der Bezüge für Mai 2026', 'Nachberechnung für April 2026', ...POSTEN]), 'nachberechnung3.pdf': pdf(['Abrechnung der Bezüge für Mai 2026', 'Nachberechnung für April 2026', ...POSTEN], 40),
     'nachberechnung.pdf': pdf(['Abrechnung der Brutto/Netto-Bezüge für November 2026', 'Abrechnung der Brutto/Netto-Bezüge für Dezember 2026', ...POSTEN]), 'ohnemonat.pdf': pdf(['Allgemeine Mitteilung an alle Beschäftigten im Betrieb', 'ohne Datum']),
     'kaputt.pdf': Buffer.from('%PDF-1.4\nkein echtes pdf'), 'bild.pdf': Buffer.from('nur text'), 'gross.pdf': lohn('November 2026', 700000), 'riesig.pdf': lohn('Juli 2026', 3300000) };
   for (const [n, b] of Object.entries(f)) fs.writeFileSync(path.join(TMP, n), b);
   const browser = await require('playwright').chromium.launch();
-  const r = await Promise.allSettled([app(browser), ordner(browser), stoerungen(browser), artefakt(browser)]); r.forEach((x) => { if (x.status === 'rejected') ok('Ablauf', false, String(x.reason && x.reason.stack).slice(0, 700)); });
+  const r = await Promise.allSettled([app(browser), ordner(browser), stoerungen(browser), artefakt(browser), tabelleApp(browser)]); r.forEach((x) => { if (x.status === 'rejected') ok('Ablauf', false, String(x.reason && x.reason.stack).slice(0, 700)); });
   await browser.close(); fs.rmSync(TMP, { recursive: true, force: true });
   console.log(fehler ? `\n${fehler} Fehler` : '\nAlles in Ordnung'); process.exit(fehler ? 1 : 0);
 })();

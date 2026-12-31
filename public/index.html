@@ -1943,8 +1943,20 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 .lmon.da i{color:#059669;font-weight:700}.lmon.fehlt i{color:#b45309;font-weight:700}
 .lmon.act{border-color:var(--acc);box-shadow:0 0 0 1.5px var(--acc)}
 .lfehlt{margin:10px 0 0;color:#b45309;font-size:13.5px}.lliste h3{margin:16px 0 8px;font-size:15px}.lliste p{margin:0}
-.mbox.lansicht{width:min(900px,96vw)}
-.lseiten{max-height:66vh;overflow:auto;background:var(--tabbg);border-radius:12px;padding:10px;min-height:160px}
+.lseg{display:inline-flex;border:1px solid var(--line);border-radius:11px;overflow:hidden}
+.lseg button{border:0;background:var(--surf);color:var(--ink);font:inherit;font-size:13.5px;padding:8px 13px;min-height:38px;cursor:pointer}.lseg button+button{border-left:1px solid var(--line)}.lseg button[aria-pressed=true]{background:var(--acc);color:#fff}
+.ltb{flex:1 1 100%;min-width:0;margin-top:4px}.ltb[hidden]{display:none}.ltb p{margin:6px 2px}.lthin{font-size:13px;line-height:1.5;color:var(--ink2)}
+.ltt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14.5px}
+.ltt :is(th,td){padding:6px 12px;border-bottom:1px solid var(--line2);text-align:right;white-space:nowrap;font-weight:400;color:var(--ink)}.ltt th:first-child{text-align:left;white-space:normal}
+.ltt em{font-style:normal;font-size:12.5px;color:var(--ink3);margin-left:10px}.ltt i{font-style:normal;color:var(--ink3)}.ltt td.m{color:var(--bad)}
+.ltt .g th{background:color-mix(in srgb,var(--acc) 8%,var(--card));color:var(--acc);font-size:13px;font-weight:700}.ltt .k th{font-size:13px;font-weight:600;color:var(--ink2)}
+.ltt .s :is(th,td){font-weight:700;border-top:2px solid var(--line)}.ltt .n :is(th,td){color:var(--ink3)}
+.ltt .z :is(th,td){font-weight:800;font-size:16px;background:color-mix(in srgb,#10b981 15%,var(--card));color:#05603a;border-bottom:0}
+.ltw{overflow-x:auto;border-radius:10px}.ltt.jahr{font-size:14px}.ltt.jahr th:first-child{position:sticky;left:0;z-index:1;background:var(--card);min-width:150px;max-width:230px}.ltt.jahr em{display:block;margin:0}
+.ltt.jahr .g th:first-child{background:color-mix(in srgb,var(--acc) 8%,var(--card));max-width:none}.ltt.jahr .g span{position:sticky;left:12px}.ltt.jahr .z :is(th,td){font-size:14.5px}.ltt.jahr .z th:first-child{background:color-mix(in srgb,#10b981 15%,var(--card))}
+.ltt .jetzt{background:color-mix(in srgb,var(--acc) 9%,var(--card))}.ltt .k .jetzt{color:var(--acc)}.ltt .z .jetzt{background:color-mix(in srgb,#10b981 26%,var(--card))}.ltt .ges{font-weight:700}
+.mbox.lansicht{width:min(900px,96vw);display:flex;flex-direction:column;overflow:hidden}.lansicht>:is(h2,.ltabs,.mact){flex:none}body:has(.lansicht) .toast{z-index:71}
+.lseiten{flex:0 1 auto;max-height:66vh;overflow:auto;background:var(--tabbg);border-radius:12px;padding:10px;min-height:min(160px,30vh)}
 .lseiten canvas{display:block;width:100%;height:auto;background:#fff;box-shadow:0 1px 6px rgba(15,23,42,.25);margin:0 auto 10px;cursor:zoom-in}
 .lseiten.gross canvas{width:190%;max-width:none;cursor:zoom-out}
 .mbox.lansicht.voll{position:fixed;inset:0;width:100vw;max-width:none;height:100vh;height:100dvh;max-height:none;border-radius:0;overflow:hidden;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) auto;align-items:center;gap:10px 16px;padding:calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
@@ -1955,8 +1967,10 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 .lansicht.voll h2{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lansicht.voll .mact{margin:0;grid-area:1/2}
 .lansicht.voll .lseiten{grid-area:2/1/3/3;align-self:stretch;max-height:none;min-height:0}
 .mbox.lansicht.voll.mehr{grid-template-rows:auto auto minmax(0,1fr)}.voll .ltabs{grid-area:2/1/3/3;margin:0}.lansicht.voll.mehr .lseiten{grid-area:3/1/4/3}
-.voll .lseiten canvas{width:min(100%,1400px);cursor:zoom-out}.voll .lseiten.ganz canvas{width:auto;height:auto;max-width:100%;max-height:100%;cursor:zoom-in}
+.voll .lseiten canvas{width:min(100%,1400px);cursor:zoom-out}.voll .lseiten.ganz canvas{width:auto;height:auto;max-width:100%;max-height:100%;cursor:zoom-in}.voll .lseiten.gross canvas{width:190%;max-width:none}
+@media (max-width:760px) and (orientation:portrait){.lansicht.voll .mact [data-ganz]{display:none}}
 @media (max-width:760px){
+  .lseg{flex:1 1 100%}.lseg button{flex:1 1 auto;min-height:42px}.lseg [data-lt=zu]{flex:0 0 52px}.ltt :is(th,td){padding:7px 8px}.ltt em{display:block;margin:0}.ltt.jahr,.ltt.jahr .z :is(th,td){font-size:13px}.ltt.jahr th:first-child{min-width:142px;max-width:150px}
   .lgrid{grid-template-columns:repeat(3,1fr);gap:6px}.lmon{padding:8px 9px;font-size:13.5px;flex-direction:column;align-items:flex-start;gap:2px}
   .lws{flex-wrap:wrap}.lws>span{flex:1 1 200px}.lws .btn{width:100%}
   .ldk{width:100%}.ldk .btn{flex:1 1 45%;min-height:42px}
@@ -1965,6 +1979,7 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
  .lzeile .btn{flex:1 1 auto;justify-content:center}
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.lmon.fehlt i,.lfehlt,.lws small.warn){color:#fbbf24}:root:not([data-theme=light]) .lmon.da i{color:#34d399}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ltt .z :is(th,td){color:#6ee7b7}}:root[data-theme=dark] .ltt .z :is(th,td){color:#6ee7b7}
 :root[data-theme=dark] :is(.lmon.fehlt i,.lfehlt,.lws small.warn){color:#fbbf24}:root[data-theme=dark] .lmon.da i{color:#34d399}
 </style>
 <script>try{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}catch(e){}try{var p=(JSON.parse(localStorage.getItem('reisekosten-farben-v1'))||{}).prof;if(/^(indigo|ozean|smaragd|marine|beere|sonne|graphit|petrol|bordeaux|lavendel|wald|kupfer|nacht|koralle)$/.test(p))document.documentElement.setAttribute('data-prof',p)}catch(e){}</script>
@@ -7415,6 +7430,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       return { text: out.join('\n'), gesamt: doc.numPages };
     } finally { try { await doc.destroy(); } catch (e) { /* ignore */ } }
   }
+  // Textstücke mit ihrer Lage (Lohn-Tabelle, ab v2.65): je Seite { b: Breite, i: [{ s, x, e, y, g }] } in Punkt, y von oben, e = rechter Rand, g = Schriftgröße
+  async function stuecke(file, max) {
+    const doc = await oeffnen(file);
+    try {
+      const out = [];
+      for (let i = 1; i <= Math.min(doc.numPages, max || 10); i++) {
+        const pg = await doc.getPage(i), v = pg.getViewport({ scale: 1 }), t = v.transform;
+        out.push({ b: v.width, i: ((await pg.getTextContent()).items || []).filter(o => typeof o.str === 'string' && o.str.trim()).map(o => { const m = o.transform, x = t[0] * m[4] + t[2] * m[5] + t[4]; return { s: o.str, x, e: x + o.width, y: t[1] * m[4] + t[3] * m[5] + t[5], g: Math.hypot(m[2], m[3]) || 1 }; }) });
+        pg.cleanup();
+      }
+      return out;
+    } finally { try { await doc.destroy(); } catch (e) { /* ignore */ } }
+  }
   // PDF → Seiten als Bild (Canvas) samt Text und Maß in mm. opts: max (Seiten), lang (längere Bildseite in px), fort(i, n), abbruch()
   async function seiten(file, opts) {
     opts = opts || {};
@@ -7449,7 +7477,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       throw new PdfFehler(/memory|speicher|allocation/i.test(String(e && e.message)) ? 'Zu wenig Speicher für das PDF – bitte weniger Seiten oder PDFs auf einmal wählen.' : 'Das PDF konnte nicht gelesen werden.', 'kaputt');
     } finally { try { await doc.destroy(); } catch (e) { /* ignore */ } }
   }
-  G.RKPdfLaden = { istPdf, seiten, text, laden, PdfFehler };
+  G.RKPdfLaden = { istPdf, seiten, text, stuecke, laden, PdfFehler };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 // Ortsliste im Gerät für den Check-in ohne Netz (Wunsch des Nutzers: „Die App soll voll offline funktionieren“, gewählt:
@@ -7648,6 +7676,80 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     if (titel.test(t)) return sum && n > 3 ? 'ja' : (sum && n > 1) || titel.test(t.slice(0, 200)) ? 'frage' : 'fremd';
     return sum && n > 2 ? 'frage' : 'fremd';
   }
+  // ---- Lohn-Tabelle (ab v2.65): Angaben einer DATEV-Abrechnung (Formulare LNGN/LOGN) aus der Lage der Textstücke lesen, Beträge in Cent ----
+  // Gelesen wird nach den Überschriften des Formulars, nie geraten: Bei Steuern und Beiträgen ist das Komma nur aufgedruckt, im Text steht „4.51500“
+  // für 4.515,00; rechts stehen die Beträge mit Komma und ein Minus hinter der Zahl. pruef = alle Summen gehen auf. Geprüft an öffentlichen Mustern von DATEV
+  const nurB = s => s.normalize('NFC').toLowerCase().replace(/[^a-zäöüß]/g, '');
+  const euro = s => { const m = /^(-?)(\d{1,3}(?:\.\d{3})+|\d+),(\d\d)(-?)$/.exec(s); return m ? (m[1] || m[4] ? -1 : 1) * (+m[2].replace(/\./g, '') * 100 + +m[3]) : null; };
+  const feld = s => { if (/,/.test(s)) return euro(s); const m = /^(-?)([\d.]+)(-?)$/.exec(s); if (!m) return null; const z = m[2].replace(/\./g, ''); return z ? (m[1] || m[3] ? -1 : 1) * +z * (/^\d{1,3}(?:\.\d{3})+$/.test(m[2]) ? 100 : 1) : null; };
+  function zeilen(seite) {
+    const k = seite.b / 595, w = [];
+    for (const t of seite.i) { const s = t.s, p = (t.e - t.x) / s.length; for (const m of s.matchAll(/\S+/g)) w.push({ s: m[0], x: t.x + p * m.index, e: t.x + p * (m.index + m[0].length), y: t.y, g: t.g }); }
+    w.sort((a, b) => a.y - b.y || a.x - b.x);
+    const z = []; for (const o of w) { const l = z[z.length - 1]; if (l && o.y - l.y <= 1.2 * k) l.w.push(o); else z.push({ y: o.y, w: [o] }); }
+    for (const l of z) {
+      const n = []; l.w.sort((a, b) => a.x - b.x || a.e - b.e);
+      for (const o of l.w) {
+        const v = n[n.length - 1];
+        if (v && v.s === o.s && Math.abs(v.x - o.x) < 1.5 * k) continue; // fett durch doppelten Druck
+        if (v && o.x - v.e < 0.12 * o.g && o.x > v.x + 0.2 * o.g) { v.s += o.s; v.e = Math.max(v.e, o.e); } else n.push(Object.assign({}, o)); // einzeln gesetzte Buchstaben
+      }
+      l.w = n;
+    }
+    return z;
+  }
+  function lohnSeite(seite) {
+    const k = seite.b / 595, z = zeilen(seite);
+    const finde = name => { // Überschrift aus einem oder mehreren Wörtern
+      const soll = nurB(name), out = [];
+      for (const l of z) for (let i = 0; i < l.w.length; i++) for (let j = i, t = ''; j < l.w.length && j < i + 4; j++) {
+        if (j > i && l.w[j].x - l.w[j - 1].e > l.w[j].g) break;
+        t += nurB(l.w[j].s); if (!t || !soll.startsWith(t)) break;
+        if (t === soll) { out.push({ x: l.w[i].x, e: l.w[j].e, y: l.w[i].y }); break; }
+      }
+      return out;
+    };
+    const rechts = name => finde(name).sort((a, b) => b.x - a.x)[0], auf = (name, y) => finde(name).find(h => Math.abs(h.y - y) < 3 * k);
+    const kB = finde('Brutto-Bezüge')[0], kN = finde('Netto-Bezüge/Netto-Abzüge')[0], gB = rechts('Gesamt-Brutto'), sA = rechts('Steuerrechtliche Abzüge'), vA = rechts('SV-rechtliche Abzüge'), nV = rechts('Netto-Verdienst'), aB = rechts('Auszahlungsbetrag');
+    if (!kB || !kN || !gB || !sA || !vA || !nV || !aB || !(kB.y < gB.y && gB.y < sA.y && sA.y < vA.y && vA.y < nV.y && nV.y < aB.y)) return null;
+    const betrag = l => { for (let i = l.w.length - 1; i >= 0; i--) { const o = l.w[i], v = euro((/^,/.test(o.s) && i ? l.w[i - 1].s : '') + o.s); if (v !== null && o.e > aB.e - 5 * k && o.e < aB.e + 11 * k) return v; } return null; };
+    const zw = (a, b) => z.filter(l => l.y > a && l.y < b), werte = (a, b) => zw(a, b).map(betrag).filter(v => v !== null), sum = l => l.reduce((s, v) => s + v, 0), erst = l => (l.length ? l[0] : null);
+    // Bezüge: Lohnart, Bezeichnung, Einheit, Menge, Faktor, Prozentsatz, Kennzeichen, Betrag
+    const nah = (l, h) => l.w.find(o => h && Math.abs(o.x - h.x) < 5 * k), nrName = (l, h, ende) => { const n = l.w.filter(o => o.x > h.x - 6 * k && o.x < ende); return { nr: (l.w.find(o => o.x < h.x - 6 * k && o.x > h.x - 40 * k && /^\d{1,5}$/.test(o.s)) || { s: '' }).s, n: n.map(o => o.s).join(' ') }; };
+    const h = auf2('Bezeichnung', kB.y), bez = [];
+    function auf2(name, y) { return finde(name).filter(o => o.y > y && o.y < y + 25 * k).sort((a, b) => b.x - a.x)[0]; }
+    if (!h) return null;
+    const sp = n => auf(n, h.y), ein = sp('Einheit'), men = sp('Menge'), fak = sp('Faktor'), st = sp('St'), gb = sp('GB');
+    if (!ein || !st) return null;
+    for (const l of zw(h.y + 3 * k, gB.y - 2 * k)) {
+      const b = betrag(l); if (b === null) continue;
+      const r = nrName(l, h, ein.x - 3 * k), mitte = l.w.filter(o => o.x >= ein.x - 3 * k && o.x < st.x - 3 * k), za = mitte.filter(o => /^-?[\d.]+(?:,\d+)?-?$/.test(o.s)); if (!r.nr && !r.n) continue;
+      const f = (von, bis) => (za.find(o => o.e > von && o.e <= bis) || { s: '' }).s, m1 = men ? men.e + 8 * k : 0, f1 = fak ? fak.e + 8 * k : m1, g = nah(l, gb);
+      bez.push(Object.assign(r, { ei: mitte.filter(o => /^[a-zäöü%]/i.test(o.s)).map(o => o.s).join(' '), me: f(0, m1), fa: f(m1, f1), pr: f(f1, 1e9), gb: g && /^[JN]$/.test(g.s) ? g.s : '', b }));
+    }
+    const spalten = (l, kopf, bis) => l.map(([n, t]) => { const c = auf(t, kopf.y); let b = 0; if (c) for (const q of zw(kopf.y + 3 * k, bis - 3 * k)) for (const o of q.w) { const v = feld(o.s), e = /-$/.test(o.s) ? o.e - (o.e - o.x) / o.s.length : o.e; if (v !== null && Math.abs(e - c.e) < 5 * k) b += v; } return { n, b }; });
+    const h2 = auf2('Bezeichnung', kN.y), netto = [];
+    if (h2) for (const l of zw(h2.y + 3 * k, aB.y - 4 * k)) { const b = betrag(l); if (b === null) continue; const r = nrName(l, h2, aB.e - 70 * k); if (r.nr || r.n) netto.push(Object.assign(r, { b })); }
+    const kopf = z.filter(l => l.y < kB.y).map(l => l.w.map(o => o.s).join('')).join(' '), mo = new RegExp('f.r(' + RE_M + ')(20\\d\\d)', 'i').exec(kopf.normalize('NFC'));
+    return { ym: mo ? ym(mo[2], nr(mo[1], MON)) : null, bez, B: erst(werte(gB.y + 3 * k, gB.y + 20 * k)), st: spalten([['Lohnsteuer', 'Lohnsteuer'], ['Kirchensteuer', 'Kirchensteuer'], ['Solidaritätszuschlag', 'Solidaritätszuschlag']], sA, vA.y), S: sum(werte(sA.y + 3 * k, vA.y - 3 * k)),
+      sv: spalten([['Krankenversicherung', 'KV-Beitrag'], ['Rentenversicherung', 'RV-Beitrag'], ['Arbeitslosenversicherung', 'AV-Beitrag'], ['Pflegeversicherung', 'PV-Beitrag']], vA, nV.y), V: sum(werte(vA.y + 3 * k, nV.y - 3 * k)), N: erst(werte(nV.y + 3 * k, nV.y + 20 * k)), netto, A: erst(werte(aB.y + 3 * k, aB.y + 20 * k)) };
+  }
+  // null = kein DATEV-Formular oder nicht lesbar. soll = Monat, unter dem die PDF abgelegt ist (Nachberechnungen enthalten auch Seiten für frühere Monate)
+  function tabelle(seiten, soll) {
+    const l = [];
+    for (const s of seiten || []) {
+      const t = lohnSeite(s); if (!t) continue;
+      const v = l[l.length - 1];
+      if (v && v.ym === t.ym && v.A === null) { t.bez = v.bez.concat(t.bez); t.netto = v.netto.concat(t.netto); l.pop(); } // Fortsetzung auf Blatt 2
+      l.push(t);
+    }
+    const g = l.filter(t => t.A !== null || t.B !== null), pass = g.filter(t => t.ym === soll), t = (pass.length ? pass : g).pop(); if (!t) return null;
+    const sum = x => x.reduce((s, q) => s + q.b, 0);
+    for (const [q, ges, n] of [[t.st, t.S, 'Weitere Steuern'], [t.sv, t.V, 'Weitere Beiträge']]) if (sum(q) !== ges) q.push({ n, b: ges - sum(q) });
+    t.pruef = t.B !== null && t.N !== null && t.A !== null && sum(t.bez.filter(q => q.gb !== 'N')) === t.B && t.B - t.S - t.V === t.N && t.N + sum(t.netto) === t.A && !t.st.concat(t.sv).some(q => /^Weitere/.test(q.n));
+    t.weitere = l.length > 1 ? l.length - 1 : 0;
+    return t;
+  }
   // Prüfsumme (2 × 53 Bit, auf jedem Gerät gleich, auch ohne crypto.subtle) – nur zum Erkennen doppelter Dateien
   function summe(u, seed) {
     let a = 0xdeadbeef ^ seed, b = 0x41c6ce57 ^ seed;
@@ -7666,7 +7768,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     for (let i = 0; i < 1200; i++) { const k = ym(String(j), m); if (!k || k >= heute.slice(0, 7)) break; if (!s.has(k)) out.push(k); if (++m > 12) { m = 1; j++; } }
     return out;
   }
-  const api = { monat, art, ausOrdner, hash, texthash, istPdfInhalt, luecken };
+  const api = { monat, art, ausOrdner, tabelle, hash, texthash, istPdfInhalt, luecken };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RKLohn = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -16240,8 +16342,84 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   function lohnZeile() {
     const z = $('#lohnZeile'); if (!z || !Y()) return;
     const ym = lohnYm(), l = lohnMonat(ym);
-    z.innerHTML = `<div class="lzeile"><span class="lzi" aria-hidden="true">💶</span><div class="lzt"><b>Lohnabrechnung ${esc(ymDe(ym))}</b><span class="muted">${l.length ? `${l.length === 1 ? '1 PDF' : l.length + ' PDFs'} abgelegt – nicht im Ausdruck` : 'noch nicht abgelegt'}${LO.wartet.length ? ` · ${LO.wartet.length === 1 ? '1 PDF wartet' : LO.wartet.length + ' PDFs warten'} auf den Monat` : ''}</span></div>${l.length ? '<button type="button" class="btn" data-lz="sehen">Ansehen</button>' : ''}<button type="button" class="btn${l.length ? ' ghost' : ''}" data-lz="ab">Lohnabrechnung abrufen</button></div>`;
+    z.innerHTML = `<div class="lzeile"><span class="lzi" aria-hidden="true">💶</span><div class="lzt"><b>Lohnabrechnung ${esc(ymDe(ym))}</b><span class="muted">${l.length ? `${l.length === 1 ? '1 PDF' : l.length + ' PDFs'} abgelegt – nicht im Ausdruck` : 'noch nicht abgelegt'}${LO.wartet.length ? ` · ${LO.wartet.length === 1 ? '1 PDF wartet' : LO.wartet.length + ' PDFs warten'} auf den Monat` : ''}</span></div>${lohnTabKnopf(ym)}${l.length ? '<button type="button" class="btn" data-lz="sehen">Ansehen</button>' : ''}<button type="button" class="btn${l.length ? ' ghost' : ''}" data-lz="ab">Lohnabrechnung abrufen</button><div class="ltb" id="lohnTab"></div></div>`;
+    lohnTab(ym);
     $$('[data-lz]', z).forEach(b => b.onclick = () => (b.dataset.lz === 'sehen' ? lohnAnsehen((l.find(e => e.a === 'l') || l[0]).id) : lohnDialog(ym)));
+  }
+  // ---- Lohn-Tabelle (ab v2.65, Wunsch des Nutzers: „Baue zu jedem Monat eine Tabelle bei Lohnabrechnung ein“, gewählt: „A für Monat und C für eine
+  // Jahresansicht“) ---- Die Werte werden auf dem Gerät aus der abgelegten PDF gelesen und nur im Arbeitsspeicher gehalten, nie gespeichert oder gedruckt
+  const LT = { da: new Map(), lauf: new Map(), wahl: {}, nr: 0, sx: 0 };
+  const ltArt = () => (lsGet('bt-lohntab') === 'jahr' ? 'jahr' : 'monat'), ltZu = () => lsGet('bt-lohntab-zu') === '1', ltKey = e => e.id + '|' + e.h + '|' + e.m;
+  const ltE = c => (c < 0 ? '−' : '') + (Math.abs(c) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const ltListe = p => lohnAlle().filter(e => e.a === 'l' && e.m.startsWith(p));
+  // Ergebnis { t } = gelesen, { leer } = kein lesbares DATEV-Formular, { fehlt } = PDF (noch) nicht da – nur dann wird später erneut gelesen
+  function lohnWerte(e) {
+    const k = ltKey(e); if (LT.da.has(k)) return Promise.resolve(LT.da.get(k)); if (LT.lauf.has(k)) return LT.lauf.get(k);
+    const p = (async () => {
+      const u = await lohnLesen(e); if (!u) return { fehlt: true }; let r;
+      try { const t = window.RKLohn.tabelle(await window.RKPdfLaden.stuecke(new Blob([b64Bytes(u)], { type: 'application/pdf' }), 10), e.m); r = t ? { t } : { leer: true }; }
+      catch (err) { if (!(err && /^(?:kaputt|kennwort)$/.test(err.code))) return { fehlt: true }; r = { leer: true }; }
+      LT.da.set(k, r); return r;
+    })().finally(() => LT.lauf.delete(k));
+    LT.lauf.set(k, p); return p;
+  }
+  // mehrere Abrechnungen im Monat: die gewählte, sonst die zuletzt abgelegte lesbare
+  const ltWahl = l => l.find(e => e.id === LT.wahl[e.m]) || [...l].reverse().find(e => (LT.da.get(ltKey(e)) || {}).t) || l[l.length - 1];
+  function lohnTabKnopf(ym) {
+    if (!ltListe(ym.slice(0, 4)).length) return '';
+    const zu = ltZu(), k = (a, t) => `<button type="button" data-lt="${a}" aria-pressed="${!zu && ltArt() === a}">${t}</button>`;
+    return `<div class="lseg" role="group" aria-label="Lohn-Tabelle">${k('monat', 'Monat')}${k('jahr', 'Jahr')}<button type="button" data-lt="zu" aria-expanded="${!zu}" title="Tabelle ${zu ? 'einblenden' : 'ausblenden'}" aria-label="Tabelle ${zu ? 'einblenden' : 'ausblenden'}">${zu ? '▸' : '▾'}</button></div>`;
+  }
+  async function lohnTab(ym) {
+    const ziel = $('#lohnTab'), nr = ++LT.nr, da = () => nr === LT.nr && ziel.isConnected; if (!ziel) return;
+    $$('[data-lt]', ziel.parentElement).forEach(b => b.onclick = () => {
+      const a = b.dataset.lt; if (a === 'zu') lsSet('bt-lohntab-zu', ltZu() ? '0' : '1'); else { lsSet('bt-lohntab', a); lsSet('bt-lohntab-zu', '0'); }
+      lohnZeile(); const n = $(`[data-lt="${a}"]`); if (n) n.focus();
+    });
+    const jahr = ltArt() === 'jahr', l = ltListe(jahr ? ym.slice(0, 4) : ym);
+    if (ltZu() || !l.length) { ziel.hidden = true; return; }
+    const offen = l.filter(e => !LT.da.has(ltKey(e))), erg = new Map();
+    for (let i = 0; i < offen.length; i++) {
+      ziel.innerHTML = `<p class="muted">${jahr && offen.length > 1 ? `Abrechnungen werden gelesen … ${i + 1} von ${offen.length}` : 'Abrechnung wird gelesen …'}</p>`;
+      erg.set(offen[i].id, await lohnWerte(offen[i])); if (!da()) return;
+    }
+    const wert = e => LT.da.get(ltKey(e)) || erg.get(e.id) || { fehlt: true };
+    if (jahr) lohnTabJahr(ziel, ym, l, wert); else lohnTabMonat(ziel, l, wert);
+  }
+  window.addEventListener('online', () => setTimeout(lohnZeile, 1500)); // fehlende PDFs nachladen
+  const ltHinweis = { leer: 'Diese PDF lässt sich nicht als Tabelle auslesen – bitte „Ansehen“ benutzen.', fehlt: 'Die PDF ist auf diesem Gerät noch nicht vorhanden – sie wird geladen, sobald Internet da ist.' };
+  function lohnTabMonat(ziel, l, wert) {
+    const e = ltWahl(l), w = wert(e), t = w.t, z = (n, b, k, zus) => `<tr${k ? ` class="${k}"` : ''}><th scope="row">${esc(n)}${zus ? `<em>${esc(zus)}</em>` : ''}</th><td${b < 0 ? ' class="m"' : ''}>${ltE(b)}${k === 'z' ? ' €' : ''}</td></tr>`, g = n => `<tr class="g"><th colspan="2" scope="colgroup">${n}</th></tr>`;
+    let h = l.length > 1 ? `<div class="ltabs" role="group" aria-label="Abrechnungen dieses Monats">${l.map((x, i) => `<button type="button" data-ltpdf="${esc(x.id)}" aria-pressed="${x.id === e.id}" title="${esc(String(x.n || ''))}"><b>${i + 1}. ${esc(lohnTitel(x))}</b><span>${esc(String(x.n || ''))}</span></button>`).join('')}</div>` : '';
+    if (!t) h += `<p class="muted">${w.leer ? ltHinweis.leer : ltHinweis.fehlt}</p>`;
+    else {
+      const oz = q => q.replace(/,00$/, ''), zus = q => [[q.me && [q.me, q.ei].filter(Boolean).join(' '), q.fa, q.pr && oz(q.pr) + ' %'].filter(Boolean).join(' × '), q.gb === 'N' ? 'zählt nicht zum Gesamt-Brutto' : ''].filter(Boolean).join(' · ');
+      const ab = q => q.filter(x => x.b).map(x => z(x.n, -x.b)).join('');
+      h += `<table class="ltt">${g('Brutto-Bezüge')}${t.bez.map(q => z(q.n || 'Lohnart ' + q.nr, q.b, q.gb === 'N' ? 'n' : '', zus(q))).join('')}${t.B === null ? '' : z('Gesamt-Brutto', t.B, 's')}
+${ab(t.st) ? g('Steuern') + ab(t.st) : ''}${ab(t.sv) ? g('Sozialversicherung') + ab(t.sv) : ''}${t.N === null ? '' : z('Netto-Verdienst', t.N, 's')}
+${t.netto.length ? g('Netto-Bezüge / Netto-Abzüge') + t.netto.map(q => z(q.n || 'Lohnart ' + q.nr, q.b)).join('') : ''}${t.A === null ? '' : z('Auszahlungsbetrag', t.A, 'z')}</table>`;
+      const n = []; if (t.ym && t.ym !== e.m) n.push(`Die PDF nennt ${ymDe(t.ym)}, abgelegt ist sie bei ${ymDe(e.m)}.`); if (!t.pruef) n.push('Die Summen gehen nicht ganz auf – bitte mit der PDF vergleichen.'); if (t.weitere) n.push('Die PDF enthält weitere Abrechnungsseiten (zum Beispiel Nachberechnungen) – hier steht nur dieser Monat.');
+      if (n.length) h += `<p class="lthin">${n.map(esc).join('<br>')}</p>`;
+    }
+    ziel.innerHTML = h;
+    $$('[data-ltpdf]', ziel).forEach(b => b.onclick = () => { LT.wahl[e.m] = b.dataset.ltpdf; lohnZeile(); });
+  }
+  function lohnTabJahr(ziel, ym, l, wert) {
+    const j = ym.slice(0, 4), mon = [...new Set(l.map(e => e.m))].sort().map(m => { const q = l.filter(e => e.m === m), e = ltWahl(q); return { m, mehr: q.length > 1, w: wert(e) }; });
+    const sp = mon.filter(x => x.w.t).map(x => Object.assign(x, x.w)), nm = m => MONTHS[+m.slice(5) - 1], summe = (q, k) => q.reduce((s, x) => (schl(x) === k ? s + x.b : s), 0);
+    const schl = q => (q.nr ? q.nr : q.n) + (q.gb === 'N' ? '|N' : '');
+    const arten = f => { const o = new Map(); for (const x of sp) for (const q of x.t[f]) o.set(schl(q), q); return [...o].sort((a, b) => (a[1].gb === 'N') - (b[1].gb === 'N') || (+a[1].nr || 1e9) - (+b[1].nr || 1e9)); };
+    const zeile = (n, f, k, zus) => { const v = sp.map(x => f(x.t)); return `<tr${k ? ` class="${k}"` : ''}><th scope="row">${esc(n)}${zus ? `<em>${zus}</em>` : ''}</th>${v.map((b, i) => `<td${sp[i].m === ym ? ' class="jetzt"' : ''}>${b ? ltE(b) : '<i>–</i>'}</td>`).join('')}<td class="ges">${ltE(v.reduce((s, b) => s + (b || 0), 0))}</td></tr>`; };
+    const g = n => `<tr class="g"><th scope="colgroup" colspan="${sp.length + 2}"><span>${n}</span></th></tr>`;
+    let h = '';
+    if (sp.length) h = `<div class="ltw" tabindex="0" role="region" aria-label="Lohn-Tabelle ${j}"><table class="ltt jahr"><tr class="k"><th scope="col">${j}</th>${sp.map(x => `<th scope="col"${x.m === ym ? ' class="jetzt"' : ''}>${nm(x.m)}</th>`).join('')}<th scope="col">Summe</th></tr>
+${g('Brutto-Bezüge')}${arten('bez').map(([k, q]) => zeile(q.n || 'Lohnart ' + q.nr, t => summe(t.bez, k), q.gb === 'N' ? 'n' : '', q.gb === 'N' ? 'nicht im Gesamt-Brutto' : '')).join('')}${zeile('Gesamt-Brutto', t => t.B, 's')}
+${g('Abzüge')}${zeile('Steuern', t => -t.S)}${zeile('Sozialversicherung', t => -t.V)}${zeile('Netto-Verdienst', t => t.N, 's')}${arten('netto').map(([k, q]) => zeile(q.n || 'Lohnart ' + q.nr, t => summe(t.netto, k))).join('')}${zeile('Auszahlungsbetrag', t => t.A, 'z')}</table></div>`;
+    const n = [], nenne = (q, t) => { if (q.length) n.push(t + ' ' + q.map(nm).join(', ') + '.'); };
+    nenne(window.RKLohn.luecken(mon.map(x => x.m), mon[mon.length - 1].m), 'Ohne Abrechnung:'); nenne(mon.filter(x => x.w.leer).map(x => x.m), 'Nicht auslesbar:'); nenne(mon.filter(x => x.w.fehlt).map(x => x.m), 'Auf diesem Gerät noch nicht vorhanden:');
+    nenne(mon.filter(x => x.w.t && !x.w.t.pruef).map(x => x.m), 'Summen bitte mit der PDF vergleichen:'); nenne(mon.filter(x => x.mehr).map(x => x.m), 'Mehrere Abrechnungen, gezeigt ist die in der Monatsansicht gewählte:');
+    ziel.innerHTML = h + (n.length ? `<p class="lthin">${n.map(esc).join('<br>')}</p>` : '');
+    const w = $('.ltw', ziel), jz = $('th.jetzt', ziel); if (w) { if (LT.sj === ym) w.scrollLeft = LT.sx; else if (jz) w.scrollLeft = jz.offsetLeft + jz.offsetWidth - w.clientWidth + 8; w.onscroll = () => { LT.sx = w.scrollLeft; LT.sj = ym; }; }
   }
   function lohnDialog(ym) {
     ym = YM_RE.test(ym || '') ? ym : lohnYm();
@@ -16348,7 +16526,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
       if (selbst) Promise.resolve(el.requestFullscreen()).then(() => { an = true; if (vollAus === aus) document.addEventListener('fullscreenchange', wechsel); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }, () => { /* dann nur das große Fenster */ });
     };
     gz.onclick = () => halten(() => ganz(!ziel.classList.contains('ganz')));
-    return () => (box.classList.contains('voll') ? gz.onclick() : ziel.classList.toggle('gross'));
+    return () => (box.classList.contains('voll') && gz.offsetParent ? gz.onclick() : ziel.classList.toggle('gross')); // am Handy passt die ganze Seite ohnehin: dort vergrößern
   }
   // Ansehen: nur die PDFs dieses Monats (ab v2.65, Wunsch des Nutzers), bei mehreren oben umschaltbar
   async function lohnAnsehen(id) {

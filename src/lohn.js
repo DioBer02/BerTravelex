@@ -59,6 +59,80 @@
     if (titel.test(t)) return sum && n > 3 ? 'ja' : (sum && n > 1) || titel.test(t.slice(0, 200)) ? 'frage' : 'fremd';
     return sum && n > 2 ? 'frage' : 'fremd';
   }
+  // ---- Lohn-Tabelle (ab v2.65): Angaben einer DATEV-Abrechnung (Formulare LNGN/LOGN) aus der Lage der Textstücke lesen, Beträge in Cent ----
+  // Gelesen wird nach den Überschriften des Formulars, nie geraten: Bei Steuern und Beiträgen ist das Komma nur aufgedruckt, im Text steht „4.51500“
+  // für 4.515,00; rechts stehen die Beträge mit Komma und ein Minus hinter der Zahl. pruef = alle Summen gehen auf. Geprüft an öffentlichen Mustern von DATEV
+  const nurB = s => s.normalize('NFC').toLowerCase().replace(/[^a-zäöüß]/g, '');
+  const euro = s => { const m = /^(-?)(\d{1,3}(?:\.\d{3})+|\d+),(\d\d)(-?)$/.exec(s); return m ? (m[1] || m[4] ? -1 : 1) * (+m[2].replace(/\./g, '') * 100 + +m[3]) : null; };
+  const feld = s => { if (/,/.test(s)) return euro(s); const m = /^(-?)([\d.]+)(-?)$/.exec(s); if (!m) return null; const z = m[2].replace(/\./g, ''); return z ? (m[1] || m[3] ? -1 : 1) * +z * (/^\d{1,3}(?:\.\d{3})+$/.test(m[2]) ? 100 : 1) : null; };
+  function zeilen(seite) {
+    const k = seite.b / 595, w = [];
+    for (const t of seite.i) { const s = t.s, p = (t.e - t.x) / s.length; for (const m of s.matchAll(/\S+/g)) w.push({ s: m[0], x: t.x + p * m.index, e: t.x + p * (m.index + m[0].length), y: t.y, g: t.g }); }
+    w.sort((a, b) => a.y - b.y || a.x - b.x);
+    const z = []; for (const o of w) { const l = z[z.length - 1]; if (l && o.y - l.y <= 1.2 * k) l.w.push(o); else z.push({ y: o.y, w: [o] }); }
+    for (const l of z) {
+      const n = []; l.w.sort((a, b) => a.x - b.x || a.e - b.e);
+      for (const o of l.w) {
+        const v = n[n.length - 1];
+        if (v && v.s === o.s && Math.abs(v.x - o.x) < 1.5 * k) continue; // fett durch doppelten Druck
+        if (v && o.x - v.e < 0.12 * o.g && o.x > v.x + 0.2 * o.g) { v.s += o.s; v.e = Math.max(v.e, o.e); } else n.push(Object.assign({}, o)); // einzeln gesetzte Buchstaben
+      }
+      l.w = n;
+    }
+    return z;
+  }
+  function lohnSeite(seite) {
+    const k = seite.b / 595, z = zeilen(seite);
+    const finde = name => { // Überschrift aus einem oder mehreren Wörtern
+      const soll = nurB(name), out = [];
+      for (const l of z) for (let i = 0; i < l.w.length; i++) for (let j = i, t = ''; j < l.w.length && j < i + 4; j++) {
+        if (j > i && l.w[j].x - l.w[j - 1].e > l.w[j].g) break;
+        t += nurB(l.w[j].s); if (!t || !soll.startsWith(t)) break;
+        if (t === soll) { out.push({ x: l.w[i].x, e: l.w[j].e, y: l.w[i].y }); break; }
+      }
+      return out;
+    };
+    const rechts = name => finde(name).sort((a, b) => b.x - a.x)[0], auf = (name, y) => finde(name).find(h => Math.abs(h.y - y) < 3 * k);
+    const kB = finde('Brutto-Bezüge')[0], kN = finde('Netto-Bezüge/Netto-Abzüge')[0], gB = rechts('Gesamt-Brutto'), sA = rechts('Steuerrechtliche Abzüge'), vA = rechts('SV-rechtliche Abzüge'), nV = rechts('Netto-Verdienst'), aB = rechts('Auszahlungsbetrag');
+    if (!kB || !kN || !gB || !sA || !vA || !nV || !aB || !(kB.y < gB.y && gB.y < sA.y && sA.y < vA.y && vA.y < nV.y && nV.y < aB.y)) return null;
+    const betrag = l => { for (let i = l.w.length - 1; i >= 0; i--) { const o = l.w[i], v = euro((/^,/.test(o.s) && i ? l.w[i - 1].s : '') + o.s); if (v !== null && o.e > aB.e - 5 * k && o.e < aB.e + 11 * k) return v; } return null; };
+    const zw = (a, b) => z.filter(l => l.y > a && l.y < b), werte = (a, b) => zw(a, b).map(betrag).filter(v => v !== null), sum = l => l.reduce((s, v) => s + v, 0), erst = l => (l.length ? l[0] : null);
+    // Bezüge: Lohnart, Bezeichnung, Einheit, Menge, Faktor, Prozentsatz, Kennzeichen, Betrag
+    const nah = (l, h) => l.w.find(o => h && Math.abs(o.x - h.x) < 5 * k), nrName = (l, h, ende) => { const n = l.w.filter(o => o.x > h.x - 6 * k && o.x < ende); return { nr: (l.w.find(o => o.x < h.x - 6 * k && o.x > h.x - 40 * k && /^\d{1,5}$/.test(o.s)) || { s: '' }).s, n: n.map(o => o.s).join(' ') }; };
+    const h = auf2('Bezeichnung', kB.y), bez = [];
+    function auf2(name, y) { return finde(name).filter(o => o.y > y && o.y < y + 25 * k).sort((a, b) => b.x - a.x)[0]; }
+    if (!h) return null;
+    const sp = n => auf(n, h.y), ein = sp('Einheit'), men = sp('Menge'), fak = sp('Faktor'), st = sp('St'), gb = sp('GB');
+    if (!ein || !st) return null;
+    for (const l of zw(h.y + 3 * k, gB.y - 2 * k)) {
+      const b = betrag(l); if (b === null) continue;
+      const r = nrName(l, h, ein.x - 3 * k), mitte = l.w.filter(o => o.x >= ein.x - 3 * k && o.x < st.x - 3 * k), za = mitte.filter(o => /^-?[\d.]+(?:,\d+)?-?$/.test(o.s)); if (!r.nr && !r.n) continue;
+      const f = (von, bis) => (za.find(o => o.e > von && o.e <= bis) || { s: '' }).s, m1 = men ? men.e + 8 * k : 0, f1 = fak ? fak.e + 8 * k : m1, g = nah(l, gb);
+      bez.push(Object.assign(r, { ei: mitte.filter(o => /^[a-zäöü%]/i.test(o.s)).map(o => o.s).join(' '), me: f(0, m1), fa: f(m1, f1), pr: f(f1, 1e9), gb: g && /^[JN]$/.test(g.s) ? g.s : '', b }));
+    }
+    const spalten = (l, kopf, bis) => l.map(([n, t]) => { const c = auf(t, kopf.y); let b = 0; if (c) for (const q of zw(kopf.y + 3 * k, bis - 3 * k)) for (const o of q.w) { const v = feld(o.s), e = /-$/.test(o.s) ? o.e - (o.e - o.x) / o.s.length : o.e; if (v !== null && Math.abs(e - c.e) < 5 * k) b += v; } return { n, b }; });
+    const h2 = auf2('Bezeichnung', kN.y), netto = [];
+    if (h2) for (const l of zw(h2.y + 3 * k, aB.y - 4 * k)) { const b = betrag(l); if (b === null) continue; const r = nrName(l, h2, aB.e - 70 * k); if (r.nr || r.n) netto.push(Object.assign(r, { b })); }
+    const kopf = z.filter(l => l.y < kB.y).map(l => l.w.map(o => o.s).join('')).join(' '), mo = new RegExp('f.r(' + RE_M + ')(20\\d\\d)', 'i').exec(kopf.normalize('NFC'));
+    return { ym: mo ? ym(mo[2], nr(mo[1], MON)) : null, bez, B: erst(werte(gB.y + 3 * k, gB.y + 20 * k)), st: spalten([['Lohnsteuer', 'Lohnsteuer'], ['Kirchensteuer', 'Kirchensteuer'], ['Solidaritätszuschlag', 'Solidaritätszuschlag']], sA, vA.y), S: sum(werte(sA.y + 3 * k, vA.y - 3 * k)),
+      sv: spalten([['Krankenversicherung', 'KV-Beitrag'], ['Rentenversicherung', 'RV-Beitrag'], ['Arbeitslosenversicherung', 'AV-Beitrag'], ['Pflegeversicherung', 'PV-Beitrag']], vA, nV.y), V: sum(werte(vA.y + 3 * k, nV.y - 3 * k)), N: erst(werte(nV.y + 3 * k, nV.y + 20 * k)), netto, A: erst(werte(aB.y + 3 * k, aB.y + 20 * k)) };
+  }
+  // null = kein DATEV-Formular oder nicht lesbar. soll = Monat, unter dem die PDF abgelegt ist (Nachberechnungen enthalten auch Seiten für frühere Monate)
+  function tabelle(seiten, soll) {
+    const l = [];
+    for (const s of seiten || []) {
+      const t = lohnSeite(s); if (!t) continue;
+      const v = l[l.length - 1];
+      if (v && v.ym === t.ym && v.A === null) { t.bez = v.bez.concat(t.bez); t.netto = v.netto.concat(t.netto); l.pop(); } // Fortsetzung auf Blatt 2
+      l.push(t);
+    }
+    const g = l.filter(t => t.A !== null || t.B !== null), pass = g.filter(t => t.ym === soll), t = (pass.length ? pass : g).pop(); if (!t) return null;
+    const sum = x => x.reduce((s, q) => s + q.b, 0);
+    for (const [q, ges, n] of [[t.st, t.S, 'Weitere Steuern'], [t.sv, t.V, 'Weitere Beiträge']]) if (sum(q) !== ges) q.push({ n, b: ges - sum(q) });
+    t.pruef = t.B !== null && t.N !== null && t.A !== null && sum(t.bez.filter(q => q.gb !== 'N')) === t.B && t.B - t.S - t.V === t.N && t.N + sum(t.netto) === t.A && !t.st.concat(t.sv).some(q => /^Weitere/.test(q.n));
+    t.weitere = l.length > 1 ? l.length - 1 : 0;
+    return t;
+  }
   // Prüfsumme (2 × 53 Bit, auf jedem Gerät gleich, auch ohne crypto.subtle) – nur zum Erkennen doppelter Dateien
   function summe(u, seed) {
     let a = 0xdeadbeef ^ seed, b = 0x41c6ce57 ^ seed;
@@ -77,6 +151,6 @@
     for (let i = 0; i < 1200; i++) { const k = ym(String(j), m); if (!k || k >= heute.slice(0, 7)) break; if (!s.has(k)) out.push(k); if (++m > 12) { m = 1; j++; } }
     return out;
   }
-  const api = { monat, art, ausOrdner, hash, texthash, istPdfInhalt, luecken };
+  const api = { monat, art, ausOrdner, tabelle, hash, texthash, istPdfInhalt, luecken };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RKLohn = api;
 })(typeof window !== 'undefined' ? window : globalThis);

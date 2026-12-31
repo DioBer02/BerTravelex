@@ -105,6 +105,19 @@
       return { text: out.join('\n'), gesamt: doc.numPages };
     } finally { try { await doc.destroy(); } catch (e) { /* ignore */ } }
   }
+  // Textstücke mit ihrer Lage (Lohn-Tabelle, ab v2.65): je Seite { b: Breite, i: [{ s, x, e, y, g }] } in Punkt, y von oben, e = rechter Rand, g = Schriftgröße
+  async function stuecke(file, max) {
+    const doc = await oeffnen(file);
+    try {
+      const out = [];
+      for (let i = 1; i <= Math.min(doc.numPages, max || 10); i++) {
+        const pg = await doc.getPage(i), v = pg.getViewport({ scale: 1 }), t = v.transform;
+        out.push({ b: v.width, i: ((await pg.getTextContent()).items || []).filter(o => typeof o.str === 'string' && o.str.trim()).map(o => { const m = o.transform, x = t[0] * m[4] + t[2] * m[5] + t[4]; return { s: o.str, x, e: x + o.width, y: t[1] * m[4] + t[3] * m[5] + t[5], g: Math.hypot(m[2], m[3]) || 1 }; }) });
+        pg.cleanup();
+      }
+      return out;
+    } finally { try { await doc.destroy(); } catch (e) { /* ignore */ } }
+  }
   // PDF → Seiten als Bild (Canvas) samt Text und Maß in mm. opts: max (Seiten), lang (längere Bildseite in px), fort(i, n), abbruch()
   async function seiten(file, opts) {
     opts = opts || {};
@@ -139,5 +152,5 @@
       throw new PdfFehler(/memory|speicher|allocation/i.test(String(e && e.message)) ? 'Zu wenig Speicher für das PDF – bitte weniger Seiten oder PDFs auf einmal wählen.' : 'Das PDF konnte nicht gelesen werden.', 'kaputt');
     } finally { try { await doc.destroy(); } catch (e) { /* ignore */ } }
   }
-  G.RKPdfLaden = { istPdf, seiten, text, laden, PdfFehler };
+  G.RKPdfLaden = { istPdf, seiten, text, stuecke, laden, PdfFehler };
 })(typeof window !== 'undefined' ? window : globalThis);
