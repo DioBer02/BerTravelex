@@ -1,7 +1,7 @@
 'use strict';
 // Lohnabrechnungen (ab v2.63): node test/lohn.js
 // Monat/Art erkennen (rein), Server nimmt nur echte PDFs an, Fenster am PC (ablegen, doppelt, bestätigen, verschieben, löschen, Ausdruck unberührt),
-// zweites Gerät am Handy, Datensicherung hin und zurück, Artefakt-Speicher mit 256-KB-Grenze (PDF in Teilen). Alle PDFs sind selbst gebaut.
+// zweites Gerät am Handy, Lohn-Ordner (ab v2.64), Datensicherung hin und zurück, Artefakt-Speicher mit 256-KB-Grenze (PDF in Teilen). Alle PDFs sind selbst gebaut.
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'); const path = require('path'); const http = require('http');
 const ROOT = path.join(__dirname, '..'), TMP = path.join(__dirname, 'tmp', 'lohn-' + process.pid);
@@ -140,6 +140,37 @@ async function app(browser) {
       ok('Vom Server abgelehnte PDF hält Belegbilder nicht auf', await bis(async () => (await fetch(URL0 + '/api/beleg/rnachher01', { headers: H })).status === 200, 10000) && (await fetch(URL0 + '/api/beleg/labgelehnt1', { headers: H })).status === 404);
       await p.evaluate(async () => { const c = (await window.claude.use('db')).collection('data/users/owner/lists/belege'); await c.doc('labgelehnt1').delete(); await c.doc('rnachher01').delete(); }); }
 
+    console.log('Lohn-Ordner');
+    // echte Ordner-Zugriffe über den privaten Speicher des Browsers (gleiche Schnittstelle wie der gewählte Ordner auf der Festplatte)
+    const o = await seite({ viewport: { width: 1400, height: 900 } }), hin = (n, als) => o.evaluate(async ([b, name]) => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('Lohn', { create: true }), w = await (await d.getFileHandle(name, { create: true })).createWritable(); await w.write(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))); await w.close(); }, [fs.readFileSync(path.join(TMP, n)).toString('base64'), als || n]);
+    await o.evaluate(() => { window.showDirectoryPicker = async (x) => { window.__wahl = x; return (await navigator.storage.getDirectory()).getDirectoryHandle('Lohn', { create: true }); }; });
+    await bis(async () => (await liste(o)) === (await liste(p))); const vorher = await liste(o), mehr = async () => (await liste(o)).split(',').length - vorher.split(',').length;
+    await hin('dez.pdf'); await hin('ordner-aug.pdf', 'Download (1).pdf'); await hin('rk.pdf', 'RK-Nov.-2026.pdf'); await hin('ordner-doppelmonat.pdf'); await hin('leer.pdf'); await hin('ordner-juni.pdf', 'Download.pdf.crdownload');
+    await o.click('#btnLohn'); ok('Ohne Ordner: Angebot unter „PDF wählen“', /Lohn-Ordner festlegen/.test(await o.textContent('#lohnOrd.leer')));
+    if (BILD) await o.screenshot({ path: BILD + '-ordner-leer.png' });
+    await o.click('[data-lo="wahl"]');
+    ok('Ordner gewählt: neue Abrechnung liegt von selbst bei August, vorhandene bleibt einmal', await bis(async () => await mehr() === 1 && (await liste(o)).includes('2026-08l'), 20000), [vorher, await liste(o)]);
+    ok('… nur Leserecht verlangt', await o.evaluate(() => window.__wahl.mode === 'read'));
+    ok('… Reisekosten-PDF nicht abgelegt, nur angeboten', await bis(async () => /RK-Nov/.test(await o.textContent('.lfremd').catch(() => ''))) && !(await o.textContent('.lfremd')).includes('dez.pdf'), await o.textContent('#lohnInhalt'));
+    ok('… unklarer Monat wartet auf Bestätigung', await o.locator('.lwart').count() === 1);
+    if (BILD) { await warte(7500); await o.screenshot({ path: BILD + '-ordner.png' }); }
+    await o.locator('.lwart [data-lm]').focus(); await warte(4000); ok('Prüfen im Takt zeichnet nicht neu (offene Auswahl bleibt)', await o.evaluate(() => document.activeElement && document.activeElement.matches('.lwart [data-lm]')));
+    await o.locator('.lwart [data-verwerfen]').click(); await o.click('[data-fremd=""]'); await o.click('#modal [data-x]');
+    await hin('ordner-juli.pdf', 'Abrechnung.pdf'); await o.evaluate(() => dispatchEvent(new Event('focus')));
+    ok('Neue Datei bei geschlossenem Fenster: beim Zurückkehren abgelegt', await bis(async () => (await liste(o)).includes('2026-07l'), 12000) && /Juli 2026 abgelegt/.test(await o.textContent('#toast')));
+    ok('… und am anderen Gerät da', await bis(async () => (await liste(p)).includes('2026-07l'), 30000));
+    { const [a, b] = await o.evaluate(async () => { const e = RKApp.lohnAlle().find((x) => x.m === '2026-07'); RKApp.lohnSetzen(e.id, { w: 1, z: Date.now(), h: e.h }); return [e.id, e.h]; });
+      const d = await o.evaluate(async () => { const q = indexedDB.open('bt-ordner', 1); const db = await new Promise((f) => { q.onsuccess = () => f(q.result); }); const t = db.transaction('h', 'readwrite'); t.objectStore('h').delete('lohn-gesehen'); await new Promise((f) => { t.oncomplete = f; }); db.close(); await RKApp.lohnOrdnerPruefen(); return RKApp.lohnAlle().filter((x) => x.m === '2026-07').length; });
+      ok('In der App gelöscht: kommt aus dem Ordner nicht zurück, auch wenn der Merkzettel des Geräts fehlt', !!a && !!b && d === 0, d); }
+    await o.reload(); await o.waitForFunction(() => window.RKApp && RKApp.state.current === '2026', null, { timeout: 30000 }); await o.evaluate(() => RKApp.lohnOrdnerPruefen()); await hin('ordner-juni.pdf');
+    ok('Nach dem Neustart: Ordner gemerkt, nur Neues kommt dazu', await bis(async () => (await liste(o)).includes('2026-06l'), 25000) && await mehr() === 2, await liste(o));
+    await o.evaluate(() => { const v = FileSystemHandle.prototype.queryPermission; window.__frei = false; FileSystemHandle.prototype.queryPermission = async function () { return window.__frei ? v.call(this, { mode: 'read' }) : 'prompt'; }; FileSystemHandle.prototype.requestPermission = async () => (window.__frei ? 'granted' : 'denied'); });
+    await o.click('#btnLohn'); ok('Erlaubnis fehlt: Knopf und Hinweis', await o.waitForSelector('[data-lo="frei"]', { timeout: 5000 }).then(() => true, () => false));
+    await o.evaluate(() => { window.__frei = true; }); await o.click('[data-lo="frei"]'); ok('… nach „Zugriff erlauben“ wieder bereit', await bis(async () => /wird geprüft/.test(await o.textContent('#lohnOrd')) && !(await o.locator('[data-lo="frei"]').count()), 6000));
+    await o.click('[data-lo="weg"]'); await hin('ordner-mai.pdf'); await o.evaluate(() => RKApp.lohnOrdnerPruefen()); ok('Trennen: nichts kommt mehr dazu, Abgelegtes bleibt', await mehr() === 2 && await o.locator('#lohnOrd.leer').count() === 1);
+    ok('Dateien im Ordner unverändert', await o.evaluate(async () => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('Lohn'), n = []; for await (const x of d.keys()) n.push(x); return n.length; }) === 9);
+    await o.evaluate(() => { for (const e of RKApp.lohnAlle().filter((x) => /2026-0[68]/.test(x.m))) RKApp.lohnSetzen(e.id, { w: 1, z: Date.now(), h: e.h }); }); await bis(async () => (await liste(p)) === vorher, 30000); await o.context().close();
+
     console.log('Datensicherung');
     await p.evaluate(() => document.querySelector('#btnData').click()); const [ds] = await Promise.all([p.waitForEvent('download'), p.click('#exJson')]); const js = JSON.parse(fs.readFileSync(await ds.path(), 'utf8'));
     ok('PDFs in der Sicherung', Object.keys(js.lohnPdf).length === 5); fs.writeFileSync(path.join(TMP, 'sicherung.json'), JSON.stringify(js));
@@ -189,7 +220,8 @@ async function artefakt(browser) {
 (async () => {
   rein();
   fs.rmSync(TMP, { recursive: true, force: true }); fs.mkdirSync(TMP, { recursive: true });
-  const f = { 'okt.pdf': lohn('Oktober 2026'), 'dez.pdf': lohn('Dezember 2026'), 'dez-neu-erzeugt.pdf': lohn('Dezember 2026', 50), 'dez-korrektur.pdf': lohn('Dezember 2026', 0, ['Korrektur', 'Nachzahlung 10,00']), 'jan27.pdf': lohn('Januar 2027'),
+  const f = { 'okt.pdf': lohn('Oktober 2026'), 'dez.pdf': lohn('Dezember 2026'), 'dez-neu-erzeugt.pdf': lohn('Dezember 2026', 50), 'dez-korrektur.pdf': lohn('Dezember 2026', 0, ['Korrektur', 'Nachzahlung 10,00']), 'jan27.pdf': lohn('Januar 2027'), 'ordner-aug.pdf': lohn('August 2026'), 'ordner-juli.pdf': lohn('Juli 2026'), 'ordner-juni.pdf': lohn('Juni 2026'), 'ordner-mai.pdf': lohn('Mai 2026'), 'leer.pdf': Buffer.alloc(0),
+    'rk.pdf': pdf(['Reisekostenabrechnung der Fahrten für November 2026', 'Muster, Max', 'Diese Seite ist frei erfunden und dient nur dem Test.']), 'ordner-doppelmonat.pdf': pdf(['Abrechnung der Bezüge für März 2026', 'Nachberechnung für Februar 2026', ...POSTEN]),
     'nachberechnung2.pdf': pdf(['Abrechnung der Bezüge für Mai 2026', 'Nachberechnung für April 2026', ...POSTEN]), 'nachberechnung3.pdf': pdf(['Abrechnung der Bezüge für Mai 2026', 'Nachberechnung für April 2026', ...POSTEN], 40),
     'nachberechnung.pdf': pdf(['Abrechnung der Brutto/Netto-Bezüge für November 2026', 'Abrechnung der Brutto/Netto-Bezüge für Dezember 2026', ...POSTEN]), 'ohnemonat.pdf': pdf(['Allgemeine Mitteilung an alle Beschäftigten im Betrieb', 'ohne Datum']),
     'kaputt.pdf': Buffer.from('%PDF-1.4\nkein echtes pdf'), 'bild.pdf': Buffer.from('nur text'), 'gross.pdf': lohn('November 2026', 700000), 'riesig.pdf': lohn('Juli 2026', 3300000) };

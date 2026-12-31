@@ -42,7 +42,7 @@
   }
   // l = Lohnabrechnung, s = Lohnsteuerbescheinigung, m = Meldebescheinigung, x = anderes Dokument: was im Text zuerst steht (die Überschrift)
   function art(text, name) {
-    const t = dicht(text), n = dicht(name), re = { s: /lohnsteuerbescheinigung/, m: /meldebescheinigung|meldungzursozialversicherung/, l: /brutto.{0,3}netto|(?:verdienst|gehalts|lohn|entgelt|bez(?:ü|ue)ge)abrechnung|abrechnungder/ };
+    const t = dicht(text), n = dicht(name), re = { s: /lohnsteuerbescheinigung/, m: /meldebescheinigung|meldungzursozialversicherung/, l: /brutto.{0,3}netto|(?:verdienst|gehalts|lohn|entgelt|bez(?:ü|ue)ge)abrechnung|(?<!kosten)abrechnungder/ };
     for (const q of [t, n]) { const f = Object.keys(re).map(k => [q.search(re[k]), k]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0]); if (f.length) return f[0][1]; }
     return t.length > 40 ? 'x' : 'l'; // eingescannt, ohne Text: Lohnabrechnung annehmen, den Monat bestätigt der Nutzer
   }
