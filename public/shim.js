@@ -449,7 +449,7 @@
         return {
           async set(d) {
             if (S.passiv) throw err('unavailable', 'In einem anderen Fenster geöffnet');
-            if (!d || typeof d.img !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(d.img)) throw err('invalid_argument', 'Bild ungültig');
+            if (!d || typeof d.img !== 'string' || !/^data:(?:image\/(?:jpeg|png|webp)|application\/pdf);base64,/.test(d.img)) throw err('invalid_argument', 'Bild ungültig');
             try { await tx(['img', 'imgq'], 'readwrite', (s, q) => { s.put(d.img, id); q.put(qMarke('put'), id); }); }
             catch (e) { const b = dataUrlToBlob(d.img); await api('PUT', '/api/beleg/' + id, b, { type: b.type, timeout: 120000 }); return; } // ohne Gerätespeicher direkt hochladen
             S.imgMeta[id] = { t: 'lokal' };

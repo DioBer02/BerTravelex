@@ -89,10 +89,10 @@ if (DESK && backend.kind === 'local') { backend.sync = true; backend.atomar = fa
 const store = new Store(backend);
 const woche = wochenSicherung({ backend, store, version: VERSION }); // sonntags 12:00 alles sichern
 const LZ = laufzeit({ backend }); // Laufzeit je Monat (Grenze für die Nachtwache)
-const DOC_RE = /^(?:y\d{4}-(?:i|m(?:0[1-9]|1[0-2])|b-[a-z0-9]{4,40})|y\d{4}|odo-\d{4}-(?:0[1-9]|1[0-2])|prot-\d{4}-(?:0[1-9]|1[0-2])|einst)$/;
+const DOC_RE = /^(?:y\d{4}-(?:i|m(?:0[1-9]|1[0-2])|b-[a-z0-9]{4,40})|y\d{4}|odo-\d{4}-(?:0[1-9]|1[0-2])|prot-\d{4}-(?:0[1-9]|1[0-2])|lohn-\d{4}|einst)$/;
 const IMG_RE = /^[a-z0-9]{4,40}$/;
 // „einst“ (ab v2.24: Einstellungen für alle Geräte, z. B. E-Mail-Empfänger) liegt in der Sammlung odo (wird beim Start geladen)
-const collOf = (id) => (id.startsWith('odo') || id.startsWith('prot') || id === 'einst' ? 'odo' : 'y' + id.slice(1, 5)); // Tagesprotokoll (ab v2.53) in der Sammlung odo
+const collOf = (id) => (id.startsWith('odo') || id.startsWith('prot') || id.startsWith('lohn') || id === 'einst' ? 'odo' : 'y' + id.slice(1, 5)); // Tagesprotokoll (ab v2.53) und Lohnabrechnungen (ab v2.63) in der Sammlung odo
 const docPath = (id) => collOf(id) + '/' + id;
 let secrets = { renault: null, kal: null };
 // ab v2.54.4 lib/geheim.js: Kopie vor jedem Schreiben, Sofort-Reparatur nach abgelehntem PUT, leere/kaputte Datei → Kopie bzw.
@@ -538,13 +538,14 @@ async function handle(req, res) {
       const r = await backend.get('belege/' + id);
       if (!r) return json(res, 404, { error: 'Bild fehlt', code: 'not_found' });
       const meta = store.get('bilder/' + id) || {};
-      return send(res, 200, r.buf, { 'Content-Type': /^image\/(jpeg|png|webp)$/.test(meta.t) ? meta.t : 'image/jpeg', 'Cache-Control': 'private, no-cache', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+      return send(res, 200, r.buf, { 'Content-Type': /^(?:image\/(?:jpeg|png|webp)|application\/pdf)$/.test(meta.t) ? meta.t : 'image/jpeg', 'Cache-Control': 'private, no-cache', 'Content-Security-Policy': "default-src 'none'; sandbox" });
     }
     if (m === 'PUT') {
       const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-      if (!/^image\/(jpeg|png|webp)$/.test(type)) return json(res, 415, { error: 'Nur JPEG, PNG oder WebP', code: 'invalid_argument' });
+      if (!/^(?:image\/(?:jpeg|png|webp)|application\/pdf)$/.test(type)) return json(res, 415, { error: 'Nur JPEG, PNG, WebP oder PDF', code: 'invalid_argument' }); // PDF: Lohnabrechnungen (ab v2.63)
       const buf = await readBody(req, 12 * 1024 * 1024);
       if (!buf.length) return json(res, 400, { error: 'Leeres Bild', code: 'invalid_argument' });
+      if (type === 'application/pdf' && !buf.subarray(0, 1024).includes('%PDF-')) return json(res, 400, { error: 'Keine PDF-Datei', code: 'invalid_argument' });
       await backend.put('belege/' + id, buf, { type });
       const rev = store.apply({ op: 'set', path: 'bilder/' + id, data: { t: type, n: buf.length, h: crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16), z: new Date().toISOString() } });
       // erst bestätigen, wenn die Bildangaben dauerhaft gespeichert sind (sonst fehlt das Bild in Sync und Wochensicherung) – Fund der Prüfung v2.38
