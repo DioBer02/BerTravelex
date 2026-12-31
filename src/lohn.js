@@ -17,29 +17,30 @@
     if (!l.length) l = alle(n, /(?<!\d)(0[1-9]|1[0-2])[ ._-]?(20\d\d)(?!\d)/g, m => ym(m[2], m[1]));
     return l;
   }
-  // Ergebnis: { ym: 'YYYY-MM' | null, sicher } – unsicher heißt: der Nutzer bestätigt den Monat
+  // volles Datum im Dateinamen kann der Tag des Downloads sein („Lohn 5.12.2026.pdf“, „vom 5. Januar 2027“)
+  const mitTag = name => new RegExp('(?<!\\d)(?:\\d{1,2}[ ._-]+\\d{1,2}[ ._-]+20\\d\\d|20\\d\\d[ ._-]+\\d{1,2}[ ._-]+\\d{1,2}|\\d{1,2}[ ._-]*(?:' + RE_M + '|' + KURZ.join('|') + ')[ ._-]*20\\d\\d)(?!\\d)').test(String(name || '').normalize('NFC').toLowerCase());
+  // Ergebnis: { ym: 'YYYY-MM' | null, sicher } – unsicher heißt: der Nutzer bestätigt den Monat.
+  // Sicher nur, wenn Überschrift/Abrechnungsmonat und jedes „für <Monat> <Jahr>“ denselben Monat nennen (sonst z. B. Nachberechnung) –
+  // Hinweise wie „Gehaltserhöhung ab Januar 2027“ zählen nicht als Überschrift (Fund der Prüfung v2.63)
   function monat(text, name) {
-    const t = dicht(text);
+    const t = dicht(text), fuer = '(?:für|fuer|fur|f.r)', w = m => ym(m[2], nr(m[1], MON)), z = m => ym(m[2], m[1]);
+    const nach = '(?:' + fuer + '|den|monat|zeitraum|[:–-])*'; // zwischen Titel und Monat dürfen nur diese Wörter stehen
+    const titel = '(?:abrechnung|bez(?:ü|ue|u)ge|abrechnungs(?:monat|zeitraum|periode))' + nach;
     // (nach der Jahreszahl kein Ziffernverbot: ohne Leerraum klebt oft das nächste Datum daran)
-    // Überschrift: „Abrechnung der Brutto/Netto-Bezüge für Dezember 2026“, „Verdienstabrechnung Dezember 2026“ …
-    const kopf = alle(t, new RegExp('(?:abrechnung|bez(?:ü|ue|u)ge|gehalt|entgelt|verdienst)[^\\d]{0,60}?(' + RE_M + ')(20\\d\\d)', 'g'), m => ym(m[2], nr(m[1], MON)));
-    if (kopf.length === 1) return { ym: kopf[0], sicher: true };
-    if (kopf.length > 1) return { ym: kopf[kopf.length - 1], sicher: false }; // z. B. Nachberechnung für einen früheren Monat
-    const zr = alle(t, /abrechnungs(?:monat|zeitraum|periode)[^\d]{0,12}(?:(?:0?1\.)(?=\d\d\.20))?(0?[1-9]|1[0-2])[./-](20\d\d)/g, m => ym(m[2], m[1]));
-    if (zr.length === 1) return { ym: zr[0], sicher: true };
-    const nm = ausName(name);
-    const tag = /(?<!\d)(?:20\d\d[ ._-]\d\d[ ._-]\d\d|\d\d[ ._-]\d\d[ ._-]20\d\d)(?!\d)/.test(String(name || '')); // volles Datum: kann der Tag des Downloads sein
-    if (nm.length === 1) return { ym: nm[0], sicher: !tag };
-    const frei = alle(t, new RegExp('(' + RE_M + ')(20\\d\\d)', 'g'), m => ym(m[2], nr(m[1], MON)));
+    const kopf = new Set([...alle(t, new RegExp(titel + '(' + RE_M + ')(20\\d\\d)', 'g'), w), ...alle(t, new RegExp(titel + '(?:0?1\\.(?=\\d\\d\\.20))?(0?[1-9]|1[0-2])[./-](20\\d\\d)', 'g'), z)]);
+    const alleFuer = alle(t, new RegExp(fuer + '(?:den)?(?:monat)?(' + RE_M + ')(20\\d\\d)', 'g'), w), k = [...kopf].sort();
+    if (k.length) return { ym: k[k.length - 1], sicher: new Set([...k, ...alleFuer]).size === 1 };
+    const frei = alle(t, new RegExp('(' + RE_M + ')(20\\d\\d)', 'g'), w), nm = ausName(name);
+    if (nm.length === 1) return { ym: nm[0], sicher: !mitTag(name) && (!frei.length || frei.includes(nm[0])) };
+    if (alleFuer.length === 1) return { ym: alleFuer[0], sicher: false };
     if (frei.length === 1) return { ym: frei[0], sicher: false };
     const jahr = /lohnsteuerbescheinigungf.{0,2}r(20\d\d)/.exec(t);
     return { ym: jahr ? jahr[1] + '-12' : null, sicher: false };
   }
-  // l = Lohnabrechnung, s = Lohnsteuerbescheinigung, m = Meldebescheinigung, x = anderes Dokument
+  // l = Lohnabrechnung, s = Lohnsteuerbescheinigung, m = Meldebescheinigung, x = anderes Dokument: was im Text zuerst steht (die Überschrift)
   function art(text, name) {
     const t = dicht(text), n = dicht(name), re = { s: /lohnsteuerbescheinigung/, m: /meldebescheinigung|meldungzursozialversicherung/, l: /brutto.{0,3}netto|(?:verdienst|gehalts|lohn|entgelt|bez(?:ü|ue)ge)abrechnung|abrechnungder/ };
-    if (/ausdruckderelektronischenlohnsteuerbescheinigung/.test(t)) return 's';
-    for (const [w, folge] of [[t.slice(0, 1500), 'lms'], [n, 'sml'], [t, 'lms']]) for (const k of folge) if (re[k].test(w)) return k;
+    for (const q of [t, n]) { const f = Object.keys(re).map(k => [q.search(re[k]), k]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0]); if (f.length) return f[0][1]; }
     return t.length > 40 ? 'x' : 'l'; // eingescannt, ohne Text: Lohnabrechnung annehmen, den Monat bestätigt der Nutzer
   }
   // Prüfsumme (2 × 53 Bit, auf jedem Gerät gleich, auch ohne crypto.subtle) – nur zum Erkennen doppelter Dateien
@@ -52,7 +53,7 @@
   }
   const hash = u => summe(u, 0) + '.' + summe(u, 7) + '.' + u.length.toString(36);
   const texthash = t => { const d = dicht(t); return d.length > 100 ? hash(new TextEncoder().encode(d)) : ''; };
-  const istPdfInhalt = u => { for (let i = 0; i < Math.min(1024, u.length - 4); i++) if (u[i] === 37 && u[i + 1] === 80 && u[i + 2] === 68 && u[i + 3] === 70 && u[i + 4] === 45) return true; return false; };
+  const istPdfInhalt = u => { for (let i = 0; i + 5 <= Math.min(1024, u.length); i++) if (u[i] === 37 && u[i + 1] === 80 && u[i + 2] === 68 && u[i + 3] === 70 && u[i + 4] === 45) return true; return false; };
   // Lücken: Monate ohne Lohnabrechnung zwischen der ersten vorhandenen und dem letzten abgeschlossenen Monat
   function luecken(vorhanden, heute) {
     const s = new Set(vorhanden), l = [...s].sort(); if (!l.length) return [];

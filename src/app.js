@@ -1582,7 +1582,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // ist die Seite schon vergrößert (z. B. nach der Belegansicht), bleibt Fingerziehen erlaubt – sonst käme man nicht mehr heraus
   // Dokumente bleiben zoombar (Wunsch des Nutzers: „Bildschirm nicht zoombar, Dokument schon“): Belegansicht, Druckansicht mit
   // Abrechnungs-, Protokoll- und Belegseiten, Belegbilder in der Liste und im Scanner
-  const ZOOM_DOK = '.rview, .preview, .xl-page, .rpage, .rth, .rcv';
+  const ZOOM_DOK = '.rview, .preview, .xl-page, .rpage, .rth, .rcv, .lseiten';
   // Funde der Prüfung (v2.53.5): nur in der eigenen App, nicht eingebettet (im claude.ai-Artefakt zoomt die Gastseite, deren Maßstab
   // das Iframe nicht sieht – man käme nicht mehr heraus); Entscheidung einmal je Geste (zu Beginn, alle Finger zählen), nicht mitten drin
   let inFrame = true; try { inFrame = window.top !== window; } catch (e) {}
@@ -8445,8 +8445,9 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   const LOHN_ART = { l: 'Lohnabrechnung', s: 'Lohnsteuerbescheinigung', m: 'Meldebescheinigung', x: 'Dokument' };
   const LOHN_MAX = (ARTIFACT && !window.BT_SERVER ? 3 : 10) * 1024 * 1024, LOHN_TEIL = 200000; // Artefakt: höchstens 256 KB je Eintrag → in Teilen
   const PDF_RE = /^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/, YM_RE = /^20\d{2}-(?:0[1-9]|1[0-2])$/;
-  let lohnOffen = null; // offenes Fenster: { j: Jahr, ym: gewählter Monat, wartet: [noch ohne sicheren Monat], laeuft }
-  const lohnOk = (e, id) => !!(e && typeof e === 'object' && YM_RE.test(e.m || '') && /^[a-z0-9]{4,40}$/.test(id));
+  const LO = { j: 0, ym: '', wartet: [], laeuft: false }; // Fenster: Jahr, gewählter Monat, PDFs ohne sicheren Monat (überleben Schließen und Neuöffnen), liest gerade ein
+  // { w: 1 } = gelöscht: bleibt als Merkzettel, damit eine gleichzeitige Änderung auf einem anderen Gerät die Abrechnung nicht ohne PDF zurückbringt
+  const lohnOk = (e, id) => !!(e && typeof e === 'object' && !e.w && e.h && YM_RE.test(e.m || '') && /^[a-z0-9]{4,40}$/.test(id));
   const lohnAlle = () => Object.values(state.lohn || {}).flatMap(d => Object.entries(d || {}).filter(([id, e]) => lohnOk(e, id)).map(([id, e]) => Object.assign({}, e, { id }))).sort((a, b) => a.m.localeCompare(b.m) || (a.z || 0) - (b.z || 0) || a.id.localeCompare(b.id));
   const lohnMonat = ym => lohnAlle().filter(e => e.m === ym);
   const lohnYm = () => (Y() && MONTHS.includes(state.ui.month) ? state.current + '-' + pad2(MONTHS.indexOf(state.ui.month) + 1) : isoLocal(new Date()).slice(0, 7));
@@ -8454,10 +8455,12 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   const lohnGroesse = b => (b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round((b || 0) / 1024)) + ' KB');
   const lohnTitel = e => LOHN_ART[e.a] || LOHN_ART.x;
   const lohnDatei = e => `${lohnTitel(e)} ${e.m}.pdf`;
-  function lohnSetzen(id, e) { // e = null löscht; ein anderer Kalenderjahr-Eintrag derselben PDF wird dabei entfernt (Monat geändert)
+  // Das Dokument richtet sich nach dem Jahr beim Ablegen und bleibt beim Ändern des Monats gleich – sonst stünde dieselbe PDF nach
+  // gleichzeitigen Änderungen auf zwei Geräten in zwei Jahren (Fund der Prüfung v2.63)
+  function lohnSetzen(id, e) {
     state.lohn = state.lohn || {};
-    for (const j of Object.keys(state.lohn)) if (state.lohn[j] && state.lohn[j][id] && (!e || j !== e.m.slice(0, 4))) { const d = Object.assign({}, state.lohn[j]); delete d[id]; state.lohn[j] = d; }
-    if (e) { const j = e.m.slice(0, 4); state.lohn[j] = Object.assign({}, state.lohn[j] || {}, { [id]: e }); }
+    const j = Object.keys(state.lohn).find(x => state.lohn[x] && state.lohn[x][id]) || e.m.slice(0, 4);
+    state.lohn[j] = Object.assign({}, state.lohn[j] || {}, { [id]: e });
     save(); lohnNeu();
   }
   // PDF ablegen: wie Belegbilder unter der ID (eigene App: Datei auf dem Server, offline im Gerätespeicher); im Artefakt in Teilen
@@ -8468,7 +8471,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
       if (window.BT_SERVER) { await imgCol().doc(id).set({ v: 1, img: url }); return 1; }
       const n = Math.ceil(url.length / LOHN_TEIL);
       try { for (let i = 0; i < n; i++) await imgCol().doc(lohnTeilId(id, i)).set({ v: 1, img: url.slice(i * LOHN_TEIL, (i + 1) * LOHN_TEIL) }); }
-      catch (e) { lohnWeg({ id, k: n }); throw e; }
+      catch (e) { lohnDateiWeg({ id, k: n }).catch(() => {}); throw e; }
       return n;
     }
     if (ARTIFACT) { imgCache.set(id, url); return 1; }
@@ -8482,23 +8485,32 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
       return typeof u === 'string' && PDF_RE.test(u) ? u : null;
     } catch (err) { return null; }
   }
-  function lohnWeg(e) { for (let i = 0; i < Math.max(1, Math.min(200, e.k || 1)); i++) delImage(lohnTeilId(e.id, i)); }
+  // Datei löschen; meldet Fehler (anders als delImage), damit „gelöscht“ auch stimmt
+  async function lohnDateiWeg(e) {
+    for (let i = Math.max(1, Math.min(200, e.k || 1)) - 1; i >= 0; i--) { const id = lohnTeilId(e.id, i); imgCache.delete(id); if (cloud) await imgCol().doc(id).delete(); else if (!ARTIFACT) await idbOp('readwrite', st => st.delete(id)); }
+  }
   const b64Bytes = u => { const s = atob(u.slice(u.indexOf(',') + 1)), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
   const bytesUrl = b => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return 'data:application/pdf;base64,' + btoa(s); };
   // gleiche Datei – oder derselbe Text für denselben Monat (DATEV kann die PDF bei jedem Download neu erzeugen)
   const lohnDoppelt = p => lohnAlle().find(e => e.h === p.h || (p.x && e.x === p.x && e.a === p.a && (!p.ym || e.m === p.ym)));
+  // neu ablegen; schon vorhanden → null. Fehlt zu vorhandenen Angaben die Datei, wird sie dort ergänzt
   async function lohnSpeichern(p, ym) {
-    const id = 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    const k = await lohnAblegen(id, bytesUrl(p.bytes));
+    const da = lohnDoppelt(Object.assign({}, p, { ym }));
+    if (da) {
+      if (await lohnLesen(da)) return null;
+      const k = await lohnAblegen(da.id, bytesUrl(p.bytes)), e = lohnAlle().find(x => x.id === da.id) || da, id = da.id; delete e.id;
+      lohnSetzen(id, Object.assign(e, { k, h: p.h, b: p.bytes.length })); return id;
+    }
+    const id = lohnNeueId(), k = await lohnAblegen(id, bytesUrl(p.bytes));
     lohnSetzen(id, { m: ym, a: p.a, n: p.name, b: p.bytes.length, h: p.h, x: p.x, k, z: Date.now() });
     return id;
   }
+  const lohnNeueId = () => 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   // PDFs annehmen: Monat sicher erkannt → gleich ablegen; sonst zur Bestätigung in die Liste. Ergebnis je Datei für die Meldung
   async function lohnAnnehmen(files) {
     const erg = { neu: [], doppelt: [], wartet: [], fehler: [] }; files = [...files];
-    if (!files.length || !canWrite()) return erg;
-    const o = lohnOffen;
-    if (o) { if (o.laeuft) return erg; o.laeuft = true; lohnNeu(); }
+    if (!files.length || LO.laeuft || !canWrite()) return erg;
+    LO.laeuft = true; lohnNeu();
     try {
       for (const f of files) {
         const name = String(f.name || 'Dokument.pdf').slice(0, 120);
@@ -8510,13 +8522,19 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
           try { text = (await window.RKPdfLaden.text(new Blob([bytes], { type: 'application/pdf' }), 10)).text; }
           catch (e) { if (e && e.code === 'kaputt') throw new Error('PDF ist beschädigt'); hin = e && e.code === 'kennwort' ? 'mit Kennwort geschützt' : 'Text nicht lesbar'; }
           const r = window.RKLohn.monat(text, name), p = { name, bytes, h: window.RKLohn.hash(bytes), x: window.RKLohn.texthash(text), a: window.RKLohn.art(text, name), ym: r.ym, hin };
-          const da = lohnDoppelt(p) || (o && o.wartet.find(w => w.h === p.h) ? { m: null } : null);
-          if (da) { erg.doppelt.push({ name, m: da.m }); continue; }
-          if (r.sicher && r.ym) { await lohnSpeichern(p, r.ym); erg.neu.push({ name, m: r.ym }); if (o) { o.ym = r.ym; o.j = +r.ym.slice(0, 4); } }
-          else { erg.wartet.push(p); if (o) o.wartet.push(p); }
+          if (LO.wartet.some(w => w.h === p.h || (p.x && w.x === p.x))) { erg.doppelt.push({ name, m: null }); continue; }
+          if (r.sicher && r.ym) {
+            if (await lohnSpeichern(p, r.ym)) erg.neu.push({ name, m: r.ym }); else erg.doppelt.push({ name, m: lohnDoppelt(p).m });
+            LO.ym = r.ym; LO.j = +r.ym.slice(0, 4);
+          } else {
+            const da = lohnAlle().find(e => e.h === p.h);
+            if (da && await lohnLesen(da)) { erg.doppelt.push({ name, m: da.m }); continue; }
+            [p.wj, p.wm] = r.ym ? r.ym.split('-') : ['', '']; if (da) [p.wj, p.wm] = da.m.split('-');
+            erg.wartet.push(p); LO.wartet.push(p);
+          }
         } catch (e) { erg.fehler.push({ name, msg: String((e && e.message) || e) }); }
       }
-    } finally { if (o) { o.laeuft = false; lohnNeu(); } }
+    } finally { LO.laeuft = false; lohnNeu(); }
     const t = [];
     if (erg.neu.length) t.push(erg.neu.length === 1 ? `Lohnabrechnung bei ${ymDe(erg.neu[0].m)} abgelegt.` : `${erg.neu.length} PDFs abgelegt: ${[...new Set(erg.neu.map(x => ymDe(x.m)))].join(', ')}.`);
     if (erg.doppelt.length) t.push(erg.doppelt.length === 1 ? `Schon vorhanden${erg.doppelt[0].m ? ' (' + ymDe(erg.doppelt[0].m) + ')' : ''}.` : `${erg.doppelt.length} schon vorhanden.`);
@@ -8529,12 +8547,12 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   function lohnZeile() {
     const z = $('#lohnZeile'); if (!z || !Y()) return;
     const ym = lohnYm(), l = lohnMonat(ym);
-    z.innerHTML = `<div class="lzeile"><span class="lzi" aria-hidden="true">💶</span><div class="lzt"><b>Lohnabrechnung ${esc(ymDe(ym))}</b><span class="muted">${l.length ? `${l.length === 1 ? '1 PDF' : l.length + ' PDFs'} abgelegt – nicht im Ausdruck` : 'noch nicht abgelegt'}</span></div>${l.length ? '<button type="button" class="btn" data-lz="sehen">Ansehen</button>' : ''}<button type="button" class="btn${l.length ? ' ghost' : ''}" data-lz="ab">Lohnabrechnung abrufen</button></div>`;
+    z.innerHTML = `<div class="lzeile"><span class="lzi" aria-hidden="true">💶</span><div class="lzt"><b>Lohnabrechnung ${esc(ymDe(ym))}</b><span class="muted">${l.length ? `${l.length === 1 ? '1 PDF' : l.length + ' PDFs'} abgelegt – nicht im Ausdruck` : 'noch nicht abgelegt'}${LO.wartet.length ? ` · ${LO.wartet.length === 1 ? '1 PDF wartet' : LO.wartet.length + ' PDFs warten'} auf den Monat` : ''}</span></div>${l.length ? '<button type="button" class="btn" data-lz="sehen">Ansehen</button>' : ''}<button type="button" class="btn${l.length ? ' ghost' : ''}" data-lz="ab">Lohnabrechnung abrufen</button></div>`;
     $$('[data-lz]', z).forEach(b => b.onclick = () => (b.dataset.lz === 'sehen' && l.length === 1 ? lohnAnsehen(l[0].id) : lohnDialog(ym)));
   }
   function lohnDialog(ym) {
     ym = YM_RE.test(ym || '') ? ym : lohnYm();
-    const modal = $('#modal'), alt = lohnOffen; lohnOffen = { j: +ym.slice(0, 4), ym, wartet: alt ? alt.wartet : [], laeuft: false };
+    const modal = $('#modal'); LO.j = +ym.slice(0, 4); LO.ym = ym;
     modal.innerHTML = `<div class="mbox lohn" data-art="lohn" role="dialog" aria-label="Lohnabrechnungen">
 <h2>💶 Lohnabrechnung abrufen</h2>
 <div class="lweg" id="lohnWeg"><div class="lws"><i>1</i><span>Bei DATEV anmelden und die PDF herunterladen</span><a class="btn" href="${LOHN_URL}" target="_blank" rel="noopener noreferrer" data-datev>DATEV öffnen ↗</a></div>
@@ -8542,7 +8560,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
 <div id="lohnInhalt"></div>
 <div class="mact"><button type="button" class="btn ghost" data-x>Schließen</button></div></div>`;
     const box = $('.mbox', modal);
-    $('[data-x]', box).onclick = () => modal.classList.add('hidden');
+    $('[data-x]', box).onclick = () => { if (!modalBusy(modal)) modal.classList.add('hidden'); };
     $('#lohnFile', box).onchange = e => { const f = [...e.target.files]; e.target.value = ''; lohnAnnehmen(f); };
     const zone = $('#lohnWeg', box);
     box.addEventListener('dragover', e => { if (![...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files')) return; e.preventDefault(); zone.classList.add('over'); });
@@ -8553,34 +8571,34 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   // Fenster und Zeile neu zeichnen (nach eigener Änderung und nach dem Abgleich)
   function lohnNeu() {
     lohnZeile();
-    const ziel = $('#modal:not(.hidden) #lohnInhalt') || $('#lohnInhalt'), o = lohnOffen; if (!ziel || !o) return;
+    const ziel = $('#lohnInhalt'), o = LO; if (!ziel) return;
     const alle = lohnAlle(), heute = isoLocal(new Date()), nurL = alle.filter(e => e.a === 'l').map(e => e.m), fehlt = window.RKLohn.luecken(nurL, heute), hier = alle.filter(e => e.m === o.ym);
     const wahl = $('#lohnWahl'); if (wahl) { wahl.toggleAttribute('data-busy', o.laeuft); wahl.classList.toggle('zu', o.laeuft); wahl.firstChild.textContent = o.laeuft ? 'Wird gelesen …' : 'PDF wählen'; $('input', wahl).disabled = o.laeuft; }
-    const jahre = [...new Set([+heute.slice(0, 4) + 1, +heute.slice(0, 4), o.j, ...alle.map(e => +e.m.slice(0, 4)), ...o.wartet.filter(w => w.ym).map(w => +w.ym.slice(0, 4))])].sort();
+    const jahre = [...new Set([+heute.slice(0, 4) + 1, +heute.slice(0, 4), o.j, ...alle.map(e => +e.m.slice(0, 4)), ...o.wartet.filter(w => w.wj).map(w => +w.wj)])].sort();
     for (let j = jahre[jahre.length - 1] - 1, n = 0; n < 6; j--, n++) if (!jahre.includes(j)) jahre.push(j);
     jahre.sort((a, b) => a - b);
-    const sel = (ym, att, leer) => { const [j, m] = ym ? ym.split('-') : ['', '']; return `<span class="lsel" ${att}><select class="in2" data-lm aria-label="Monat">${leer && !ym ? '<option value="">Monat …</option>' : ''}${MONTHS.map((n, i) => `<option value="${pad2(i + 1)}"${pad2(i + 1) === m ? ' selected' : ''}>${n}</option>`).join('')}</select><select class="in2" data-lj aria-label="Jahr">${jahre.map(x => `<option${String(x) === (j || String(o.j)) ? ' selected' : ''}>${x}</option>`).join('')}</select></span>`; };
-    const lies = s => { const m = $('[data-lm]', s).value, j = $('[data-lj]', s).value; return m ? j + '-' + m : null; };
-    // Fokus und laufende Monatswahl nicht verlieren, wenn der Abgleich neu zeichnet
-    const gewaehlt = {}; $$('.lwart', ziel).forEach(w => { const s = $('.lsel', w); gewaehlt[w.dataset.w] = lies(s); });
-    for (const w of o.wartet) if (gewaehlt[w.h] !== undefined) w.ym = gewaehlt[w.h];
+    const sel = (j, m, leer, k) => `<span class="lsel"><select class="in2" data-lm data-fk="m${k}" aria-label="Monat">${leer && !m ? '<option value="">Monat …</option>' : ''}${MONTHS.map((n, i) => `<option value="${pad2(i + 1)}"${pad2(i + 1) === m ? ' selected' : ''}>${n}</option>`).join('')}</select><select class="in2" data-lj data-fk="y${k}" aria-label="Jahr">${jahre.map(x => `<option${String(x) === (j || String(o.j)) ? ' selected' : ''}>${x}</option>`).join('')}</select></span>`;
     const ae = document.activeElement, fk = ae && ziel.contains(ae) ? ae.dataset.fk : '';
-    ziel.innerHTML = `${o.wartet.map(w => `<div class="lwart" data-w="${esc(w.h)}"><div class="ldt"><b>${esc(w.name)}</b><span class="muted">${w.hin ? esc(w.hin) + ' – ' : ''}${w.ym ? 'Monat bitte bestätigen' : 'Monat nicht erkannt – bitte wählen'}</span></div>${sel(w.ym, '', true)}<button type="button" class="btn primary" data-ablegen>Ablegen</button><button type="button" class="btn ghost" data-verwerfen>Verwerfen</button></div>`).join('')}
+    ziel.innerHTML = `${o.wartet.map(w => `<div class="lwart" data-w="${esc(w.h)}"><div class="ldt"><b>${esc(w.name)}</b><span class="muted">${w.hin ? esc(w.hin) + ' – ' : ''}${w.wm ? 'Monat bitte bestätigen' : 'Monat nicht erkannt – bitte wählen'}</span></div>${sel(w.wj, w.wm, true, esc(w.h))}<button type="button" class="btn primary" data-ablegen${w.laeuft ? ' disabled data-busy' : ''}>${w.laeuft ? 'Wird abgelegt …' : 'Ablegen'}</button><button type="button" class="btn ghost" data-verwerfen${w.laeuft ? ' disabled' : ''}>Verwerfen</button></div>`).join('')}
 <div class="ljahr"><button type="button" class="btn ghost" data-lj2="-1" data-fk="j-" aria-label="Vorjahr">‹</button><b>${o.j}</b><button type="button" class="btn ghost" data-lj2="1" data-fk="j+" aria-label="Folgejahr">›</button></div>
 <div class="lgrid">${MONTHS.map((n, i) => { const ym = o.j + '-' + pad2(i + 1), c = alle.filter(e => e.m === ym).length, f = fehlt.includes(ym); return `<button type="button" class="lmon${c ? ' da' : f ? ' fehlt' : ''}${ym === o.ym ? ' act' : ''}" data-ym="${ym}" data-fk="${ym}" aria-pressed="${ym === o.ym}" aria-label="${n} ${o.j}: ${c ? c + ' PDF' + (c > 1 ? 's' : '') : f ? 'fehlt' : 'keine PDF'}"><span>${n}</span><i>${c ? '✓' + (c > 1 ? ' ' + c : '') : f ? 'fehlt' : '–'}</i></button>`; }).join('')}</div>
 ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'}: ${fehlt.slice(-12).map(ymDe).join(', ')}${fehlt.length > 12 ? ` und ${fehlt.length - 12} ältere` : ''}</p>` : ''}
-<div class="lliste"><h3>${esc(ymDe(o.ym))}</h3>${hier.length ? hier.map(e => `<div class="ldok" data-id="${esc(e.id)}"><div class="ldt"><b>${esc(lohnTitel(e))}</b><span class="muted">${esc(String(e.n || ''))} · ${lohnGroesse(e.b)}</span></div><div class="ldk"><button type="button" class="btn" data-sehen data-fk="s${esc(e.id)}">Ansehen</button><button type="button" class="btn ghost" data-sichern>Speichern</button><button type="button" class="btn ghost" data-monat>Monat ändern</button><button type="button" class="btn ghost danger" data-weg>Löschen</button></div></div>`).join('') : '<p class="muted">Noch keine PDF für diesen Monat.</p>'}</div>`;
+<div class="lliste"><h3>${esc(ymDe(o.ym))}</h3>${hier.length ? hier.map(e => `<div class="ldok" data-id="${esc(e.id)}"><div class="ldt"><b>${esc(lohnTitel(e))}</b><span class="muted">${esc(String(e.n || ''))} · ${lohnGroesse(e.b)}</span></div><div class="ldk"><button type="button" class="btn" data-sehen data-fk="s${esc(e.id)}">Ansehen</button><button type="button" class="btn ghost" data-sichern>Speichern</button><button type="button" class="btn ghost" data-monat>Ändern</button><button type="button" class="btn ghost danger" data-weg>Löschen</button></div></div>`).join('') : '<p class="muted">Noch keine PDF für diesen Monat.</p>'}</div>`;
     $$('[data-lj2]', ziel).forEach(b => b.onclick = () => { o.j += +b.dataset.lj2; o.ym = o.j + o.ym.slice(4); lohnNeu(); });
     $$('.lmon', ziel).forEach(b => b.onclick = () => { o.ym = b.dataset.ym; lohnNeu(); });
     $$('.lwart', ziel).forEach(z => {
-      const w = o.wartet.find(x => x.h === z.dataset.w), raus = () => { o.wartet = o.wartet.filter(x => x !== w); $$('.lwart', ziel).forEach(y => y === z && y.remove()); };
+      const w = o.wartet.find(x => x.h === z.dataset.w), raus = () => { const i = o.wartet.indexOf(w); if (i >= 0) o.wartet.splice(i, 1); };
+      // Auswahl gleich merken: der Abgleich kann jederzeit neu zeichnen
+      $('[data-lm]', z).onchange = e => { w.wm = e.target.value; if (!w.wj) w.wj = $('[data-lj]', z).value; }; $('[data-lj]', z).onchange = e => { w.wj = e.target.value; };
       $('[data-verwerfen]', z).onclick = () => { raus(); lohnNeu(); };
-      $('[data-ablegen]', z).onclick = async ev => {
-        const ym = lies($('.lsel', z)); if (!ym) { toast('Bitte den Monat wählen.', true); return; }
+      $('[data-ablegen]', z).onclick = async () => {
+        if (w.laeuft) return;
+        if (!w.wm) { toast('Bitte den Monat wählen.', true); return; }
         if (!canWrite()) return;
-        ev.target.disabled = true;
-        try { await lohnSpeichern(w, ym); raus(); o.ym = ym; o.j = +ym.slice(0, 4); lohnNeu(); toast(`${LOHN_ART[w.a]} bei ${ymDe(ym)} abgelegt.`); }
-        catch (e) { ev.target.disabled = false; toast('Ablegen fehlgeschlagen: ' + ((e && e.message) || e), true); }
+        const ym = (w.wj || o.j) + '-' + w.wm; w.laeuft = true; lohnNeu();
+        try { const neu = await lohnSpeichern(w, ym); raus(); o.ym = ym; o.j = +ym.slice(0, 4); toast(neu ? `${LOHN_ART[w.a]} bei ${ymDe(ym)} abgelegt.` : `Schon vorhanden (${ymDe((lohnDoppelt(Object.assign({}, w, { ym })) || { m: ym }).m)}).`); }
+        catch (e) { toast('Ablegen fehlgeschlagen: ' + ((e && e.message) || e), true); }
+        finally { w.laeuft = false; lohnNeu(); }
       };
     });
     $$('.ldok', ziel).forEach(z => {
@@ -8589,13 +8607,13 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
       $('[data-sichern]', z).onclick = () => lohnSichern(e.id);
       $('[data-weg]', z).onclick = () => lohnLoeschen(e.id);
       $('[data-monat]', z).onclick = () => {
-        const d = dialog(`<h2 style="margin-top:0">${esc(lohnTitel(e))}</h2><p class="muted">${esc(String(e.n || ''))}</p>${sel(e.m, '')}<div class="mact"><button type="button" class="btn ghost" data-n>Abbrechen</button><button type="button" class="btn primary" data-y>Monat übernehmen</button></div>`);
+        const d = dialog(`<h2 style="margin-top:0">${esc(lohnTitel(e))}</h2><p class="muted">${esc(String(e.n || ''))}</p><div class="laend">${sel(e.m.slice(0, 4), e.m.slice(5), false, '')}<select class="in2" data-la aria-label="Art">${Object.entries(LOHN_ART).map(([k, n]) => `<option value="${k}"${k === e.a ? ' selected' : ''}>${n}</option>`).join('')}</select></div><div class="mact"><button type="button" class="btn ghost" data-n>Abbrechen</button><button type="button" class="btn primary" data-y>Übernehmen</button></div>`);
         $('[data-n]', d).onclick = closeDialog;
         $('[data-y]', d).onclick = () => {
-          const ym = lies($('.lsel', d)); closeDialog(); if (!canWrite()) return;
+          const ym = $('[data-lj]', d).value + '-' + $('[data-lm]', d).value, a = $('[data-la]', d).value; closeDialog(); if (!canWrite()) return;
           const j = lohnAlle().find(x => x.id === e.id); if (!j) { toast('Die PDF wurde bereits gelöscht.'); return; }
-          delete j.id; if (ym === j.m) return;
-          o.ym = ym; o.j = +ym.slice(0, 4); lohnSetzen(e.id, Object.assign(j, { m: ym })); toast(`Verschoben nach ${ymDe(ym)}.`);
+          delete j.id; if (ym === j.m && a === j.a) return;
+          o.ym = ym; o.j = +ym.slice(0, 4); const vorher = j.m; lohnSetzen(e.id, Object.assign(j, { m: ym, a })); toast(ym !== vorher ? `Verschoben nach ${ymDe(ym)}.` : 'Geändert.');
         };
       };
     });
@@ -8610,7 +8628,8 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
   async function lohnLoeschen(id) {
     const e = lohnAlle().find(x => x.id === id); if (!e) return;
     if (!(await askConfirm(`${lohnTitel(e)} ${ymDe(e.m)} löschen? Die PDF wird auf allen Geräten entfernt.`, 'Löschen')) || !canWrite()) return;
-    lohnSetzen(id, null); lohnWeg(e); toast(`${lohnTitel(e)} ${ymDe(e.m)} gelöscht.`);
+    try { await lohnDateiWeg(e); } catch (err) { toast('Löschen fehlgeschlagen – bitte mit Internet erneut versuchen.', true); return; }
+    lohnSetzen(id, { w: 1, z: Date.now() }); toast(`${lohnTitel(e)} ${ymDe(e.m)} gelöscht.`);
   }
   async function lohnAnsehen(id) {
     const e = lohnAlle().find(x => x.id === id); if (!e) return;
@@ -8631,9 +8650,12 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
   async function lohnEinspielen(s) {
     if (!s.lohn || typeof s.lohn !== 'object' || !s.lohnPdf || typeof s.lohnPdf !== 'object') return;
     for (const d of Object.values(s.lohn)) for (const [id, e] of Object.entries(d && typeof d === 'object' ? d : {})) {
-      const u = s.lohnPdf[id]; if (!lohnOk(e, id) || typeof u !== 'string' || !PDF_RE.test(u) || lohnAlle().some(x => x.id === id || (e.h && x.h === e.h))) continue;
-      const neu = 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); // neue ID: die alte kann als gelöscht vorgemerkt sein
-      try { const k = await lohnAblegen(neu, u); lohnSetzen(neu, { m: e.m, a: LOHN_ART[e.a] ? e.a : 'l', n: String(e.n || '').slice(0, 120), b: +e.b || 0, h: String(e.h || ''), x: String(e.x || ''), k, z: Date.now() }); } catch (err) { /* PDF fehlt dann */ }
+      const u = s.lohnPdf[id]; if (!lohnOk(e, id) || typeof u !== 'string' || !PDF_RE.test(u)) continue;
+      try {
+        const bytes = b64Bytes(u); if (bytes.length > LOHN_MAX || !window.RKLohn.istPdfInhalt(bytes)) continue;
+        // Prüfsumme aus dem Inhalt, nicht aus der Datei; vorhandene Angaben ohne lesbare PDF bekommen sie zurück (lohnSpeichern)
+        await lohnSpeichern({ name: String(e.n || '').slice(0, 120), bytes, h: window.RKLohn.hash(bytes), x: String(e.x || '').slice(0, 80), a: LOHN_ART[e.a] ? e.a : 'l' }, e.m);
+      } catch (err) { /* PDF fehlt dann */ }
     }
   }
 
@@ -8758,5 +8780,5 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { lohnDialog, lohnAnnehmen, lohnAlle, lohnLesen, gkKnopf, bsZeitenNachtragen, checkin, checkinText, checkinEintragen, ortsliste, ckFreigeben, ckOffenListe, offlineBekannt, nlLauf, get nlSt() { return nlSt; }, kmVor, kmHolen, datenVorladen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, gkBsTage, gkSuche, gkStatus, gkFeld, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { lohnDialog, lohnSetzen, lohnAnnehmen, lohnAlle, lohnLesen, gkKnopf, bsZeitenNachtragen, checkin, checkinText, checkinEintragen, ortsliste, ckFreigeben, ckOffenListe, offlineBekannt, nlLauf, get nlSt() { return nlSt; }, kmVor, kmHolen, datenVorladen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, gkBsTage, gkSuche, gkStatus, gkFeld, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();

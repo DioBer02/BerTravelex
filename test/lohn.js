@@ -37,8 +37,13 @@ function rein() {
     ['Abrechnung der Brutto/Netto-Bezüge  für Dezember 2026\n01.01.2020', 'x.pdf', '2026-12!'], ['A b r e c h n u n g der Bezüge für M ä r z 2 0 2 6', '', '2026-03!'], ['Verdienstabrechnung Mai 2026', '', '2026-05!'],
     ['Abrechnung der Bezüge für Dezember 2026 … Abrechnung der Bezüge für November 2026', '', '2026-12?'], ['Abrechnungszeitraum: 01.12.2026 - 31.12.2026', '', '2026-12!'], ['Abrechnungsmonat 03/2026', '', '2026-03!'],
     ['', 'Brutto-Netto 2026_11.pdf', '2026-11!'], ['', 'Lohn-Okt-2026.pdf', '2026-10!'], ['', 'Abrechnung_202609_123.pdf', '2026-09!'], ['', '2026 Maerz.pdf', '2026-03!'], ['', 'Dokument_01.12.2026.pdf', '2026-12?'], ['', '2026-12-31 Lohn.pdf', '2026-12?'],
-    ['', 'scan123.pdf', 'null?'], ['', 'Beleg 20261399.pdf', 'null?'], ['Ausdruck der elektronischen Lohnsteuerbescheinigung für 2026', '', '2026-12?'], ['Hinweis: gilt ab Januar 2027', '', '2027-01?']]) ok(`${(t || n).slice(0, 60)} → ${soll}`, m(t, n) === soll, m(t, n));
-  ok('Art: Lohn, Lohnsteuer, Meldung, anderes', [L.art('Abrechnung der Brutto/Netto-Bezüge für Mai 2026'), L.art('Ausdruck der elektronischen Lohnsteuerbescheinigung für 2026'), L.art('Meldebescheinigung zur Sozialversicherung nach DEÜV'), L.art('Betriebsvereinbarung über die Nutzung von Dienstfahrzeugen 2026')].join('') === 'lsmx');
+    ['', 'scan123.pdf', 'null?'], ['', 'Beleg 20261399.pdf', 'null?'], ['Ausdruck der elektronischen Lohnsteuerbescheinigung für 2026', '', '2026-12?'], ['Hinweis: gilt ab Januar 2027', '', '2027-01?'],
+    // Funde der Prüfung v2.63: Hinweissätze und Tagesdaten
+    ['Entgeltabrechnung Abrechnungsmonat 12/2026 Hinweis: Gehaltserhöhung ab Januar 2027', '', '2026-12!'], ['Gehaltsabrechnung für den Monat 12/2026 Ihr Gehalt steigt ab Januar 2027.', '', '2026-12!'], ['Verdienstabrechnung 12/2026 Das Entgelttransparenzgesetz gilt ab Juni 2026', '', '2026-12!'],
+    ['Abrechnung der Brutto/Netto-Bezüge Personal-Nr. 00042 für Dezember 2026 Entgeltumwandlung ab Januar 2027', '', '2026-12?'], ['Lohnabrechnung Eintritt 01.03.2020 Bezüge ab April 2020', '', '2020-04?'], ['Abrechnung der Bezüge für Dezember 2026 Nachberechnung für November 2026', '', '2026-12?'], ['Lohnabrechnung 11.2026 Text', 'Lohnabrechnung 3.12.2026.pdf', '2026-11!'],
+    ['', 'Lohnabrechnung 5.12.2026.pdf', '2026-12?'], ['', 'Lohnabrechnung vom 5. Januar 2027.pdf', '2027-01?'], ['', 'Scan 05-Jan-2027.pdf', '2027-01?'], ['', 'Scan 2027-01-5.pdf', '2027-01?'], ['Mitteilung Oktober 2026', 'Lohn_2026_12.pdf', '2026-12?']]) ok(`${(t || n).slice(0, 60)} → ${soll}`, m(t, n) === soll, m(t, n));
+  ok('Art: Lohn, Lohnsteuer, Meldung, anderes', [L.art('Abrechnung der Brutto/Netto-Bezüge für Mai 2026'), L.art('Ausdruck der elektronischen Lohnsteuerbescheinigung für 2026'), L.art('Meldebescheinigung zur Sozialversicherung nach DEÜV'), L.art('Betriebsvereinbarung über die Nutzung von Dienstfahrzeugen 2026')].join('') === 'lsmx' && L.art('Abrechnung der Brutto/Netto-Bezüge für Dezember 2026 Den Ausdruck der elektronischen Lohnsteuerbescheinigung für 2026 erhalten Sie im Januar.') === 'l');
+  { const k = (n) => Buffer.concat([Buffer.alloc(n, 32), Buffer.from('%PDF-1.4')]); ok('PDF-Kennung: gleiche Grenze wie der Server', [0, 1019, 1020, 1023].map((n) => L.istPdfInhalt(k(n)) === k(n).subarray(0, 1024).includes('%PDF-')).every(Boolean)); }
   ok('Lücken nur zwischen erster PDF und letztem abgeschlossenen Monat', L.luecken(['2026-08', '2026-10'], '2026-12-31').join() === '2026-09,2026-11' && L.luecken([], '2026-12-31').length === 0 && L.luecken(['2025-11'], '2026-02-01').join() === '2025-12,2026-01');
   ok('Prüfsumme unterscheidet, Text ohne Leerraum gleich', L.hash(Buffer.from('a')) !== L.hash(Buffer.from('b')) && L.texthash('ab c '.repeat(50)) === L.texthash('abc'.repeat(50)) && L.texthash('kurz') === '');
 }
@@ -88,8 +93,8 @@ async function app(browser) {
     await bis(async () => await p.locator('.lwart').count() === 1); ok('… erste bestätigt, die schon getroffene Wahl der zweiten bleibt', await p.locator('.lwart [data-lm]').inputValue() === '09');
     await p.locator('.lwart [data-ablegen]').click(); await bis(async () => await p.locator('.lwart').count() === 0); ok('… und liegt bei September', (await liste(p)).startsWith('2026-09x,'), await liste(p));
     await p.click('[data-ym="2026-09"]'); await p.click('[data-monat]'); await p.selectOption('#dlg [data-lm]', '08'); await p.selectOption('#dlg [data-lj]', '2025'); await p.click('#dlg [data-y]');
-    ok('Monat ändern, auch über das Jahr hinweg', (await liste(p)).startsWith('2025-08x,') && !(await liste(p)).includes('2026-09'), await liste(p));
-    await p.click('[data-weg]'); await p.click('#dlg [data-n]'); ok('Löschen fragt nach', (await liste(p)).includes('2025-08x')); await p.click('[data-weg]'); await p.click('#dlg [data-y]'); ok('… und löscht dann', !(await liste(p)).includes('2025-08'));
+    ok('Monat ändern, auch über das Jahr hinweg (bleibt im selben Dokument)', await p.evaluate(() => !RKApp.state.lohn['2025']) && (await liste(p)).startsWith('2025-08x,') && !(await liste(p)).includes('2026-09'), await liste(p));
+    await p.click('[data-weg]'); await p.click('#dlg [data-n]'); ok('Löschen fragt nach', (await liste(p)).includes('2025-08x')); await p.click('[data-weg]'); await p.click('#dlg [data-y]'); ok('… und löscht dann', await bis(async () => !(await liste(p)).includes('2025-08')));
     await p.click('[data-lj2="1"]'); await p.click('[data-ym="2026-12"]'); await p.locator('[data-sehen]').first().click(); await p.waitForSelector('.lseiten canvas', { timeout: 20000 });
     ok('Ansehen zeigt die Seite', await p.evaluate(() => { const c = document.querySelector('.lseiten canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 100) n++; return n; }) > 500);
     if (BILD) await p.screenshot({ path: BILD + '-ansicht.png' });
@@ -113,10 +118,29 @@ async function app(browser) {
     await legeAb(h, ['jan27.pdf']); ok('Ohne Netz ablegen', (await liste(h)).includes('2027-01l')); await h.context().setOffline(false);
     ok('… kommt danach am PC an, samt Datei', await bis(() => p.evaluate(async () => { const e = RKApp.lohnAlle().find((x) => x.m === '2027-01'); return !!(e && await RKApp.lohnLesen(e)); }), 45000));
 
+    console.log('Zwei Geräte gleichzeitig');
+    const idD = await p.evaluate(() => RKApp.lohnAlle().find((e) => e.m === '2026-12' && e.n === 'dez-korrektur.pdf').id), setz = (q, m) => q.evaluate(([i, mm]) => { const e = Object.assign({}, RKApp.lohnAlle().find((x) => x.id === i)); delete e.id; e.m = mm; RKApp.lohnSetzen(i, e); }, [idD, m]);
+    const eins = (q) => q.evaluate((i) => RKApp.lohnAlle().filter((e) => e.id === i).map((e) => e.m + '|' + !!e.h + e.k).join(), idD);
+    await h.context().setOffline(true); await setz(h, '2027-02'); await setz(p, '2025-12'); await warte(2500); await h.context().setOffline(false);
+    ok('Monat auf beiden geändert: ein Eintrag, überall gleich, vollständig', await bis(async () => { const a = await eins(p), b = await eins(h); return a === b && /^20\d\d-\d\d\|true1$/.test(a) && a.startsWith('2027-02'); }, 45000), [await eins(p), await eins(h)]);
+    await h.context().setOffline(true); await setz(h, '2026-11'); await p.click('#btnLohn'); await p.click('[data-lj2="1"]'); await p.click('[data-ym="2027-02"]'); await p.click('[data-weg]'); await p.click('#dlg [data-y]'); await warte(2500); await h.context().setOffline(false);
+    ok('Hier gelöscht, dort geändert: bleibt gelöscht', await bis(async () => !(await eins(p)) && !(await eins(h)) && !(await h.evaluate(() => navigator.onLine === false)), 45000)); await warte(4000); ok('… auch nach dem nächsten Abgleich', !(await eins(p)) && !(await eins(h)), [await eins(p), await eins(h)]);
+    await legeAb(p, ['dez-korrektur.pdf']); ok('… und lässt sich neu ablegen', /abgelegt/.test(await p.textContent('#toast')) && (await liste(p)).split(',').length === 5, await liste(p));
+    { const q = await p.evaluate(() => RKApp.lohnAlle().find((e) => e.m === '2026-10').id); await p.evaluate(async (i) => { const db = await window.claude.use('db'); await db.collection('data/users/owner/lists/belege').doc(i).delete(); }, q); await warte(1500);
+      ok('Datei verschwunden, Angaben da …', await bis(async () => !(await p.evaluate(async (i) => RKApp.lohnLesen({ id: i, k: 1 }), q)), 8000), await p.evaluate(async (i) => { const db = await window.claude.use('db'); const r = await fetch('/api/beleg/' + i); return [window.BT_SHIM && 1, r.status, i, String(db.collection)]; }, q)); await legeAb(p, ['okt.pdf']); ok('… erneutes Ablegen ergänzt sie statt „schon vorhanden“', !!(await p.evaluate(async (i) => RKApp.lohnLesen({ id: i, k: 1 }), q)) && (await liste(p)).split('2026-10').length === 2); }
+    await legeAb(p, ['nachberechnung2.pdf', 'nachberechnung3.pdf']); ok('Gleicher Inhalt zweimal in der Warteliste: nur einmal', await p.locator('.lwart').count() === 1, await p.locator('.lwart').count());
+    await p.click('#modal [data-x]'); ok('Wartende PDF: Hinweis in der Zeile', /1 PDF wartet auf den Monat/.test(await p.textContent('#lohnZeile'))); await p.click('#btnLohn'); ok('… nach dem Neuöffnen noch da', await p.locator('.lwart').count() === 1);
+    await p.locator('.lwart [data-lj]').selectOption('2025'); await p.evaluate(() => document.querySelector('[data-ym$="-03"]').click()); ok('… gewähltes Jahr bleibt beim Neuzeichnen', await p.locator('.lwart [data-lj]').inputValue() === '2025');
+    await p.locator('.lwart [data-verwerfen]').click(); await p.click('#modal [data-x]');
+
+    { await p.evaluate(async () => { const c = (await window.claude.use('db')).collection('data/users/owner/lists/belege'); await c.doc('labgelehnt1').set({ v: 1, img: 'data:application/pdf;base64,' + btoa('kein pdf') }); await c.doc('rnachher01').set({ v: 1, img: document.createElement('canvas').toDataURL('image/png') }); });
+      ok('Vom Server abgelehnte PDF hält Belegbilder nicht auf', await bis(async () => (await fetch(URL0 + '/api/beleg/rnachher01', { headers: H })).status === 200, 10000) && (await fetch(URL0 + '/api/beleg/labgelehnt1', { headers: H })).status === 404);
+      await p.evaluate(async () => { const c = (await window.claude.use('db')).collection('data/users/owner/lists/belege'); await c.doc('labgelehnt1').delete(); await c.doc('rnachher01').delete(); }); }
+
     console.log('Datensicherung');
     await p.evaluate(() => document.querySelector('#btnData').click()); const [ds] = await Promise.all([p.waitForEvent('download'), p.click('#exJson')]); const js = JSON.parse(fs.readFileSync(await ds.path(), 'utf8'));
     ok('PDFs in der Sicherung', Object.keys(js.lohnPdf).length === 5); fs.writeFileSync(path.join(TMP, 'sicherung.json'), JSON.stringify(js));
-    await p.click('#modal [data-x]'); await p.click('#btnLohn'); await p.click('[data-ym="2026-10"]'); await p.click('[data-weg]'); await p.click('#dlg [data-y]'); ok('Oktober gelöscht', !(await liste(p)).includes('2026-10')); await p.click('#modal [data-x]');
+    await p.click('#modal [data-x]'); await p.click('#btnLohn'); await p.click('[data-ym="2026-10"]'); await p.click('[data-weg]'); await p.click('#dlg [data-y]'); await bis(async () => !(await liste(p)).includes('2026-10')); ok('Oktober gelöscht', !(await liste(p)).includes('2026-10')); await p.click('#modal [data-x]');
     await p.evaluate(() => document.querySelector('#btnData').click()); await p.setInputFiles('#imJson', path.join(TMP, 'sicherung.json')); await p.click('#dlg [data-y]');
     ok('Sicherung laden ergänzt nur die fehlende PDF', await bis(async () => (await liste(p)) === '2026-10l,2026-12l,2026-12l,2026-12l,2027-01l'), await liste(p));
     ok('… und sie ist lesbar', await p.evaluate(async () => !!(await RKApp.lohnLesen(RKApp.lohnAlle().find((e) => e.m === '2026-10')))));
@@ -157,6 +181,7 @@ async function artefakt(browser) {
   rein();
   fs.rmSync(TMP, { recursive: true, force: true }); fs.mkdirSync(TMP, { recursive: true });
   const f = { 'okt.pdf': lohn('Oktober 2026'), 'dez.pdf': lohn('Dezember 2026'), 'dez-neu-erzeugt.pdf': lohn('Dezember 2026', 50), 'dez-korrektur.pdf': lohn('Dezember 2026', 0, ['Korrektur', 'Nachzahlung 10,00']), 'jan27.pdf': lohn('Januar 2027'),
+    'nachberechnung2.pdf': pdf(['Abrechnung der Bezüge für Mai 2026', 'Nachberechnung für April 2026', ...POSTEN]), 'nachberechnung3.pdf': pdf(['Abrechnung der Bezüge für Mai 2026', 'Nachberechnung für April 2026', ...POSTEN], 40),
     'nachberechnung.pdf': pdf(['Abrechnung der Brutto/Netto-Bezüge für November 2026', 'Abrechnung der Brutto/Netto-Bezüge für Dezember 2026', ...POSTEN]), 'ohnemonat.pdf': pdf(['Allgemeine Mitteilung an alle Beschäftigten im Betrieb', 'ohne Datum']),
     'kaputt.pdf': Buffer.from('%PDF-1.4\nkein echtes pdf'), 'bild.pdf': Buffer.from('nur text'), 'gross.pdf': lohn('November 2026', 700000), 'riesig.pdf': lohn('Juli 2026', 3300000) };
   for (const [n, b] of Object.entries(f)) fs.writeFileSync(path.join(TMP, n), b);
