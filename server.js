@@ -543,7 +543,7 @@ async function handle(req, res) {
     if (m === 'PUT') {
       const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
       if (!/^(?:image\/(?:jpeg|png|webp)|application\/pdf)$/.test(type)) return json(res, 415, { error: 'Nur JPEG, PNG, WebP oder PDF', code: 'invalid_argument' }); // PDF: Lohnabrechnungen (ab v2.63)
-      const buf = await readBody(req, 12 * 1024 * 1024);
+      const buf = await readBody(req, (type === 'application/pdf' ? 22 : 12) * 1024 * 1024); // PDF: Reisekosten mit Belegbildern (ab v2.66)
       if (!buf.length) return json(res, 400, { error: 'Leeres Bild', code: 'invalid_argument' });
       if (type === 'application/pdf' && !buf.subarray(0, 1024).includes('%PDF-')) return json(res, 400, { error: 'Keine PDF-Datei', code: 'invalid_argument' });
       await backend.put('belege/' + id, buf, { type });

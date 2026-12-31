@@ -1132,6 +1132,9 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 }
 @media (min-width:1241px) and (max-width:1400px){ .d2 .side .suchbox .skbd{display:none} }
 @media (min-width:761px) and (max-width:900px){ .d2 .side{column-gap:6px} }
+/* schmales Fenster: nur das Logo statt des Schriftzugs, damit Jahr und Monat ganz zu lesen sind (Design c hat keine andere Monatsanzeige) */
+@media (min-width:761px) and (max-width:860px){ .d2 .side.side{padding-left:10px;padding-right:10px} .d2 .side .navbtn{padding-left:8px;padding-right:8px} }
+@media (min-width:761px) and (max-width:1000px){ .d2 .side .brand>:not(.logo){display:none!important} .d2 .side .yearbox{min-width:150px} .d2 .side .monthbox{min-width:190px} }
 #mSuche{display:none}
 @media (max-width:760px){
   .side .suchbox#suchBox{display:none}
@@ -1920,6 +1923,10 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 /* Lohnabrechnungen (ab v2.63) */
 .k-lohn{background:linear-gradient(135deg,#10b981,#047857)}
 .lzeile{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.lzt .muted{display:flex;min-width:0;white-space:nowrap}.lzt .muted>span{overflow:hidden;text-overflow:ellipsis}.lzt .muted>em{flex:0 0 auto;font-style:normal;white-space:pre}.lwarn{color:#b45309;font-weight:600;font-size:13.5px}
+.lpdfs{flex:1 1 100%;min-width:0}.lpdf{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line2);min-height:50px}.lpdf>i{flex:0 0 24px;text-align:center;font-style:normal;font-weight:700;color:var(--ink3)}.lpdf.da>i{color:#059669}
+.lpdf>span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2)}.lpdf.da>span{font-weight:600;color:var(--ink)}.lpdf small{margin-left:10px;font-size:12.5px;color:var(--ink2)}.lpdf .btn,.ldat{padding:7px 13px;font-size:13.5px;text-decoration:none;color:var(--ink)}.lzeile>.ldat{margin-left:auto}
+.ldat{white-space:nowrap;flex:0 0 auto}@media (max-width:950px){.lpdf small{display:block;margin:0}.lpdf>span{white-space:normal;overflow-wrap:anywhere}}
 .lzi{font-size:22px}.lzt{flex:1 1 180px;display:flex;flex-direction:column;min-width:0}
 .mbox.lohn{width:min(760px,94vw)}
 .lweg{border:1.5px dashed var(--line);border-radius:14px;padding:6px 14px;margin-bottom:14px}
@@ -1928,7 +1935,7 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 .lws>span{flex:1 1 auto;min-width:0}.lws>i{flex:0 0 26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;font-style:normal;font-weight:700;font-size:13px;display:grid;place-items:center}
 .lws .btn{flex:0 0 auto;min-width:142px;justify-content:center;text-align:center;text-decoration:none}.lws a.btn{color:var(--ink)}.lws .btn.zu{opacity:.6;pointer-events:none}
 .lwart,.ldok{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--surf);margin-bottom:8px}
-.lwart{border-color:#f59e0b}
+.lwart{border-color:#f59e0b}.lwart .ldt span{white-space:normal}
 .ldt{flex:1 1 180px;min-width:0;display:flex;flex-direction:column}.ldt b,.ldt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ldk{display:flex;gap:6px;flex-wrap:wrap}.ldk .btn{padding:7px 11px;font-size:13px}.ldk .danger{color:#dc2626}
 .lweg{display:flex;flex-direction:column}.lord.leer{order:3}.lws[hidden]{display:none}.lws+.lws{border-top:1px solid var(--line2)}
@@ -1946,7 +1953,7 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 .lseg{display:inline-flex;border:1px solid var(--line);border-radius:11px;overflow:hidden}
 .lseg button{border:0;background:var(--surf);color:var(--ink);font:inherit;font-size:13.5px;padding:8px 13px;min-height:38px;cursor:pointer}.lseg button+button{border-left:1px solid var(--line)}.lseg button[aria-pressed=true]{background:var(--acc);color:#fff}
 .ltb{flex:1 1 100%;min-width:0;margin-top:4px}.ltb[hidden]{display:none}.ltb p{margin:6px 2px}.lthin{font-size:13px;line-height:1.5;color:var(--ink2)}
-.ltt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14.5px}
+.lzeile:not(.breit){max-width:680px;margin-inline:auto}.ltt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14.5px}
 .ltt :is(th,td){padding:6px 12px;border-bottom:1px solid var(--line2);text-align:right;white-space:nowrap;font-weight:400;color:var(--ink)}.ltt th:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere;hyphens:auto}
 .ltt em{font-style:normal;font-size:12.5px;color:var(--ink2);margin-left:10px}.ltt i{font-style:normal;color:var(--ink3)}.ltt td.m{color:var(--bad)}
 .ltt .g th{background:color-mix(in srgb,var(--acc) 8%,var(--card));color:var(--acc);font-size:13px;font-weight:700}.ltt .k th{font-size:13px;font-weight:600;color:var(--ink2)}
@@ -1976,11 +1983,40 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
   .ldk{width:100%}.ldk .btn{flex:1 1 45%;min-height:42px}
   .mbox.lansicht.voll{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);gap:8px}.lansicht.voll .mact{grid-area:3/1}.lansicht.voll .lseiten{grid-area:2/1;padding:4px}
   .mbox.lansicht.voll.mehr{grid-template-rows:auto auto minmax(0,1fr) auto}.voll .ltabs{grid-area:2/1}.lansicht.voll.mehr .lseiten{grid-area:3/1}.lansicht.voll.mehr .mact{grid-area:4/1}
- .lzeile .btn{flex:1 1 auto;justify-content:center}
+ .lzeile>.btn{flex:1 1 auto;justify-content:center}.lpdf .btn{flex:0 0 auto;min-height:42px}.lpdf small{display:block;margin:0}.lpdf>span{white-space:normal;overflow-wrap:anywhere}
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.lmon.fehlt i,.lfehlt,.lws small.warn){color:#fbbf24}:root:not([data-theme=light]) .lmon.da i{color:#34d399}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.lmon.fehlt i,.lfehlt,.lws small.warn,.lwarn){color:#fbbf24}:root:not([data-theme=light]) :is(.lmon.da i,.lpdf.da>i){color:#34d399}}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ltt .z :is(th,td){color:#6ee7b7}:root:not([data-theme=light]) .lseg button[aria-pressed=true]{color:#0d1020}}:root[data-theme=dark] .lseg button[aria-pressed=true]{color:#0d1020}:root[data-theme=dark] .ltt .z :is(th,td){color:#6ee7b7}
-:root[data-theme=dark] :is(.lmon.fehlt i,.lfehlt,.lws small.warn){color:#fbbf24}:root[data-theme=dark] .lmon.da i{color:#34d399}
+:root[data-theme=dark] :is(.lmon.fehlt i,.lfehlt,.lws small.warn,.lwarn){color:#fbbf24}:root[data-theme=dark] :is(.lmon.da i,.lpdf.da>i){color:#34d399}
+/* ---- Design c „Symbolleiste oben“ (ab v2.67, nur Desktop; gewählt: Muster C ohne Monatszeile): Gruppen nebeneinander, farbiger Streifen statt Überschrift; Stufen aus railQuer() ---- */
+.k-kmj{background:linear-gradient(135deg,#14b8a6,#0f766e)}
+#btnKm.tact.busy{opacity:.65;cursor:progress}.tabsplit>.tabs.tabs-r .rgr #btnKm.kmvor{color:var(--warn)}
+.tabsplit.oben{display:block}
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r{flex-direction:row;align-items:stretch;top:0;z-index:20;margin:0 0 10px;padding:5px;gap:8px;overflow:visible;box-shadow:var(--sh),0 -22px 0 12px var(--pgb);--kach:32px;--ksvg:19px;--kpad:4px 9px 3px;--kfs:12.5px}
+.tabsplit.oben .rgr.rgr{flex:var(--n,1) 0 auto;flex-direction:row;gap:2px;padding:12px 4px 3px}
+.tabsplit.oben>.tabs.tabs-r.tabs-r .rgr button{flex:1 0 auto;min-width:50px;padding:var(--kpad);gap:3px;font-size:var(--kfs);line-height:1.2;white-space:nowrap}
+.tabsplit.oben .rgr:not(.zu) .rgt.rgt.rgt{position:absolute;left:0;right:0;top:0;height:9px;margin:0;padding:0;font-size:0;z-index:1}
+.tabsplit.oben .rgr:not(.zu) .rgt.rgt.rgt::before{left:50%;top:50%;width:4px;height:4px;margin:-3px 0 0 -3px}
+.tabsplit.oben .rgr:not(.zu) .rgt.rgt.rgt::after{inset:-4px 0 -3px;width:auto;height:auto;margin:0;opacity:1;background:none}
+.tabsplit.oben .tabs-r .rgr.zu.zu.zu{display:flex;flex:0 0 auto;padding:0}
+.tabsplit.oben .tabs-r .rgr.zu.zu.zu .rgt{display:flex;align-items:center;margin:0;padding:0 16px 0 20px;border-radius:11px;font-size:12px}
+.tabsplit.oben .tabs-r:not(.rzieht) .rgr.zu.leer.leer.leer,.tabsplit.oben .tabs-r .rgr.zu.leer.leer.fehlt.fehlt{display:none}
+.tabsplit.oben .rzieht .rgr.leer:not(.fehlt){min-width:54px;min-height:0}
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.st1{--kpad:4px 5px 3px;--kfs:12px}
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.st2{--kpad:3px 3px 2px;--kfs:11.5px;--kach:29px;--ksvg:17px;gap:6px}
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.st3{--kpad:3px 1px 2px;--kfs:10.5px;--kach:27px;--ksvg:16px;gap:4px;padding:4px}.tabsplit.oben .st3 .rgr.rgr{gap:0;padding-left:2px;padding-right:2px}
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.zwei{flex-wrap:wrap;--kpad:3px 6px 2px;--kfs:12px;--kach:29px;--ksvg:17px;gap:6px}
+.tabsplit.oben .zwei .rgr.rgr.rgr{display:flex;grid-template-columns:none}.tabsplit.oben .zwei:not(.rzieht) .rgr.rgr.leer,.tabsplit.oben .zwei .rgr.rgr.leer.fehlt{display:none}
+.tabsplit.oben>.mhead{display:none}
+.tabsplit.oben>.mhead.mit{display:flex;justify-content:flex-end;padding:0;margin-bottom:8px;border:0;background:none!important;box-shadow:none}.tabsplit.oben>.mhead.mit>div:first-child{display:none}
+#main:has(#kalPlatz) .tabsplit.oben>.mhead{display:none}
+.tabsplit.oben>.mhead.mit .btn.puhr{background:var(--card)}
+/* sehr niedrig (Handy quer): Leiste scrollt mit, sonst bliebe zwischen ihr und den Kennzahlen keine Tabelle übrig */
+@media (min-width:761px) and (max-height:520px){.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r{position:relative;top:auto}}
+@media (pointer:coarse){.tabsplit.oben .rgr.rgr{padding-top:19px}.tabsplit.oben .rgr:not(.zu) .rgt.rgt.rgt{height:16px}}
+.xpan.unten::after{right:auto;top:-7px;left:var(--pfeil,30px)}
+.xpan.unten .xin{max-height:calc(100vh - var(--xtop,0px) - 14px)}
+@media (min-width:761px){.d3 #main#main{padding-top:10px}}
 </style>
 <script>try{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}catch(e){}try{var p=(JSON.parse(localStorage.getItem('reisekosten-farben-v1'))||{}).prof;if(/^(indigo|ozean|smaragd|marine|beere|sonne|graphit|petrol|bordeaux|lavendel|wald|kupfer|nacht|koralle)$/.test(p))document.documentElement.setAttribute('data-prof',p)}catch(e){}</script>
 <script>window.RK_SERVER=true</script>
@@ -7628,8 +7664,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   function alle(t, re, f) { const s = new Set(); for (const m of t.matchAll(re)) { const v = f(m); if (v) s.add(v); } return [...s].sort(); }
   function ausName(name) {
     const n = String(name || '').normalize('NFC').toLowerCase().replace(/\.pdf$/, '');
-    let l = alle(n, new RegExp('(?<![a-zäöü])(' + RE_M + '|' + KURZ.join('|') + ')[ ._-]*(20\\d\\d)(?!\\d)', 'g'), m => ym(m[2], nr(m[1], MON) || nr(m[1], KURZ)));
-    if (!l.length) l = alle(n, new RegExp('(?<!\\d)(20\\d\\d)[ ._-]*(' + RE_M + '|' + KURZ.join('|') + ')(?![a-zäöü])', 'g'), m => ym(m[1], nr(m[2], MON) || nr(m[2], KURZ)));
+    // mehrere Monate vor oder hinter dem Jahr („2026 - Januar-März - RK“, „Jan, Aug 2026“) zählen alle – dann ist der Monat nicht eindeutig
+    const M = '(?:' + RE_M + '|' + KURZ.join('|') + ')', F = '(' + M + '(?:[ ._,+&–-]*(?:(?:und|bis|u)[ ._]+)?' + M + ')*)';
+    const folge = (re, j, m) => [...new Set([...n.matchAll(re)].flatMap(x => (x[m].match(new RegExp(M, 'g')) || []).map(w => ym(x[j], nr(w, MON) || nr(w, KURZ)))).filter(Boolean))].sort();
+    let l = folge(new RegExp('(?<![a-zäöü])' + F + '[ ._-]*(20\\d\\d)(?!\\d)', 'g'), 2, 1);
+    if (!l.length) l = folge(new RegExp('(?<!\\d)(20\\d\\d)[ ._-]*' + F + '(?![a-zäöü])', 'g'), 1, 2);
     if (!l.length) l = alle(n, /(?<!\d)(20\d\d)[ ._-]?(0[1-9]|1[0-2])(?!\d)/g, m => ym(m[1], m[2]));
     if (!l.length) l = alle(n, /(?<!\d)(0[1-9]|1[0-2])[ ._-]?(20\d\d)(?!\d)/g, m => ym(m[2], m[1]));
     return l;
@@ -7657,11 +7696,29 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     const jahr = /lohnsteuerbescheinigungf.{0,2}r(20\d\d)/.exec(t);
     return { ym: jahr ? jahr[1] + '-12' : null, sicher: false };
   }
-  // l = Lohnabrechnung, s = Lohnsteuerbescheinigung, m = Meldebescheinigung, x = anderes Dokument: was im Text zuerst steht (die Überschrift)
+  // l = Lohnabrechnung, s = Lohnsteuerbescheinigung, m = Meldebescheinigung, r = Reisekostenabrechnung, x = anderes Dokument: was im Text zuerst steht (die Überschrift)
   function art(text, name) {
     const t = dicht(text), n = dicht(name), re = { s: /lohnsteuerbescheinigung/, m: /meldebescheinigung|meldungzursozialversicherung/, l: /brutto.{0,3}netto|(?:verdienst|gehalts|lohn|entgelt|bez(?:ü|ue)ge)abrechnung|(?<!kosten)abrechnungder/ };
     for (const q of [t, n]) { const f = Object.keys(re).map(k => [q.search(re[k]), k]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0]); if (f.length) return f[0][1]; }
-    return t.length > 40 ? 'x' : 'l'; // eingescannt, ohne Text: Lohnabrechnung annehmen, den Monat bestätigt der Nutzer
+    return t.length > 40 ? (/reisekosten/.test(t) ? 'r' : 'x') : 'l'; // eingescannt, ohne Text: Lohnabrechnung annehmen, den Monat bestätigt der Nutzer
+  }
+  // Namen im Verzeichnis (ab v2.66, Wunsch des Nutzers): „2026 - Dezember - LA.pdf“ = Lohnabrechnung, „… - RK.pdf“ = Reisekostenabrechnung; dahinter darf noch etwas
+  // stehen („LA 2“, „RK (1)“). Auch „2026-12-LA“ und die bisherigen RK-Namen der App („RK-Dez.-2026“, „RK - Dezember 2026“). s = Fach: gleiches Fach = neuere Fassung
+  function namenform(name) {
+    const n = String(name || '').normalize('NFC').toLowerCase().replace(/\.pdf$/, '').trim(), M = RE_M + '|' + KURZ.join('|'), T = '[\\s_–—-]+';
+    let m = new RegExp('^(20\\d\\d)' + T + '(' + M + '|0?[1-9]|1[0-2])\\.?' + T + '(la|rk)(?![a-zäöüß])(.*)$').exec(n);
+    if (!m) { m = new RegExp('^rk' + T + '(' + M + ')\\.?' + T + '(20\\d\\d)(?!\\d)(.*)$').exec(n); if (!m) return null; m = [0, m[2], m[1], 'rk', m[3]]; }
+    const y = ym(m[1], nr(m[2], MON) || nr(m[2], KURZ) || m[2]), a = m[3] === 'la' ? 'l' : 'r';
+    return y ? { ym: y, a, s: [y, a, m[4].replace(/[\s_–—()-]+/g, ' ').trim()].join('|').slice(0, 80) } : null;
+  }
+  // Der Name entscheidet über Art und Monat. Nur wenn der Inhalt klar widerspricht, bestätigt der Nutzer (sicher: false, hin = Grund). null = anderer Name
+  function ausNamen(text, name) {
+    const f = namenform(name); if (!f) return null;
+    const wert = ausOrdner(text, name), r = monat(text, ''), t = dicht(text);
+    if (f.a === 'r') return wert === 'ja' ? { ym: r.ym || f.ym, a: 'l', s: f.s, sicher: false, hin: 'heißt RK, ist aber eine Lohnabrechnung' } : Object.assign(f, { sicher: true, hin: '' });
+    if (t.length > 40 && wert === 'fremd' && /reisekosten/.test(t) && !SUMME.some(x => x.test(t)) && !/gesamt-?netto|(?<!nach)lohnsteuer/.test(t)) return Object.assign(f, { a: 'r', sicher: false, hin: 'heißt LA, sieht aber nach Reisekosten aus' });
+    if (r.sicher && r.ym !== f.ym) return Object.assign(f, { ym: r.ym, sicher: false, hin: 'in der PDF steht ein anderer Monat als im Dateinamen' });
+    return Object.assign(f, { sicher: true, hin: '' });
   }
   // Lohn-Ordner (ab v2.64): dort liegt vielleicht auch anderes. ja = sicher eine Lohnabrechnung (Titel und mindestens vier typische Angaben, darunter eine
   // Summenzeile), frage = der Nutzer bestätigt, fremd = nur anbieten. Ohne lesbaren Text nie von selbst ablegen. Funde der Prüfung v2.64: „Brutto Netto“ und
@@ -7672,7 +7729,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     const t = dicht(text), titel = /(?:brutto.{0,3}netto.{0,3}|abrechnungder)bez(?:ü|ue|.)ge|(?:verdienst|gehalts|lohn|entgelt|bez(?:ü|ue)ge)abrechnung/;
     if (t.length <= 40) return /lohn|gehalt|entgelt|verdienst|bez(?:ü|ue)ge|brutto.{0,3}netto/.test(dicht(name)) ? 'frage' : 'fremd';
     const a = art(text, name), zahl = l => l.filter(r => r.test(t)).length, sum = zahl(SUMME), n = sum + zahl(MERKMAL);
-    if (a === 'x') return 'fremd'; if (a !== 'l') return 'frage';
+    if (a === 'x' || a === 'r') return 'fremd'; if (a !== 'l') return 'frage';
     if (titel.test(t)) return sum && n > 3 ? 'ja' : (sum && n > 1) || titel.test(t.slice(0, 200)) ? 'frage' : 'fremd';
     return sum && n > 2 ? 'frage' : 'fremd';
   }
@@ -7768,7 +7825,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     for (let i = 0; i < 1200; i++) { const k = ym(String(j), m); if (!k || k >= heute.slice(0, 7)) break; if (!s.has(k)) out.push(k); if (++m > 12) { m = 1; j++; } }
     return out;
   }
-  const api = { monat, art, ausOrdner, tabelle, hash, texthash, istPdfInhalt, luecken };
+  const api = { monat, art, namenform, ausNamen, ausOrdner, tabelle, hash, texthash, istPdfInhalt, luecken };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RKLohn = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -8596,7 +8653,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   function kopfBeobachten() {
     if (!window.ResizeObserver) { kopfMessen(); return; }
     if (!kopfRO) { kopfRO = new ResizeObserver(() => kopfMessen()); const t = $('.mtop'), ms = $('#mStrip'); if (t) kopfRO.observe(t); if (ms) kopfRO.observe(ms); }
-    const k = $('#mKopf') || $('#main>.mhead');
+    const k = $('#mKopf') || $('#main>.mhead') || $('#main .tabsplit.oben>.tabs');
     if (kopfEl && kopfEl !== k) kopfRO.unobserve(kopfEl); // alten Kopf nicht weiter beobachten
     if (k && k !== kopfEl) kopfRO.observe(k);
     kopfEl = k;
@@ -8643,13 +8700,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.65';
-  const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
-  function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
+  const APP_VERSION = 'v2.67';
+  // c (ab v2.67, Wunsch des Nutzers: „Leiste weg, dafür Symbolleiste oben hin“, gewählt: Muster C ohne Monatszeile; das alte Design bleibt wählbar):
+  // wie b, aber ohne Monatsreiter und Monatskopf; die Gruppen der Symbolleiste stehen waagerecht über der Tabelle. Am Handy wie b.
+  const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben', c: 'Symbolleiste oben' };
+  function designOf() { const d = state.ui && state.ui.design; return d === 'b' || d === 'c' ? d : 'a'; }
+  const railOben = () => designOf() === 'c' && !isMobile();
+  const railAn = () => (state.ui.reiter === 'rechts' || designOf() === 'c') && !isMobile(); // Symbolleiste rechts oder oben
   function applyDesign() {
     const d = designOf();
-    document.body.classList.toggle('d2', d === 'b'); document.body.classList.toggle('d1', d !== 'b');
-    document.body.classList.toggle('ohne-mreiter', !!(state.ui && state.ui.mreiter === 'aus'));
+    document.body.classList.toggle('d2', d !== 'a'); document.body.classList.toggle('d1', d === 'a'); document.body.classList.toggle('d3', d === 'c');
+    document.body.classList.toggle('ohne-mreiter', d === 'c' || !!(state.ui && state.ui.mreiter === 'aus'));
     const l = $('#designLbl'); if (l) l.textContent = 'Aussehen';
     placeFoot(); applyFarben(); plAn();
   }
@@ -8721,12 +8782,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       modal.innerHTML = `<div class="mbox look" data-art="look">
 <h2>Aussehen <span class="muted" style="font-size:13px;font-weight:500">– gilt für dieses Gerät</span></h2>
 <div class="grp"><div class="gl">Modus</div><div class="seg"><button class="${modus === 'light' ? 'act' : ''}" data-modus="light">☀ Hell</button><button class="${modus === 'dark' ? 'act' : ''}" data-modus="dark">☾ Dunkel</button><button class="${modus === '' ? 'act' : ''}" data-modus="">◐ Automatisch</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Automatisch = wie das Gerät eingestellt ist</div></div>
-<div class="grp"><div class="gl">Aufbau</div><div class="seg"><button class="${d === 'a' ? 'act' : ''}" data-des="a">▥ Seitenleiste</button><button class="${d === 'b' ? 'act' : ''}" data-des="b">▤ Leiste oben</button></div></div>
-<div class="grp"><div class="gl">Monate <span class="muted">(Aufbau „Leiste oben“)</span></div><div class="seg"><button class="${state.ui.mreiter !== 'aus' ? 'act' : ''}" data-mreiter="">▤ Reiterzeile + Auswahlfeld</button><button class="${state.ui.mreiter === 'aus' ? 'act' : ''}" data-mreiter="aus">▾ Nur Auswahlfeld (schmaler)</button></div></div>
-<div class="grp"><div class="gl">Reiter <span class="muted">(Reise · Kfz · Belege · Druck)</span></div><div class="seg"><button class="${state.ui.reiter !== 'rechts' ? 'act' : ''}" data-reiter="">▭ Eigene Zeile</button><button class="${state.ui.reiter === 'rechts' ? 'act' : ''}" data-reiter="rechts">⇥ Rechts neben der Tabelle, schmal</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Spart eine Zeile über der Tabelle (am Handy bleiben die Reiter wie gewohnt).</div></div>
+<div class="grp"><div class="gl">Aufbau</div><div class="seg"><button class="${d === 'a' ? 'act' : ''}" data-des="a">▥ Seitenleiste</button><button class="${d === 'b' ? 'act' : ''}" data-des="b">▤ Leiste oben</button><button class="${d === 'c' ? 'act' : ''}" data-des="c">▦ Symbolleiste oben</button></div>${d === 'c' ? '<div class="muted" style="font-size:12.5px;margin-top:4px">Alle Symbole in einer Zeile über der Tabelle, ohne Monatsreiter und Monatskopf (Monat im Auswahlfeld wählen). Am Handy wie „Leiste oben“.</div>' : ''}</div>
+${d === 'c' ? '' : `<div class="grp"><div class="gl">Monate <span class="muted">(Aufbau „Leiste oben“)</span></div><div class="seg"><button class="${state.ui.mreiter !== 'aus' ? 'act' : ''}" data-mreiter="">▤ Reiterzeile + Auswahlfeld</button><button class="${state.ui.mreiter === 'aus' ? 'act' : ''}" data-mreiter="aus">▾ Nur Auswahlfeld (schmaler)</button></div></div>
+<div class="grp"><div class="gl">Reiter <span class="muted">(Reise · Kfz · Belege · Druck)</span></div><div class="seg"><button class="${state.ui.reiter !== 'rechts' ? 'act' : ''}" data-reiter="">▭ Eigene Zeile</button><button class="${state.ui.reiter === 'rechts' ? 'act' : ''}" data-reiter="rechts">⇥ Rechts neben der Tabelle, schmal</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Spart eine Zeile über der Tabelle (am Handy bleiben die Reiter wie gewohnt).</div></div>`}
 <div class="grp"><div class="gl">Offene Zeiten <span class="muted">(Wartezeiten, Arbeit ohne Auftrag, Sonstiges – zum Ausprobieren, die Einträge bleiben bei jeder Variante gleich)</span></div><div class="seg">${[['a', '▤ A · Am Tag'], ['b', '⏱ B · Eigener Reiter'], ['c', '▶ C · Start/Stopp'], ['aus', 'Aus']].map(([k, t]) => `<button class="${protArt() === k ? 'act' : ''}" data-protart="${k}">${t}</button>`).join('')}</div><div class="muted" style="font-size:12.5px;margin-top:4px">${esc(PROT_INFO[protArt()])}</div></div>
 <div class="grp"><div class="gl">Kennzahlen <span class="muted">(Karten unten mit der Maus ziehen, am Handy lange drücken und ziehen)</span></div><div class="seg"><button data-kpistd${state.ui.kpi ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
-<div class="grp"><div class="gl">Rechte Leiste <span class="muted">(farbige Überschrift: Klick klappt die Gruppe ein oder aus, Ziehen verschiebt sie; Symbole direkt ziehen; am Touchscreen vorher lange drücken)</span></div><div class="seg"><button data-railstd${state.ui.railOrd || state.ui.railZu ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
+<div class="grp"><div class="gl">${d === 'c' ? 'Symbolleiste' : 'Rechte Leiste'} <span class="muted">(${d === 'c' ? 'farbiger Streifen' : 'farbige Überschrift'}: Klick klappt die Gruppe ein oder aus, Ziehen verschiebt sie; Symbole direkt ziehen; am Touchscreen vorher lange drücken)</span></div><div class="seg"><button data-railstd${state.ui.railOrd || state.ui.railZu ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
 <div class="grp"><div class="gl">Farbprofil <span class="muted">(Seitenleiste, Kopfleiste, Kennzahlen, Reiter, Knöpfe)</span></div><div class="sws">${sw('prof', '', 'Standard', 'linear-gradient(135deg,#4f46e5 50%,#db2777 50%)', profOk(farben.prof))}${Object.entries(FARBPROFILE).map(([key, [n, a, b]]) => sw('prof', key, n, `linear-gradient(135deg,${a} 50%,${b} 50%)`, profOk(farben.prof))).join('')}</div></div>
 <div class="grp"><div class="gl">Hintergrund – zart</div><div class="sws">${sw('bg', '', 'Standard', '#f3f5fa', farben.bg)}${row('bg', BG_ZART, 'z:', farben.bg)}</div></div>
 <div class="grp"><div class="gl">Hintergrund – kräftig <span class="muted">(Seite rund um die Inhalte, Eingabefelder bleiben hell)</span></div><div class="sws">${row('bg', BG_KRAFT, 'k:', farben.bg)}</div></div>
@@ -8760,7 +8821,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   }
   function setDesign(d) {
     if (!state.ui) state.ui = {};
-    state.ui.design = d === 'b' ? 'b' : 'a'; applyDesign(); save();
+    state.ui.design = DESIGNS[d] ? d : 'a'; applyDesign(); save();
     if (Y()) render();
   }
   function stepMonth(d) {
@@ -8792,6 +8853,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       const sum = typeof sp === 'number' && sp ? E.formatValue(sp, '#,##0.00 "€"').text : '';
       return `<option value="${esc(m)}" data-sub="${esc(per)}" data-sum="${esc(sum)}"${Object.keys(ovs(m)).length ? ' data-has="1"' : ''}${m === heuteM ? ' data-heute="1"' : ''} ${!inInfo && state.ui.month === m ? 'selected' : ''}>${esc(m)}</option>`;
     }).join('');
+    { const m = state.ui.month, a = !inInfo && m && val(m, 'N2'), b = !inInfo && m && val(m, 'R2'); $('#monthBox').title = typeof a === 'number' && typeof b === 'number' ? `Zeitraum ${E.formatValue(a, 'dd.mm.yyyy').text} – ${E.formatValue(b, 'dd.mm.yyyy').text}` : ''; } // Design c hat keinen Monatskopf
     $('#who').textContent = disp('Info', 'B3') || '';
     const nav = $('#monthNav');
     nav.innerHTML = MONTHS.map((m, i) => {
@@ -8882,10 +8944,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     plAn(); // blaue Leiste: Abrechnung oder BerPlan
     const tab = state.ui.tab || 'reise';
     KAL[istPlan(tab) ? 'letztP' : 'letztA'] = tab; mTitelNeu();
-    const main = $('#main');
+    // beim Neuzeichnen desselben Reiters die Scrollstellung halten (railMessen misst, solange #tabbody noch leer ist)
+    const main = $('#main'), scrK = [state.current, state.ui.month, state.ui.tab].join('|'), scr0 = $('#tabbody', main) && main.dataset.scrk === scrK ? main.scrollTop : null;
+    main.dataset.scrk = scrK; const scrHalt = () => { if (scr0 !== null && main.scrollTop !== scr0) main.scrollTop = scr0; };
     const nRec = monthReceipts(state.current, m).length;
     // Reiter wahlweise als schmale senkrechte Leiste rechts neben der Tabelle (Symbol + Kurzname, voller Name als Hinweis)
-    const tabsR = state.ui.reiter === 'rechts' && !isMobile();
+    const tabsR = railAn(), oben = railOben();
     // bei Reitern rechts wandern „Beleg scannen“ und „Drucken“ in dieselbe Leiste unter die Reiter
     const printLbl = OWN_PAGE ? 'Drucken / PDF' : 'PDF / Drucken';
     const kmTip = 'Aktuellen km-Stand vom ' + (markeName || 'Fahrzeug') + ' holen – als vorläufiges Tacho Ende von heute (endgültig mit dem Stand morgen um 05:00)';
@@ -8899,7 +8963,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   <button class="tact" id="btnMail" title="Ausdruck per E-Mail senden">${ti('mail', '✉️')}<span class="ts">E-Mail</span><i class="pt" aria-hidden="true"></i></button>${protArt() === 'a' || protArt() === 'c' ? `
   <button class="tact" id="btnProt" title="Offene Zeiten – alle Einträge des Monats">${ti('prot', '⏱')}<span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>` : ''}${tabsR && gkMoeglich() ? `
   <button class="tact" id="btnGk" type="button" title="${GK_TIP}">${ti('gk', '🔄')}<span class="ts">Abgleich</span></button>` : ''}${tabsR ? `
-  <button class="tact" id="btnLohn" type="button" title="Lohnabrechnung abrufen">${ti('lohn', '💶')}<span class="ts">Lohn</span></button>` : ''}`;
+  <button class="tact" id="btnLohn" type="button" title="Lohn- und Reisekostenabrechnungen">${ti('lohn', '💶')}<span class="ts">Lohn</span></button>` : ''}${oben && kmHier ? `
+  <button class="tact${kmVor() ? ' kmvor' : ''}" id="btnKm" type="button" title="${kmTip}">${ti('kmj', '⟳')}<span class="ts">${kmVor() ? 'vorgemerkt' : 'km holen'}</span></button>` : ''}`;
     const nProt = protArt() === 'b' ? protMonat(m).length : 0;
     // leoBerPlan (ab v2.58, gewählt: Variante B „Bereiche einzeln in der Leiste“): vier eigene Reiter; am Handy Umschalter „Abrechnung | BerPlan“
     const plan = !!kalUrl(), planAn = istPlan(tab), halb = plan && isMobile();
@@ -8924,8 +8989,7 @@ ${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' 
     // Handy: Zeitraum, Heute/Drucken und Reiter bleiben beim Scrollen oben stehen (ab v2.19)
     const kopf = isMobile() && !tabsR;
     const xFokus = !!(xOffen && document.activeElement && document.activeElement.closest && document.activeElement.closest('.xpan'));
-    main.innerHTML = `${kopf ? '<div class="mkopf" id="mKopf">' : ''}
-<header class="mhead${mob ? ' mob' + (tab === 'druck' || kmHier || protArt() === 'c' ? '' : ' mzu') : ''}">
+    const kopfHtml = `<header class="mhead${oben && (tab === 'druck' || protArt() === 'c') ? ' mit' : ''}${mob ? ' mob' + (tab === 'druck' || kmHier || protArt() === 'c' ? '' : ' mzu') : ''}">
   <div>
     <h1>${esc(m)} <span class="yr">${esc(state.current)}</span></h1>
     <div class="period" id="period"></div>
@@ -8934,7 +8998,7 @@ ${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' 
     ${tab === 'druck' ? `<label class="mhkm" title="${KM_RAND_TXT}. Werte und km-Summe bleiben."><input type="checkbox" id="pvKm" ${kmNurRand() ? '' : 'checked'}><span>${KM_RAND_NAME}</span></label>` : ''}
     ${tab === 'druck' && protArt() !== 'aus' ? `<label class="mhkm" title="Offene Zeiten des Monats als eigene Seite an den Ausdruck anhängen (Einträge mit 🔒 nicht)"><input type="checkbox" id="pvP" ${protDruckAn() ? 'checked' : ''}><span>Offene Zeiten anhängen</span></label>` : ''}
     ${protArt() === 'c' ? '<button class="btn ghost puhr" id="protUhr" type="button"></button>' : ''}
-    ${kmHier ? `<button class="btn ghost kmjetzt${kmVor() ? ' kmvor' : ''}" id="btnKm" title="${kmTip}">${kmVor() ? '⏳ km-Stand vorgemerkt' : '⟳ km-Stand'}</button>` : ''}
+    ${kmHier && !oben ? `<button class="btn ghost kmjetzt${kmVor() ? ' kmvor' : ''}" id="btnKm" title="${kmTip}">${kmVor() ? '⏳ km-Stand vorgemerkt' : '⟳ km-Stand'}</button>` : ''}
     <button class="btn ghost heute" id="btnHeute" title="Zum heutigen Tag springen">Heute</button>
     <button class="btn ghost" id="prevM" title="Vormonat">‹</button>
     <button class="btn ghost" id="nextM" title="Folgemonat">›</button>
@@ -8942,8 +9006,10 @@ ${tabsR ? '' : `    <button class="btn" id="btnScan"><span>📷</span> Beleg sca
     <button class="btn primary" id="btnPrint"><span>🖨</span> ${printLbl}</button>
     <button class="btn" id="btnMail" title="Ausdruck per E-Mail senden"><span>✉</span><span class="mlbl"> E-Mail</span></button>
 `}  </div>
-</header>
-${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + (kopf ? '</div>' : '') + '<section id="tabbody"></section>'}
+</header>`; // Design c: steht unter der Symbolleiste und zeigt nur Schalter (Druckansicht, Uhr), sonst nichts
+    main.innerHTML = `${kopf ? '<div class="mkopf" id="mKopf">' : ''}
+${oben ? '' : kopfHtml}
+${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"></section></div>` : tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + (kopf ? '</div>' : '') + '<section id="tabbody"></section>'}
 <section class="kpis" id="kpis"></section>
 <button class="fab" id="fabScan" aria-label="Beleg scannen"><svg class="fabi" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button>${ortOk() ? `<button class="fab fabort" id="fabOrt" type="button" aria-label="Check-in: aktuellen Ort beim heutigen Tag eintragen" title="Check-in – aktuellen Ort beim heutigen Tag eintragen (sucht im Gerät, auch ohne Netz; ${CK_QUELLE})"${ckSt.laeuft ? ' data-busy="1" aria-busy="true"' : ''}><svg class="fabi" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.2s-6.6-5.7-6.6-11.1a6.6 6.6 0 0 1 13.2 0c0 5.4-6.6 11.1-6.6 11.1z"/><circle cx="12" cy="10.1" r="2.5"/></svg><span class="fabspin" aria-hidden="true"></span></button>` : ''}`;
     $$('.tabs button[data-tab]', main).forEach(b => b.onclick = () => { const k = b.dataset.tab; if (istPlan(k)) kalGehe(k); state.ui.tab = k; save(); renderMonth(); });
@@ -8967,13 +9033,13 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     { const y0 = state.current; setTimeout(() => { if (state.current !== y0 || state.ui.month !== m || !Y()) return; // Belegbilder für den Druck vorladen (auch im Tab „Belege“)
       if (isMobile() && (cloud || !ARTIFACT)) { const bleibt = new Set(monthReceipts(y0, m).flatMap(r => bildIds(r, r.id))); for (const id of [...imgCache.keys()]) if (!bleibt.has(id)) imgCache.delete(id); } // Handy: nur Bilder des offenen Monats im Speicher
       receiptItems([m]).catch(() => {}); }, 1200); }
-    if (tab === 'belege') { kalLage(); xOffen = null; renderReceipts(); refreshMonth(); return; }
+    if (tab === 'belege') { kalLage(); xOffen = null; renderReceipts(); refreshMonth(); scrHalt(); return; }
     if (planAn) { xOffen = null; $('#tabbody').innerHTML = '<div id="kalPlatz"></div>'; refreshMonth(); kalZeigen(); return; }
     kalLage();
-    if (tab === 'prot') { xOffen = null; renderProtTab(); refreshMonth(); protUhrNeu(); return; }
+    if (tab === 'prot') { xOffen = null; renderProtTab(); refreshMonth(); protUhrNeu(); scrHalt(); return; }
     if (tab === 'druck') renderPreview(); else if (isMobile()) renderCards(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab); else renderTable(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab);
     refreshMonth();
-    fitTable();
+    fitTable(); scrHalt();
     if (tab !== 'druck') scrollToday(false);
     if (xOffen) { if (leisteFenster() && $('#xpan-' + xOffen)) xAuf(xOffen, xFokus); else xOffen = null; }
   }
@@ -9028,7 +9094,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   const PL_ST = [[], ['p1'], ['p1', 'p2'], ['p3'], ['p3', 'p1'], ['p3', 'p1', 'p2'], ['p3', 'p1', 'p2', 'p4']];
   function plAn() {
     const bar = $('#planBar'); if (!bar) return;
-    const an = !!Y() && istPlan() && state.ui.view !== 'info' && !!kalUrl() && designOf() === 'b' && !(mqPhone && mqPhone.matches) && !KAL.alt;
+    const an = !!Y() && istPlan() && state.ui.view !== 'info' && !!kalUrl() && designOf() !== 'a' && !(mqPhone && mqPhone.matches) && !KAL.alt;
     if (document.body.classList.contains('planleiste') !== an) { document.body.classList.toggle('planleiste', an); bar.hidden = !an; if (!an) scrollActMonth(); setTimeout(kalLage, 0); }
     const hand = !!Y() && state.ui.tab === 'kal' && state.ui.view !== 'info' && !!kalUrl() && !!(mqPhone && mqPhone.matches) && !KAL.alt; // Handy: nur der Kalender (mpBauen)
     if (istPlan() && KAL.da && KAL.lsAn !== (an || hand)) {
@@ -9179,13 +9245,14 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
   }
   function kalLage() {
     const h = KAL.host; if (!h) return;
+    const quer = $('#main .tabsplit.oben>.tabs'); if (quer && $('#kalPlatz') && (quer !== KAL.rail || KAL.breit !== innerWidth)) { KAL.rail = quer; KAL.breit = innerWidth; railQuer(quer); }
     const p = $('#kalPlatz'); if (!p) { if (!h.hidden) { h.hidden = true; KAL.weg = Date.now(); } return; }
     const l = isMobile() && $('.tabs', $('#main')), unten = l && getComputedStyle(l).position === 'fixed' ? innerHeight - l.getBoundingClientRect().top : 0;
     const sc = window.scrollY + ($('#main').scrollTop || 0); // Höhe unabhängig von der Scrollstellung, sonst wächst der Kalender beim Scrollen immer weiter
     const r = p.getBoundingClientRect(), hoch = Math.max(120, Math.floor(innerHeight - r.top - sc - unten - (isMobile() ? 6 : 14)));
     if (Math.abs(p.offsetHeight - hoch) > 1) p.style.height = hoch + 'px';
     Object.assign(h.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: hoch + 'px' }); h.hidden = false;
-    const rail = $('#main .tabsplit>.tabs.tabs-r'); if (rail && (rail !== KAL.rail || KAL.hoch !== hoch)) { KAL.rail = rail; KAL.hoch = hoch; railMessen(); }
+    const rail = $('#main .tabsplit>.tabs.tabs-r'); if (rail && !quer && (rail !== KAL.rail || KAL.hoch !== hoch)) { KAL.rail = rail; KAL.hoch = hoch; railMessen(); }
   }
   // Druck-Menü der Handy-Leiste (v2.54.8): Druckansicht, Drucken, PDF speichern, E-Mail, weitere Optionen (Monate/Seiten wählen)
   function mDruckMenu(btn) {
@@ -9225,6 +9292,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // Tabelle füllt den Platz bis zu den Kennzahlen unten (statt fester Höhe); bei Größenänderung neu
   // Symbole der rechten Reiterleiste (ab v2.52, Wunsch des Nutzers: „moderne Icons“, gewählt: C – farbige Kacheln); Strich-Icons 24×24
   const RAIL_ICO = {
+    kmj: '<path d="M4 14a8 8 0 1 1 16 0"/><path d="m12 14 3.5-4"/><path d="M12 17v5m-2.2-2.2L12 22l2.2-2.2"/>',
     reise: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 13.5h3M13.5 13.5h3M7.5 17h3"/>',
     kfz: '<path d="M5 16.5V12l1.8-4.6A2 2 0 0 1 8.7 6h6.6a2 2 0 0 1 1.9 1.4L19 12v4.5"/><path d="M3.5 12h17v4.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/><circle cx="7.5" cy="14.8" r=".9"/><circle cx="16.5" cy="14.8" r=".9"/><path d="M6 17.5v2M18 17.5v2"/>',
     belege: '<path d="M6 2.5h12v19l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z"/><path d="M9 7.5h6M9 11h6M9 14.5h4"/>',
@@ -9250,8 +9318,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // „mache die 4 Panele verschiebbar“): Fläche mit farbiger Überschrift; die Überschrift ist der Griff zum Verschieben der ganzen Gruppe.
   // Die Trennzeichen der bisherigen Reihenfolge ('|3', '|4', '|', '|2') sind jetzt die Gruppen – gespeicherte Reihenfolgen gelten weiter
   const RAIL_GR = { '|1': ['a', 'Abrechnung'], '|3': ['p', 'BerPlan'], '|4': ['d', 'Ausdruck'], '|': ['t', 'Aktionen'], '|2': ['f', 'Fahrzeug'] };
-  const RAIL_STD = ['|1', 'reise', 'kfz', 'belege', '|3', 'kal', 'pneu', 'pger', 'pauf', '|4', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', 'gk', 'lohn', '|2', 'km', 'not'];
-  const railKey = el => el.dataset.g || el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnProt: 'ptag', btnGk: 'gk', btnLohn: 'lohn' })[el.id] || '';
+  const RAIL_STD = ['|1', 'reise', 'kfz', 'belege', '|3', 'kal', 'pneu', 'pger', 'pauf', '|4', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', 'gk', 'lohn', '|2', 'kmj', 'km', 'not'];
+  const railKey = el => el.dataset.g || el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnProt: 'ptag', btnGk: 'gk', btnLohn: 'lohn', btnKm: 'kmj' })[el.id] || '';
   function railFolge() {
     const s = Array.isArray(state.ui.railOrd) ? state.ui.railOrd.filter((k, i, a) => RAIL_STD.includes(k) && a.indexOf(k) === i) : [];
     if (s.length && !s.includes('|3') && !s.includes('|4')) { // Reihenfolge von vor v2.58: nur ein Block vor dem ersten Trennzeichen → Druck/Offene Zeiten in die Gruppe „Ausdruck“
@@ -9336,18 +9404,21 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     const d = Math.hypot(e.clientX - RZ.x, e.clientY - RZ.y);
     if (!RZ.an) { if (e.pointerType === 'touch') { if (d > 10) { clearTimeout(RZ.t); RZ.el = null; } return; } if (d < 6) return; rzStart(); }
     e.preventDefault();
-    const gr = $$('.rgr', RZ.rail).filter(g => g.offsetHeight), y = e.clientY;
+    const gr = $$('.rgr', RZ.rail).filter(g => g.offsetHeight), quer = RZ.rail.parentElement && RZ.rail.parentElement.classList.contains('oben');
+    let y = e.clientY; const x = e.clientX;
+    if (quer && gr.length) { const rs = gr.map(g => g.getBoundingClientRect()); y = Math.max(Math.min(...rs.map(r => r.top)) + 1, Math.min(Math.max(...rs.map(r => r.bottom)) - 1, y)); } // über/unter der Leiste zählt nur die Waagerechte
+    const davor = r => (quer ? y < r.top || (y < r.bottom && x < r.left + r.width / 2) : y < r.top + r.height / 2);
     if (RZ.el.dataset.g) { // ganze Gruppe
-      const sib = gr.filter(g => g !== RZ.el), ziel = sib.find(g => { const r = g.getBoundingClientRect(); return y < r.top + r.height / 2; });
+      const sib = gr.filter(g => g !== RZ.el), ziel = sib.find(g => davor(g.getBoundingClientRect()));
       if (ziel) { let n = RZ.el.nextElementSibling; while (n && !n.offsetHeight) n = n.nextElementSibling; if (n !== ziel) RZ.rail.insertBefore(RZ.el, ziel); }
       else if (sib.length && gr[gr.length - 1] !== RZ.el) sib[sib.length - 1].after(RZ.el);
       return;
     }
-    const g = gr.find(x => y < x.getBoundingClientRect().bottom + 3) || gr[gr.length - 1]; if (!g) return;
-    gr.forEach(x => x.classList.toggle('wohin', x === g && g.classList.contains('zu') && g !== RZ.el.parentElement)); // eingeklappte Gruppe: nur Rahmen, nichts rutscht weg; beim Loslassen kommt der Knopf hinein und sie geht auf
+    const g = gr.find(q => { const r = q.getBoundingClientRect(); return y < r.bottom + 3 && (!quer || x < r.right + 4); }) || gr[gr.length - 1]; if (!g) return;
+    gr.forEach(q => q.classList.toggle('wohin', q === g && g.classList.contains('zu') && g !== RZ.el.parentElement)); // eingeklappte Gruppe: nur Rahmen, nichts rutscht weg; beim Loslassen kommt der Knopf hinein und sie geht auf
     if (g.classList.contains('zu')) return;
     const sib = $$('button', g).filter(el => el !== RZ.el), zwei = RZ.rail.classList.contains('zwei');
-    const ziel = sib.find(el => { const r = el.getBoundingClientRect(); return zwei ? y < r.top || (y < r.bottom && e.clientX < r.left + r.width / 2) : y < r.top + r.height / 2; });
+    const ziel = sib.find(el => { const r = el.getBoundingClientRect(); return zwei && !quer ? y < r.top || (y < r.bottom && x < r.left + r.width / 2) : davor(r); });
     if (ziel) { if (RZ.el.nextElementSibling !== ziel) { g.insertBefore(RZ.el, ziel); railZahl(RZ.rail); } }
     else if (g.lastElementChild !== RZ.el) { g.appendChild(RZ.el); railZahl(RZ.rail); }
   }, { passive: false });
@@ -9389,23 +9460,31 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   document.addEventListener('contextmenu', e => { if ((RZ.an || RZ.t) && e.target.closest && e.target.closest('.tabs-r')) e.preventDefault(); }, true);
   const railIco = k => `<span class="ti kach k-${k}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${RAIL_ICO[k]}</svg></span>`;
   function fitTable() {
-    const wrap = $('#tabbody .tblbox:not(.max) .tablewrap'); if (!wrap) return;
+    if ($('#main .tabsplit.oben')) { railMessen(); return; } // Symbolleiste oben: erst deren Höhe, dann die Tabelle
+    if (tabHoehe()) railMessen();
+  }
+  function tabHoehe() {
+    const wrap = $('#tabbody .tblbox:not(.max) .tablewrap'); if (!wrap) return false;
     const kp = $('#kpis'); const d2 = document.body.classList.contains('d2');
     const top = wrap.getBoundingClientRect().top + window.scrollY;
     // Leiste oben: Kennzahlen kleben unten am Fenster; Seitenleiste: Kennzahlen folgen unter der Tabelle
     const unten = kp && kp.offsetHeight ? kp.offsetHeight + (d2 ? 12 : 30) : 16;
     const h = Math.max(260, Math.floor(window.innerHeight - top - unten));
     wrap.style.setProperty('--tblh', h + 'px'); wrap.classList.add('fit');
-    railMessen();
+    return true;
   }
   // Rechte Reiterleiste (Desktop, ab v2.28.2): höchstens so hoch, dass sie auch ganz unten gescrollt nicht unter den
   // stehenden Monatskopf geschoben wird (Ende von .tabsplit) und nicht unter die Kennzahlenleiste reicht – sonst scrollt sie selbst
   function railMessen() {
     const rail = $('#main .tabsplit>.tabs.tabs-r'), main = $('#main'), mh = $('#main>.mhead');
     if (!rail) return;
-    const setz = h => { rail.style.minHeight = rail.style.maxHeight = Math.max(120, h) + 'px'; railStufe(rail); xNeu(); };
+    if (rail.parentElement.classList.contains('oben')) { railQuer(rail); if (istPlan()) kalLage(); else tabHoehe(); xNeu(); return; }
+    let scr = null; // Scrollstellung während des Messens
+    const setz = h => { rail.style.minHeight = rail.style.maxHeight = Math.max(120, h) + 'px'; railStufe(rail); if (scr !== null && main.scrollTop !== scr) main.scrollTop = scr; xNeu(); };
     if (istPlan()) { const kp = $('#kalPlatz'); if (kp) setz(kp.offsetHeight); return; }
     if (isMobile() || !main || !mh || getComputedStyle(mh).position !== 'sticky') { rail.style.removeProperty('max-height'); rail.style.removeProperty('min-height'); rail.classList.remove(...RAIL_ST); return; }
+    // eine frisch gezeichnete Leiste hat noch ihre volle Höhe und verfälscht scrollHeight (Leiste war dann im Reiter „Belege“ viel zu kurz)
+    scr = main.scrollTop; rail.style.minHeight = '0px'; rail.style.maxHeight = '120px';
     const mr = main.getBoundingClientRect(), cs = getComputedStyle(main);
     const kopfUnten = (parseFloat(cs.paddingTop) || 0) + mh.offsetHeight + 10;
     const sp = rail.parentElement.getBoundingClientRect(), tbu = $('#tabbody').getBoundingClientRect().bottom;
@@ -9428,6 +9507,11 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     const passt = () => rail.scrollHeight <= rail.clientHeight + 1;
     if (passt()) { const b = $$('button', rail).filter(x => x.offsetHeight); const h = b.length ? Math.min(...b.map(x => x.offsetHeight)) : 0; for (const [c, ab] of [['gross', 100], ['weit', 76]]) if (h > ab) { rail.classList.add(c); if (passt()) return; rail.classList.remove(c); } return; }
     for (const c of RAIL_ST.slice(2)) { rail.classList.add(c); if (passt()) return; }
+  }
+  // Symbolleiste oben (Design c): eine Zeile; reicht die Breite nicht, stufenweise enger, zuletzt zwei Zeilen
+  function railQuer(rail) {
+    rail.style.removeProperty('max-height'); rail.style.removeProperty('min-height'); rail.classList.remove(...RAIL_ST);
+    for (const c of ['', 'st1', 'st2', 'st3', 'zwei']) { if (c) rail.classList.add(c); if (rail.scrollWidth <= rail.clientWidth + 1) return; }
   }
   let fitT = null;
   window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitTable, 80); });
@@ -9588,7 +9672,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // der Tabelle (Pfeil zum Knopf). Schließen: ✕, Esc, Klick daneben oder derselbe Knopf. Sonst (eigene Zeile, Handy) bleiben die
   // Karten unter der Tabelle. Punkt am Knopf: km-Stand grün = letzter Abruf ok, gelb = Abweichung/Abruf fehlgeschlagen, rot = bitte
   // prüfen; Notiz = Bemerkung vorhanden. Das offene Fenster bleibt beim Monatswechsel offen.
-  const leisteFenster = () => state.ui.reiter === 'rechts' && !isMobile() && (state.ui.tab || 'reise') === 'kfz';
+  const leisteFenster = () => railAn() && (state.ui.tab || 'reise') === 'kfz';
   let xOffen = null; // 'km' | 'not' | null
   const X_TITEL = { get km() { return 'Kilometerstand automatisch' + markeKl(); }, not: 'Bemerkung · Tacho-Startwert' };
   const xKnoepfe = () => `<button class="xb" type="button" data-xpan="km" aria-controls="xpan-km" aria-expanded="false" title="${X_TITEL.km}">${railIco('km')}<span class="ts">km-Stand</span><i class="pt" aria-hidden="true"></i></button>
@@ -9600,6 +9684,12 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     const p = $('#xpan-' + xOffen), b = $(`[data-xpan="${xOffen}"]`), rail = b && b.closest('.tabs-r');
     if (!p || !b || !rail || !p.classList.contains('auf')) return;
     const rr = rail.getBoundingClientRect(), br = b.getBoundingClientRect(), vh = window.innerHeight;
+    const quer = rail.parentElement.classList.contains('oben'); p.classList.toggle('unten', quer);
+    if (quer) { // Symbolleiste oben: Fenster klappt nach unten auf, Pfeil zum Knopf
+      const vw = document.documentElement.clientWidth, w = Math.min(480, vw - 24), li = Math.round(Math.max(12, Math.min(br.left + br.width / 2 - w + 70, vw - w - 12))), ob = Math.round(rr.bottom + 12);
+      p.style.width = w + 'px'; p.style.right = (vw - li - w) + 'px'; p.style.top = ob + 'px'; p.style.setProperty('--xtop', ob + 'px');
+      p.style.setProperty('--pfeil', Math.round(br.left + br.width / 2 - li - 7) + 'px'); p.classList.remove('ohnepfeil'); return;
+    }
     p.style.width = Math.min(480, Math.max(260, rr.left - 24)) + 'px';
     p.style.right = Math.round(document.documentElement.clientWidth - rr.left + 12) + 'px';
     const h = p.offsetHeight, t = Math.max(12, Math.min(br.top - 10, vh - 12 - h));
@@ -10972,8 +11062,8 @@ ${MLED_HTML('ml')}</div>
       return p;
     } catch (e) { return 'denied'; }
   }
-  // Dateiname im Ordner = Dateiname des PDFs („RK-Dez.-2026.pdf“; bis v2.39 „RK - Dezember 2026.pdf“) – gleicher Monat überschreibt
-  const ordnerName = n => n.replace(/[\\/:*?"<>|]+/g, ' '); // ab v2.40 wie der Dateiname: „RK-Dez.-2026.pdf“
+  // Dateiname im Ordner = Dateiname des PDFs („2026 - Dezember - RK.pdf“) – gleicher Monat überschreibt
+  const ordnerName = n => n.replace(/[\\/:*?"<>|]+/g, ' ');
   // Ergebnis: 'ordner' (gespeichert, Name in pdfSichern.zuletzt) | null (kein Ordner/kein Recht → Speichern-Dialog wie bisher)
   async function ordnerSchreiben(pdf) {
     const h = await ordnerHolen(); if (!h) return null;
@@ -11161,18 +11251,17 @@ ${MLED_HTML('ml')}</div>
       if (box.isConnected && offen() && /^👉/.test(info.textContent)) go.focus({ preventScroll: true });
     })();
   }
-  // Monatsteil für Betreff (ausgeschrieben) bzw. Dateiname (abgekürzt)
-  function monTeil(months, kurz) {
-    const ix = months.map(x => MONTHS.indexOf(x)).filter(i => i >= 0).sort((a, b) => a - b), N = kurz ? MON_KURZ : MONTHS;
+  // Monatsteil für Betreff und Dateiname
+  function monTeil(months) {
+    const ix = months.map(x => MONTHS.indexOf(x)).filter(i => i >= 0).sort((a, b) => a - b);
     if (!ix.length || ix.length >= 12) return '';
-    if (ix.length === 1) return N[ix[0]];
-    if (ix[ix.length - 1] - ix[0] === ix.length - 1) return N[ix[0]] + '-' + N[ix[ix.length - 1]];
-    return ix.map(i => kurz ? MON_KURZ[i] : MONTHS[i].slice(0, 3)).join(kurz ? ',' : ', ');
+    if (ix.length === 1) return MONTHS[ix[0]];
+    if (ix[ix.length - 1] - ix[0] === ix.length - 1) return MONTHS[ix[0]] + '-' + MONTHS[ix[ix.length - 1]];
+    return ix.map(i => MONTHS[i].slice(0, 3)).join(', ');
   }
-  // Dateiname (ab v2.40, Wunsch des Nutzers: „RK-Jan.-2026“, „RK-Aug.-2026“): mehrere Monate „RK-Jan.-März-2026“ bzw.
-  // „RK-Jan.,Aug.-2026“ (Komma: der Server lässt „+“ im Anhang-Namen nicht zu), ganzes Jahr „RK-2026“ (Abrechnungsjahr)
-  const MON_KURZ = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sep.', 'Okt.', 'Nov.', 'Dez.'];
-  function pdfName(months) { const t = monTeil(months, true); return `RK-${t ? t + '-' : ''}${state.current}.pdf`; }
+  // Dateiname (ab v2.66, Wunsch des Nutzers: „Jahr - Monat - RK“; davor „RK-Dez.-2026“): mehrere Monate „2026 - Januar-März - RK.pdf“ bzw. „2026 - Jan, Aug - RK.pdf“,
+  // ganzes Jahr „2026 - RK.pdf“ (Abrechnungsjahr); LA siehe lohnName
+  function pdfName(months) { const t = monTeil(months); return `${state.current} - ${t ? t + ' - ' : ''}RK.pdf`; }
   async function makePdf(months, pages, withReceipts) {
     const sig = sigSrc();
     const dls = []; for (const m of months) for (const p of pages) dls.push(R.buildPage(layout, wb, m, p, { signature: sig, leer: kmDruckLeer(m), vermerk: protVermerk(m, p) }));
@@ -11298,7 +11387,7 @@ ${MLED_HTML('ml')}</div>
 </div>
 ${ARTIFACT && !window.BT_SHIM ? '' : `<div class="card form mlkarte" id="pdfOrt">
   <h3>📁 PDF-Speicherort <span class="muted">– nur dieses Gerät</span></h3>
-  <p class="muted small">Beim Klick auf „E-Mail“ wird das PDF (Seite 1 + 2 mit Belegen) ohne Rückfrage in diesem Ordner gespeichert, z. B. „RK-Dez.-2026.pdf“ (derselbe Monat wird überschrieben). Nach einem Neustart des Browsers fragt er evtl. erneut nach dem Zugriff. Ohne Ordner kommt der Speichern-Dialog.</p>
+  <p class="muted small">Beim Klick auf „E-Mail“ wird das PDF (Seite 1 + 2 mit Belegen) ohne Rückfrage in diesem Ordner gespeichert, z. B. „2026 - Dezember - RK.pdf“ (derselbe Monat wird überschrieben). Wählst du hier dasselbe Verzeichnis wie für die Abrechnungen im Reiter „Belege“, liest die App die RK dort gleich wieder ein. Nach einem Neustart des Browsers fragt er evtl. erneut nach dem Zugriff. Ohne Ordner kommt der Speichern-Dialog.</p>
   <div class="ortzeile"><span id="pdfOrtName" class="muted">…</span></div>
   <div class="row"><button type="button" class="btn sm" id="pdfOrtWahl">Ordner wählen …</button><button type="button" class="btn sm ghost" id="pdfOrtWeg">Entfernen</button></div>
 </div>`}
@@ -12673,12 +12762,12 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (s.odo && typeof s.odo === 'object') { state.odo = state.odo || {}; for (const [ym, d] of Object.entries(s.odo)) if (/^\d{4}-\d{2}$/.test(ym) && d && typeof d === 'object') state.odo[ym] = Object.assign({}, state.odo[ym] || {}, d); }
       if (s.einst && typeof s.einst === 'object' && !Array.isArray(s.einst)) { state.einst = state.einst || {}; const da = new Set(mailEintraege().map(x => x.a.toLowerCase())); for (const [k, v] of Object.entries(s.einst)) { if (state.einst[k] !== undefined) continue; if (/^(an|cc|bcc)_/.test(k)) { const lc = v && typeof v.a === 'string' ? v.a.toLowerCase() : ''; if (!lc || da.has(lc)) continue; da.add(lc); } state.einst[k] = v; } } // eigene Einstellungen haben Vorrang (auch die Art An/Cc/Bcc einer schon vorhandenen Adresse)
       if (s.prot && typeof s.prot === 'object' && !Array.isArray(s.prot)) { state.prot = state.prot || {}; for (const [ym, d] of Object.entries(s.prot)) if (/^\d{4}-(?:0[1-9]|1[0-2])$/.test(ym) && d && typeof d === 'object' && !Array.isArray(d)) { const z = Object.assign({}, state.prot[ym] || {}); for (const [id, e] of Object.entries(d)) if (z[id] === undefined && /^[a-z0-9]{4,40}$/.test(id) && e && typeof e === 'object') z[id] = e; state.prot[ym] = z; } } // Tagesprotokoll: nur fehlende Einträge ergänzen
-      await lohnEinspielen(s);
+      const ersetzt = await lohnEinspielen(s);
       applyOdo();
       state.current = s.years[s.current] ? String(s.current) : ys[ys.length - 1];
       state.ui = Object.assign({ tab: 'reise' }, state.ui, { view: 'month' });
       if (!MONTHS.includes(state.ui.month)) state.ui.month = guessMonth(+state.current);
-      rebuild(); flushSave(); $('#modal').classList.add('hidden'); render(); toast('Sicherung geladen.');
+      rebuild(); flushSave(); $('#modal').classList.add('hidden'); render(); toast('Sicherung geladen.' + (ersetzt ? ` ${ersetzt === 1 ? '1 Abrechnung ist' : ersetzt + ' Abrechnungen sind'} inzwischen durch eine neuere Fassung ersetzt und ${ersetzt === 1 ? 'wurde' : 'wurden'} nicht zurückgeholt.` : ''), false, ersetzt ? 9000 : undefined);
     } catch (err) { toast('Fehler: ' + err.message, true); }
     finally { input.value = ''; }
   }
@@ -13022,7 +13111,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       return;
     }
     kmLaeuft = true; const alt = btn ? btn.innerHTML : '';
-    if (btn) { btn.disabled = true; if (btn.classList.contains('tact')) btn.innerHTML = '<span class="ti">⟳</span><span class="ts">frage …</span>'; else btn.textContent = '⟳ frage ' + (markeName || 'Hersteller') + ' …'; btn.classList.add('busy'); }
+    if (btn) { btn.disabled = true; if (btn.classList.contains('tact')) $('.ts', btn).textContent = 'frage …'; else btn.textContent = '⟳ frage ' + (markeName || 'Hersteller') + ' …'; btn.classList.add('busy'); }
     let neuText = false;
     try {
       const r = await window.BT_SHIM.kmJetzt();
@@ -13048,7 +13137,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     let h = el.closest('.xpan') ? '' : zuKopf('odo', '⛽', 'Kilometerstand automatisch', ` <span class="muted" data-marke>${esc(markeKl().trim())}</span>`);
     if (st && st.msg) h += `<div class="ost ${st.ok ? 'ok' : 'bad'}">${esc(st.msg)}${st.at ? ` <span class="muted">· ${esc(when(st.at))}</span>` : ''}</div>`;
     else if (!st) h += `<div class="ost">${ARTIFACT && !window.BT_SERVER ? 'In dieser Ansicht gibt es keinen automatischen Abruf – km-Stand unten von Hand eintragen. Automatisch geht es mit der leoBerTravelex-App (eigener Server).' : 'Noch kein Abruf vom ' + esc(markeName || 'Hersteller') + '-Server.'}</div>`;
-    h += `<p class="muted small">Automatisch: der Stand um 05:00 ist Tacho Ende des Vortags und Tacho Anfang des Tages. Tagsüber holt der Knopf „⟳ km-Stand“ den aktuellen Stand als vorläufiges Tacho Ende (<span class="muted">≈</span>). Auch an Tagen ohne Fahrt stehen Anfang und Ende da. Eigene Eingaben haben immer Vorrang. Felder mit <span class="odot">R</span> stammen aus dem km-Stand.</p>`;
+    h += `<p class="muted small">Automatisch: der Stand um 05:00 ist Tacho Ende des Vortags und Tacho Anfang des Tages. Tagsüber holt der Knopf „${railOben() ? 'km holen' : '⟳ km-Stand'}“ den aktuellen Stand als vorläufiges Tacho Ende (<span class="muted">≈</span>). Auch an Tagen ohne Fahrt stehen Anfang und Ende da. Eigene Eingaben haben immer Vorrang. Felder mit <span class="odot">R</span> stammen aus dem km-Stand.</p>`;
     const cs = odoInfo.conflicts.filter(inMonth), es = odoInfo.errors.filter(inMonth), os = odoInfo.off.filter(inMonth);
     // Tachostand stimmig? (Ende < Anfang oder Rücksprung gegenüber dem Vortag)
     const tw = []; let lastE = null;
@@ -13572,7 +13661,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   function kmVorWeg() { try { localStorage.removeItem(KM_VOR); } catch (e) { /* egal */ } kmKnopfText(); }
   function kmKnopfText() {
     const b = $('#btnKm'); if (!b || b.classList.contains('busy')) return;
-    const v = !!kmVor(); b.textContent = v ? '⏳ km-Stand vorgemerkt' : '⟳ km-Stand'; b.classList.toggle('kmvor', v);
+    const v = !!kmVor(), ts = $('.ts', b); if (ts) ts.textContent = v ? 'vorgemerkt' : 'km holen'; else b.textContent = v ? '⏳ km-Stand vorgemerkt' : '⟳ km-Stand'; b.classList.toggle('kmvor', v);
   }
   function kmVormerken() {
     lsSet(KM_VOR, isoLocal(new Date())); kmKnopfText();
@@ -16218,8 +16307,8 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   // bauen“ – der Nutzer meldet sich selbst bei DATEV Arbeitnehmer online an und lädt die PDF; die App ordnet sie dem Monat zu. Kein automatischer
   // Zugriff auf DATEV (dort nur mit vorheriger Zustimmung erlaubt), keine DATEV-Zugangsdaten in der App. Nie in Ausdruck, PDF oder E-Mail.
   const LOHN_URL = 'https://apps.datev.de/ano/de/dashboard';
-  const LOHN_ART = { l: 'Lohnabrechnung', s: 'Lohnsteuerbescheinigung', m: 'Meldebescheinigung', x: 'Dokument' };
-  const LOHN_MAX = (ARTIFACT && !window.BT_SERVER ? 3 : 10) * 1024 * 1024, LOHN_TEIL = 200000; // Artefakt: höchstens 256 KB je Eintrag → in Teilen
+  const LOHN_ART = { l: 'Lohnabrechnung', s: 'Lohnsteuerbescheinigung', m: 'Meldebescheinigung', r: 'Reisekostenabrechnung', x: 'Dokument' };
+  const LOHN_MAX = (ARTIFACT && !window.BT_SERVER ? 3 : 20) * 1024 * 1024, LOHN_TEIL = 200000; // Artefakt: höchstens 256 KB je Eintrag → in Teilen
   const PDF_RE = /^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/, YM_RE = /^20\d{2}-(?:0[1-9]|1[0-2])$/;
   const LO = { j: 0, ym: '', wartet: [], laeuft: false }; // Fenster: Jahr, gewählter Monat, PDFs ohne sicheren Monat (überleben Schließen und Neuöffnen), liest gerade ein
   // { w: 1 } = gelöscht: bleibt als Merkzettel, damit eine gleichzeitige Änderung auf einem anderen Gerät die Abrechnung nicht ohne PDF zurückbringt
@@ -16230,11 +16319,15 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   const ymDe = ym => MONTHS[+ym.slice(5) - 1] + ' ' + ym.slice(0, 4);
   const lohnGroesse = b => (b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round((b || 0) / 1024)) + ' KB');
   const lohnTitel = e => LOHN_ART[e.a] || LOHN_ART.x;
-  const lohnDatei = e => `${lohnTitel(e)} ${e.m}.pdf`;
+  // Dateinamen (ab v2.66, Wunsch des Nutzers): „2026 - Dezember - LA.pdf“, „2026 - Dezember - RK.pdf“, weitere im selben Monat „… LA 2.pdf“
+  const LOHN_KURZ = { l: 'LA', r: 'RK' }, lohnName = (ym, a, nr) => `${ym.slice(0, 4)} - ${MONTHS[+ym.slice(5) - 1]} - ${LOHN_KURZ[a] || LOHN_ART[a] || LOHN_ART.x}${nr > 1 ? ' ' + nr : ''}.pdf`;
+  const lohnDatei = e => lohnName(e.m, e.a, lohnMonat(e.m).filter(x => lohnTitel(x) === lohnTitel(e)).findIndex(x => x.id === e.id) + 1);
   // Das Dokument richtet sich nach dem Jahr beim Ablegen und bleibt beim Ändern des Monats gleich – sonst stünde dieselbe PDF nach
   // gleichzeitigen Änderungen auf zwei Geräten in zwei Jahren (Fund der Prüfung v2.63)
-  function lohnSetzen(id, e) {
+  // weg = IDs der Fassungen, die e ersetzt (neue Fassung aus dem Verzeichnis); ohne h/x: dieselbe Datei darf später wiederkommen; f = Nachfolger, vh/vx = ihre Prüfsummen (nur für „in der App gelöscht“)
+  function lohnSetzen(id, e, weg) {
     state.lohn = state.lohn || {};
+    for (const x of [].concat(weg || [])) { const jw = Object.keys(state.lohn).find(j => state.lohn[j] && state.lohn[j][x]); if (jw) state.lohn[jw] = Object.assign({}, state.lohn[jw], { [x]: { w: 1, z: Date.now(), f: id, vh: state.lohn[jw][x].h || '', vx: state.lohn[jw][x].x || '' } }); }
     const j = Object.keys(state.lohn).find(x => state.lohn[x] && state.lohn[x][id]) || e.m.slice(0, 4);
     state.lohn[j] = Object.assign({}, state.lohn[j] || {}, { [id]: e });
     save(); lohnNeu();
@@ -16271,24 +16364,41 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   const bytesUrl = b => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return 'data:application/pdf;base64,' + btoa(s); };
   // gleiche Datei – oder derselbe Text für denselben Monat, auch wenn die Art geändert wurde (DATEV kann die PDF bei jedem Download neu erzeugen)
   const lohnDoppelt = p => lohnAlle().find(e => e.h === p.h || (p.x && e.x === p.x && (!p.ym || e.m === p.ym)));
+  // Fach s (Dateiname im Verzeichnis) gilt nur, solange Monat und Art des Eintrags dazu passen: eine PDF, die unter falschem Namen bestätigt oder später
+  // verschoben wurde, darf den Monat im Namen weder ersetzen noch belegen (zwei schwere Funde der Prüfung v2.66)
+  const lohnFachOk = (s, e) => typeof s === 'string' && s.startsWith(`${e.m}|${e.a}|`);
+  const lohnFachRein = e => { if (e.s && !lohnFachOk(e.s, e)) { e.q = [e.s, e.t || 0]; delete e.s; delete e.t; } else if (!e.s && e.q && lohnFachOk(e.q[0], e)) { const [s, t] = e.q; if (!lohnAlle().some(x => x.s === s)) Object.assign(e, { s, t }); delete e.q; } return e; };
   // neu ablegen → { m: Monat }; schon vorhanden → null. Fehlt zu vorhandenen Angaben die Datei, wird sie dort ergänzt (gewaehlt: Monat vom Nutzer bestätigt)
   async function lohnSpeichern(p, ym, gewaehlt) {
     const da = lohnDoppelt(Object.assign({}, p, { ym }));
     if (da) {
       if (await lohnLesen(da, true)) return null;
       const k = await lohnAblegen(da.id, bytesUrl(p.bytes)), e = lohnAlle().find(x => x.id === da.id) || da, id = da.id; delete e.id;
-      lohnSetzen(id, Object.assign(e, { k, h: p.h, b: p.bytes.length }, gewaehlt ? { m: ym } : {})); return { m: e.m };
+      lohnSetzen(id, lohnFachRein(Object.assign(e, { k, h: p.h, b: p.bytes.length }, gewaehlt ? { m: ym } : {}))); return { m: e.m };
     }
-    const id = lohnNeueId(), k = await lohnAblegen(id, bytesUrl(p.bytes), true);
-    lohnSetzen(id, { m: ym, a: p.a, n: p.name, b: p.bytes.length, h: p.h, x: p.x, k, z: Date.now() });
-    return { m: ym };
+    const id = lohnNeueId(), k = await lohnAblegen(id, bytesUrl(p.bytes), true), m = ym, fach = lohnFachOk(p.s, { m, a: p.a });
+    // gleiches Fach und neuer: ersetzt die bisherige Fassung (nach gleichzeitigem Einlesen an zwei PCs auch mehrere)
+    const alt = fach ? lohnAlle().filter(x => x.s === p.s && lohnFachOk(x.s, x)) : [], neuer = alt.length > 0 && alt.every(x => p.t > (x.t || 0));
+    if (neuer && alt.some(x => x.id === LT.wahl[m])) LT.wahl[m] = id;
+    lohnSetzen(id, Object.assign({ m, a: p.a, n: p.name, b: p.bytes.length, h: p.h, x: p.x, k, z: (neuer && alt[0].z) || p.z || Date.now() }, fach && (!alt.length || neuer) ? { s: p.s, t: p.t || 0 } : {}), neuer ? alt.map(x => x.id) : []);
+    if (neuer) for (const x of alt) lohnDateiWeg(x).catch(() => {});
+    return { m, ersetzt: neuer };
+  }
+  // war p eine frühere Fassung einer PDF, die inzwischen in der App gelöscht wurde? (Merkzettel vh/vx, Kette f bis zum gelöschten Nachfolger)
+  function lohnVorgaenger(p) {
+    const alle = Object.fromEntries(Object.values(state.lohn || {}).flatMap(d => Object.entries(d || {})));
+    return Object.values(alle).some(e => {
+      if (!e || !e.w || !e.f || !(e.vh === p.h || (p.x && e.vx === p.x))) return false;
+      let q = e; for (let i = 0; i < 50 && q && q.w && q.f; i++) q = alle[q.f];
+      return !!q && !!q.w && !q.f && !(q.t && p.t > q.t);
+    });
   }
   const lohnNeueId = () => 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   // PDFs annehmen: Monat sicher erkannt → gleich ablegen; sonst zur Bestätigung in die Liste. Ergebnis je Datei für die Meldung
-  // ordner = { ok() }: Dateien kommen von selbst aus dem Lohn-Ordner (f.btKey) – nur eindeutige Lohnabrechnungen, bereits Gelöschtes nicht zurückholen,
+  // ordner = { ok(), leise }: Dateien kommen aus dem Verzeichnis (f.btKey) – nur richtig benannte oder eindeutige Lohnabrechnungen, bereits Gelöschtes nicht zurückholen,
   // Vorübergehendes still später erneut; je = Ausgang je Datei. Von Hand Gewähltes hat Vorrang und wartet nur auf die gerade gelesene Datei
   async function lohnAnnehmen(files, ordner) {
-    const erg = { neu: [], doppelt: [], wartet: [], fehler: [], je: [] }; files = [...files];
+    const erg = { neu: [], doppelt: [], wartet: [], fehler: [], weg: [], alt: [], verworfen: [], je: [], frei: [] }; files = [...files];
     if (!files.length || (ordner && LO.laeuft) || !canWrite()) return erg;
     if (LO.laeuft) await lohnFrei();
     LO.laeuft = ordner ? 'ordner' : true; if (!ordner) lohnNeu();
@@ -16303,23 +16413,32 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
           let text = '', hin = '', leser = true;
           try { text = (await window.RKPdfLaden.text(new Blob([bytes], { type: 'application/pdf' }), 10)).text; }
           catch (e) { if (e && e.code === 'kaputt') throw end('PDF ist beschädigt'); leser = !!(e && e.code === 'kennwort'); if (!leser && ordner) throw new Error('PDF-Leser nicht geladen'); hin = leser ? 'mit Kennwort geschützt' : 'Text nicht lesbar'; }
-          const r = window.RKLohn.monat(text, name); if (!leser) r.sicher = false;
-          const p = { name, bytes, h: window.RKLohn.hash(bytes), x: window.RKLohn.texthash(text), a: window.RKLohn.art(text, name), ym: r.ym, hin, keys: f.btKey ? [f.btKey] : [] };
+          const nf = window.RKLohn.ausNamen(text, name), r = nf ? { ym: nf.ym, sicher: nf.sicher } : window.RKLohn.monat(text, name); if (!leser && !nf) r.sicher = false;
+          const p = { name, bytes, h: window.RKLohn.hash(bytes), x: '', a: nf ? nf.a : window.RKLohn.art(text, name), ym: r.ym, hin: (nf && nf.hin) || hin, keys: f.btKey ? [f.btKey] : [] };
+          if (p.a !== 'r') p.x = window.RKLohn.texthash(text); // RK: gleicher Text, aber vielleicht andere Belegbilder
+          if (nf && ordner) { p.s = nf.s; p.t = f.lastModified || 0; }
           if (ordner) {
             const gleich = e => e.h === p.h || (p.x && e.x === p.x), da = lohnAlle().find(gleich); // gleicher Text = dieselbe Abrechnung, auch wenn der Monat geändert wurde
-            if (da) { if (await lohnLesen(da, true) || !(await lohnSpeichern(p, da.m))) erg.doppelt.push({ name, m: da.m }); else erg.neu.push({ name, m: da.m }); aus('fertig'); continue; }
-            if (Object.values(state.lohn || {}).some(d => Object.values(d || {}).some(e => e && e.w && gleich(e)))) { aus('fertig'); continue; }
-            const s = window.RKLohn.ausOrdner(text, name); if (s === 'fremd') { aus('fremd'); continue; } if (s === 'frage') r.sicher = false;
+            if (da) { if (await lohnLesen(da, true) || !(await lohnSpeichern(p, da.m))) erg.doppelt.push({ name, m: da.m }); else erg.neu.push({ name, m: da.m, a: da.a }); const frei = lohnFach(da.id, p, ordner.faecher, r, ordner.gesehen); if (frei) erg.frei.push(frei); aus('fertig'); continue; }
+            const tot = Object.values(state.lohn || {}).flatMap(d => Object.values(d || {})).filter(e => e && e.w);
+            if (tot.some(gleich) || lohnVorgaenger(p)) { erg.weg.push({ name }); aus('fertig', 'weg'); continue; } // gelöscht – auch eine frühere Fassung davon (zweiter PC)
+            if (r.sicher && p.s && tot.some(e => e.s === p.s && p.t <= (e.t || 0))) { r.sicher = false; p.hin = 'Unter diesem Namen wurde in der App schon eine PDF gelöscht'; } // anderer Inhalt: nicht abweisen, sondern fragen
+            const alt = p.s && r.sicher && lohnAlle().find(e => e.s === p.s); if (alt && !(p.t > (alt.t || 0))) { erg.alt.push({ name }); aus('fertig'); continue; }
+            const s = nf ? 'ja' : window.RKLohn.ausOrdner(text, name); if (s === 'fremd') { aus('fremd'); continue; } if (s === 'frage') r.sicher = false;
           }
-          const wart = LO.wartet.find(w => w.h === p.h || (p.x && w.x === p.x)); if (wart) wart.keys.push(...p.keys);
-          if (wart) { erg.doppelt.push({ name, m: null }); aus('wartet'); continue; }
-          if (r.sicher && r.ym) {
-            const neu = await lohnSpeichern(p, r.ym), m = neu ? neu.m : (lohnDoppelt(p) || { m: r.ym }).m;
-            (neu ? erg.neu : erg.doppelt).push({ name, m }); aus('fertig'); if (neu || !ordner) { LO.ym = m; LO.j = +m.slice(0, 4); }
+          // wartet schon: jetzt richtig benannt → gleich ablegen, sonst den neuen Namen übernehmen
+          const wart = LO.wartet.find(w => w.h === p.h || (p.x && w.x === p.x)), klar = r.sicher && r.ym; if (wart) wart.keys = [...new Set([...wart.keys, ...p.keys])];
+          if (wart && !(klar && p.s && !wart.laeuft)) { if (p.s && !wart.laeuft) Object.assign(wart, { name, hin: p.hin, s: p.s, t: p.t }); erg.doppelt.push({ name, m: null }); aus('wartet'); continue; }
+          if (!klar && ordner && ordner.verworfen.has(f.btKey)) { erg.verworfen.push({ name }); aus('verworfen'); continue; } // vom Nutzer verworfen: nicht bei jedem Synch neu fragen
+          if (klar) {
+            const neu = await lohnSpeichern(p, r.ym); if (wart) { LO.wartet = LO.wartet.filter(w => w !== wart); if (wart.keys.length) lohnOrdnerMerken(Object.fromEntries(wart.keys.map(k => [k, 1]))); }
+            const m = neu ? neu.m : (lohnDoppelt(p) || { m: r.ym }).m;
+            (neu ? erg.neu : erg.doppelt).push({ name, m, a: p.a, ersetzt: !!(neu && neu.ersetzt) }); aus('fertig'); if (neu || !ordner) { LO.ym = m; LO.j = +m.slice(0, 4); }
           } else {
             const da = lohnAlle().find(e => e.h === p.h);
             if (da && await lohnLesen(da, true)) { erg.doppelt.push({ name, m: da.m }); aus('fertig'); continue; }
             [p.wj, p.wm] = r.ym ? r.ym.split('-') : ['', '']; if (da) [p.wj, p.wm] = da.m.split('-');
+            if (p.s) { const i = LO.wartet.findIndex(w => w.s === p.s && !w.laeuft); if (i >= 0 && LO.wartet[i].ym === p.ym) { if (ordner && p.t <= (LO.wartet[i].t || 0)) { erg.alt.push({ name }); aus('fertig'); continue; } LO.wartet.splice(i, 1); } } // neue Fassung, bevor die alte bestätigt war
             erg.wartet.push(p); LO.wartet.push(p); aus('wartet');
           }
         } catch (e) {
@@ -16328,23 +16447,66 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
         }
       }
     } finally { LO.laeuft = false; if (!ordner || erg.neu.length || erg.wartet.length) lohnNeu(); } // Ordner: sonst nicht neu zeichnen (offene Auswahlliste)
+    if (ordner && ordner.leise) return erg;
     const t = [];
-    if (erg.neu.length) t.push(erg.neu.length === 1 ? `Lohnabrechnung bei ${ymDe(erg.neu[0].m)} abgelegt.` : `${erg.neu.length} PDFs abgelegt: ${[...new Set(erg.neu.map(x => ymDe(x.m)))].join(', ')}.`);
+    if (erg.neu.length) t.push(erg.neu.length === 1 ? `${LOHN_ART[erg.neu[0].a] || LOHN_ART.x} ${erg.neu[0].ersetzt ? `${ymDe(erg.neu[0].m)} durch die neue Fassung ersetzt.` : `bei ${ymDe(erg.neu[0].m)} abgelegt.`}` : `${erg.neu.length} PDFs abgelegt: ${[...new Set(erg.neu.map(x => ymDe(x.m)))].join(', ')}.`);
     if (erg.doppelt.length && !ordner) t.push(erg.doppelt.length === 1 ? `Schon vorhanden${erg.doppelt[0].m ? ' (' + ymDe(erg.doppelt[0].m) + ')' : ''}.` : `${erg.doppelt.length} schon vorhanden.`);
-    if (erg.wartet.length) t.push((ordner ? 'Lohn-Ordner: ' : '') + (erg.wartet.length === 1 ? 'Bitte den Monat bestätigen.' : `Bei ${erg.wartet.length} PDFs bitte den Monat bestätigen.`));
-    for (const x of erg.fehler) t.push(`${ordner ? 'Lohn-Ordner – ' : ''}${x.name}: ${x.msg}.`);
+    if (erg.wartet.length) t.push((ordner ? 'Verzeichnis: ' : '') + (erg.wartet.length === 1 ? 'Bitte den Monat bestätigen.' : `Bei ${erg.wartet.length} PDFs bitte den Monat bestätigen.`));
+    for (const x of erg.fehler) t.push(`${ordner ? 'Verzeichnis – ' : ''}${x.name}: ${x.msg}.`);
     if (t.length) toast(t.join(' '), !!erg.fehler.length, erg.fehler.length || erg.wartet.length ? 7000 : undefined);
     return erg;
   }
   // warten, bis niemand mehr einliest (der Lohn-Ordner gibt nach der laufenden Datei ab)
   async function lohnFrei() { LO.vorrang = (LO.vorrang || 0) + 1; try { while (LO.laeuft) await new Promise(r => setTimeout(r, 60)); } finally { LO.vorrang--; } }
-  // Zeile unten im Reiter „Belege“ (auch der Weg am Handy)
+  // vorhandene PDF aus dem Verzeichnis: Fach merken, damit eine neue Fassung sie später ersetzt. Umbenannt (altes Fach nicht mehr im Verzeichnis): neues Fach
+  function lohnFach(id, p, faecher, r, gesehen) {
+    const l = lohnAlle(), e = l.find(x => x.id === id); if (!e || !p.s || (e.s === p.s && lohnFachOk(e.s, e) && e.t >= p.t)) return '';
+    // nicht mehr da: dieses Gerät hat die Datei unter diesem Namen selbst gesehen, jetzt liegt sie dort nicht mehr
+    const fort = (s, t) => !!faecher && !!gesehen && gesehen(s, t) && !(faecher.get(s) || new Set()).has(t);
+    const [alt, at] = lohnFachOk(e.s, e) ? [e.s, e.t || 0] : e.q && lohnFachOk(e.q[0], e) ? e.q : ['', 0], um = !!alt && alt !== p.s && fort(alt, at);
+    if (alt && alt !== p.s && !um) return ''; if (!lohnFachOk(p.s, e) && !(um && r && r.sicher)) return '';
+    const bel = l.filter(x => x.s === p.s && x.id !== id && lohnFachOk(x.s, x)); if (bel.length && !(um && bel.every(x => fort(x.s, x.t || 0)))) return '';
+    const [m, a] = p.s.split('|'), ers = bel.length > 0 && e.m === m && e.a === a && bel.every(x => p.t > (x.t || 0)); // „… (1)“ auf den Namen der gelöschten alten Fassung umbenannt: ersetzt sie
+    if (!ers) for (const x of bel) { const b = Object.assign({}, x, { q: [x.s, x.t || 0] }); delete b.id; delete b.s; delete b.t; lohnSetzen(x.id, b); } // Namen getauscht: nur das Fach lösen, die PDF bleibt
+    delete e.id; delete e.q; lohnSetzen(id, Object.assign(e, { m, a, s: p.s, t: p.t || 0 }), ers ? bel.map(x => x.id) : []); if (ers) for (const x of bel) lohnDateiWeg(x).catch(() => {});
+    return um ? alt : '';
+  }
+  // wartende PDF, die an einem anderen Gerät schon bestätigt wurde: nicht mehr fragen, sobald ihre Datei hier lesbar ist
+  async function lohnWartetAb() {
+    let n = 0;
+    for (const w of [...LO.wartet]) {
+      const da = !w.laeuft && lohnAlle().find(e => e.h === w.h); if (!da || !(await lohnLesen(da)) || w.laeuft || !LO.wartet.includes(w)) continue;
+      LO.wartet = LO.wartet.filter(x => x !== w); n++; if (w.keys && w.keys.length) lohnOrdnerMerken(Object.fromEntries(w.keys.map(k => [k, 1])));
+    }
+    if (n) lohnNeu();
+  }
+  // dieselbe Datei zweimal im selben Monat (zwei PCs haben sie im selben Augenblick eingelesen): der Eintrag mit der kleinsten ID bleibt, auf allen Geräten derselbe
+  async function lohnEinmal(ok) {
+    const g = new Map(); for (const e of lohnAlle().sort((a, b) => (a.id < b.id ? -1 : 1))) { const k = [e.h, e.m, e.a].join('|'); g.set(k, [...(g.get(k) || []), e]); }
+    for (const [erst, ...rest] of g.values()) {
+      if (!rest.length || !canWrite() || !(await lohnLesen(erst)) || !ok()) continue;
+      const e = lohnAlle().find(x => x.id === erst.id), s = rest.find(x => x.s && (x.t || 0) > (erst.t || 0)); if (!e) continue; delete e.id;
+      lohnSetzen(erst.id, s ? Object.assign(e, { s: s.s, t: s.t }) : e, rest.map(x => x.id)); for (const x of rest) lohnDateiWeg(x).catch(() => {});
+    }
+  }
+  // Bereich unten im Reiter „Belege“ (auch der Weg am Handy), ab v2.66 „A – Zwei Zeilen“: Verzeichnis und Synch, je eine Zeile für LA und RK, dann die Tabelle
   function lohnZeile() {
     const z = $('#lohnZeile'); if (!z || !Y()) return;
     const ym = lohnYm(), l = lohnMonat(ym);
-    z.innerHTML = `<div class="lzeile"><span class="lzi" aria-hidden="true">💶</span><div class="lzt"><b>Lohnabrechnung ${esc(ymDe(ym))}</b><span class="muted">${l.length ? `${l.length === 1 ? '1 PDF' : l.length + ' PDFs'} abgelegt – nicht im Ausdruck` : 'noch nicht abgelegt'}${LO.wartet.length ? ` · ${LO.wartet.length === 1 ? '1 PDF wartet' : LO.wartet.length + ' PDFs warten'} auf den Monat` : ''}</span></div>${lohnTabKnopf(ym)}${l.length ? '<button type="button" class="btn" data-lz="sehen">Ansehen</button>' : ''}<button type="button" class="btn${l.length ? ' ghost' : ''}" data-lz="ab">Lohnabrechnung abrufen</button><div class="ltb" id="lohnTab"></div></div>`;
+    const ae = document.activeElement, fk = ae && z.contains(ae) ? ae.dataset.fz : '', kann = ordnerMoeglich(), verz = LORD.h ? LORD.h.name : LORD.zeit ? '' : lsGet('bt-lohn-verz') || '';
+    const wartet = LO.wartet.length ? `${LO.wartet.length === 1 ? '1 PDF wartet' : LO.wartet.length + ' PDFs warten'} auf den Monat` : '', wann = lohnSynchZeit();
+    const warn = !kann || !verz ? '' : LORD.fehler || (LORD.recht === 'denied' ? 'Zugriff abgelehnt – unter „Verwalten“ neu wählen' : LORD.recht && LORD.recht !== 'granted' ? 'Zugriff mit „Synch“ erlauben' : ''); // eigene Zeile, sonst verschwindet er hinter einem langen Verzeichnisnamen
+    const stand = !kann ? (isMobile() ? 'Neue PDFs kommen vom PC' : 'Nicht im Ausdruck') : !verz ? 'Noch kein Verzeichnis gewählt' : `<span title="${esc(verz)}">📁 ${esc(verz)}</span>${wann && !warn ? `<em> · Synch ${wann}</em>` : ''}`;
+    // „DATEV öffnen“ immer mit einem Klick (Wunsch des Nutzers): fehlt die LA, in ihrer Zeile, sonst neben „Monat/Jahr“
+    const datev = `<a class="btn ldat" href="${LOHN_URL}" target="_blank" rel="noopener noreferrer" data-datev data-fz="datev">DATEV öffnen ↗</a>`;
+    const da = e => `<div class="lpdf da"><i aria-hidden="true">✓</i><span title="${esc(String(e.n || ''))}">${esc(lohnDatei(e))}</span><button type="button" class="btn" data-lz="sehen" data-id="${esc(e.id)}" data-fz="s${esc(e.id)}" aria-label="${esc(lohnTitel(e))} ansehen">Ansehen</button></div>`;
+    const reihe = a => l.filter(e => e.a === a).map(da).join('') || `<div class="lpdf"><i aria-hidden="true">–</i><span>${esc(lohnName(ym, a))}<small>noch nicht da</small></span>${a === 'l' ? datev : ''}</div>`;
+    z.innerHTML = `<div class="lzeile${ltArt() === 'jahr' && !ltZu() && ltListe(ym.slice(0, 4)).length ? ' breit' : ''}"><span class="lzi" aria-hidden="true">💶</span><div class="lzt"><b>Abrechnungen ${esc(ymDe(ym))}</b><span class="muted">${stand}</span>${warn ? `<span class="lwarn">⚠ ${esc(warn)}</span>` : ''}${wartet ? `<span class="lwarn">${wartet}</span>` : ''}</div>
+${kann ? `<button type="button" class="btn primary" data-lz="synch" data-fz="synch"${LORD.synch ? ' data-busy aria-disabled="true"' : ''}>${LORD.synch ? 'Synch läuft …' : verz ? '⟳ Synch' : '📁 Verzeichnis wählen'}</button>` : ''}<button type="button" class="btn ghost" data-lz="dialog" data-fz="dialog">Verwalten</button>
+<div class="lpdfs">${reihe('l')}${reihe('r')}${l.filter(e => e.a !== 'l' && e.a !== 'r').map(da).join('')}</div>${lohnTabKnopf(ym)}${l.some(e => e.a === 'l') ? datev : ''}<div class="ltb" id="lohnTab"></div></div>`;
     lohnTab(ym);
-    $$('[data-lz]', z).forEach(b => b.onclick = () => (b.dataset.lz === 'sehen' ? lohnAnsehen((l.find(e => e.a === 'l') || l[0]).id) : lohnDialog(ym)));
+    $$('[data-lz]', z).forEach(b => b.onclick = () => { const w = b.dataset.lz; if (w === 'sehen') lohnAnsehen(b.dataset.id); else if (w === 'synch') lohnSynch(); else lohnDialog(ym); });
+    if (fk) { const f = $$('[data-fz]', z).find(x => x.dataset.fz === fk); if (f) f.focus({ preventScroll: true }); }
   }
   // ---- Lohn-Tabelle (ab v2.65, Wunsch des Nutzers: „Baue zu jedem Monat eine Tabelle bei Lohnabrechnung ein“, gewählt: „A für Monat und C für eine
   // Jahresansicht“) ---- Die Werte werden auf dem Gerät aus der abgelegten PDF gelesen und nur im Arbeitsspeicher gehalten, nie gespeichert oder gedruckt
@@ -16432,9 +16594,9 @@ ${g('Abzüge')}${zeile('Steuern', t => -t.S)}${zeile('Sozialversicherung', t => 
   function lohnDialog(ym) {
     ym = YM_RE.test(ym || '') ? ym : lohnYm();
     const modal = $('#modal'); LO.j = +ym.slice(0, 4); LO.ym = ym;
-    modal.innerHTML = `<div class="mbox lohn" data-art="lohn" role="dialog" aria-label="Lohnabrechnungen">
-<h2>💶 Lohnabrechnung abrufen</h2>
-<div class="lweg" id="lohnWeg"><div class="lws"><i>1</i><span>Bei DATEV anmelden und die PDF herunterladen</span><a class="btn" href="${LOHN_URL}" target="_blank" rel="noopener noreferrer" data-datev>DATEV öffnen ↗</a></div>
+    modal.innerHTML = `<div class="mbox lohn" data-art="lohn" role="dialog" aria-label="Abrechnungen">
+<h2>💶 Abrechnungen</h2>
+<div class="lweg" id="lohnWeg"><div class="lws"><i>1</i><span>Bei DATEV anmelden und die Lohnabrechnung herunterladen</span><a class="btn" href="${LOHN_URL}" target="_blank" rel="noopener noreferrer" data-datev>DATEV öffnen ↗</a></div>
 <div class="lws lord" id="lohnOrd" hidden></div>
 <div class="lws"><i id="lohnNr">2</i><span id="lohnWahlText">Eine oder mehrere PDFs hier auswählen${isMobile() ? '' : ' oder hineinziehen'} – der Monat wird erkannt</span><label class="btn primary filebtn" id="lohnWahl">PDF wählen<input type="file" accept="application/pdf,.pdf" multiple id="lohnFile" hidden></label></div></div>
 <div id="lohnInhalt"></div>
@@ -16460,25 +16622,27 @@ ${g('Abzüge')}${zeile('Steuern', t => -t.S)}${zeile('Sozialversicherung', t => 
     jahre.sort((a, b) => a - b);
     const sel = (j, m, leer, k) => `<span class="lsel"><select class="in2" data-lm data-fk="m${k}" aria-label="Monat">${leer && !m ? '<option value="">Monat …</option>' : ''}${MONTHS.map((n, i) => `<option value="${pad2(i + 1)}"${pad2(i + 1) === m ? ' selected' : ''}>${n}</option>`).join('')}</select><select class="in2" data-lj data-fk="y${k}" aria-label="Jahr">${jahre.map(x => `<option${String(x) === (j || String(o.j)) ? ' selected' : ''}>${x}</option>`).join('')}</select></span>`;
     const ae = document.activeElement, fk = ae && ziel.contains(ae) ? ae.dataset.fk : '';
-    ziel.innerHTML = `${lohnFremdHtml()}${o.wartet.map(w => `<div class="lwart" data-w="${esc(w.h)}"><div class="ldt"><b>${esc(w.name)}</b><span class="muted">${w.hin ? esc(w.hin) + ' – ' : ''}${w.wm ? 'Monat bitte bestätigen' : 'Monat nicht erkannt – bitte wählen'}</span></div>${sel(w.wj, w.wm, true, esc(w.h))}<button type="button" class="btn primary" data-ablegen${w.laeuft ? ' disabled data-busy' : ''}>${w.laeuft ? 'Wird abgelegt …' : 'Ablegen'}</button><button type="button" class="btn ghost" data-verwerfen${w.laeuft ? ' disabled' : ''}>Verwerfen</button></div>`).join('')}
+    ziel.innerHTML = `${lohnFremdHtml()}${o.wartet.map(w => `<div class="lwart" data-w="${esc(w.h)}"><div class="ldt"><b>${esc(w.name)}</b><span class="muted">${w.hin ? esc(w.hin) + ' – ' : ''}${w.wm ? 'Monat bitte bestätigen' : 'Monat nicht erkannt – bitte wählen'}</span></div>${sel(w.wj, w.wm, true, esc(w.h))}<select class="in2" data-lwa data-fk="a${esc(w.h)}" aria-label="Art">${Object.entries(LOHN_ART).map(([k, n]) => `<option value="${k}"${k === w.a ? ' selected' : ''}>${n}</option>`).join('')}</select><button type="button" class="btn primary" data-ablegen${w.laeuft ? ' disabled data-busy' : ''}>${w.laeuft ? 'Wird abgelegt …' : 'Ablegen'}</button><button type="button" class="btn ghost" data-verwerfen${w.laeuft ? ' disabled' : ''}>Verwerfen</button></div>`).join('')}
 <div class="ljahr"><button type="button" class="btn ghost" data-lj2="-1" data-fk="j-" aria-label="Vorjahr">‹</button><b>${o.j}</b><button type="button" class="btn ghost" data-lj2="1" data-fk="j+" aria-label="Folgejahr">›</button></div>
-<div class="lgrid">${MONTHS.map((n, i) => { const ym = o.j + '-' + pad2(i + 1), c = alle.filter(e => e.m === ym).length, f = fehlt.includes(ym); return `<button type="button" class="lmon${c ? ' da' : f ? ' fehlt' : ''}${ym === o.ym ? ' act' : ''}" data-ym="${ym}" data-fk="${ym}" aria-pressed="${ym === o.ym}" aria-label="${n} ${o.j}: ${c ? c + ' PDF' + (c > 1 ? 's' : '') : f ? 'fehlt' : 'keine PDF'}"><span>${n}</span><i>${c ? '✓' + (c > 1 ? ' ' + c : '') : f ? 'fehlt' : '–'}</i></button>`; }).join('')}</div>
-${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'}: ${fehlt.slice(-12).map(ymDe).join(', ')}${fehlt.length > 12 ? ` und ${fehlt.length - 12} ältere` : ''}</p>` : ''}
+<div class="lgrid">${MONTHS.map((n, i) => { const ym = o.j + '-' + pad2(i + 1), c = alle.filter(e => e.m === ym), f = fehlt.includes(ym), zahl = a => c.filter(e => e.a === a).length, viele = (q, t) => (q > 1 ? q + ' ' : '') + t, w = c.length - zahl('l') - zahl('r');
+  const t = [zahl('l') && viele(zahl('l'), 'LA'), zahl('r') && viele(zahl('r'), 'RK'), w && '+' + w].filter(Boolean).join(' · '); return `<button type="button" class="lmon${f ? ' fehlt' : c.length ? ' da' : ''}${ym === o.ym ? ' act' : ''}" data-ym="${ym}" data-fk="${ym}" aria-pressed="${ym === o.ym}" aria-label="${n} ${o.j}: ${t || (f ? '' : 'keine PDF')}${f ? ' Lohnabrechnung fehlt' : ''}"><span>${n}</span><i>${t ? '✓ ' + t : ''}${f ? (t ? ' · ' : '') + 'LA fehlt' : t ? '' : '–'}</i></button>`; }).join('')}</div>
+${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt die Lohnabrechnung' : 'fehlen die Lohnabrechnungen'}: ${fehlt.slice(-12).map(ymDe).join(', ')}${fehlt.length > 12 ? ` und ${fehlt.length - 12} ältere` : ''}</p>` : ''}
 <div class="lliste"><h3>${esc(ymDe(o.ym))}</h3>${hier.length ? hier.map(e => `<div class="ldok" data-id="${esc(e.id)}"><div class="ldt"><b>${esc(lohnTitel(e))}</b><span class="muted">${esc(String(e.n || ''))} · ${lohnGroesse(e.b)}</span></div><div class="ldk"><button type="button" class="btn" data-sehen data-fk="s${esc(e.id)}">Ansehen</button><button type="button" class="btn ghost" data-sichern>Speichern</button><button type="button" class="btn ghost" data-monat>Ändern</button><button type="button" class="btn ghost danger" data-weg>Löschen</button></div></div>`).join('') : '<p class="muted">Noch keine PDF für diesen Monat.</p>'}</div>`;
     $$('[data-fremd]', ziel).forEach(b => b.onclick = () => lohnFremd(b.dataset.fremd));
     $$('[data-lj2]', ziel).forEach(b => b.onclick = () => { o.j += +b.dataset.lj2; o.ym = o.j + o.ym.slice(4); lohnNeu(); });
     $$('.lmon', ziel).forEach(b => b.onclick = () => { o.ym = b.dataset.ym; lohnNeu(); });
     $$('.lwart', ziel).forEach(z => {
-      const w = o.wartet.find(x => x.h === z.dataset.w), raus = () => { const i = o.wartet.indexOf(w); if (i >= 0) o.wartet.splice(i, 1); if (w.keys && w.keys.length) lohnOrdnerMerken(Object.fromEntries(w.keys.map(k => [k, 1]))); };
+      const w = o.wartet.find(x => x.h === z.dataset.w), raus = v => { const i = o.wartet.indexOf(w); if (i >= 0) o.wartet.splice(i, 1); if (w.keys && w.keys.length) lohnOrdnerMerken(Object.fromEntries(w.keys.map(k => [k, v]))); };
       // Auswahl gleich merken: der Abgleich kann jederzeit neu zeichnen
       $('[data-lm]', z).onchange = e => { w.wm = e.target.value; if (!w.wj) w.wj = $('[data-lj]', z).value; }; $('[data-lj]', z).onchange = e => { w.wj = e.target.value; };
-      $('[data-verwerfen]', z).onclick = () => { raus(); lohnNeu(); };
+      $('[data-lwa]', z).onchange = e => { w.a = e.target.value; };
+      $('[data-verwerfen]', z).onclick = () => { raus(2); lohnNeu(); };
       $('[data-ablegen]', z).onclick = async () => {
         if (w.laeuft) return;
         if (!w.wm) { toast('Bitte den Monat wählen.', true); return; }
         if (!canWrite()) return;
         const ym = (w.wj || o.j) + '-' + w.wm; w.laeuft = true; lohnNeu();
-        try { const neu = await lohnSpeichern(w, ym, true), m = neu ? neu.m : (lohnDoppelt(Object.assign({}, w, { ym })) || { m: ym }).m; raus(); o.ym = m; o.j = +m.slice(0, 4); toast(neu ? `${LOHN_ART[w.a]} bei ${ymDe(m)} abgelegt.` : `Schon vorhanden (${ymDe(m)}).`); }
+        try { const neu = await lohnSpeichern(w, ym, true), m = neu ? neu.m : (lohnDoppelt(Object.assign({}, w, { ym })) || { m: ym }).m; raus(1); o.ym = m; o.j = +m.slice(0, 4); toast(neu ? `${LOHN_ART[w.a]} bei ${ymDe(m)} abgelegt.` : `Schon vorhanden (${ymDe(m)}).`); }
         catch (e) { toast('Ablegen fehlgeschlagen: ' + ((e && e.message) || e), true); }
         finally { w.laeuft = false; lohnNeu(); }
       };
@@ -16495,7 +16659,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
           const ym = $('[data-lj]', d).value + '-' + $('[data-lm]', d).value, a = $('[data-la]', d).value; closeDialog(); if (!canWrite()) return;
           const j = lohnAlle().find(x => x.id === e.id); if (!j) { toast('Die PDF wurde bereits gelöscht.'); return; }
           delete j.id; if (ym === j.m && a === j.a) return;
-          o.ym = ym; o.j = +ym.slice(0, 4); const vorher = j.m; lohnSetzen(e.id, Object.assign(j, { m: ym, a })); toast(ym !== vorher ? `Verschoben nach ${ymDe(ym)}.` : 'Geändert.');
+          o.ym = ym; o.j = +ym.slice(0, 4); const vorher = j.m; lohnSetzen(e.id, lohnFachRein(Object.assign(j, { m: ym, a }))); toast(ym !== vorher ? `Verschoben nach ${ymDe(ym)}.` : 'Geändert.');
         };
       };
     });
@@ -16511,7 +16675,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
     const e = lohnAlle().find(x => x.id === id); if (!e) return;
     if (!(await askConfirm(`${lohnTitel(e)} ${ymDe(e.m)} löschen? Die PDF wird auf allen Geräten entfernt.`, 'Löschen')) || !canWrite()) return;
     try { await lohnDateiWeg(e); } catch (err) { toast('Löschen fehlgeschlagen – bitte mit Internet erneut versuchen.', true); return; }
-    lohnSetzen(id, { w: 1, z: Date.now(), h: e.h, x: e.x || '' }); /* h, x: der Lohn-Ordner holt Gelöschtes nicht zurück */ toast(`${lohnTitel(e)} ${ymDe(e.m)} gelöscht.`);
+    lohnSetzen(id, Object.assign({ w: 1, z: Date.now(), h: e.h, x: e.x || '' }, e.s ? { s: e.s, t: e.t || 0 } : {})); /* h, x: der Lohn-Ordner holt Gelöschtes nicht zurück */ toast(`${lohnTitel(e)} ${ymDe(e.m)} gelöscht.`);
   }
   // Vollbild der Ansicht (ab v2.65, Wunsch des Nutzers: „hier Vollbildoption einbauen“): das Fenster füllt die App, dazu das Vollbild des Browsers, wo es
   // das gibt (nicht am iPhone und im claude.ai-Artefakt). Im Vollbild wechselt ein Klick auf die Seite bzw. der Knopf zwischen Breite und ganzer Seite.
@@ -16559,91 +16723,179 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
     $$('[data-pdf]', box).forEach(k => k.onclick = () => { const x = lohnAlle().find(y => y.id === k.dataset.pdf); if (!x) { toast('Die PDF wurde bereits gelöscht.'); return; } if (x.id !== jetzt) zeig(x); });
     await zeig(e);
   }
+  // ---- Verzeichnis (bis v2.65 „Lohn-Ordner“) ---- ab v2.66 (Wunsch des Nutzers: „Du lässt ein Verzeichnis auswählen, wo alles gespeichert wird, und baust einen
+  // Synchbutton ein“; gewählt „Nur einlesen“): LA- und RK-PDFs nach Namen, auch aus Unterordnern; neue Fassung mit gleichem Namen ersetzt die alte. `lohnSynch` prüft alles
   // ---- Lohn-Ordner (ab v2.64, Wunsch des Nutzers: „ich möchte die Datei direkt von der Homepage hier reinladen“; gewählt: „Lohn-Ordner“) ----
   // Der Nutzer legt am PC (Chrome/Edge) einmal einen Ordner fest und speichert die PDFs von DATEV dort; die App legt sie beim Öffnen, beim
   // Zurückkehren und solange sie zu sehen ist von selbst ab. Nur lesen, nie ändern oder löschen. Je Gerät: Ordner und erledigte Dateien
-  // („Name|Größe|Zeit“ → 1 = erledigt, x = keine Lohnabrechnung, f:… = nicht lesbar) liegen in der IndexedDB 'bt-ordner', nie im Sync oder in der Sicherung.
-  const LORD = { h: null, recht: '', fremd: [], fehler: '', nein: false, laeuft: false, zeit: 0, nr: 0, warten: new Map(), spaeter: new Map(), offline: false, da: false, bild: '' }, LORD_MAX = 400;
+  // („Name|Größe|Zeit“ → 1 = erledigt, 2 = vom Nutzer verworfen, x = keine Lohnabrechnung, f:… = nicht lesbar) liegen in der IndexedDB 'bt-ordner', nie im Sync oder in der Sicherung.
+  const LORD = { h: null, recht: '', fremd: [], fehler: '', nein: false, laeuft: false, zeit: 0, nr: 0, nach: new Set(), eben: [], warten: new Map(), spaeter: new Map(), offline: false, da: false, bild: '', synch: 0, synchNr: 0, waehlt: false, ueber: 0 }, LORD_MAX = 400;
+  const lohnSynchZeit = () => { const z = +lsGet('bt-lohn-synch') || 0, d = new Date(z), p = pad2; if (!z) return ''; return isoLocal(d) === isoLocal(new Date()) ? `${p(d.getHours())}:${p(d.getMinutes())}` : `${p(d.getDate())}.${p(d.getMonth() + 1)}.`; };
   const lohnGesehen = async () => (await ordnerOp('readonly', st => st.get('lohn-gesehen'))) || {};
   let lohnMerkP = Promise.resolve();
   const lohnOrdnerMerken = neu => (lohnMerkP = lohnMerkP.then(async () => {
     const g = await lohnGesehen(), z = Object.assign({}, g, neu), alt = Object.keys(z); for (const k of alt.slice(0, Math.max(0, alt.length - 5000))) delete z[k]; // älteste zuerst
     if (JSON.stringify(z) !== JSON.stringify(g)) await ordnerOp('readwrite', st => st.put(z, 'lohn-gesehen'));
   }).catch(e => { console.warn('Lohn-Ordner', e); }));
-  async function lohnOrdnerPruefen(fragen) {
-    if (LORD.laeuft || !ordnerMoeglich()) return; LORD.laeuft = true;
+  // alles = Klick auf „Synch“: auch bisher nicht Erkanntes erneut prüfen; Ergebnis des Laufs oder null
+  async function lohnOrdnerPruefen(fragen, alles) {
+    if (LORD.laeuft || !ordnerMoeglich()) return null; LORD.laeuft = true; let erg = null;
     const nr = LORD.nr, ok = () => LORD.nr === nr; // „Ändern“/„Trennen“ zählt hoch: der alte Lauf hört auf
     try {
-      const h = await ordnerHolen('lohn'); if (!ok()) return; if (!h) { Object.assign(LORD, { h: null, recht: '', fremd: [], fehler: '' }); return; }
-      LORD.h = h; const recht = await ordnerRecht(h, fragen && !LORD.nein, 'read'); if (!ok()) return; LORD.recht = recht; if (fragen && LORD.recht !== 'granted') LORD.nein = true;
-      if (LORD.recht !== 'granted' || LO.laeuft || (cloud && (!cloud.ready || cloud.readonly))) return;
+      const h = await ordnerHolen('lohn'); if (!ok()) return null; if (!h) { Object.assign(LORD, { h: null, recht: '', fremd: [], fehler: '' }); lsSet('bt-lohn-verz', ''); return null; } lsSet('bt-lohn-verz', h.name);
+      LORD.h = h; const recht = await ordnerRecht(h, fragen && !LORD.nein, 'read'); if (!ok()) return null; LORD.recht = recht; if (fragen && LORD.recht !== 'granted') LORD.nein = true;
+      if (LORD.recht !== 'granted' || LO.laeuft || (cloud && (!cloud.ready || cloud.readonly))) return null;
+      await lohnWartetAb(); if (!ok()) return null;
       // zwei offene Fenster der App: nur eines liest ein
-      const lauf = () => lohnOrdnerLauf(h, ok);
-      if (navigator.locks) await navigator.locks.request('bt-lohn-ordner', { ifAvailable: true }, l => (l ? lauf() : null)); else await lauf();
+      const lauf = () => lohnOrdnerLauf(h, ok, alles);
+      // beim Klick kurz warten: ein eigener, eben abgebrochener Lauf hält die Sperre noch
+      const warten = alles && window.AbortController ? new AbortController() : null, wt = warten && setTimeout(() => warten.abort(), 12000);
+      if (!navigator.locks) erg = await lauf();
+      else if (warten) erg = await navigator.locks.request('bt-lohn-ordner', { signal: warten.signal }, () => { clearTimeout(wt); return lauf(); }).catch(e => { if (e && e.name === 'AbortError') return { belegt: true }; throw e; }).finally(() => clearTimeout(wt));
+      else erg = await navigator.locks.request('bt-lohn-ordner', { ifAvailable: true }, l => (l ? lauf() : { belegt: true }));
+      if (erg && erg.fertig && (alles || erg.neu.length)) lsSet('bt-lohn-synch', String(Date.now()));
+      if (!alles && erg && erg.fertig && erg.neu.length) LORD.eben = [...LORD.eben, { z: Date.now(), neu: erg.neu }].slice(-5); // für die Meldung, falls gleich „Synch“ geklickt wird
+      return erg || null;
     } catch (e) {
-      console.warn('Lohn-Ordner', e); if (!ok()) return; LORD.fremd = []; LORD.fehler = e && e.name === 'NotFoundError' ? 'Ordner nicht gefunden' : (e && e.lohn) || 'Ordner nicht lesbar';
+      console.warn('Verzeichnis', e); if (!ok()) return null; LORD.fremd = []; LORD.fehler = e && e.name === 'NotFoundError' ? 'Verzeichnis nicht gefunden' : 'Verzeichnis nicht lesbar'; return null;
     } finally { if (ok()) { LORD.laeuft = false; LORD.zeit = Date.now(); lohnOrdnerNeu(); } }
   }
-  async function lohnOrdnerLauf(h, ok) {
-    const g = await lohnGesehen(), da = new Set(), neu = [], fremd = [], jetzt = Date.now(); let n = 0;
-    for await (const e of h.values()) {
-      if (e.kind !== 'file' || !/^[^.~].*\.pdf$/i.test(e.name)) continue;
-      if (++n > LORD_MAX) throw Object.assign(new Error('voll'), { lohn: `mehr als ${LORD_MAX} PDFs – bitte einen eigenen Ordner nur für Lohnabrechnungen wählen` });
+  // alle PDFs des Verzeichnisses; aus Unterordnern (2 Ebenen) nur richtig benannte. Ordner mit Jahr oder „Lohn/Abrechnung/Reisekosten“ zuerst, von anderen höchstens 80
+  // ueber = PDFs mit anderem Namen in Unterordnern, voll = Unterordner ausgelassen
+  async function lohnDateien(h) {
+    const out = [], erst = [], sonst = []; let ueber = 0, n = 0, voll = false, x = [h, '', 0];
+    while (x) {
+      const [d, pfad, tiefe] = x;
+      try {
+        for await (const e of d.values()) {
+          if (e.kind === 'directory') { if (tiefe < 2 && !/^[.$~]/.test(e.name)) (/20\d\d|lohn|gehalt|abrechn|reisek|^(?:la|rk)$/i.test(pfad + e.name) ? erst : sonst).push([e, pfad + e.name + '/', tiefe + 1]); continue; }
+          if (e.kind !== 'file' || !/^[^.~].*\.pdf$/i.test(e.name)) continue;
+          const nf = window.RKLohn.namenform(e.name); if (nf || !pfad) out.push({ e, pfad, nf }); else ueber++;
+        }
+      } catch (err) { if (!pfad) throw err; /* Unterordner gerade verschoben oder gesperrt */ }
+      x = ++n > 400 ? null : erst.shift() || (n <= 80 ? sonst.shift() : null); voll = !x && erst.length + sonst.length > 0;
+    }
+    return { l: out, ueber, voll };
+  }
+  async function lohnOrdnerLauf(h, ok, alles) {
+    const g = await lohnGesehen(), da = new Set(), fremd = [], jetzt = Date.now(), alt = {}, dat = await lohnDateien(h); let neu = [], l = dat.l; const dateien = [];
+    const viele = l.filter(x => !x.nf).length > LORD_MAX; if (viele) l = l.filter(x => x.nf); // ein großer Sammelordner: nur die richtig benannten
+    if (alles) LORD.spaeter.clear();
+    for (const { e, pfad, nf } of l) {
+      if (!ok()) return null;
       let f; try { f = await e.getFile(); } catch (err) { continue; } // gerade umbenannt oder gelöscht
       if (!f.size) continue; // Platzhalter eines laufenden Downloads
-      const k = `${f.name}|${f.size}|${f.lastModified}`; da.add(k);
-      if (LORD.warten.has(k)) continue;
+      const k = `${pfad}${f.name}|${f.size}|${f.lastModified}`; da.add(k); if (nf) { f.btKey = k; f.btFach = nf.s; dateien.push(f); }
+      if (LORD.warten.has(k) && !(alles && g[k] && !LO.wartet.some(w => (w.keys || []).includes(k)))) continue; // verworfen oder abgelegt und wieder gelöscht: beim Klick erneut prüfen
       const s = LORD.spaeter.get(k); if (s && s.ab > jetzt) continue;
-      if (g[k] && g[k] !== 1) fremd.push({ key: k, name: f.name, f, grund: String(g[k]).slice(2) }); else if (!g[k]) { f.btKey = k; neu.push(f); }
+      // erneut lesen: richtig benannte, die eine frühere Version nicht kannte, und beim Klick auf „Synch“ alles, was in der App (noch) nicht da ist
+      const nochmal = g[k] && (g[k] === 1 ? nf && !lohnAlle().some(x => x.s === nf.s) && (alles || (!LORD.nach.has(k) && lohnAlle().some(x => !x.s && x.m === nf.ym && x.a === nf.a) && LORD.nach.add(k))) : g[k] === 2 ? alles && nf && !lohnAlle().some(x => x.m === nf.ym && x.a === nf.a) : alles || (nf && g[k] === 'x'));
+      if (g[k] && !(g[k] <= 2) && !nochmal) fremd.push({ key: k, name: f.name, f, grund: String(g[k]).slice(2) }); else if (!g[k] || nochmal) { f.btKey = k; f.btFach = nf ? nf.s : ''; neu.push(f); }
     }
-    if (!ok()) return;
-    LORD.fehler = ''; LORD.da = Object.values(g).includes(1); for (const k of LORD.spaeter.keys()) if (!da.has(k)) LORD.spaeter.delete(k);
+    // mehrere Dateien für dasselbe Fach (alter und neuer Name, Unterordner): die neuere zählt; ist sie unlesbar oder gehört sie woanders hin, die nächstältere
+    const fach = new Map(), faecher = new Map(), verworfen = new Set(Object.keys(g).filter(k => g[k] === 2)); // faecher: Änderungszeiten aller Dateien je Fach
+    for (const f of dateien) faecher.set(f.btFach, (faecher.get(f.btFach) || new Set()).add(f.lastModified));
+    let ges = null; const gesehen = (s, t) => { if (!ges) { ges = new Set(); for (const k of Object.keys(g)) { const x = g[k] === 1 && /^(.*)\|\d+\|(\d+)$/.exec(k), nf = x && window.RKLohn.namenform(x[1].split('/').pop()); if (nf) ges.add(nf.s + '#' + x[2]); } } return ges.has(s + '#' + t); };
+    neu.sort((a, b) => b.lastModified - a.lastModified);
+    neu = neu.filter(f => { if (!f.btFach) return true; if (!fach.has(f.btFach)) { fach.set(f.btFach, []); return true; } fach.get(f.btFach).push(f); return false; });
+    if (!ok()) return null;
+    const erg = { fertig: true, gesamt: da.size, neu: [], wartet: [], fehler: [], weg: [], alt: [], verworfen: [], spaeter: [], offen: 0, ueber: dat.ueber }; LORD.ueber = dat.ueber;
+    LORD.fehler = viele ? `mehr als ${LORD_MAX} andere PDFs – gelesen werden nur LA und RK` : dat.voll ? 'zu viele Unterordner – bitte den Ordner mit den Abrechnungen direkt wählen' : ''; LORD.da = Object.values(g).includes(1); for (const k of LORD.spaeter.keys()) if (!da.has(k)) LORD.spaeter.delete(k);
     // erst den Stand der anderen Geräte holen: vielleicht liegt die Abrechnung dort schon oder wurde gelöscht. Ohne Verbindung später (Fund der Prüfung v2.64)
     if (!neu.length) LORD.offline = false;
-    else if (window.BT_SHIM && !(await ckAbgleich(8000))) { if (ok()) { LORD.offline = true; await lohnFremdSetzen(fremd, ok); } return; }
+    else if (window.BT_SHIM && !(await ckAbgleich(8000))) { if (ok()) { LORD.offline = true; await lohnFremdSetzen(fremd, ok); } return { offline: true }; }
     else {
-      LORD.offline = false; await new Promise(r => setTimeout(r, 200)); if (!ok()) return;
-      const r = await lohnAnnehmen(neu.sort((a, b) => a.lastModified - b.lastModified), { ok }), m = {};
-      for (const x of r.je) {
-        if (x.s === 'fertig') { m[x.key] = 1; LORD.da = true; }
-        else if (x.s === 'fremd') { m[x.key] = 'x'; fremd.push({ key: x.key, name: x.name, f: neu.find(f => f.btKey === x.key) }); }
-        else if (x.s === 'fehler') { m[x.key] = 'f:' + x.msg; fremd.push({ key: x.key, name: x.name, grund: x.msg }); }
-        else if (x.s === 'spaeter') { const v = LORD.spaeter.get(x.key), z = Math.min(8, ((v && v.n) || 0) + 1); LORD.spaeter.set(x.key, { n: z, name: x.name, ab: Date.now() + 2000 * 2 ** z }); continue; } // gesperrt o. Ä.: nach 4 s, 8 s … höchstens 9 min erneut
-        else LORD.warten.set(x.key, x.s); // wartet auf Bestätigung: in dieser Sitzung nicht erneut lesen, nach dem Neustart wieder
-        LORD.spaeter.delete(x.key);
+      LORD.offline = false; await new Promise(r => setTimeout(r, 200)); if (!ok()) return null;
+      for (let runde = neu, mal = 0; runde.length;) {
+        const r = await lohnAnnehmen(runde.sort((a, b) => a.lastModified - b.lastModified), { ok, leise: !!alles, faecher, verworfen, gesehen }), m = {}, naechste = [];
+        for (const k of ['neu', 'wartet', 'fehler', 'weg', 'alt', 'verworfen']) erg[k].push(...r[k]);
+        for (const x of r.je) {
+          const f = runde.find(q => q.btKey === x.key), rest = (f && f.btFach && fach.get(f.btFach)) || [];
+          if (x.s === 'fertig') { m[x.key] = 1; LORD.da = true; }
+          else if (x.s === 'verworfen') m[x.key] = 2;
+          else if (x.s === 'fremd') { m[x.key] = 'x'; fremd.push({ key: x.key, name: x.name, f }); }
+          else if (x.s === 'fehler') { m[x.key] = 'f:' + x.msg; fremd.push({ key: x.key, name: x.name, grund: x.msg }); }
+          else if (x.s === 'spaeter') { const v = LORD.spaeter.get(x.key), z = Math.min(8, ((v && v.n) || 0) + 1); erg.spaeter.push(x.name); LORD.spaeter.set(x.key, { n: z, name: x.name, ab: Date.now() + 2000 * 2 ** z }); continue; } // gesperrt o. Ä.: nach 4 s, 8 s … höchstens 9 min erneut
+          else LORD.warten.set(x.key, x.s); // wartet auf Bestätigung: in dieser Sitzung nicht erneut lesen, nach dem Neustart wieder
+          LORD.spaeter.delete(x.key);
+          while (rest.length && (x.msg === 'weg' || lohnAlle().some(e => e.s === f.btFach && (e.t || 0) >= rest[0].lastModified))) { const q = rest.shift(); m[q.btKey] = 1; erg.alt.push({ name: q.name }); }
+          if (rest.length) naechste.push(rest.shift());
+        }
+        for (const s of r.frei) for (const q of dateien) if (q.btFach === s && !naechste.includes(q)) { naechste.push(q); erg.alt = erg.alt.filter(x => x.name !== q.name); }
+        // eine PDF wurde ersetzt: liegt ihr bisheriger Inhalt richtig benannt im Verzeichnis, jetzt ablegen
+        if (r.neu.some(x => x.ersetzt)) for (const q of dateien) if (g[q.btKey] === 1 && !neu.includes(q) && !naechste.includes(q) && !lohnAlle().some(x => x.s === q.btFach)) naechste.push(q);
+        await lohnOrdnerMerken(m); if (!ok()) return null;
+        // von Hand gewählte PDFs gehen vor und unterbrechen: danach mit dem Rest weitermachen
+        const offen = runde.filter(f => !r.je.some(x => x.key === f.btKey));
+        if (offen.length) {
+          for (let i = 0; alles && (LO.laeuft || LO.vorrang) && ok() && i < 600; i++) await new Promise(q => setTimeout(q, 100));
+          if (!ok()) return null; if (!alles || ++mal > 5) { erg.offen = offen.length; break; } naechste.push(...offen);
+        }
+        runde = naechste;
       }
-      await lohnOrdnerMerken(m);
     }
-    await lohnFremdSetzen(fremd, ok);
+    if (ok()) await lohnEinmal(ok);
+    await lohnFremdSetzen(fremd, ok); return Object.assign(erg, { fremd: LORD.fremd.length });
   }
   // was während des Laufs ausgeblendet oder doch abgelegt wurde, nicht wieder zeigen
-  async function lohnFremdSetzen(l, ok) { await lohnMerkP; const g = await lohnGesehen(); if (ok()) LORD.fremd = l.filter(x => g[x.key] !== 1 && !LORD.warten.has(x.key)); }
+  async function lohnFremdSetzen(l, ok) { await lohnMerkP; const g = await lohnGesehen(); if (ok()) LORD.fremd = l.filter(x => !(g[x.key] <= 2) && !LORD.warten.has(x.key)); }
   // nur neu zeichnen, wenn sich etwas geändert hat (sonst schlösse sich eine offene Auswahlliste)
-  const lohnOrdnerNeu = () => { const b = JSON.stringify([LORD.h && LORD.h.name, LORD.recht, LORD.fehler, LORD.da, LORD.offline, [...LORD.spaeter.values()].map(x => x.name), LORD.fremd.map(x => x.key)]); if (b !== LORD.bild) { LORD.bild = b; lohnNeu(); } };
+  const lohnOrdnerNeu = () => { const b = JSON.stringify([LORD.h && LORD.h.name, LORD.recht, LORD.fehler, LORD.da, LORD.offline, LORD.ueber, [...LORD.spaeter.values()].map(x => x.name), LORD.fremd.map(x => x.key)]); if (b !== LORD.bild) { LORD.bild = b; lohnNeu(); } };
   function lohnOrdnerZeigen() {
     const z = $('#lohnOrd'); if (!z) return; z.hidden = !ordnerMoeglich(); if (z.hidden) return;
-    const h = LORD.h, frei = LORD.recht === 'granted', sp = [...LORD.spaeter.values()].map(x => x.name), hinweis = LORD.fehler ? '⚠ ' + LORD.fehler : !frei ? 'Der Browser braucht noch deine Erlaubnis für den Ordner' : LORD.offline ? 'Neue PDFs warten auf die Verbindung zum Server' : sp.length ? `Noch nicht lesbar, wird erneut versucht: ${sp.slice(0, 2).join(', ')}${sp.length > 2 ? ' …' : ''}` : '';
+    const ae = document.activeElement, fk = ae && z.contains(ae) ? ae.dataset.lo : '', h = LORD.h, frei = LORD.recht === 'granted', sp = [...LORD.spaeter.values()].map(x => x.name), hinweis = LORD.fehler ? '⚠ ' + LORD.fehler : !frei ? 'Der Browser braucht noch deine Erlaubnis für das Verzeichnis' : LORD.offline ? 'Neue PDFs warten auf die Verbindung zum Server' : sp.length ? `Noch nicht lesbar, wird erneut versucht: ${sp.slice(0, 2).join(', ')}${sp.length > 2 ? ' …' : ''}` : '';
     z.classList.toggle('leer', !h); $('#lohnNr').textContent = h ? '+' : '2';
     $('#lohnWahlText').textContent = h ? 'Oder einzelne PDFs auswählen bzw. hineinziehen' : 'Eine oder mehrere PDFs hier auswählen oder hineinziehen – der Monat wird erkannt';
     $('#lohnWahl').classList.toggle('primary', !h);
-    z.innerHTML = !h ? `<i>📁</i><span>Noch einfacher: einen Lohn-Ordner festlegen<small>PDFs, die du dort speicherst, legt die App von selbst ab</small></span><button type="button" class="btn" data-lo="wahl">Ordner wählen</button>`
-      : `<i>2</i><span>Im Ordner „${esc(h.name)}“ speichern – die App legt sie von selbst ab<small class="${hinweis ? 'warn' : ''}">${hinweis ? esc(hinweis) : LORD.da ? '✓ Ordner wird geprüft' : '✓ Ordner wird geprüft. Landet der Download woanders: in den Browser-Einstellungen unter „Downloads“ einschalten, dass vor dem Download nach dem Speicherort gefragt wird'}</small></span><span class="lok">${frei ? '' : '<button type="button" class="btn primary" data-lo="frei">Zugriff erlauben</button>'}<button type="button" class="btn ghost" data-lo="wahl">Ändern</button><button type="button" class="btn ghost" data-lo="weg">Trennen</button></span>`;
+    z.innerHTML = !h ? `<i>📁</i><span>Verzeichnis für deine Abrechnungen festlegen<small>PDFs wie „${esc(lohnName(LO.ym || lohnYm(), 'l'))}“ oder „… - RK.pdf“ kommen daraus zum richtigen Monat</small></span><button type="button" class="btn" data-lo="wahl">Verzeichnis wählen</button>`
+      : `<i>2</i><span>Im Verzeichnis „${esc(h.name)}“ speichern als „${esc(lohnName(LO.ym || lohnYm(), 'l'))}“<small class="${hinweis ? 'warn' : ''}">${hinweis ? esc(hinweis) : LORD.ueber ? `✓ Verzeichnis wird geprüft. ${LORD.ueber === 1 ? '1 PDF mit anderem Namen in einem Unterordner übergangen' : LORD.ueber + ' PDFs mit anderem Namen in Unterordnern übergangen'}` : LORD.da ? '✓ Verzeichnis wird geprüft' : '✓ Verzeichnis wird geprüft. Landet der Download woanders: in den Browser-Einstellungen unter „Downloads“ einschalten, dass vor dem Download nach dem Speicherort gefragt wird'}</small></span><span class="lok">${frei ? `<button type="button" class="btn primary" data-lo="synch"${LORD.synch ? ' aria-disabled="true"' : ''}>${LORD.synch ? 'Synch läuft …' : '⟳ Synch'}</button>` : '<button type="button" class="btn primary" data-lo="frei">Zugriff erlauben</button>'}<button type="button" class="btn ghost" data-lo="wahl">Ändern</button><button type="button" class="btn ghost" data-lo="weg">Trennen</button></span>`;
     $$('[data-lo]', z).forEach(b => b.onclick = () => lohnOrdnerKnopf(b.dataset.lo));
+    if (fk) { const f = $(`[data-lo="${fk}"]`, z) || $('[data-lo]', z); if (f) f.focus({ preventScroll: true }); }
   }
   async function lohnOrdnerKnopf(was) {
-    if (was === 'frei') { LORD.nein = false; await lohnOrdnerPruefen(true); if (LORD.h && LORD.recht === 'denied') toast('Der Browser hat den Zugriff abgelehnt. „Ändern“ wählt den Ordner neu.', true); return; }
-    const stopp = () => { LORD.nr++; LORD.laeuft = false; LORD.warten.clear(); LORD.spaeter.clear(); }; // laufendes Einlesen und offene Erlaubnisfrage gelten nicht mehr
-    if (was === 'weg') { stopp(); try { await ordnerSetzen(null, 'lohn'); } catch (e) { toast('Ordner konnte nicht getrennt werden.', true); return; } Object.assign(LORD, { h: null, recht: '', fremd: [], fehler: '', offline: false }); toast('Lohn-Ordner getrennt. Alle abgelegten PDFs bleiben erhalten.'); lohnOrdnerNeu(); return; }
-    let h; try { h = await window.showDirectoryPicker({ id: 'bt-lohn', mode: 'read', startIn: 'downloads' }); }
-    catch (e) { if (!(e && e.name === 'AbortError')) toast('Ordner konnte nicht gewählt werden.', true); return; }
-    try { await ordnerSetzen(h, 'lohn'); } catch (e) { toast('Ordner konnte nicht gemerkt werden.', true); return; }
-    stopp(); Object.assign(LORD, { h, recht: '', nein: false, fremd: [], fehler: '', offline: false }); toast(`„${h.name}“ ist jetzt der Lohn-Ordner.`);
-    await lohnOrdnerPruefen(true);
+    if (was === 'synch') return lohnSynch();
+    if (was === 'frei') { LORD.nein = false; await lohnOrdnerPruefen(true); if (LORD.h && LORD.recht === 'denied') toast('Der Browser hat den Zugriff abgelehnt. „Ändern“ wählt das Verzeichnis neu.', true); return; }
+    const stopp = () => { LORD.nr++; LORD.laeuft = false; LORD.synch = 0; LORD.warten.clear(); LORD.spaeter.clear(); LORD.eben = []; }; // laufendes Einlesen und offene Erlaubnisfrage gelten nicht mehr
+    if (was === 'weg') { stopp(); try { await ordnerSetzen(null, 'lohn'); } catch (e) { toast('Verzeichnis konnte nicht getrennt werden.', true); return; } Object.assign(LORD, { h: null, recht: '', fremd: [], fehler: '', offline: false, ueber: 0 }); lsSet('bt-lohn-verz', ''); toast('Verzeichnis getrennt. Alle abgelegten PDFs bleiben erhalten.'); lohnOrdnerNeu(); return; }
+    if (LORD.waehlt) return; LORD.waehlt = true; // Doppelklick: nur ein Auswahlfenster
+    let h; try { h = await window.showDirectoryPicker({ id: 'bt-lohn', mode: 'read', startIn: 'documents' }); }
+    catch (e) { if (!(e && e.name === 'AbortError')) toast('Verzeichnis konnte nicht gewählt werden.', true); return; }
+    finally { LORD.waehlt = false; }
+    try { await ordnerSetzen(h, 'lohn'); } catch (e) { toast('Verzeichnis konnte nicht gemerkt werden.', true); return; }
+    stopp(); Object.assign(LORD, { h, recht: '', nein: false, fremd: [], fehler: '', offline: false }); lsSet('bt-lohn-verz', h.name); lsSet('bt-lohn-synch', '');
+    await lohnSynch(true);
+  }
+  // Knopf „Synch“: Verzeichnis vollständig prüfen, Neues ablegen, Ergebnis in einem Satz melden. Ohne Verzeichnis zuerst wählen lassen
+  async function lohnSynch(gewaehlt) {
+    if (LORD.synch || !ordnerMoeglich() || !canWrite()) return;
+    const dran = LORD.synch = ++LORD.synchNr, nr = LORD.nr, weiter = () => LORD.nr === nr; // „Trennen“/„Ändern“ beendet diesen Synch ohne Meldung
+    let h = null; try { h = await ordnerHolen('lohn'); } finally { if (!h && LORD.synch === dran) LORD.synch = 0; }
+    if (!weiter()) return; if (!h) { if (!gewaehlt) await lohnOrdnerKnopf('wahl'); return; }
+    const sag = (t, schlecht, ms) => toast(t, !!schlecht, ms), klick = Date.now(); lohnNeu();
+    try {
+      LORD.nein = false; const recht = await ordnerRecht(h, true, 'read'); if (!weiter()) return;
+      if (recht !== 'granted') { LORD.recht = recht === 'denied' ? recht : 'prompt'; sag(recht === 'denied' ? 'Der Browser hat den Zugriff auf das Verzeichnis abgelehnt. Unter „Verwalten“ mit „Ändern“ das Verzeichnis neu wählen.' : 'Der Browser hat den Zugriff auf das Verzeichnis nicht erlaubt – bitte noch einmal „Synch“ klicken und „Zulassen“ wählen.', true, 7000); return; }
+      for (let i = 0; (LORD.laeuft || LO.laeuft) && weiter() && i < 200; i++) await new Promise(r => setTimeout(r, 100)); // laufendes Einlesen abwarten
+      const e = weiter() ? await lohnOrdnerPruefen(false, true) : null; if (!weiter()) return;
+      if (!e) { sag(LORD.fehler ? `${LORD.fehler}: „${h.name}“. Unter „Verwalten“ kannst du es neu wählen.` : 'Synch gerade nicht möglich – bitte gleich noch einmal versuchen.', true, 7000); return; }
+      if (e.belegt) { sag('Ein anderes Fenster der App liest das Verzeichnis gerade ein.'); return; }
+      if (e.offline) { sag('Keine Verbindung zum Server – neue PDFs werden eingelesen, sobald sie wieder da ist.', true, 7000); return; }
+      for (const b of LORD.eben.splice(0)) if (klick - b.z < 10000) e.neu.push(...b.neu); // eben beim Zurückkehren von selbst eingelesen: gehört für den Nutzer dazu
+      e.neu.sort((x, y) => y.m.localeCompare(x.m)); const kurz = x => `${LOHN_KURZ[x.a] || LOHN_ART[x.a] || 'PDF'} ${ymDe(x.m)}`, liste = l => l.slice(0, 4).map(kurz).join(', ') + (l.length > 4 ? ` und ${l.length - 4} weitere` : ''), t = [], n = e.neu.filter(x => !x.ersetzt), a = e.neu.filter(x => x.ersetzt), namen = l => l.slice(0, 2).join(', ') + (l.length > 2 ? ' …' : '');
+      if (n.length) t.push(`${n.length} neu: ${liste(n)}.`); if (a.length) t.push(`${a.length} aktualisiert: ${liste(a)}.`);
+      if (LO.wartet.length) t.push(LO.wartet.length === 1 ? 'Bei 1 PDF bitte den Monat bestätigen.' : `Bei ${LO.wartet.length} PDFs bitte den Monat bestätigen.`);
+      if (e.fehler.length) t.push(`Nicht lesbar: ${namen(e.fehler.map(x => `${x.name} (${x.msg})`))}.`); if (e.spaeter.length) t.push(`Wird gleich noch einmal versucht: ${namen(e.spaeter)}.`);
+      if (e.weg.length) t.push(`In der App gelöscht und deshalb nicht erneut abgelegt: ${namen(e.weg.map(x => x.name))}.`); if (e.alt.length) t.push(`${e.alt.length === 1 ? '1 ältere Fassung' : e.alt.length + ' ältere Fassungen'} übergangen.`);
+      if (e.verworfen.length) t.push(`Von dir verworfen: ${namen(e.verworfen.map(x => x.name))}.`); if (e.offen) t.push('Noch nicht alles gelesen – der Rest folgt gleich.');
+      if (e.fremd) t.push(`${e.fremd === 1 ? '1 PDF' : e.fremd + ' PDFs'} nicht zugeordnet – siehe „Verwalten“.`);
+      sag(!e.gesamt ? (e.ueber ? `Im Verzeichnis „${h.name}“ ${e.ueber === 1 ? 'liegt 1 PDF' : `liegen ${e.ueber} PDFs`} nur in Unterordnern und mit anderem Namen. Dort werden Namen wie „${lohnName(lohnYm(), 'l')}“ gelesen.` : `Im Verzeichnis „${h.name}“ liegen noch keine PDFs.`) : t.length ? 'Synch fertig. ' + t.join(' ') : `Synch fertig – alles aktuell (${e.gesamt === 1 ? '1 PDF' : e.gesamt + ' PDFs'} im Verzeichnis).`, !!e.fehler.length, t.length > 1 || e.fehler.length ? 9000 : 5000);
+      if (LO.wartet.length && $('#modal').classList.contains('hidden') && $('#dlg').classList.contains('hidden')) lohnDialog(lohnYm());
+    } finally { if (LORD.synch === dran) LORD.synch = 0; lohnNeu(); }
   }
   // PDFs im Ordner, die nicht als Lohnunterlage erkannt sind: nichts von selbst ablegen, aber anbieten
-  const lohnFremdHtml = () => (LORD.h && LORD.fremd.length ? `<div class="lfremd"><b>Im Ordner, aber nicht abgelegt</b>${LORD.fremd.slice(0, 5).map(x => `<div><span>${esc(x.name)}<small>${x.grund ? esc(x.grund) : 'nicht als Lohnabrechnung erkannt'}</small></span>${x.grund ? '' : `<button type="button" class="btn" data-fremd="${esc(x.key)}">Trotzdem ablegen</button>`}</div>`).join('')}<div><span class="muted">${LORD.fremd.length > 5 ? `und ${LORD.fremd.length - 5} weitere` : ''}</span><button type="button" class="btn ghost" data-fremd="">Ausblenden</button></div></div>` : '');
+  const lohnFremdHtml = () => (LORD.h && LORD.fremd.length ? `<div class="lfremd"><b>Im Verzeichnis, aber nicht zugeordnet</b>${LORD.fremd.slice(0, 5).map(x => `<div><span>${esc(x.name)}<small>${x.grund ? esc(x.grund) : 'Name und Inhalt nicht erkannt'}</small></span>${x.grund ? '' : `<button type="button" class="btn" data-fremd="${esc(x.key)}">Trotzdem ablegen</button>`}</div>`).join('')}<div><span class="muted">${LORD.fremd.length > 5 ? `und ${LORD.fremd.length - 5} weitere` : ''}</span><button type="button" class="btn ghost" data-fremd="">Ausblenden</button></div></div>` : '');
   async function lohnFremd(key) {
-    if (!key) { const m = {}; for (const x of LORD.fremd) m[x.key] = 1; LORD.fremd = []; await lohnOrdnerMerken(m); lohnOrdnerNeu(); return; }
+    if (!key) { const m = {}; for (const x of LORD.fremd) m[x.key] = 2; LORD.fremd = []; await lohnOrdnerMerken(m); lohnOrdnerNeu(); return; }
     const x = LORD.fremd.find(y => y.key === key); if (!x || !x.f || LO.laeuft === true) return;
     x.f.btKey = key; const r = await lohnAnnehmen([x.f]), s = r.je[0] && r.je[0].s; if (!s || s === 'fehler' || s === 'spaeter') return;
     LORD.fremd = LORD.fremd.filter(y => y.key !== key); if (s === 'fertig') await lohnOrdnerMerken({ [key]: 1 }); else LORD.warten.set(key, s); lohnOrdnerNeu();
@@ -16659,16 +16911,20 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
   lohnOrdnerStart();
   // Datensicherung laden: nur fehlende PDFs ergänzen
   async function lohnEinspielen(s) {
-    if (!s.lohn || typeof s.lohn !== 'object' || !s.lohnPdf || typeof s.lohnPdf !== 'object') return;
+    let ersetzt = 0; if (!s.lohn || typeof s.lohn !== 'object' || !s.lohnPdf || typeof s.lohnPdf !== 'object') return 0;
     await lohnFrei(); LO.laeuft = true; // der Lohn-Ordner liest solange nicht
     try { for (const d of Object.values(s.lohn)) for (const [id, e] of Object.entries(d && typeof d === 'object' ? d : {})) {
+      // durch eine neuere Fassung ersetzt, die es noch gibt: nicht zurückholen
+      let q = id, mz = null; for (let i = 0; i < 50 && q; i++) { mz = Object.values(state.lohn || {}).map(d2 => d2 && d2[q]).find(Boolean); if (mz && mz.w && mz.f) q = mz.f; else break; }
+      if ((q !== id && mz && !mz.w && e && mz.m === e.m && mz.a === e.a) || (e && e.s && lohnFachOk(e.s, e) && lohnAlle().some(x => x.s === e.s && (x.t || 0) > (+e.t || 0)))) { ersetzt++; continue; }
       const u = s.lohnPdf[id]; if (!lohnOk(e, id) || typeof u !== 'string' || !PDF_RE.test(u)) continue;
       try {
         const bytes = b64Bytes(u); if (bytes.length > LOHN_MAX || !window.RKLohn.istPdfInhalt(bytes)) continue;
         // Prüfsumme aus dem Inhalt, nicht aus der Datei; vorhandene Angaben ohne lesbare PDF bekommen sie zurück (lohnSpeichern)
-        await lohnSpeichern({ name: String(e.n || '').slice(0, 120), bytes, h: window.RKLohn.hash(bytes), x: String(e.x || '').slice(0, 80), a: LOHN_ART[e.a] ? e.a : 'l' }, e.m);
+        await lohnSpeichern({ name: String(e.n || '').slice(0, 120), bytes, h: window.RKLohn.hash(bytes), x: String(e.x || '').slice(0, 80), a: LOHN_ART[e.a] ? e.a : 'l', s: typeof e.s === 'string' && e.s.length < 81 && !lohnAlle().some(q => q.s === e.s) ? e.s : '', t: +e.t || 0, z: +e.z || 0 }, e.m);
       } catch (err) { /* PDF fehlt dann */ }
     } } finally { LO.laeuft = false; lohnNeu(); }
+    return ersetzt;
   }
 
   // ---------------- Dialoge (statt alert/confirm/prompt – im Artifact nicht verfügbar) ----------------
@@ -16793,7 +17049,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { lohnOrdnerPruefen, lohnDialog, lohnSetzen, lohnAnnehmen, lohnAlle, lohnLesen, gkKnopf, bsZeitenNachtragen, checkin, checkinText, checkinEintragen, ortsliste, ckFreigeben, ckOffenListe, offlineBekannt, nlLauf, get nlSt() { return nlSt; }, kmVor, kmHolen, datenVorladen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, gkBsTage, gkSuche, gkStatus, gkFeld, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { lohnOrdnerPruefen, lohnSynch, pdfName, lohnDialog, lohnSetzen, lohnAnnehmen, lohnAlle, lohnLesen, gkKnopf, bsZeitenNachtragen, checkin, checkinText, checkinEintragen, ortsliste, ckFreigeben, ckOffenListe, offlineBekannt, nlLauf, get nlSt() { return nlSt; }, kmVor, kmHolen, datenVorladen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, gkBsTage, gkSuche, gkStatus, gkFeld, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();
 </script>
 </body></html>
