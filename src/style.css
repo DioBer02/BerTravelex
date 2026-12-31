@@ -1121,8 +1121,8 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 @media (min-width:1241px) and (max-width:1400px){ .d2 .side .suchbox .skbd{display:none} }
 @media (min-width:761px) and (max-width:900px){ .d2 .side{column-gap:6px} }
 /* schmales Fenster: nur das Logo statt des Schriftzugs, damit Jahr und Monat ganz zu lesen sind (Design c hat keine andere Monatsanzeige) */
-@media (min-width:761px) and (max-width:860px){ .d2 .side.side{padding-left:10px;padding-right:10px} .d2 .side .navbtn{padding-left:8px;padding-right:8px} .d2 .side .brand>:not(.logo){display:none!important} .d2 .side .yearbox{min-width:150px} .d2 .side .monthbox{min-width:190px} }
-@media (min-width:761px) and (max-width:1000px){ .d3 .side .brand>:not(.logo){display:none!important} .d3 .side .yearbox{min-width:150px} .d3 .side .monthbox{min-width:190px} }
+@media (min-width:761px) and (max-width:860px){ .d2 .side.side{padding-left:10px;padding-right:10px} .d2 .side .navbtn{padding-left:8px;padding-right:8px} }
+@media (min-width:761px) and (max-width:1000px){ .d2 .side .brand>:not(.logo){display:none!important} .d2 .side .yearbox{min-width:150px} .d2 .side .monthbox{min-width:190px} }
 #mSuche{display:none}
 @media (max-width:760px){
   .side .suchbox#suchBox{display:none}

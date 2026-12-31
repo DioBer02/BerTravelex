@@ -1111,7 +1111,9 @@ ${d === 'c' ? '' : `<div class="grp"><div class="gl">Monate <span class="muted">
     plAn(); // blaue Leiste: Abrechnung oder BerPlan
     const tab = state.ui.tab || 'reise';
     KAL[istPlan(tab) ? 'letztP' : 'letztA'] = tab; mTitelNeu();
-    const main = $('#main');
+    // beim Neuzeichnen desselben Reiters die Scrollstellung halten (railMessen misst, solange #tabbody noch leer ist)
+    const main = $('#main'), scrK = [state.current, state.ui.month, state.ui.tab].join('|'), scr0 = $('#tabbody', main) && main.dataset.scrk === scrK ? main.scrollTop : null;
+    main.dataset.scrk = scrK; const scrHalt = () => { if (scr0 !== null && main.scrollTop !== scr0) main.scrollTop = scr0; };
     const nRec = monthReceipts(state.current, m).length;
     // Reiter wahlweise als schmale senkrechte Leiste rechts neben der Tabelle (Symbol + Kurzname, voller Name als Hinweis)
     const tabsR = railAn(), oben = railOben();
@@ -1198,13 +1200,13 @@ ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"
     { const y0 = state.current; setTimeout(() => { if (state.current !== y0 || state.ui.month !== m || !Y()) return; // Belegbilder für den Druck vorladen (auch im Tab „Belege“)
       if (isMobile() && (cloud || !ARTIFACT)) { const bleibt = new Set(monthReceipts(y0, m).flatMap(r => bildIds(r, r.id))); for (const id of [...imgCache.keys()]) if (!bleibt.has(id)) imgCache.delete(id); } // Handy: nur Bilder des offenen Monats im Speicher
       receiptItems([m]).catch(() => {}); }, 1200); }
-    if (tab === 'belege') { kalLage(); xOffen = null; renderReceipts(); refreshMonth(); return; }
+    if (tab === 'belege') { kalLage(); xOffen = null; renderReceipts(); refreshMonth(); scrHalt(); return; }
     if (planAn) { xOffen = null; $('#tabbody').innerHTML = '<div id="kalPlatz"></div>'; refreshMonth(); kalZeigen(); return; }
     kalLage();
-    if (tab === 'prot') { xOffen = null; renderProtTab(); refreshMonth(); protUhrNeu(); return; }
+    if (tab === 'prot') { xOffen = null; renderProtTab(); refreshMonth(); protUhrNeu(); scrHalt(); return; }
     if (tab === 'druck') renderPreview(); else if (isMobile()) renderCards(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab); else renderTable(tab === 'reise' ? FIELDS_REISE : FIELDS_KFZ, tab);
     refreshMonth();
-    fitTable();
+    fitTable(); scrHalt();
     if (tab !== 'druck') scrollToday(false);
     if (xOffen) { if (leisteFenster() && $('#xpan-' + xOffen)) xAuf(xOffen, xFokus); else xOffen = null; }
   }
@@ -8584,7 +8586,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
           if (nf && ordner) { p.s = nf.s; p.t = f.lastModified || 0; }
           if (ordner) {
             const gleich = e => e.h === p.h || (p.x && e.x === p.x), da = lohnAlle().find(gleich); // gleicher Text = dieselbe Abrechnung, auch wenn der Monat geändert wurde
-            if (da) { if (await lohnLesen(da, true) || !(await lohnSpeichern(p, da.m))) erg.doppelt.push({ name, m: da.m }); else erg.neu.push({ name, m: da.m, a: da.a }); const frei = lohnFach(da.id, p, ordner.faecher, r); if (frei) erg.frei.push(frei); aus('fertig'); continue; }
+            if (da) { if (await lohnLesen(da, true) || !(await lohnSpeichern(p, da.m))) erg.doppelt.push({ name, m: da.m }); else erg.neu.push({ name, m: da.m, a: da.a }); const frei = lohnFach(da.id, p, ordner.faecher, r, ordner.gesehen); if (frei) erg.frei.push(frei); aus('fertig'); continue; }
             const tot = Object.values(state.lohn || {}).flatMap(d => Object.values(d || {})).filter(e => e && e.w);
             if (tot.some(gleich) || lohnVorgaenger(p)) { erg.weg.push({ name }); aus('fertig', 'weg'); continue; } // gelöscht – auch eine frühere Fassung davon (zweiter PC)
             if (r.sicher && p.s && tot.some(e => e.s === p.s && p.t <= (e.t || 0))) { r.sicher = false; p.hin = 'Unter diesem Namen wurde in der App schon eine PDF gelöscht'; } // anderer Inhalt: nicht abweisen, sondern fragen
@@ -8624,11 +8626,17 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   // warten, bis niemand mehr einliest (der Lohn-Ordner gibt nach der laufenden Datei ab)
   async function lohnFrei() { LO.vorrang = (LO.vorrang || 0) + 1; try { while (LO.laeuft) await new Promise(r => setTimeout(r, 60)); } finally { LO.vorrang--; } }
   // vorhandene PDF aus dem Verzeichnis: Fach merken, damit eine neue Fassung sie später ersetzt. Umbenannt (altes Fach nicht mehr im Verzeichnis): neues Fach
-  function lohnFach(id, p, faecher, r) {
-    const l = lohnAlle(), e = l.find(x => x.id === id), alt = e && lohnFachOk(e.s, e) ? e.s : '', da = alt && faecher ? faecher.get(alt) : null; if (!e || !p.s || (alt === p.s && e.t >= p.t) || l.some(x => x.s === p.s && x.id !== id && lohnFachOk(x.s, x))) return '';
-    const um = alt && alt !== p.s && faecher && (!da || !da.has(e.t)); // die Datei des bisherigen Fachs fehlt oder ist eine andere: umbenannt
+  function lohnFach(id, p, faecher, r, gesehen) {
+    const l = lohnAlle(), e = l.find(x => x.id === id); if (!e || !p.s || (e.s === p.s && lohnFachOk(e.s, e) && e.t >= p.t)) return '';
+    // nicht mehr da: dieses Gerät hat die Datei unter diesem Namen selbst gesehen, jetzt liegt sie dort nicht mehr
+    const fort = (s, t) => !!faecher && !!gesehen && gesehen(s, t) && !(faecher.get(s) || new Set()).has(t);
+    const [alt, at] = lohnFachOk(e.s, e) ? [e.s, e.t || 0] : e.q && lohnFachOk(e.q[0], e) ? e.q : ['', 0], um = !!alt && alt !== p.s && fort(alt, at);
     if (alt && alt !== p.s && !um) return ''; if (!lohnFachOk(p.s, e) && !(um && r && r.sicher)) return '';
-    const [m, a] = p.s.split('|'); delete e.id; delete e.q; lohnSetzen(id, Object.assign(e, { m, a, s: p.s, t: p.t || 0 })); return um ? alt : '';
+    const bel = l.filter(x => x.s === p.s && x.id !== id && lohnFachOk(x.s, x)); if (bel.length && !(um && bel.every(x => fort(x.s, x.t || 0)))) return '';
+    const [m, a] = p.s.split('|'), ers = bel.length > 0 && e.m === m && e.a === a && bel.every(x => p.t > (x.t || 0)); // „… (1)“ auf den Namen der gelöschten alten Fassung umbenannt: ersetzt sie
+    if (!ers) for (const x of bel) { const b = Object.assign({}, x, { q: [x.s, x.t || 0] }); delete b.id; delete b.s; delete b.t; lohnSetzen(x.id, b); } // Namen getauscht: nur das Fach lösen, die PDF bleibt
+    delete e.id; delete e.q; lohnSetzen(id, Object.assign(e, { m, a, s: p.s, t: p.t || 0 }), ers ? bel.map(x => x.id) : []); if (ers) for (const x of bel) lohnDateiWeg(x).catch(() => {});
+    return um ? alt : '';
   }
   // wartende PDF, die an einem anderen Gerät schon bestätigt wurde: nicht mehr fragen, sobald ihre Datei hier lesbar ist
   async function lohnWartetAb() {
@@ -8954,6 +8962,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt die Lohnabr
     // mehrere Dateien für dasselbe Fach (alter und neuer Name, Unterordner): die neuere zählt; ist sie unlesbar oder gehört sie woanders hin, die nächstältere
     const fach = new Map(), faecher = new Map(), verworfen = new Set(Object.keys(g).filter(k => g[k] === 2)); // faecher: Änderungszeiten aller Dateien je Fach
     for (const f of dateien) faecher.set(f.btFach, (faecher.get(f.btFach) || new Set()).add(f.lastModified));
+    let ges = null; const gesehen = (s, t) => { if (!ges) { ges = new Set(); for (const k of Object.keys(g)) { const x = g[k] === 1 && /^(.*)\|\d+\|(\d+)$/.exec(k), nf = x && window.RKLohn.namenform(x[1].split('/').pop()); if (nf) ges.add(nf.s + '#' + x[2]); } } return ges.has(s + '#' + t); };
     neu.sort((a, b) => b.lastModified - a.lastModified);
     neu = neu.filter(f => { if (!f.btFach) return true; if (!fach.has(f.btFach)) { fach.set(f.btFach, []); return true; } fach.get(f.btFach).push(f); return false; });
     if (!ok()) return null;
@@ -8965,7 +8974,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt die Lohnabr
     else {
       LORD.offline = false; await new Promise(r => setTimeout(r, 200)); if (!ok()) return null;
       for (let runde = neu, mal = 0; runde.length;) {
-        const r = await lohnAnnehmen(runde.sort((a, b) => a.lastModified - b.lastModified), { ok, leise: !!alles, faecher, verworfen }), m = {}, naechste = [];
+        const r = await lohnAnnehmen(runde.sort((a, b) => a.lastModified - b.lastModified), { ok, leise: !!alles, faecher, verworfen, gesehen }), m = {}, naechste = [];
         for (const k of ['neu', 'wartet', 'fehler', 'weg', 'alt', 'verworfen']) erg[k].push(...r[k]);
         for (const x of r.je) {
           const f = runde.find(q => q.btKey === x.key), rest = (f && f.btFach && fach.get(f.btFach)) || [];
@@ -8980,6 +8989,8 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt die Lohnabr
           if (rest.length) naechste.push(rest.shift());
         }
         for (const s of r.frei) for (const q of dateien) if (q.btFach === s && !naechste.includes(q)) { naechste.push(q); erg.alt = erg.alt.filter(x => x.name !== q.name); }
+        // eine PDF wurde ersetzt: liegt ihr bisheriger Inhalt richtig benannt im Verzeichnis, jetzt ablegen
+        if (r.neu.some(x => x.ersetzt)) for (const q of dateien) if (g[q.btKey] === 1 && !neu.includes(q) && !naechste.includes(q) && !lohnAlle().some(x => x.s === q.btFach)) naechste.push(q);
         await lohnOrdnerMerken(m); if (!ok()) return null;
         // von Hand gewählte PDFs gehen vor und unterbrechen: danach mit dem Rest weitermachen
         const offen = runde.filter(f => !r.je.some(x => x.key === f.btKey));
@@ -9072,7 +9083,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt die Lohnabr
     try { for (const d of Object.values(s.lohn)) for (const [id, e] of Object.entries(d && typeof d === 'object' ? d : {})) {
       // durch eine neuere Fassung ersetzt, die es noch gibt: nicht zurückholen
       let q = id, mz = null; for (let i = 0; i < 50 && q; i++) { mz = Object.values(state.lohn || {}).map(d2 => d2 && d2[q]).find(Boolean); if (mz && mz.w && mz.f) q = mz.f; else break; }
-      if ((q !== id && mz && !mz.w) || (e && e.s && lohnFachOk(e.s, e) && lohnAlle().some(x => x.s === e.s && (x.t || 0) > (+e.t || 0)))) { ersetzt++; continue; }
+      if ((q !== id && mz && !mz.w && e && mz.m === e.m && mz.a === e.a) || (e && e.s && lohnFachOk(e.s, e) && lohnAlle().some(x => x.s === e.s && (x.t || 0) > (+e.t || 0)))) { ersetzt++; continue; }
       const u = s.lohnPdf[id]; if (!lohnOk(e, id) || typeof u !== 'string' || !PDF_RE.test(u)) continue;
       try {
         const bytes = b64Bytes(u); if (bytes.length > LOHN_MAX || !window.RKLohn.istPdfInhalt(bytes)) continue;
