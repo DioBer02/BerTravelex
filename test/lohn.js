@@ -1,11 +1,11 @@
 'use strict';
 // Lohnabrechnungen (ab v2.63): node test/lohn.js
 // Monat/Art erkennen (rein), Server nimmt nur echte PDFs an, Fenster am PC (ablegen, doppelt, bestätigen, verschieben, löschen, Ausdruck unberührt),
-// zweites Gerät am Handy, Datensicherung hin und zurück, Artefakt-Speicher mit 256-KB-Grenze (PDF in Teilen). Alle PDFs sind selbst gebaut.
+// zweites Gerät am Handy, Lohn-Ordner (ab v2.64), Datensicherung hin und zurück, Artefakt-Speicher mit 256-KB-Grenze (PDF in Teilen). Alle PDFs sind selbst gebaut.
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'); const path = require('path'); const http = require('http');
 const ROOT = path.join(__dirname, '..'), TMP = path.join(__dirname, 'tmp', 'lohn-' + process.pid);
-const PORT = 3973, URL0 = 'http://127.0.0.1:' + PORT, PW = 'test-passwort', BILD = process.env.BILD;
+const PORT = 3990, URL0 = 'http://127.0.0.1:' + PORT, PW = 'test-passwort', BILD = process.env.BILD;
 let fehler = 0;
 const ok = (n, c, i) => { console.log((c ? '  ✓ ' : '  ✗ ') + n + (i !== undefined && !c ? ' – ' + (typeof i === 'string' ? i : JSON.stringify(i)) : '')); if (!c) fehler++; };
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -27,7 +27,7 @@ function pdf(zeilen, fuell = 0, seiten = 1) {
   out += 'xref\n0 ' + (obj.length + 1) + '\n0000000000 65535 f \n' + off.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<< /Size ' + (obj.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + x + '\n%%EOF\n';
   return Buffer.from(out, 'latin1');
 }
-const POSTEN = ['Personal-Nr. 00042  Steuerklasse 1  Muster, Max', 'Grundgehalt 3.000,00', 'Gesamtbrutto 3.000,00', 'Auszahlungsbetrag 2.000,00', 'Diese Seite ist frei erfunden und dient nur dem Test.'];
+const POSTEN = ['Personal-Nr. 00042  Steuerklasse 1  Muster, Max', 'Grundgehalt 3.000,00', 'Gesamt-Brutto 3.000,00', 'Lohnsteuer 300,00  Kirchensteuer 0,00  Krankenkasse Muster', 'Auszahlungsbetrag 2.000,00', 'Diese Seite ist frei erfunden und dient nur dem Test.'];
 const lohn = (monat, fuell, extra) => pdf(['Abrechnung der Brutto/Netto-Bezüge für ' + monat, ...POSTEN, ...(extra || [])], fuell);
 
 function rein() {
@@ -45,6 +45,15 @@ function rein() {
     ['Lohnkonto Abrechnungszeitraum 01.01.2026 - 31.12.2026', '', '2026-12?'], ['Abrechnungszeitraum: 01.10.2026 bis 31.12.2026', '', '2026-12?'], ['Abrechnungszeitraum vom 01.12.2026 bis zum 31.12.2026', '', '2026-12!'],
     ['Gehaltsabrechnung 01.12.2026 Zeitraum November 2026', 'Gehaltsabrechnung November 2026.pdf', '2026-11!'], ['Gehaltsabrechnung 12/2026', 'Lohn November 2026.pdf', '2026-12?'], ['Abrechnung der Brutto/Netto-Bezüge für Dezember 2026', 'Download Januar 2027.pdf', '2026-12!']]) ok(`${(t || n).slice(0, 60)} → ${soll}`, m(t, n) === soll, m(t, n));
   ok('Art: Lohn, Lohnsteuer, Meldung, anderes', [L.art('Abrechnung der Brutto/Netto-Bezüge für Mai 2026'), L.art('Ausdruck der elektronischen Lohnsteuerbescheinigung für 2026'), L.art('Meldebescheinigung zur Sozialversicherung nach DEÜV'), L.art('Betriebsvereinbarung über die Nutzung von Dienstfahrzeugen 2026')].join('') === 'lsmx' && L.art('Abrechnung der Brutto/Netto-Bezüge für Dezember 2026 Den Ausdruck der elektronischen Lohnsteuerbescheinigung für 2026 erhalten Sie im Januar.') === 'l');
+  { const P = ' St.-Kl. 1 SV-Nummer 000 Lohnsteuer 1,00 Gesamt-Brutto 3.000,00 Netto-Verdienst 1,00', o = L.ausOrdner; const e = [o('Abrechnung der Brutto/Netto-Bezüge für Mai 2026' + P, ''), o('Gehaltsabrechnung Mai 2026' + P, ''), o('Abrechnung der Brutto/Netto-Bezüge für Mai 2026 und sonst keine weiteren Angaben', ''), o('', 'Lohn Mai 2026.pdf'), o('', 'RK-Nov.-2026.pdf'),
+      o('Abrechnung der Verbindungen Mobilfunk Abrechnungszeitraum 01.12.2026 bis 31.12.2026', ''), o('Hotel Muster Rechnung MwSt % Brutto Netto MwSt Betrag 100,00', ''), o('Reisekostenabrechnung der Fahrten für November 2026 ' + 'Zeile '.repeat(50) + 'Erstattung mit der Gehaltsabrechnung', ''), o('Ausdruck der elektronischen Lohnsteuerbescheinigung für 2026' + P, '')].join();
+    ok('Ordner: nur eindeutige Lohnabrechnungen von selbst', e === 'ja,ja,frage,frage,fremd,fremd,fremd,fremd,frage', e);
+    const z = 'Sehr geehrte Damen und Herren, wir freuen uns, Ihnen heute etwas mitteilen zu können, und danken für die gute Zusammenarbeit im vergangenen Jahr. Bitte bewahren Sie dieses Schreiben gut auf, es gilt bis auf Weiteres. ';
+    const f = [o(z + 'Sie sehen die Änderung erstmals in der Gehaltsabrechnung Januar 2027. Lohnsteuer und Beiträge zur Krankenversicherung werden wie bisher abgezogen.', ''), o(z + 'Die Auszahlung erfolgt mit der Gehaltsabrechnung für November 2026. Lohnsteuer, Solidaritätszuschlag und Kirchensteuer werden abgezogen.', ''),
+      o('Kontoauszug Nr. 10 IBAN DE00 Buchungen im Oktober ' + 'Lastschrift 10,00 '.repeat(15) + 'Lohn/Gehalt Musterfirma Gehaltsabrechnung 10/2026 Krankenversicherung Versicherungsnummer 4711', ''), o('Hotel Muster Rechnung 4711 Umsatzsteuer-ID DE123 MwSt-Satz Brutto Netto Steuer Gesamt Brutto 107,00', ''), o('Hotel Muster Rechnung 4711 Gesamt Brutto Netto Bezahlt 107,00 Danke für Ihren Besuch', 'Hotel Dezember 2026.pdf'),
+      o('Abrechnung der Verbindungen Mobilfunk Netto Steuer Brutto Umsatzsteuer-Identifikationsnummer DE123', '')].join();
+    ok('Ordner: Schreiben, Kontoauszug, Rechnungen nie als Lohnabrechnung', f === 'fremd,fremd,fremd,fremd,fremd,fremd', f);
+    const t0 = Date.now(); o('Brutto Netto Steuer-Brutto Abrechnung '.repeat(6000), ''); ok('Ordner: langer Text schnell', Date.now() - t0 < 1500, Date.now() - t0 + ' ms'); }
   { const k = (n) => Buffer.concat([Buffer.alloc(n, 32), Buffer.from('%PDF-1.4')]); ok('PDF-Kennung: gleiche Grenze wie der Server', [0, 1019, 1020, 1023].map((n) => L.istPdfInhalt(k(n)) === k(n).subarray(0, 1024).includes('%PDF-')).every(Boolean)); }
   { const t0 = Date.now(); L.monat('Abrechnung ' + 'für '.repeat(5000) + 'den '.repeat(5000) + 'Lohn 1 '.repeat(20000), 'x.pdf'); ok('Langer, ungünstiger Text: schnell', Date.now() - t0 < 1500, Date.now() - t0 + ' ms'); }
   ok('Lücken nur zwischen erster PDF und letztem abgeschlossenen Monat', L.luecken(['2026-08', '2026-10'], '2026-12-31').join() === '2026-09,2026-11' && L.luecken([], '2026-12-31').length === 0 && L.luecken(['2025-11'], '2026-02-01').join() === '2025-12,2026-01');
@@ -54,17 +63,14 @@ function rein() {
 const legeAb = async (p, namen) => { await p.setInputFiles('#lohnFile', namen.map((n) => path.join(TMP, n))); await p.waitForFunction(() => !document.querySelector('#lohnWahl[data-busy]'), null, { timeout: 40000 }); };
 const liste = (p) => p.evaluate(() => RKApp.lohnAlle().map((e) => e.m + e.a).join());
 
-async function app(browser) {
-  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(PORT), APP_PASSWORD: PW, DATA_DIR: path.join(TMP, 'daten'), NODE_ENV: 'test', WEBDAV_USER: '', WEBDAV_PASSWORD: '', ANTHROPIC_API_KEY: '', KALENDER_ICS_URL: '', RENAULT_EMAIL: '', RENAULT_PASSWORD: '' }), stdio: ['ignore', 'pipe', 'pipe'] });
+async function start(browser, PORT) {
+  const URL0 = 'http://127.0.0.1:' + PORT;
+  const srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(PORT), APP_PASSWORD: PW, DATA_DIR: path.join(TMP, 'daten' + PORT), NODE_ENV: 'test', WEBDAV_USER: '', WEBDAV_PASSWORD: '', ANTHROPIC_API_KEY: '', KALENDER_ICS_URL: '', RENAULT_EMAIL: '', RENAULT_PASSWORD: '' }), stdio: ['ignore', 'pipe', 'pipe'] });
   let out = ''; srv.stdout.on('data', (d) => { out += d; }); srv.stderr.on('data', (d) => process.stderr.write('[server] ' + d));
   try {
     await bis(() => /läuft auf/.test(out));
     const lr = await fetch(URL0 + '/login', { method: 'POST', body: 'password=' + PW, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual' });
     const cookie = String(lr.headers.get('set-cookie')).split(';')[0], H = { Cookie: cookie };
-    const put = (id, t, b, h = H) => fetch(URL0 + '/api/beleg/' + id, { method: 'PUT', headers: Object.assign({ 'Content-Type': t }, h), body: b }).then((r) => r.status);
-    ok('Server: PDF ja, falsche PDF/HTML/ohne Anmeldung nein', [await put('ltest1', 'application/pdf', lohn('Mai 2026')), await put('ltest2', 'application/pdf', 'kein pdf'), await put('ltest3', 'text/html', '<b>'), await put('ltest4', 'application/pdf', lohn('Mai 2026'), {})].join() === '200,400,415,401');
-    const g = await fetch(URL0 + '/api/beleg/ltest1', { headers: H }); ok('Server: PDF kommt gleich zurück, abgeschottet', g.headers.get('content-type') === 'application/pdf' && /sandbox/.test(g.headers.get('content-security-policy')) && Buffer.from(await g.arrayBuffer()).equals(lohn('Mai 2026')));
-    await fetch(URL0 + '/api/beleg/ltest1', { method: 'DELETE', headers: H });
     await fetch(URL0 + '/api/ops', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, H), body: JSON.stringify({ ops: [{ op: 'set', id: 'y2026-i', data: { v: 1, info: { B15: { v: 2026 } } } }] }) });
     const perr = [];
     const seite = async (o) => {
@@ -74,6 +80,17 @@ async function app(browser) {
       await p.waitForFunction(() => window.RKApp && RKApp.state.current === '2026', null, { timeout: 30000 });
       await p.evaluate(() => { const u = RKApp.state.ui; u.month = 'Dezember'; u.tab = 'belege'; u.view = 'month'; u.reiter = 'rechts'; RKApp.render(); }); return p;
     };
+    return { srv, H, seite, perr };
+  } catch (e) { srv.kill(); throw e; }
+}
+
+async function app(browser) {
+  const { srv, H, seite, perr } = await start(browser, PORT);
+  try {
+    const put = (id, t, b, h = H) => fetch(URL0 + '/api/beleg/' + id, { method: 'PUT', headers: Object.assign({ 'Content-Type': t }, h), body: b }).then((r) => r.status);
+    ok('Server: PDF ja, falsche PDF/HTML/ohne Anmeldung nein', [await put('ltest1', 'application/pdf', lohn('Mai 2026')), await put('ltest2', 'application/pdf', 'kein pdf'), await put('ltest3', 'text/html', '<b>'), await put('ltest4', 'application/pdf', lohn('Mai 2026'), {})].join() === '200,400,415,401');
+    const g = await fetch(URL0 + '/api/beleg/ltest1', { headers: H }); ok('Server: PDF kommt gleich zurück, abgeschottet', g.headers.get('content-type') === 'application/pdf' && /sandbox/.test(g.headers.get('content-security-policy')) && Buffer.from(await g.arrayBuffer()).equals(lohn('Mai 2026')));
+    await fetch(URL0 + '/api/beleg/ltest1', { method: 'DELETE', headers: H });
     const p = await seite({ viewport: { width: 1400, height: 900 } });
     console.log('PC');
     ok('Zeile im Reiter Belege', /Lohnabrechnung Dezember 2026.*noch nicht abgelegt/s.test(await p.textContent('#lohnZeile')));
@@ -108,12 +125,12 @@ async function app(browser) {
     if (BILD) await p.screenshot({ path: BILD + '-belege.png' });
     ok('Nicht im Ausdruck', !/Brutto\/Netto|Lohnabrechnung/.test(await p.evaluate(async () => { RKApp.state.ui.tab = 'druck'; RKApp.render(); await new Promise((r) => setTimeout(r, 900)); const t = document.querySelector('#tabbody').innerText; RKApp.state.ui.tab = 'belege'; RKApp.render(); return t; })));
     const auf = async () => (await (await fetch(URL0 + '/api/sync?since=0', { headers: H })).json());
-    const s = await bis(async () => { const j = await auf(); return j.imgs.filter((x) => x.data && x.data.t === 'application/pdf').length === 4 - 0 && j; }, 12000);
-    ok('Server: genau die vier PDFs, Angaben unter lohn-2026', s && Object.values(s.docs.find((x) => x.id === 'lohn-2026').data.d).filter((x) => x && x.m).length === 4, (await auf()).imgs);
+    const s = await bis(async () => { const j = await auf(); const d = j.docs.find((x) => x.id === 'lohn-2026'); return j.imgs.filter((x) => x.data && x.data.t === 'application/pdf').length === 4 && d && Object.values(d.data.d).filter((x) => x && x.m).length === 4; }, 15000);
+    ok('Server: genau die vier PDFs, Angaben unter lohn-2026', s, (await auf()).imgs);
 
     console.log('Zweites Gerät (Handy)');
     const h = await seite({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    ok('PDFs vom PC sind da', await bis(async () => (await liste(h)) === (await liste(p))));
+    ok('PDFs vom PC sind da', await bis(async () => (await liste(h)) === (await liste(p)), 30000)); // Abruf alle 20 s
     await h.click('[data-lz="ab"]'); await h.waitForSelector('.lmon'); ok('Fenster passt ins Handy', await h.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.mbox.lohn').scrollWidth <= document.querySelector('.mbox.lohn').clientWidth));
     if (BILD) await h.screenshot({ path: BILD + '-handy.png' });
     ok('PDF-Leser liegt für offline bereit', await bis(() => h.evaluate(async () => { for (const n of await caches.keys()) for (const r of await (await caches.open(n)).keys()) if (/pdfjs-/.test(r.url)) return !!navigator.serviceWorker.controller; return false; }), 30000));
@@ -148,6 +165,79 @@ async function app(browser) {
     ok('Sicherung laden ergänzt nur die fehlende PDF', await bis(async () => (await liste(p)) === '2026-10l,2026-12l,2026-12l,2026-12l,2027-01l'), await liste(p));
     ok('… und sie ist lesbar', await p.evaluate(async () => !!(await RKApp.lohnLesen(RKApp.lohnAlle().find((e) => e.m === '2026-10')))));
     ok('keine Skriptfehler', !perr.length, perr);
+  } finally { srv.kill(); }
+}
+
+async function ordner(browser) {
+  const { srv, seite, perr } = await start(browser, PORT + 1);
+  try {
+    console.log('Lohn-Ordner');
+    // echte Ordner-Zugriffe über den privaten Speicher des Browsers (gleiche Schnittstelle wie der gewählte Ordner auf der Festplatte)
+    const p = await seite({ viewport: { width: 1400, height: 900 } }); await p.click('#btnLohn'); await legeAb(p, ['okt.pdf', 'dez.pdf']); await p.click('#modal [data-x]'); await warte(800); await p.waitForFunction(() => !BT_SHIM.state.queue.length, null, { timeout: 15000 });
+    const o = await seite({ viewport: { width: 1400, height: 900 } }), hin = (n, als) => o.evaluate(async ([b, name]) => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('Lohn', { create: true }), w = await (await d.getFileHandle(name, { create: true })).createWritable(); await w.write(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))); await w.close(); }, [fs.readFileSync(path.join(TMP, n)).toString('base64'), als || n]);
+    await o.evaluate(() => { window.showDirectoryPicker = async (x) => { window.__wahl = x; return (await navigator.storage.getDirectory()).getDirectoryHandle('Lohn', { create: true }); }; });
+    await bis(async () => (await liste(o)) === (await liste(p))); const vorher = await liste(o), mehr = async () => (await liste(o)).split(',').length - vorher.split(',').length;
+    await hin('dez.pdf'); await hin('ordner-aug.pdf', 'Download (1).pdf'); await hin('rk.pdf', 'RK-Nov.-2026.pdf'); await hin('ordner-doppelmonat.pdf'); await hin('leer.pdf'); await hin('scan.pdf', 'Hotel Dezember 2026.pdf'); await hin('hotel.pdf', 'Hotel 2026-10.pdf'); await hin('scan.pdf', 'Lohn 2026-09.pdf'); await hin('bild.pdf'); await hin('ordner-juni.pdf', 'Download.pdf.crdownload');
+    await o.click('#btnLohn'); ok('Ohne Ordner: Angebot unter „PDF wählen“', /Lohn-Ordner festlegen/.test(await o.textContent('#lohnOrd.leer')));
+    if (BILD) await o.screenshot({ path: BILD + '-ordner-leer.png' });
+    await o.click('[data-lo="wahl"]');
+    ok('Ordner gewählt: neue Abrechnung liegt von selbst bei August, vorhandene bleibt einmal', await bis(async () => await mehr() === 1 && (await liste(o)).includes('2026-08l'), 20000), [vorher, await liste(o)]);
+    ok('… nur Leserecht verlangt', await o.evaluate(() => window.__wahl.mode === 'read'));
+    ok('… Reisekosten-PDF nicht abgelegt, nur angeboten', await bis(async () => /RK-Nov/.test(await o.textContent('.lfremd').catch(() => ''))) && !(await o.textContent('.lfremd')).includes('dez.pdf'), await o.textContent('#lohnInhalt'));
+    { const t = await o.textContent('.lfremd'); ok('… Scan ohne Text und Hotelrechnung mit „Brutto Netto“ auch nicht, unlesbare Datei mit Grund', /Hotel Dezember 2026/.test(t) && /Hotel 2026-10/.test(t) && /bild\.pdfkeine PDF-Datei/.test(t), t); }
+    ok('… unklarer Monat und Lohn-Scan ohne Text warten auf Bestätigung', await o.locator('.lwart').count() === 2 && /Lohn 2026-09/.test(await o.textContent('#lohnInhalt')));
+    if (BILD) { await warte(7500); await o.screenshot({ path: BILD + '-ordner.png' }); }
+    await o.locator('.lwart [data-lm]').first().focus(); await warte(4000); ok('Prüfen im Takt zeichnet nicht neu (offene Auswahl bleibt)', await o.evaluate(() => document.activeElement && document.activeElement.matches('.lwart [data-lm]')));
+    await o.locator('.lwart [data-verwerfen]').first().click(); await o.locator('.lwart [data-verwerfen]').first().click(); await o.click('[data-fremd=""]'); await o.click('#modal [data-x]');
+    await hin('ordner-juli.pdf', 'Abrechnung.pdf'); await o.evaluate(() => dispatchEvent(new Event('focus')));
+    ok('Neue Datei bei geschlossenem Fenster: beim Zurückkehren abgelegt', await bis(async () => (await liste(o)).includes('2026-07l'), 12000) && /Juli 2026 abgelegt/.test(await o.textContent('#toast')));
+    ok('… und am anderen Gerät da', await bis(async () => (await liste(p)).includes('2026-07l'), 30000));
+    { const [a, b] = await o.evaluate(async () => { const e = RKApp.lohnAlle().find((x) => x.m === '2026-07'); RKApp.lohnSetzen(e.id, { w: 1, z: Date.now(), h: e.h, x: e.x }); return [e.id, e.h]; }); await hin('ordner-juli2.pdf', 'Abrechnung (1).pdf');
+      const d = await o.evaluate(async () => { const q = indexedDB.open('bt-ordner', 1); const db = await new Promise((f) => { q.onsuccess = () => f(q.result); }); const t = db.transaction('h', 'readwrite'); t.objectStore('h').delete('lohn-gesehen'); await new Promise((f) => { t.oncomplete = f; }); db.close(); await RKApp.lohnOrdnerPruefen(); return RKApp.lohnAlle().filter((x) => x.m === '2026-07').length; });
+      ok('In der App gelöscht: kommt nicht zurück, auch ohne Merkliste des Geräts und als neu erzeugte Datei', !!a && !!b && d === 0, d); }
+    await o.reload(); await o.waitForFunction(() => window.RKApp && RKApp.state.current === '2026', null, { timeout: 30000 }); await o.evaluate(() => RKApp.lohnOrdnerPruefen()); await hin('ordner-juni.pdf');
+    ok('Nach dem Neustart: Ordner gemerkt, nur Neues kommt dazu', await bis(async () => (await liste(o)).includes('2026-06l'), 25000) && await mehr() === 2, await liste(o));
+    await o.evaluate(() => { const v = FileSystemHandle.prototype.queryPermission; window.__frei = false; FileSystemHandle.prototype.queryPermission = async function () { return window.__frei ? v.call(this, { mode: 'read' }) : 'prompt'; }; FileSystemHandle.prototype.requestPermission = async () => (window.__frei ? 'granted' : 'denied'); });
+    await o.click('#btnLohn'); ok('Erlaubnis fehlt: Knopf und Hinweis', await o.waitForSelector('[data-lo="frei"]', { timeout: 5000 }).then(() => true, () => false));
+    await o.evaluate(() => { window.__frei = true; }); await o.click('[data-lo="frei"]'); ok('… nach „Zugriff erlauben“ wieder bereit', await bis(async () => /wird geprüft/.test(await o.textContent('#lohnOrd')) && !(await o.locator('[data-lo="frei"]').count()), 6000));
+    await o.click('[data-lo="weg"]'); await hin('ordner-mai.pdf'); await o.evaluate(() => RKApp.lohnOrdnerPruefen()); ok('Trennen: nichts kommt mehr dazu, Abgelegtes bleibt', await mehr() === 2 && await o.locator('#lohnOrd.leer').count() === 1);
+    ok('Dateien im Ordner unverändert', await o.evaluate(async () => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('Lohn'), n = []; for await (const x of d.keys()) n.push(x); return n.length; }) === 14);
+
+    ok('Lohn-Ordner: keine Skriptfehler', !perr.length, perr);
+  } finally { srv.kill(); }
+}
+
+async function stoerungen(browser) {
+  const { srv, seite, perr } = await start(browser, PORT + 2);
+  try {
+    console.log('Lohn-Ordner: Störungen');
+    const q = await seite({ viewport: { width: 1400, height: 900 } }), da = (m) => liste(q).then((l) => l.split(',').filter((x) => x.startsWith(m)).length);
+    await q.evaluate(async (l) => { const w = await navigator.storage.getDirectory(); window.__lege = async (ord, name, b) => { const d = await w.getDirectoryHandle(ord, { create: true }), x = await (await d.getFileHandle(name, { create: true })).createWritable(); await x.write(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))); await x.close(); };
+      window.__ord = 'A'; window.showDirectoryPicker = async () => w.getDirectoryHandle(window.__ord, { create: true }); for (const [n, b] of l) await window.__lege('A', n, b); window.__alt = File.prototype.arrayBuffer; window.__sperre = 1; File.prototype.arrayBuffer = function () { if (this.name === 'a00.pdf' && window.__sperre-- > 0) return Promise.reject(new DOMException('locked', 'NotReadableError')); return window.__alt.call(this); };
+    }, [...Array(24)].map((_, i) => ['a' + String(i).padStart(2, '0') + '.pdf', lohn(['Januar', 'Februar', 'März', 'April'][i % 4] + ' ' + (2010 + (i >> 2))).toString('base64')]));
+    await q.click('#btnLohn'); await q.click('[data-lo="wahl"]'); await bis(async () => (await liste(q)).split(',').length >= 6, 20000);
+    const [w1] = [await q.evaluate(async (b) => { const f = new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], 'hand.pdf', { type: 'application/pdf' }), d = new DataTransfer(); d.items.add(f); document.querySelector('.mbox.lohn').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: d })); await new Promise((r) => setTimeout(r, 50)); document.querySelector('#modal [data-x]').click(); return document.querySelector('#modal').classList.contains('hidden'); }, lohn('Mai 2026').toString('base64'))];
+    ok('Während der Ordner einliest von Hand hineingezogen: geht nicht verloren', await bis(async () => await da('2026-05') === 1, 10000), await liste(q));
+    await q.evaluate(() => { const m = document.querySelector('#modal'); if (m.classList.contains('hidden')) document.querySelector('#btnLohn').click(); }); await q.click('[data-lo="weg"]'); await warte(700); const n1 = (await liste(q)).split(',').length; await warte(2500);
+    ok('Trennen hält das Einlesen an', n1 < 27 && (await liste(q)).split(',').length === n1, [w1, n1, await liste(q)]);
+    await q.click('[data-lo="wahl"]'); ok('Kurz gesperrte Datei wird von selbst erneut versucht, danach alles genau einmal da', await bis(async () => (await liste(q)).split(',').filter((x) => x.startsWith('201')).length === 24, 40000) && new Set((await liste(q)).split(',').filter((x) => x.startsWith('201'))).size === 24, await liste(q));
+    { await q.evaluate((b) => { window.__sperre2 = true; const alt = File.prototype.arrayBuffer; File.prototype.arrayBuffer = function () { return this.name === 'zu.pdf' && window.__sperre2 ? Promise.reject(new DOMException('locked', 'NotReadableError')) : alt.call(this); }; window.__n = 0; return window.__lege('A', 'zu.pdf', b).then(() => {}); }, lohn('Mai 2010').toString('base64'));
+      await bis(async () => /wird erneut versucht: zu\.pdf/.test(await q.textContent('#lohnOrd')), 12000); await warte(300); await q.evaluate(() => { new MutationObserver((m) => { window.__n += m.length; }).observe(document.querySelector('#lohnInhalt'), { childList: true }); }); await warte(6500);
+      ok('Gesperrte Datei: Hinweis, kein Neuzeichnen beim erneuten Versuch', await q.evaluate(() => window.__n) === 0 && /zu\.pdf/.test(await q.textContent('#lohnOrd')), await q.evaluate(() => window.__n)); }
+    ok('… ohne Fehlermeldung', !/a00|locked/.test(await q.textContent('#toast')));
+    // PDF-Leser nicht ladbar, danach wieder da; Server nicht erreichbar, danach wieder da
+    const q2 = await seite({ viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' }); let zu = true, still = false; await q2.route('**/pdfjs-*', (x) => (zu ? x.abort() : x.continue())); await q2.route('**/api/sync*', (x) => (still ? x.abort() : x.continue()));
+    await q2.evaluate(async ([rk, m]) => { const w = await navigator.storage.getDirectory(), d = await w.getDirectoryHandle('B', { create: true }); for (const [n, b] of [['RK-Nov.-2026.pdf', rk], ['Abrechnung.pdf', m]]) { const x = await (await d.getFileHandle(n, { create: true })).createWritable(); await x.write(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))); await x.close(); } window.showDirectoryPicker = async () => d; }, [fs.readFileSync(path.join(TMP, 'rk.pdf')).toString('base64'), lohn('März 2025').toString('base64')]);
+    const vor2 = await liste(q2); await q2.click('#btnLohn'); await q2.click('[data-lo="wahl"]'); ok('PDF-Leser nicht ladbar: nichts abgelegt, Hinweis im Fenster', await bis(async () => /wird erneut versucht/.test(await q2.textContent('#lohnOrd')), 12000) && await liste(q2) === vor2 && !(await q2.locator('.lwart').count()), await q2.textContent('#lohnOrd'));
+    zu = false; ok('… danach richtig erkannt', await bis(async () => (await liste(q2)).includes('2025-03l') && /RK-Nov/.test(await q2.textContent('.lfremd').catch(() => '')), 25000), await liste(q2));
+    { const [erg, neu] = await q2.evaluate(async (b) => { // „Ausblenden“ während der Ordner auf den Abgleich wartet: bleibt ausgeblendet
+        const d = await window.showDirectoryPicker(), x = await (await d.getFileHandle('mai25.pdf', { create: true })).createWritable(); await x.write(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))); await x.close(); const alt = BT_SHIM.syncNow; BT_SHIM.syncNow = async () => { await new Promise((r) => setTimeout(r, 1500)); return alt(); };
+        for (let i = 0; i < 100 && !document.querySelector('[data-fremd=""]'); i++) await new Promise((r) => setTimeout(r, 50)); const lauf = RKApp.lohnOrdnerPruefen(); await new Promise((r) => setTimeout(r, 400)); const kn = document.querySelector('[data-fremd=""]'); if (kn) kn.click(); let wieder = false; for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 100)); if (document.querySelector('.lfremd')) wieder = true; } await lauf; BT_SHIM.syncNow = alt; return [!!kn && !wieder, RKApp.lohnAlle().some((e) => e.m === '2025-05')]; }, lohn('Mai 2025').toString('base64'));
+      ok('Ausblenden während des Einlesens bleibt ausgeblendet', erg, neu); }
+    still = true; await q2.evaluate(async (b) => { const d = await window.showDirectoryPicker(), x = await (await d.getFileHandle('neu.pdf', { create: true })).createWritable(); await x.write(Uint8Array.from(atob(b), (c) => c.charCodeAt(0))); await x.close(); }, lohn('April 2025').toString('base64'));
+    ok('Server nicht erreichbar: wartet, statt vielleicht doppelt abzulegen', await bis(async () => /warten auf die Verbindung/.test(await q2.textContent('#lohnOrd')), 20000) && !(await liste(q2)).includes('2025-04'));
+    still = false; ok('… und legt danach ab', await bis(async () => (await liste(q2)).includes('2025-04l'), 40000));
+    ok('Störungen: keine Skriptfehler', !perr.length, perr);
   } finally { srv.kill(); }
 }
 
@@ -189,13 +279,14 @@ async function artefakt(browser) {
 (async () => {
   rein();
   fs.rmSync(TMP, { recursive: true, force: true }); fs.mkdirSync(TMP, { recursive: true });
-  const f = { 'okt.pdf': lohn('Oktober 2026'), 'dez.pdf': lohn('Dezember 2026'), 'dez-neu-erzeugt.pdf': lohn('Dezember 2026', 50), 'dez-korrektur.pdf': lohn('Dezember 2026', 0, ['Korrektur', 'Nachzahlung 10,00']), 'jan27.pdf': lohn('Januar 2027'),
+  const f = { 'okt.pdf': lohn('Oktober 2026'), 'dez.pdf': lohn('Dezember 2026'), 'dez-neu-erzeugt.pdf': lohn('Dezember 2026', 50), 'dez-korrektur.pdf': lohn('Dezember 2026', 0, ['Korrektur', 'Nachzahlung 10,00']), 'jan27.pdf': lohn('Januar 2027'), 'ordner-aug.pdf': lohn('August 2026'), 'ordner-juli.pdf': lohn('Juli 2026'), 'ordner-juni.pdf': lohn('Juni 2026'), 'ordner-mai.pdf': lohn('Mai 2026'), 'leer.pdf': Buffer.alloc(0), 'ordner-juli2.pdf': lohn('Juli 2026', 60), 'scan.pdf': pdf(['']), 'hotel.pdf': pdf(['Hotel Muster Rechnung Nr. 4711', 'MwSt % Brutto Netto MwSt', '7 % 107,00 100,00 7,00', 'Diese Seite ist frei erfunden und dient nur dem Test.']),
+    'rk.pdf': pdf(['Reisekostenabrechnung der Fahrten für November 2026', 'Muster, Max', 'Diese Seite ist frei erfunden und dient nur dem Test.']), 'ordner-doppelmonat.pdf': pdf(['Abrechnung der Bezüge für März 2026', 'Nachberechnung für Februar 2026', ...POSTEN]),
     'nachberechnung2.pdf': pdf(['Abrechnung der Bezüge für Mai 2026', 'Nachberechnung für April 2026', ...POSTEN]), 'nachberechnung3.pdf': pdf(['Abrechnung der Bezüge für Mai 2026', 'Nachberechnung für April 2026', ...POSTEN], 40),
     'nachberechnung.pdf': pdf(['Abrechnung der Brutto/Netto-Bezüge für November 2026', 'Abrechnung der Brutto/Netto-Bezüge für Dezember 2026', ...POSTEN]), 'ohnemonat.pdf': pdf(['Allgemeine Mitteilung an alle Beschäftigten im Betrieb', 'ohne Datum']),
     'kaputt.pdf': Buffer.from('%PDF-1.4\nkein echtes pdf'), 'bild.pdf': Buffer.from('nur text'), 'gross.pdf': lohn('November 2026', 700000), 'riesig.pdf': lohn('Juli 2026', 3300000) };
   for (const [n, b] of Object.entries(f)) fs.writeFileSync(path.join(TMP, n), b);
   const browser = await require('playwright').chromium.launch();
-  const r = await Promise.allSettled([app(browser), artefakt(browser)]); r.forEach((x) => { if (x.status === 'rejected') ok('Ablauf', false, String(x.reason && x.reason.stack).slice(0, 700)); });
+  const r = await Promise.allSettled([app(browser), ordner(browser), stoerungen(browser), artefakt(browser)]); r.forEach((x) => { if (x.status === 'rejected') ok('Ablauf', false, String(x.reason && x.reason.stack).slice(0, 700)); });
   await browser.close(); fs.rmSync(TMP, { recursive: true, force: true });
   console.log(fehler ? `\n${fehler} Fehler` : '\nAlles in Ordnung'); process.exit(fehler ? 1 : 0);
 })();
