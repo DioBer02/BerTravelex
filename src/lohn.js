@@ -75,7 +75,7 @@
       for (const o of l.w) {
         const v = n[n.length - 1];
         if (v && v.s === o.s && Math.abs(v.x - o.x) < 1.5 * k) continue; // fett durch doppelten Druck
-        if (v && o.x - v.e < 0.12 * o.g && o.x > v.x + 0.2 * o.g) { v.s += o.s; v.e = Math.max(v.e, o.e); } else n.push(Object.assign({}, o)); // einzeln gesetzte Buchstaben
+        if (v && !/^[\d.,]*\d-$/.test(v.s) && o.x - v.e < 0.12 * o.g && o.x > v.x + 0.2 * o.g) { v.s += o.s; v.e = Math.max(v.e, o.e); } else n.push(Object.assign({}, o)); // einzeln gesetzte Buchstaben; nach einem Minus beginnt ein neues Feld (Kennzeichen neben dem AV-Beitrag)
       }
       l.w = n;
     }
@@ -98,7 +98,7 @@
     const betrag = l => { for (let i = l.w.length - 1; i >= 0; i--) { const o = l.w[i], v = euro((/^,/.test(o.s) && i ? l.w[i - 1].s : '') + o.s); if (v !== null && o.e > aB.e - 5 * k && o.e < aB.e + 11 * k) return v; } return null; };
     const zw = (a, b) => z.filter(l => l.y > a && l.y < b), werte = (a, b) => zw(a, b).map(betrag).filter(v => v !== null), sum = l => l.reduce((s, v) => s + v, 0), erst = l => (l.length ? l[0] : null);
     // Bezüge: Lohnart, Bezeichnung, Einheit, Menge, Faktor, Prozentsatz, Kennzeichen, Betrag
-    const nah = (l, h) => l.w.find(o => h && Math.abs(o.x - h.x) < 5 * k), nrName = (l, h, ende) => { const n = l.w.filter(o => o.x > h.x - 6 * k && o.x < ende); return { nr: (l.w.find(o => o.x < h.x - 6 * k && o.x > h.x - 40 * k && /^\d{1,5}$/.test(o.s)) || { s: '' }).s, n: n.map(o => o.s).join(' ') }; };
+    const nah = (l, h) => l.w.find(o => h && Math.abs(o.x - h.x) < 5 * k), nrName = (l, h, ende) => { const n = l.w.filter(o => o.x > h.x - 6 * k && o.x < ende); return { nr: (l.w.filter(o => o.x < h.x - 6 * k && o.x > h.x - 40 * k && /^\d{1,5}$/.test(o.s)).pop() || { s: '' }).s, n: n.map(o => o.s).join(' ') }; };
     const h = auf2('Bezeichnung', kB.y), bez = [];
     function auf2(name, y) { return finde(name).filter(o => o.y > y && o.y < y + 25 * k).sort((a, b) => b.x - a.x)[0]; }
     if (!h) return null;
@@ -123,14 +123,14 @@
     for (const s of seiten || []) {
       const t = lohnSeite(s); if (!t) continue;
       const v = l[l.length - 1];
-      if (v && v.ym === t.ym && v.A === null) { t.bez = v.bez.concat(t.bez); t.netto = v.netto.concat(t.netto); l.pop(); } // Fortsetzung auf Blatt 2
+      if (v && v.ym === t.ym && v.A === null) { t.bez = v.bez.concat(t.bez); t.netto = v.netto.concat(t.netto); for (const f of ['B', 'N']) if (t[f] === null) t[f] = v[f]; for (const [f, q] of [['S', 'st'], ['V', 'sv']]) if (!t[f] && t[q].every(x => !x.b)) { t[f] = v[f]; t[q] = v[q]; } l.pop(); } // Fortsetzung auf Blatt 2
       l.push(t);
     }
-    const g = l.filter(t => t.A !== null || t.B !== null), pass = g.filter(t => t.ym === soll), t = (pass.length ? pass : g).pop(); if (!t) return null;
+    const g = l.filter(t => t.A !== null || t.B !== null), pass = g.filter(t => t.ym === soll), t = (pass.length ? pass : g).slice(-1)[0]; if (!t) return null;
     const sum = x => x.reduce((s, q) => s + q.b, 0);
     for (const [q, ges, n] of [[t.st, t.S, 'Weitere Steuern'], [t.sv, t.V, 'Weitere Beiträge']]) if (sum(q) !== ges) q.push({ n, b: ges - sum(q) });
     t.pruef = t.B !== null && t.N !== null && t.A !== null && sum(t.bez.filter(q => q.gb !== 'N')) === t.B && t.B - t.S - t.V === t.N && t.N + sum(t.netto) === t.A && !t.st.concat(t.sv).some(q => /^Weitere/.test(q.n));
-    t.weitere = l.length > 1 ? l.length - 1 : 0;
+    t.gleich = pass.length; t.weitere = l.length - Math.max(1, pass.length); // mehrere für diesen Monat in einer PDF; Seiten für andere Monate
     return t;
   }
   // Prüfsumme (2 × 53 Bit, auf jedem Gerät gleich, auch ohne crypto.subtle) – nur zum Erkennen doppelter Dateien

@@ -1935,10 +1935,10 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 .lseg button{border:0;background:var(--surf);color:var(--ink);font:inherit;font-size:13.5px;padding:8px 13px;min-height:38px;cursor:pointer}.lseg button+button{border-left:1px solid var(--line)}.lseg button[aria-pressed=true]{background:var(--acc);color:#fff}
 .ltb{flex:1 1 100%;min-width:0;margin-top:4px}.ltb[hidden]{display:none}.ltb p{margin:6px 2px}.lthin{font-size:13px;line-height:1.5;color:var(--ink2)}
 .ltt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14.5px}
-.ltt :is(th,td){padding:6px 12px;border-bottom:1px solid var(--line2);text-align:right;white-space:nowrap;font-weight:400;color:var(--ink)}.ltt th:first-child{text-align:left;white-space:normal}
-.ltt em{font-style:normal;font-size:12.5px;color:var(--ink3);margin-left:10px}.ltt i{font-style:normal;color:var(--ink3)}.ltt td.m{color:var(--bad)}
+.ltt :is(th,td){padding:6px 12px;border-bottom:1px solid var(--line2);text-align:right;white-space:nowrap;font-weight:400;color:var(--ink)}.ltt th:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere;hyphens:auto}
+.ltt em{font-style:normal;font-size:12.5px;color:var(--ink2);margin-left:10px}.ltt i{font-style:normal;color:var(--ink3)}.ltt td.m{color:var(--bad)}
 .ltt .g th{background:color-mix(in srgb,var(--acc) 8%,var(--card));color:var(--acc);font-size:13px;font-weight:700}.ltt .k th{font-size:13px;font-weight:600;color:var(--ink2)}
-.ltt .s :is(th,td){font-weight:700;border-top:2px solid var(--line)}.ltt .n :is(th,td){color:var(--ink3)}
+.ltt .s :is(th,td){font-weight:700;border-top:2px solid var(--line)}.ltt .n :is(th,td){color:var(--ink2)}
 .ltt .z :is(th,td){font-weight:800;font-size:16px;background:color-mix(in srgb,#10b981 15%,var(--card));color:#05603a;border-bottom:0}
 .ltw{overflow-x:auto;border-radius:10px}.ltt.jahr{font-size:14px}.ltt.jahr th:first-child{position:sticky;left:0;z-index:1;background:var(--card);min-width:150px;max-width:230px}.ltt.jahr em{display:block;margin:0}
 .ltt.jahr .g th:first-child{background:color-mix(in srgb,var(--acc) 8%,var(--card));max-width:none}.ltt.jahr .g span{position:sticky;left:12px}.ltt.jahr .z :is(th,td){font-size:14.5px}.ltt.jahr .z th:first-child{background:color-mix(in srgb,#10b981 15%,var(--card))}
@@ -1958,7 +1958,7 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 .voll .lseiten canvas{width:min(100%,1400px);cursor:zoom-out}.voll .lseiten.ganz canvas{width:auto;height:auto;max-width:100%;max-height:100%;cursor:zoom-in}.voll .lseiten.gross canvas{width:190%;max-width:none}
 @media (max-width:760px) and (orientation:portrait){.lansicht.voll .mact [data-ganz]{display:none}}
 @media (max-width:760px){
-  .lseg{flex:1 1 100%}.lseg button{flex:1 1 auto;min-height:42px}.lseg [data-lt=zu]{flex:0 0 52px}.ltt :is(th,td){padding:7px 8px}.ltt em{display:block;margin:0}.ltt.jahr,.ltt.jahr .z :is(th,td){font-size:13px}.ltt.jahr th:first-child{min-width:142px;max-width:150px}
+  .lseg{flex:1 1 100%}.lseg button{flex:1 1 auto;min-height:42px}.lseg [data-lt=zu]{flex:0 0 52px}.ltt :is(th,td){padding:7px 8px}.ltt em{display:block;margin:0}.ltt.jahr,.ltt.jahr .z :is(th,td){font-size:13px}.ltt.jahr th:first-child{min-width:150px;max-width:150px}
   .lgrid{grid-template-columns:repeat(3,1fr);gap:6px}.lmon{padding:8px 9px;font-size:13.5px;flex-direction:column;align-items:flex-start;gap:2px}
   .lws{flex-wrap:wrap}.lws>span{flex:1 1 200px}.lws .btn{width:100%}
   .ldk{width:100%}.ldk .btn{flex:1 1 45%;min-height:42px}
@@ -1967,5 +1967,5 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
  .lzeile .btn{flex:1 1 auto;justify-content:center}
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.lmon.fehlt i,.lfehlt,.lws small.warn){color:#fbbf24}:root:not([data-theme=light]) .lmon.da i{color:#34d399}}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ltt .z :is(th,td){color:#6ee7b7}}:root[data-theme=dark] .ltt .z :is(th,td){color:#6ee7b7}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ltt .z :is(th,td){color:#6ee7b7}:root:not([data-theme=light]) .lseg button[aria-pressed=true]{color:#0d1020}}:root[data-theme=dark] .lseg button[aria-pressed=true]{color:#0d1020}:root[data-theme=dark] .ltt .z :is(th,td){color:#6ee7b7}
 :root[data-theme=dark] :is(.lmon.fehlt i,.lfehlt,.lws small.warn){color:#fbbf24}:root[data-theme=dark] .lmon.da i{color:#34d399}

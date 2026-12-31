@@ -1947,10 +1947,10 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 .lseg button{border:0;background:var(--surf);color:var(--ink);font:inherit;font-size:13.5px;padding:8px 13px;min-height:38px;cursor:pointer}.lseg button+button{border-left:1px solid var(--line)}.lseg button[aria-pressed=true]{background:var(--acc);color:#fff}
 .ltb{flex:1 1 100%;min-width:0;margin-top:4px}.ltb[hidden]{display:none}.ltb p{margin:6px 2px}.lthin{font-size:13px;line-height:1.5;color:var(--ink2)}
 .ltt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14.5px}
-.ltt :is(th,td){padding:6px 12px;border-bottom:1px solid var(--line2);text-align:right;white-space:nowrap;font-weight:400;color:var(--ink)}.ltt th:first-child{text-align:left;white-space:normal}
-.ltt em{font-style:normal;font-size:12.5px;color:var(--ink3);margin-left:10px}.ltt i{font-style:normal;color:var(--ink3)}.ltt td.m{color:var(--bad)}
+.ltt :is(th,td){padding:6px 12px;border-bottom:1px solid var(--line2);text-align:right;white-space:nowrap;font-weight:400;color:var(--ink)}.ltt th:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere;hyphens:auto}
+.ltt em{font-style:normal;font-size:12.5px;color:var(--ink2);margin-left:10px}.ltt i{font-style:normal;color:var(--ink3)}.ltt td.m{color:var(--bad)}
 .ltt .g th{background:color-mix(in srgb,var(--acc) 8%,var(--card));color:var(--acc);font-size:13px;font-weight:700}.ltt .k th{font-size:13px;font-weight:600;color:var(--ink2)}
-.ltt .s :is(th,td){font-weight:700;border-top:2px solid var(--line)}.ltt .n :is(th,td){color:var(--ink3)}
+.ltt .s :is(th,td){font-weight:700;border-top:2px solid var(--line)}.ltt .n :is(th,td){color:var(--ink2)}
 .ltt .z :is(th,td){font-weight:800;font-size:16px;background:color-mix(in srgb,#10b981 15%,var(--card));color:#05603a;border-bottom:0}
 .ltw{overflow-x:auto;border-radius:10px}.ltt.jahr{font-size:14px}.ltt.jahr th:first-child{position:sticky;left:0;z-index:1;background:var(--card);min-width:150px;max-width:230px}.ltt.jahr em{display:block;margin:0}
 .ltt.jahr .g th:first-child{background:color-mix(in srgb,var(--acc) 8%,var(--card));max-width:none}.ltt.jahr .g span{position:sticky;left:12px}.ltt.jahr .z :is(th,td){font-size:14.5px}.ltt.jahr .z th:first-child{background:color-mix(in srgb,#10b981 15%,var(--card))}
@@ -1970,7 +1970,7 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 .voll .lseiten canvas{width:min(100%,1400px);cursor:zoom-out}.voll .lseiten.ganz canvas{width:auto;height:auto;max-width:100%;max-height:100%;cursor:zoom-in}.voll .lseiten.gross canvas{width:190%;max-width:none}
 @media (max-width:760px) and (orientation:portrait){.lansicht.voll .mact [data-ganz]{display:none}}
 @media (max-width:760px){
-  .lseg{flex:1 1 100%}.lseg button{flex:1 1 auto;min-height:42px}.lseg [data-lt=zu]{flex:0 0 52px}.ltt :is(th,td){padding:7px 8px}.ltt em{display:block;margin:0}.ltt.jahr,.ltt.jahr .z :is(th,td){font-size:13px}.ltt.jahr th:first-child{min-width:142px;max-width:150px}
+  .lseg{flex:1 1 100%}.lseg button{flex:1 1 auto;min-height:42px}.lseg [data-lt=zu]{flex:0 0 52px}.ltt :is(th,td){padding:7px 8px}.ltt em{display:block;margin:0}.ltt.jahr,.ltt.jahr .z :is(th,td){font-size:13px}.ltt.jahr th:first-child{min-width:150px;max-width:150px}
   .lgrid{grid-template-columns:repeat(3,1fr);gap:6px}.lmon{padding:8px 9px;font-size:13.5px;flex-direction:column;align-items:flex-start;gap:2px}
   .lws{flex-wrap:wrap}.lws>span{flex:1 1 200px}.lws .btn{width:100%}
   .ldk{width:100%}.ldk .btn{flex:1 1 45%;min-height:42px}
@@ -1979,7 +1979,7 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
  .lzeile .btn{flex:1 1 auto;justify-content:center}
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.lmon.fehlt i,.lfehlt,.lws small.warn){color:#fbbf24}:root:not([data-theme=light]) .lmon.da i{color:#34d399}}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ltt .z :is(th,td){color:#6ee7b7}}:root[data-theme=dark] .ltt .z :is(th,td){color:#6ee7b7}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ltt .z :is(th,td){color:#6ee7b7}:root:not([data-theme=light]) .lseg button[aria-pressed=true]{color:#0d1020}}:root[data-theme=dark] .lseg button[aria-pressed=true]{color:#0d1020}:root[data-theme=dark] .ltt .z :is(th,td){color:#6ee7b7}
 :root[data-theme=dark] :is(.lmon.fehlt i,.lfehlt,.lws small.warn){color:#fbbf24}:root[data-theme=dark] .lmon.da i{color:#34d399}
 </style>
 <script>try{var m=localStorage.getItem('bt-modus');if(m==='dark'||m==='light')document.documentElement.setAttribute('data-theme',m)}catch(e){}try{var p=(JSON.parse(localStorage.getItem('reisekosten-farben-v1'))||{}).prof;if(/^(indigo|ozean|smaragd|marine|beere|sonne|graphit|petrol|bordeaux|lavendel|wald|kupfer|nacht|koralle)$/.test(p))document.documentElement.setAttribute('data-prof',p)}catch(e){}</script>
@@ -7692,7 +7692,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       for (const o of l.w) {
         const v = n[n.length - 1];
         if (v && v.s === o.s && Math.abs(v.x - o.x) < 1.5 * k) continue; // fett durch doppelten Druck
-        if (v && o.x - v.e < 0.12 * o.g && o.x > v.x + 0.2 * o.g) { v.s += o.s; v.e = Math.max(v.e, o.e); } else n.push(Object.assign({}, o)); // einzeln gesetzte Buchstaben
+        if (v && !/^[\d.,]*\d-$/.test(v.s) && o.x - v.e < 0.12 * o.g && o.x > v.x + 0.2 * o.g) { v.s += o.s; v.e = Math.max(v.e, o.e); } else n.push(Object.assign({}, o)); // einzeln gesetzte Buchstaben; nach einem Minus beginnt ein neues Feld (Kennzeichen neben dem AV-Beitrag)
       }
       l.w = n;
     }
@@ -7715,7 +7715,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     const betrag = l => { for (let i = l.w.length - 1; i >= 0; i--) { const o = l.w[i], v = euro((/^,/.test(o.s) && i ? l.w[i - 1].s : '') + o.s); if (v !== null && o.e > aB.e - 5 * k && o.e < aB.e + 11 * k) return v; } return null; };
     const zw = (a, b) => z.filter(l => l.y > a && l.y < b), werte = (a, b) => zw(a, b).map(betrag).filter(v => v !== null), sum = l => l.reduce((s, v) => s + v, 0), erst = l => (l.length ? l[0] : null);
     // Bezüge: Lohnart, Bezeichnung, Einheit, Menge, Faktor, Prozentsatz, Kennzeichen, Betrag
-    const nah = (l, h) => l.w.find(o => h && Math.abs(o.x - h.x) < 5 * k), nrName = (l, h, ende) => { const n = l.w.filter(o => o.x > h.x - 6 * k && o.x < ende); return { nr: (l.w.find(o => o.x < h.x - 6 * k && o.x > h.x - 40 * k && /^\d{1,5}$/.test(o.s)) || { s: '' }).s, n: n.map(o => o.s).join(' ') }; };
+    const nah = (l, h) => l.w.find(o => h && Math.abs(o.x - h.x) < 5 * k), nrName = (l, h, ende) => { const n = l.w.filter(o => o.x > h.x - 6 * k && o.x < ende); return { nr: (l.w.filter(o => o.x < h.x - 6 * k && o.x > h.x - 40 * k && /^\d{1,5}$/.test(o.s)).pop() || { s: '' }).s, n: n.map(o => o.s).join(' ') }; };
     const h = auf2('Bezeichnung', kB.y), bez = [];
     function auf2(name, y) { return finde(name).filter(o => o.y > y && o.y < y + 25 * k).sort((a, b) => b.x - a.x)[0]; }
     if (!h) return null;
@@ -7740,14 +7740,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     for (const s of seiten || []) {
       const t = lohnSeite(s); if (!t) continue;
       const v = l[l.length - 1];
-      if (v && v.ym === t.ym && v.A === null) { t.bez = v.bez.concat(t.bez); t.netto = v.netto.concat(t.netto); l.pop(); } // Fortsetzung auf Blatt 2
+      if (v && v.ym === t.ym && v.A === null) { t.bez = v.bez.concat(t.bez); t.netto = v.netto.concat(t.netto); for (const f of ['B', 'N']) if (t[f] === null) t[f] = v[f]; for (const [f, q] of [['S', 'st'], ['V', 'sv']]) if (!t[f] && t[q].every(x => !x.b)) { t[f] = v[f]; t[q] = v[q]; } l.pop(); } // Fortsetzung auf Blatt 2
       l.push(t);
     }
-    const g = l.filter(t => t.A !== null || t.B !== null), pass = g.filter(t => t.ym === soll), t = (pass.length ? pass : g).pop(); if (!t) return null;
+    const g = l.filter(t => t.A !== null || t.B !== null), pass = g.filter(t => t.ym === soll), t = (pass.length ? pass : g).slice(-1)[0]; if (!t) return null;
     const sum = x => x.reduce((s, q) => s + q.b, 0);
     for (const [q, ges, n] of [[t.st, t.S, 'Weitere Steuern'], [t.sv, t.V, 'Weitere Beiträge']]) if (sum(q) !== ges) q.push({ n, b: ges - sum(q) });
     t.pruef = t.B !== null && t.N !== null && t.A !== null && sum(t.bez.filter(q => q.gb !== 'N')) === t.B && t.B - t.S - t.V === t.N && t.N + sum(t.netto) === t.A && !t.st.concat(t.sv).some(q => /^Weitere/.test(q.n));
-    t.weitere = l.length > 1 ? l.length - 1 : 0;
+    t.gleich = pass.length; t.weitere = l.length - Math.max(1, pass.length); // mehrere für diesen Monat in einer PDF; Seiten für andere Monate
     return t;
   }
   // Prüfsumme (2 × 53 Bit, auf jedem Gerät gleich, auch ohne crypto.subtle) – nur zum Erkennen doppelter Dateien
@@ -16352,13 +16352,13 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   const ltArt = () => (lsGet('bt-lohntab') === 'jahr' ? 'jahr' : 'monat'), ltZu = () => lsGet('bt-lohntab-zu') === '1', ltKey = e => e.id + '|' + e.h + '|' + e.m;
   const ltE = c => (c < 0 ? '−' : '') + (Math.abs(c) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const ltListe = p => lohnAlle().filter(e => e.a === 'l' && e.m.startsWith(p));
-  // Ergebnis { t } = gelesen, { leer } = kein lesbares DATEV-Formular, { fehlt } = PDF (noch) nicht da – nur dann wird später erneut gelesen
+  // Ergebnis { t } = gelesen, { leer } = kein lesbares DATEV-Formular; { fehlt } = PDF (noch) nicht da, { leser } = PDF-Leser nicht verfügbar – beides wird später erneut versucht
   function lohnWerte(e) {
     const k = ltKey(e); if (LT.da.has(k)) return Promise.resolve(LT.da.get(k)); if (LT.lauf.has(k)) return LT.lauf.get(k);
     const p = (async () => {
       const u = await lohnLesen(e); if (!u) return { fehlt: true }; let r;
       try { const t = window.RKLohn.tabelle(await window.RKPdfLaden.stuecke(new Blob([b64Bytes(u)], { type: 'application/pdf' }), 10), e.m); r = t ? { t } : { leer: true }; }
-      catch (err) { if (!(err && /^(?:kaputt|kennwort)$/.test(err.code))) return { fehlt: true }; r = { leer: true }; }
+      catch (err) { if (!(err && /^(?:kaputt|kennwort)$/.test(err.code))) return { leser: (err && err.code && err.message) || 'Die PDF kann gerade nicht gelesen werden.' }; r = { leer: true }; }
       LT.da.set(k, r); return r;
     })().finally(() => LT.lauf.delete(k));
     LT.lauf.set(k, p); return p;
@@ -16378,33 +16378,40 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
     });
     const jahr = ltArt() === 'jahr', l = ltListe(jahr ? ym.slice(0, 4) : ym);
     if (ltZu() || !l.length) { ziel.hidden = true; return; }
-    const offen = l.filter(e => !LT.da.has(ltKey(e))), erg = new Map();
+    const offen = l.filter(e => !LT.da.has(ltKey(e))), erg = new Map(), wert = e => LT.da.get(ltKey(e)) || erg.get(e.id) || { laeuft: true };
+    const malen = fertig => (jahr ? lohnTabJahr(ziel, ym, l, wert, fertig) : lohnTabMonat(ziel, l, wert));
     for (let i = 0; i < offen.length; i++) {
-      ziel.innerHTML = `<p class="muted">${jahr && offen.length > 1 ? `Abrechnungen werden gelesen … ${i + 1} von ${offen.length}` : 'Abrechnung wird gelesen …'}</p>`;
+      if (jahr && l.some(e => wert(e).t)) malen(false); // Gelesenes gleich zeigen, eine hängende PDF hält die anderen nicht auf
+      else ziel.innerHTML = `<p class="muted">${jahr && offen.length > 1 ? `Abrechnungen werden gelesen … ${i + 1} von ${offen.length}` : 'Abrechnung wird gelesen …'}</p>`;
       erg.set(offen[i].id, await lohnWerte(offen[i])); if (!da()) return;
     }
-    const wert = e => LT.da.get(ltKey(e)) || erg.get(e.id) || { fehlt: true };
-    if (jahr) lohnTabJahr(ziel, ym, l, wert); else lohnTabMonat(ziel, l, wert);
+    malen(true);
+    // PDF kommt erst nach dem Eintrag an (langsames Hochladen auf dem anderen Gerät) oder der PDF-Leser fehlte: leise erneut versuchen
+    const nochmal = l.filter(e => !LT.da.has(ltKey(e)));
+    while (nochmal.length) {
+      await new Promise(r => setTimeout(r, 10000)); if (!da()) return; if (document.hidden) continue;
+      for (const e of nochmal) { const w = await lohnWerte(e); if (!da()) return; if (LT.da.has(ltKey(e)) || !!w.leser !== !!wert(e).leser) { lohnZeile(); return; } }
+    }
   }
   window.addEventListener('online', () => setTimeout(lohnZeile, 1500)); // fehlende PDFs nachladen
   const ltHinweis = { leer: 'Diese PDF lässt sich nicht als Tabelle auslesen – bitte „Ansehen“ benutzen.', fehlt: 'Die PDF ist auf diesem Gerät noch nicht vorhanden – sie wird geladen, sobald Internet da ist.' };
   function lohnTabMonat(ziel, l, wert) {
     const e = ltWahl(l), w = wert(e), t = w.t, z = (n, b, k, zus) => `<tr${k ? ` class="${k}"` : ''}><th scope="row">${esc(n)}${zus ? `<em>${esc(zus)}</em>` : ''}</th><td${b < 0 ? ' class="m"' : ''}>${ltE(b)}${k === 'z' ? ' €' : ''}</td></tr>`, g = n => `<tr class="g"><th colspan="2" scope="colgroup">${n}</th></tr>`;
     let h = l.length > 1 ? `<div class="ltabs" role="group" aria-label="Abrechnungen dieses Monats">${l.map((x, i) => `<button type="button" data-ltpdf="${esc(x.id)}" aria-pressed="${x.id === e.id}" title="${esc(String(x.n || ''))}"><b>${i + 1}. ${esc(lohnTitel(x))}</b><span>${esc(String(x.n || ''))}</span></button>`).join('')}</div>` : '';
-    if (!t) h += `<p class="muted">${w.leer ? ltHinweis.leer : ltHinweis.fehlt}</p>`;
+    if (!t) h += `<p class="muted">${w.leer ? ltHinweis.leer : w.leser ? esc(w.leser) : ltHinweis.fehlt}</p>`;
     else {
       const oz = q => q.replace(/,00$/, ''), zus = q => [[q.me && [q.me, q.ei].filter(Boolean).join(' '), q.fa, q.pr && oz(q.pr) + ' %'].filter(Boolean).join(' × '), q.gb === 'N' ? 'zählt nicht zum Gesamt-Brutto' : ''].filter(Boolean).join(' · ');
       const ab = q => q.filter(x => x.b).map(x => z(x.n, -x.b)).join('');
       h += `<table class="ltt">${g('Brutto-Bezüge')}${t.bez.map(q => z(q.n || 'Lohnart ' + q.nr, q.b, q.gb === 'N' ? 'n' : '', zus(q))).join('')}${t.B === null ? '' : z('Gesamt-Brutto', t.B, 's')}
 ${ab(t.st) ? g('Steuern') + ab(t.st) : ''}${ab(t.sv) ? g('Sozialversicherung') + ab(t.sv) : ''}${t.N === null ? '' : z('Netto-Verdienst', t.N, 's')}
 ${t.netto.length ? g('Netto-Bezüge / Netto-Abzüge') + t.netto.map(q => z(q.n || 'Lohnart ' + q.nr, q.b)).join('') : ''}${t.A === null ? '' : z('Auszahlungsbetrag', t.A, 'z')}</table>`;
-      const n = []; if (t.ym && t.ym !== e.m) n.push(`Die PDF nennt ${ymDe(t.ym)}, abgelegt ist sie bei ${ymDe(e.m)}.`); if (!t.pruef) n.push('Die Summen gehen nicht ganz auf – bitte mit der PDF vergleichen.'); if (t.weitere) n.push('Die PDF enthält weitere Abrechnungsseiten (zum Beispiel Nachberechnungen) – hier steht nur dieser Monat.');
+      const n = []; if (t.ym && t.ym !== e.m) n.push(`Die PDF nennt ${ymDe(t.ym)}, abgelegt ist sie bei ${ymDe(e.m)}.`); if (!t.pruef) n.push('Die Summen gehen nicht ganz auf – bitte mit der PDF vergleichen.'); if (t.gleich > 1) n.push('Die PDF enthält mehrere Abrechnungen für diesen Monat – hier steht nur die letzte.'); if (t.weitere > 0) n.push('Die PDF enthält weitere Abrechnungsseiten (zum Beispiel Nachberechnungen) – hier steht nur dieser Monat.');
       if (n.length) h += `<p class="lthin">${n.map(esc).join('<br>')}</p>`;
     }
     ziel.innerHTML = h;
     $$('[data-ltpdf]', ziel).forEach(b => b.onclick = () => { LT.wahl[e.m] = b.dataset.ltpdf; lohnZeile(); });
   }
-  function lohnTabJahr(ziel, ym, l, wert) {
+  function lohnTabJahr(ziel, ym, l, wert, fertig) {
     const j = ym.slice(0, 4), mon = [...new Set(l.map(e => e.m))].sort().map(m => { const q = l.filter(e => e.m === m), e = ltWahl(q); return { m, mehr: q.length > 1, w: wert(e) }; });
     const sp = mon.filter(x => x.w.t).map(x => Object.assign(x, x.w)), nm = m => MONTHS[+m.slice(5) - 1], summe = (q, k) => q.reduce((s, x) => (schl(x) === k ? s + x.b : s), 0);
     const schl = q => (q.nr ? q.nr : q.n) + (q.gb === 'N' ? '|N' : '');
@@ -16416,10 +16423,11 @@ ${t.netto.length ? g('Netto-Bezüge / Netto-Abzüge') + t.netto.map(q => z(q.n |
 ${g('Brutto-Bezüge')}${arten('bez').map(([k, q]) => zeile(q.n || 'Lohnart ' + q.nr, t => summe(t.bez, k), q.gb === 'N' ? 'n' : '', q.gb === 'N' ? 'nicht im Gesamt-Brutto' : '')).join('')}${zeile('Gesamt-Brutto', t => t.B, 's')}
 ${g('Abzüge')}${zeile('Steuern', t => -t.S)}${zeile('Sozialversicherung', t => -t.V)}${zeile('Netto-Verdienst', t => t.N, 's')}${arten('netto').map(([k, q]) => zeile(q.n || 'Lohnart ' + q.nr, t => summe(t.netto, k))).join('')}${zeile('Auszahlungsbetrag', t => t.A, 'z')}</table></div>`;
     const n = [], nenne = (q, t) => { if (q.length) n.push(t + ' ' + q.map(nm).join(', ') + '.'); };
-    nenne(window.RKLohn.luecken(mon.map(x => x.m), mon[mon.length - 1].m), 'Ohne Abrechnung:'); nenne(mon.filter(x => x.w.leer).map(x => x.m), 'Nicht auslesbar:'); nenne(mon.filter(x => x.w.fehlt).map(x => x.m), 'Auf diesem Gerät noch nicht vorhanden:');
+    nenne(mon.filter(x => x.w.laeuft).map(x => x.m), 'Wird noch gelesen, in der Summe noch nicht enthalten:'); nenne(window.RKLohn.luecken(mon.map(x => x.m), mon[mon.length - 1].m), 'Ohne Abrechnung:'); nenne(mon.filter(x => x.w.leer).map(x => x.m), 'Nicht auslesbar:'); nenne(mon.filter(x => x.w.fehlt).map(x => x.m), 'Auf diesem Gerät noch nicht vorhanden:'); nenne(mon.filter(x => x.w.leser).map(x => x.m), 'PDF-Leser gerade nicht verfügbar:');
+    nenne(mon.filter(x => x.w.t && x.w.t.ym && x.w.t.ym !== x.m).map(x => x.m), 'Achtung, die PDF nennt einen anderen Monat:'); nenne(mon.filter(x => x.w.t && x.w.t.gleich > 1).map(x => x.m), 'Mehrere Abrechnungen in einer PDF, gezeigt ist die letzte:'); nenne(mon.filter(x => x.w.t && x.w.t.weitere > 0).map(x => x.m), 'Die PDF enthält weitere Seiten (zum Beispiel Nachberechnungen), die hier nicht mitgerechnet sind:');
     nenne(mon.filter(x => x.w.t && !x.w.t.pruef).map(x => x.m), 'Summen bitte mit der PDF vergleichen:'); nenne(mon.filter(x => x.mehr).map(x => x.m), 'Mehrere Abrechnungen, gezeigt ist die in der Monatsansicht gewählte:');
     ziel.innerHTML = h + (n.length ? `<p class="lthin">${n.map(esc).join('<br>')}</p>` : '');
-    const w = $('.ltw', ziel), jz = $('th.jetzt', ziel); if (w) { if (LT.sj === ym) w.scrollLeft = LT.sx; else if (jz) w.scrollLeft = jz.offsetLeft + jz.offsetWidth - w.clientWidth + 8; w.onscroll = () => { LT.sx = w.scrollLeft; LT.sj = ym; }; }
+    const w = $('.ltw', ziel), jz = $('th.jetzt', ziel); if (w) { if (fertig && LT.sj === ym) w.scrollLeft = LT.sx; else if (jz) w.scrollLeft = jz.offsetLeft + jz.offsetWidth - w.clientWidth + 8; if (fertig) w.onscroll = () => { LT.sx = w.scrollLeft; LT.sj = ym; }; }
   }
   function lohnDialog(ym) {
     ym = YM_RE.test(ym || '') ? ym : lohnYm();
@@ -16512,7 +16520,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
     const kn = $('[data-voll]', box), gz = $('[data-ganz]', box);
     // beim Umschalten an derselben Stelle der PDF bleiben
     const halten = f => { const v = ziel.scrollTop / Math.max(1, ziel.scrollHeight); f(); ziel.scrollTop = v * ziel.scrollHeight; };
-    const ganz = an => { ziel.classList.toggle('ganz', an); gz.textContent = an ? 'Volle Breite' : 'Ganze Seite'; };
+    const ganz = an => { ziel.classList.remove('gross'); ziel.classList.toggle('ganz', an); gz.textContent = an ? 'Volle Breite' : 'Ganze Seite'; };
     const zeigen = an => halten(() => {
       box.classList.toggle('voll', an); ziel.classList.remove('gross'); ganz(false); gz.hidden = !an;
       kn.textContent = an ? 'Vollbild beenden' : '⛶ Vollbild'; kn.setAttribute('aria-pressed', String(an));
@@ -16526,7 +16534,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
       if (selbst) Promise.resolve(el.requestFullscreen()).then(() => { an = true; if (vollAus === aus) document.addEventListener('fullscreenchange', wechsel); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }, () => { /* dann nur das große Fenster */ });
     };
     gz.onclick = () => halten(() => ganz(!ziel.classList.contains('ganz')));
-    return () => (box.classList.contains('voll') && gz.offsetParent ? gz.onclick() : ziel.classList.toggle('gross')); // am Handy passt die ganze Seite ohnehin: dort vergrößern
+    return () => (box.classList.contains('voll') && gz.offsetParent ? gz.onclick() : (g => { ganz(false); ziel.classList.toggle('gross', g); })(!ziel.classList.contains('gross'))); // am Handy passt die ganze Seite ohnehin: dort vergrößern
   }
   // Ansehen: nur die PDFs dieses Monats (ab v2.65, Wunsch des Nutzers), bei mehreren oben umschaltbar
   async function lohnAnsehen(id) {
