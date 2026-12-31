@@ -8566,8 +8566,92 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   function lohnZeile() {
     const z = $('#lohnZeile'); if (!z || !Y()) return;
     const ym = lohnYm(), l = lohnMonat(ym);
-    z.innerHTML = `<div class="lzeile"><span class="lzi" aria-hidden="true">💶</span><div class="lzt"><b>Lohnabrechnung ${esc(ymDe(ym))}</b><span class="muted">${l.length ? `${l.length === 1 ? '1 PDF' : l.length + ' PDFs'} abgelegt – nicht im Ausdruck` : 'noch nicht abgelegt'}${LO.wartet.length ? ` · ${LO.wartet.length === 1 ? '1 PDF wartet' : LO.wartet.length + ' PDFs warten'} auf den Monat` : ''}</span></div>${l.length ? '<button type="button" class="btn" data-lz="sehen">Ansehen</button>' : ''}<button type="button" class="btn${l.length ? ' ghost' : ''}" data-lz="ab">Lohnabrechnung abrufen</button></div>`;
-    $$('[data-lz]', z).forEach(b => b.onclick = () => (b.dataset.lz === 'sehen' && l.length === 1 ? lohnAnsehen(l[0].id) : lohnDialog(ym)));
+    z.innerHTML = `<div class="lzeile"><span class="lzi" aria-hidden="true">💶</span><div class="lzt"><b>Lohnabrechnung ${esc(ymDe(ym))}</b><span class="muted">${l.length ? `${l.length === 1 ? '1 PDF' : l.length + ' PDFs'} abgelegt – nicht im Ausdruck` : 'noch nicht abgelegt'}${LO.wartet.length ? ` · ${LO.wartet.length === 1 ? '1 PDF wartet' : LO.wartet.length + ' PDFs warten'} auf den Monat` : ''}</span></div>${lohnTabKnopf(ym)}${l.length ? '<button type="button" class="btn" data-lz="sehen">Ansehen</button>' : ''}<button type="button" class="btn${l.length ? ' ghost' : ''}" data-lz="ab">Lohnabrechnung abrufen</button><div class="ltb" id="lohnTab"></div></div>`;
+    lohnTab(ym);
+    $$('[data-lz]', z).forEach(b => b.onclick = () => (b.dataset.lz === 'sehen' ? lohnAnsehen((l.find(e => e.a === 'l') || l[0]).id) : lohnDialog(ym)));
+  }
+  // ---- Lohn-Tabelle (ab v2.65, Wunsch des Nutzers: „Baue zu jedem Monat eine Tabelle bei Lohnabrechnung ein“, gewählt: „A für Monat und C für eine
+  // Jahresansicht“) ---- Die Werte werden auf dem Gerät aus der abgelegten PDF gelesen und nur im Arbeitsspeicher gehalten, nie gespeichert oder gedruckt
+  const LT = { da: new Map(), lauf: new Map(), wahl: {}, nr: 0, sx: 0 };
+  const ltArt = () => (lsGet('bt-lohntab') === 'jahr' ? 'jahr' : 'monat'), ltZu = () => lsGet('bt-lohntab-zu') === '1', ltKey = e => e.id + '|' + e.h + '|' + e.m;
+  const ltE = c => (c < 0 ? '−' : '') + (Math.abs(c) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const ltListe = p => lohnAlle().filter(e => e.a === 'l' && e.m.startsWith(p));
+  // Ergebnis { t } = gelesen, { leer } = kein lesbares DATEV-Formular; { fehlt } = PDF (noch) nicht da, { leser } = PDF-Leser nicht verfügbar – beides wird später erneut versucht
+  function lohnWerte(e) {
+    const k = ltKey(e); if (LT.da.has(k)) return Promise.resolve(LT.da.get(k)); if (LT.lauf.has(k)) return LT.lauf.get(k);
+    const p = (async () => {
+      const u = await lohnLesen(e); if (!u) return { fehlt: true }; let r;
+      try { const t = window.RKLohn.tabelle(await window.RKPdfLaden.stuecke(new Blob([b64Bytes(u)], { type: 'application/pdf' }), 10), e.m); r = t ? { t } : { leer: true }; }
+      catch (err) { if (!(err && /^(?:kaputt|kennwort)$/.test(err.code))) return { leser: (err && err.code && err.message) || 'Die PDF kann gerade nicht gelesen werden.' }; r = { leer: true }; }
+      LT.da.set(k, r); return r;
+    })().finally(() => LT.lauf.delete(k));
+    LT.lauf.set(k, p); return p;
+  }
+  // mehrere Abrechnungen im Monat: die gewählte, sonst die zuletzt abgelegte lesbare
+  const ltWahl = l => l.find(e => e.id === LT.wahl[e.m]) || [...l].reverse().find(e => (LT.da.get(ltKey(e)) || {}).t) || l[l.length - 1];
+  function lohnTabKnopf(ym) {
+    if (!ltListe(ym.slice(0, 4)).length) return '';
+    const zu = ltZu(), k = (a, t) => `<button type="button" data-lt="${a}" aria-pressed="${!zu && ltArt() === a}">${t}</button>`;
+    return `<div class="lseg" role="group" aria-label="Lohn-Tabelle">${k('monat', 'Monat')}${k('jahr', 'Jahr')}<button type="button" data-lt="zu" aria-expanded="${!zu}" title="Tabelle ${zu ? 'einblenden' : 'ausblenden'}" aria-label="Tabelle ${zu ? 'einblenden' : 'ausblenden'}">${zu ? '▸' : '▾'}</button></div>`;
+  }
+  async function lohnTab(ym) {
+    const ziel = $('#lohnTab'), nr = ++LT.nr, da = () => nr === LT.nr && ziel.isConnected; if (!ziel) return;
+    $$('[data-lt]', ziel.parentElement).forEach(b => b.onclick = () => {
+      const a = b.dataset.lt; if (a === 'zu') lsSet('bt-lohntab-zu', ltZu() ? '0' : '1'); else { lsSet('bt-lohntab', a); lsSet('bt-lohntab-zu', '0'); }
+      lohnZeile(); const n = $(`[data-lt="${a}"]`); if (n) n.focus();
+    });
+    const jahr = ltArt() === 'jahr', l = ltListe(jahr ? ym.slice(0, 4) : ym);
+    if (ltZu() || !l.length) { ziel.hidden = true; return; }
+    const offen = l.filter(e => !LT.da.has(ltKey(e))), erg = new Map(), wert = e => LT.da.get(ltKey(e)) || erg.get(e.id) || { laeuft: true };
+    const malen = fertig => (jahr ? lohnTabJahr(ziel, ym, l, wert, fertig) : lohnTabMonat(ziel, l, wert));
+    for (let i = 0; i < offen.length; i++) {
+      if (jahr && l.some(e => wert(e).t)) malen(false); // Gelesenes gleich zeigen, eine hängende PDF hält die anderen nicht auf
+      else ziel.innerHTML = `<p class="muted">${jahr && offen.length > 1 ? `Abrechnungen werden gelesen … ${i + 1} von ${offen.length}` : 'Abrechnung wird gelesen …'}</p>`;
+      erg.set(offen[i].id, await lohnWerte(offen[i])); if (!da()) return;
+    }
+    malen(true);
+    // PDF kommt erst nach dem Eintrag an (langsames Hochladen auf dem anderen Gerät) oder der PDF-Leser fehlte: leise erneut versuchen
+    const nochmal = l.filter(e => !LT.da.has(ltKey(e)));
+    while (nochmal.length) {
+      await new Promise(r => setTimeout(r, 10000)); if (!da()) return; if (document.hidden) continue;
+      for (const e of nochmal) { const w = await lohnWerte(e); if (!da()) return; if (LT.da.has(ltKey(e)) || !!w.leser !== !!wert(e).leser) { lohnZeile(); return; } }
+    }
+  }
+  window.addEventListener('online', () => setTimeout(lohnZeile, 1500)); // fehlende PDFs nachladen
+  const ltHinweis = { leer: 'Diese PDF lässt sich nicht als Tabelle auslesen – bitte „Ansehen“ benutzen.', fehlt: 'Die PDF ist auf diesem Gerät noch nicht vorhanden – sie wird geladen, sobald Internet da ist.' };
+  function lohnTabMonat(ziel, l, wert) {
+    const e = ltWahl(l), w = wert(e), t = w.t, z = (n, b, k, zus) => `<tr${k ? ` class="${k}"` : ''}><th scope="row">${esc(n)}${zus ? `<em>${esc(zus)}</em>` : ''}</th><td${b < 0 ? ' class="m"' : ''}>${ltE(b)}${k === 'z' ? ' €' : ''}</td></tr>`, g = n => `<tr class="g"><th colspan="2" scope="colgroup">${n}</th></tr>`;
+    let h = l.length > 1 ? `<div class="ltabs" role="group" aria-label="Abrechnungen dieses Monats">${l.map((x, i) => `<button type="button" data-ltpdf="${esc(x.id)}" aria-pressed="${x.id === e.id}" title="${esc(String(x.n || ''))}"><b>${i + 1}. ${esc(lohnTitel(x))}</b><span>${esc(String(x.n || ''))}</span></button>`).join('')}</div>` : '';
+    if (!t) h += `<p class="muted">${w.leer ? ltHinweis.leer : w.leser ? esc(w.leser) : ltHinweis.fehlt}</p>`;
+    else {
+      const oz = q => q.replace(/,00$/, ''), zus = q => [[q.me && [q.me, q.ei].filter(Boolean).join(' '), q.fa, q.pr && oz(q.pr) + ' %'].filter(Boolean).join(' × '), q.gb === 'N' ? 'zählt nicht zum Gesamt-Brutto' : ''].filter(Boolean).join(' · ');
+      const ab = q => q.filter(x => x.b).map(x => z(x.n, -x.b)).join('');
+      h += `<table class="ltt">${g('Brutto-Bezüge')}${t.bez.map(q => z(q.n || 'Lohnart ' + q.nr, q.b, q.gb === 'N' ? 'n' : '', zus(q))).join('')}${t.B === null ? '' : z('Gesamt-Brutto', t.B, 's')}
+${ab(t.st) ? g('Steuern') + ab(t.st) : ''}${ab(t.sv) ? g('Sozialversicherung') + ab(t.sv) : ''}${t.N === null ? '' : z('Netto-Verdienst', t.N, 's')}
+${t.netto.length ? g('Netto-Bezüge / Netto-Abzüge') + t.netto.map(q => z(q.n || 'Lohnart ' + q.nr, q.b)).join('') : ''}${t.A === null ? '' : z('Auszahlungsbetrag', t.A, 'z')}</table>`;
+      const n = []; if (t.ym && t.ym !== e.m) n.push(`Die PDF nennt ${ymDe(t.ym)}, abgelegt ist sie bei ${ymDe(e.m)}.`); if (!t.pruef) n.push('Die Summen gehen nicht ganz auf – bitte mit der PDF vergleichen.'); if (t.gleich > 1) n.push('Die PDF enthält mehrere Abrechnungen für diesen Monat – hier steht nur die letzte.'); if (t.weitere > 0) n.push('Die PDF enthält weitere Abrechnungsseiten (zum Beispiel Nachberechnungen) – hier steht nur dieser Monat.');
+      if (n.length) h += `<p class="lthin">${n.map(esc).join('<br>')}</p>`;
+    }
+    ziel.innerHTML = h;
+    $$('[data-ltpdf]', ziel).forEach(b => b.onclick = () => { LT.wahl[e.m] = b.dataset.ltpdf; lohnZeile(); });
+  }
+  function lohnTabJahr(ziel, ym, l, wert, fertig) {
+    const j = ym.slice(0, 4), mon = [...new Set(l.map(e => e.m))].sort().map(m => { const q = l.filter(e => e.m === m), e = ltWahl(q); return { m, mehr: q.length > 1, w: wert(e) }; });
+    const sp = mon.filter(x => x.w.t).map(x => Object.assign(x, x.w)), nm = m => MONTHS[+m.slice(5) - 1], summe = (q, k) => q.reduce((s, x) => (schl(x) === k ? s + x.b : s), 0);
+    const schl = q => (q.nr ? q.nr : q.n) + (q.gb === 'N' ? '|N' : '');
+    const arten = f => { const o = new Map(); for (const x of sp) for (const q of x.t[f]) o.set(schl(q), q); return [...o].sort((a, b) => (a[1].gb === 'N') - (b[1].gb === 'N') || (+a[1].nr || 1e9) - (+b[1].nr || 1e9)); };
+    const zeile = (n, f, k, zus) => { const v = sp.map(x => f(x.t)); return `<tr${k ? ` class="${k}"` : ''}><th scope="row">${esc(n)}${zus ? `<em>${zus}</em>` : ''}</th>${v.map((b, i) => `<td${sp[i].m === ym ? ' class="jetzt"' : ''}>${b ? ltE(b) : '<i>–</i>'}</td>`).join('')}<td class="ges">${ltE(v.reduce((s, b) => s + (b || 0), 0))}</td></tr>`; };
+    const g = n => `<tr class="g"><th scope="colgroup" colspan="${sp.length + 2}"><span>${n}</span></th></tr>`;
+    let h = '';
+    if (sp.length) h = `<div class="ltw" tabindex="0" role="region" aria-label="Lohn-Tabelle ${j}"><table class="ltt jahr"><tr class="k"><th scope="col">${j}</th>${sp.map(x => `<th scope="col"${x.m === ym ? ' class="jetzt"' : ''}>${nm(x.m)}</th>`).join('')}<th scope="col">Summe</th></tr>
+${g('Brutto-Bezüge')}${arten('bez').map(([k, q]) => zeile(q.n || 'Lohnart ' + q.nr, t => summe(t.bez, k), q.gb === 'N' ? 'n' : '', q.gb === 'N' ? 'nicht im Gesamt-Brutto' : '')).join('')}${zeile('Gesamt-Brutto', t => t.B, 's')}
+${g('Abzüge')}${zeile('Steuern', t => -t.S)}${zeile('Sozialversicherung', t => -t.V)}${zeile('Netto-Verdienst', t => t.N, 's')}${arten('netto').map(([k, q]) => zeile(q.n || 'Lohnart ' + q.nr, t => summe(t.netto, k))).join('')}${zeile('Auszahlungsbetrag', t => t.A, 'z')}</table></div>`;
+    const n = [], nenne = (q, t) => { if (q.length) n.push(t + ' ' + q.map(nm).join(', ') + '.'); };
+    nenne(mon.filter(x => x.w.laeuft).map(x => x.m), 'Wird noch gelesen, in der Summe noch nicht enthalten:'); nenne(window.RKLohn.luecken(mon.map(x => x.m), mon[mon.length - 1].m), 'Ohne Abrechnung:'); nenne(mon.filter(x => x.w.leer).map(x => x.m), 'Nicht auslesbar:'); nenne(mon.filter(x => x.w.fehlt).map(x => x.m), 'Auf diesem Gerät noch nicht vorhanden:'); nenne(mon.filter(x => x.w.leser).map(x => x.m), 'PDF-Leser gerade nicht verfügbar:');
+    nenne(mon.filter(x => x.w.t && x.w.t.ym && x.w.t.ym !== x.m).map(x => x.m), 'Achtung, die PDF nennt einen anderen Monat:'); nenne(mon.filter(x => x.w.t && x.w.t.gleich > 1).map(x => x.m), 'Mehrere Abrechnungen in einer PDF, gezeigt ist die letzte:'); nenne(mon.filter(x => x.w.t && x.w.t.weitere > 0).map(x => x.m), 'Die PDF enthält weitere Seiten (zum Beispiel Nachberechnungen), die hier nicht mitgerechnet sind:');
+    nenne(mon.filter(x => x.w.t && !x.w.t.pruef).map(x => x.m), 'Summen bitte mit der PDF vergleichen:'); nenne(mon.filter(x => x.mehr).map(x => x.m), 'Mehrere Abrechnungen, gezeigt ist die in der Monatsansicht gewählte:');
+    ziel.innerHTML = h + (n.length ? `<p class="lthin">${n.map(esc).join('<br>')}</p>` : '');
+    const w = $('.ltw', ziel), jz = $('th.jetzt', ziel); if (w) { if (fertig && LT.sj === ym) w.scrollLeft = LT.sx; else if (jz) w.scrollLeft = jz.offsetLeft + jz.offsetWidth - w.clientWidth + 8; if (fertig) w.onscroll = () => { LT.sx = w.scrollLeft; LT.sj = ym; }; }
   }
   function lohnDialog(ym) {
     ym = YM_RE.test(ym || '') ? ym : lohnYm();
@@ -8653,20 +8737,51 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
     try { await lohnDateiWeg(e); } catch (err) { toast('Löschen fehlgeschlagen – bitte mit Internet erneut versuchen.', true); return; }
     lohnSetzen(id, { w: 1, z: Date.now(), h: e.h, x: e.x || '' }); /* h, x: der Lohn-Ordner holt Gelöschtes nicht zurück */ toast(`${lohnTitel(e)} ${ymDe(e.m)} gelöscht.`);
   }
+  // Vollbild der Ansicht (ab v2.65, Wunsch des Nutzers: „hier Vollbildoption einbauen“): das Fenster füllt die App, dazu das Vollbild des Browsers, wo es
+  // das gibt (nicht am iPhone und im claude.ai-Artefakt). Im Vollbild wechselt ein Klick auf die Seite bzw. der Knopf zwischen Breite und ganzer Seite.
+  let vollAus = null, vollEnde = 0; // Vollbild verlassen (gesetzt, solange es an ist); wann es der Browser zuletzt beendet hat
+  function lohnVollbild(box, ziel) {
+    const kn = $('[data-voll]', box), gz = $('[data-ganz]', box);
+    // beim Umschalten an derselben Stelle der PDF bleiben
+    const halten = f => { const v = ziel.scrollTop / Math.max(1, ziel.scrollHeight); f(); ziel.scrollTop = v * ziel.scrollHeight; };
+    const ganz = an => { ziel.classList.remove('gross'); ziel.classList.toggle('ganz', an); gz.textContent = an ? 'Volle Breite' : 'Ganze Seite'; };
+    const zeigen = an => halten(() => {
+      box.classList.toggle('voll', an); ziel.classList.remove('gross'); ganz(false); gz.hidden = !an;
+      kn.textContent = an ? 'Vollbild beenden' : '⛶ Vollbild'; kn.setAttribute('aria-pressed', String(an));
+    });
+    const wechsel = () => { if (!document.fullscreenElement && vollAus) { vollEnde = Date.now(); vollAus(); } }; // mit Esc oder F11 vom Browser beendet
+    kn.onclick = () => {
+      if (vollAus) { vollAus(); return; }
+      const el = document.documentElement, selbst = !document.fullscreenElement && typeof el.requestFullscreen === 'function'; let an = false;
+      zeigen(true);
+      const aus = vollAus = () => { vollAus = null; document.removeEventListener('fullscreenchange', wechsel); if (box.isConnected) zeigen(false); if (an && document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+      if (selbst) Promise.resolve(el.requestFullscreen()).then(() => { an = true; if (vollAus === aus) document.addEventListener('fullscreenchange', wechsel); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }, () => { /* dann nur das große Fenster */ });
+    };
+    gz.onclick = () => halten(() => ganz(!ziel.classList.contains('ganz')));
+    return () => (box.classList.contains('voll') && gz.offsetParent ? gz.onclick() : (g => { ganz(false); ziel.classList.toggle('gross', g); })(!ziel.classList.contains('gross'))); // am Handy passt die ganze Seite ohnehin: dort vergrößern
+  }
+  // Ansehen: nur die PDFs dieses Monats (ab v2.65, Wunsch des Nutzers), bei mehreren oben umschaltbar
   async function lohnAnsehen(id) {
     const e = lohnAlle().find(x => x.id === id); if (!e) return;
-    const d = dialog(`<h2 style="margin-top:0">${esc(lohnTitel(e))} ${esc(ymDe(e.m))}</h2><div class="lseiten" data-id="${esc(id)}"><div class="spin"></div></div><div class="mact"><button type="button" class="btn ghost" data-sichern>Speichern</button><button type="button" class="btn primary" data-n>Schließen</button></div>`);
-    d.firstElementChild.classList.add('lansicht');
-    $('[data-n]', d).onclick = closeDialog; $('[data-sichern]', d).onclick = () => lohnSichern(id);
-    const ziel = $('.lseiten', d), da = () => ziel.isConnected;
-    const u = await lohnLesen(e); if (!da()) return;
-    if (!u) { ziel.innerHTML = `<p class="muted">${lohnFehltText}</p>`; return; }
-    try {
-      const r = await window.RKPdfLaden.seiten(new Blob([b64Bytes(u)], { type: 'application/pdf' }), { max: 10, lang: isMobile() ? 2000 : 2400, abbruch: () => !da() });
-      if (!da()) return;
-      ziel.innerHTML = ''; r.seiten.forEach((s, i) => { s.cv.setAttribute('role', 'img'); s.cv.setAttribute('aria-label', `Seite ${i + 1}`); s.cv.title = 'Klicken zum Vergrößern'; s.cv.onclick = () => ziel.classList.toggle('gross'); ziel.appendChild(s.cv); });
-      if (r.gesamt > r.seiten.length) ziel.insertAdjacentHTML('beforeend', `<p class="muted">Weitere ${r.gesamt - r.seiten.length} Seiten – über „Speichern“ öffnen.</p>`);
-    } catch (err) { if (da()) ziel.innerHTML = `<p class="muted">${esc((err && err.message) || 'Die PDF kann nicht angezeigt werden.')} Über „Speichern“ öffnen.</p>`; }
+    const l = lohnMonat(e.m); let jetzt = id;
+    const d = dialog(`<h2 style="margin-top:0"></h2>${l.length > 1 ? `<div class="ltabs" role="group" aria-label="PDFs für ${esc(ymDe(e.m))}">${l.map((x, i) => `<button type="button" data-pdf="${esc(x.id)}" title="${esc(String(x.n || ''))}"><b>${i + 1}. ${esc(lohnTitel(x))}</b><span>${esc(String(x.n || ''))}</span></button>`).join('')}</div>` : ''}<div class="lseiten"></div><div class="mact"><button type="button" class="btn ghost" data-ganz hidden></button><button type="button" class="btn ghost" data-voll aria-pressed="false">⛶ Vollbild</button><button type="button" class="btn ghost" data-sichern>Speichern</button><button type="button" class="btn primary" data-n>Schließen</button></div>`);
+    const box = d.firstElementChild, ziel = $('.lseiten', d), seiteKlick = lohnVollbild(box, ziel); box.classList.add('lansicht'); box.classList.toggle('mehr', l.length > 1);
+    $('[data-n]', d).onclick = closeDialog; $('[data-sichern]', d).onclick = () => lohnSichern(jetzt);
+    const zeig = async x => {
+      jetzt = x.id; const da = () => ziel.isConnected && jetzt === x.id; // geschlossen oder schon weitergeschaltet
+      $('h2', box).textContent = `${lohnTitel(x)} ${ymDe(x.m)}`; $$('[data-pdf]', box).forEach(k => k.setAttribute('aria-pressed', String(k.dataset.pdf === x.id)));
+      ziel.dataset.id = x.id; ziel.classList.remove('gross'); ziel.scrollTop = 0; ziel.innerHTML = '<div class="spin"></div>';
+      const u = await lohnLesen(x); if (!da()) return;
+      if (!u) { ziel.innerHTML = `<p class="muted">${lohnFehltText}</p>`; return; }
+      try {
+        const r = await window.RKPdfLaden.seiten(new Blob([b64Bytes(u)], { type: 'application/pdf' }), { max: 10, lang: isMobile() ? 2000 : 2400, abbruch: () => !da() });
+        if (!da()) return;
+        ziel.innerHTML = ''; r.seiten.forEach((s, i) => { s.cv.setAttribute('role', 'img'); s.cv.setAttribute('aria-label', `Seite ${i + 1}`); s.cv.title = 'Klicken zum Vergrößern oder Verkleinern'; s.cv.onclick = seiteKlick; ziel.appendChild(s.cv); });
+        if (r.gesamt > r.seiten.length) ziel.insertAdjacentHTML('beforeend', `<p class="muted">Weitere ${r.gesamt - r.seiten.length} Seiten – über „Speichern“ öffnen.</p>`);
+      } catch (err) { if (da()) ziel.innerHTML = `<p class="muted">${esc((err && err.message) || 'Die PDF kann nicht angezeigt werden.')} Über „Speichern“ öffnen.</p>`; }
+    };
+    $$('[data-pdf]', box).forEach(k => k.onclick = () => { const x = lohnAlle().find(y => y.id === k.dataset.pdf); if (!x) { toast('Die PDF wurde bereits gelöscht.'); return; } if (x.id !== jetzt) zeig(x); });
+    await zeig(e);
   }
   // ---- Lohn-Ordner (ab v2.64, Wunsch des Nutzers: „ich möchte die Datei direkt von der Homepage hier reinladen“; gewählt: „Lohn-Ordner“) ----
   // Der Nutzer legt am PC (Chrome/Edge) einmal einen Ordner fest und speichert die PDFs von DATEV dort; die App legt sie beim Öffnen, beim
@@ -8785,7 +8900,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
     const d = $('#dlg'); d.onclick = null; d.innerHTML = `<div class="mbox">${html}</div>`; d.classList.remove('hidden');
     return d;
   }
-  function closeDialog() { const d = $('#dlg'); d.onclick = null; d.classList.add('hidden'); d.innerHTML = ''; }
+  function closeDialog() { if (vollAus) vollAus(); const d = $('#dlg'); d.onclick = null; d.classList.add('hidden'); d.innerHTML = ''; }
   function askConfirm(msg, ok) {
     return new Promise(res => {
       const d = dialog(`<p style="font-size:15px;line-height:1.5;margin:0 0 6px">${esc(msg)}</p><div class="mact"><button class="btn ghost" data-n>Abbrechen</button><button class="btn primary" data-y>${esc(ok || 'OK')}</button></div>`);
@@ -8853,6 +8968,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
     const dlg = $('#dlg'), mod = $('#modal');
     const top = visible(dlg) ? dlg : visible(mod) ? mod : null; if (!top) return;
     if (e.key === 'Escape') {
+      if (vollAus || Date.now() - vollEnde < 400) { e.preventDefault(); e.stopImmediatePropagation(); if (vollAus) vollAus(); return; } // Esc beendet zuerst nur das Vollbild
       if (top === dlg) { const n = $('[data-n]', dlg); if (n) { e.preventDefault(); e.stopImmediatePropagation(); n.click(); } return; }
       if (modalBusy(mod)) return; // arbeitet gerade
       e.preventDefault(); e.stopImmediatePropagation(); mod.classList.add('hidden'); return;
