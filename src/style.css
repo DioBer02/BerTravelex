@@ -1908,6 +1908,9 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 /* Lohnabrechnungen (ab v2.63) */
 .k-lohn{background:linear-gradient(135deg,#10b981,#047857)}
 .lzeile{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.lzt .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lwarn{color:#b45309;font-weight:600;font-size:13.5px}
+.lpdfs{flex:1 1 100%;min-width:0}.lpdf{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line2);min-height:50px}.lpdf>i{flex:0 0 24px;text-align:center;font-style:normal;font-weight:700;color:var(--ink3)}.lpdf.da>i{color:#059669}
+.lpdf>span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2)}.lpdf.da>span{font-weight:600;color:var(--ink)}.lpdf small{margin-left:10px;font-size:12.5px;color:var(--ink2)}.lpdf .btn,.ldat{padding:7px 13px;font-size:13.5px;text-decoration:none;color:var(--ink)}.lzeile>.ldat{margin-left:auto}
 .lzi{font-size:22px}.lzt{flex:1 1 180px;display:flex;flex-direction:column;min-width:0}
 .mbox.lohn{width:min(760px,94vw)}
 .lweg{border:1.5px dashed var(--line);border-radius:14px;padding:6px 14px;margin-bottom:14px}
@@ -1916,7 +1919,7 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 .lws>span{flex:1 1 auto;min-width:0}.lws>i{flex:0 0 26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;font-style:normal;font-weight:700;font-size:13px;display:grid;place-items:center}
 .lws .btn{flex:0 0 auto;min-width:142px;justify-content:center;text-align:center;text-decoration:none}.lws a.btn{color:var(--ink)}.lws .btn.zu{opacity:.6;pointer-events:none}
 .lwart,.ldok{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--surf);margin-bottom:8px}
-.lwart{border-color:#f59e0b}
+.lwart{border-color:#f59e0b}.lwart .ldt span{white-space:normal}
 .ldt{flex:1 1 180px;min-width:0;display:flex;flex-direction:column}.ldt b,.ldt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ldk{display:flex;gap:6px;flex-wrap:wrap}.ldk .btn{padding:7px 11px;font-size:13px}.ldk .danger{color:#dc2626}
 .lweg{display:flex;flex-direction:column}.lord.leer{order:3}.lws[hidden]{display:none}.lws+.lws{border-top:1px solid var(--line2)}
@@ -1934,7 +1937,7 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 .lseg{display:inline-flex;border:1px solid var(--line);border-radius:11px;overflow:hidden}
 .lseg button{border:0;background:var(--surf);color:var(--ink);font:inherit;font-size:13.5px;padding:8px 13px;min-height:38px;cursor:pointer}.lseg button+button{border-left:1px solid var(--line)}.lseg button[aria-pressed=true]{background:var(--acc);color:#fff}
 .ltb{flex:1 1 100%;min-width:0;margin-top:4px}.ltb[hidden]{display:none}.ltb p{margin:6px 2px}.lthin{font-size:13px;line-height:1.5;color:var(--ink2)}
-.lzeile:not(.breit){max-width:880px;margin-inline:auto}.lzeile:not(.breit) .ltb>*{max-width:640px;margin-inline:auto}.ltt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14.5px}
+.lzeile:not(.breit){max-width:680px;margin-inline:auto}.ltt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14.5px}
 .ltt :is(th,td){padding:6px 12px;border-bottom:1px solid var(--line2);text-align:right;white-space:nowrap;font-weight:400;color:var(--ink)}.ltt th:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere;hyphens:auto}
 .ltt em{font-style:normal;font-size:12.5px;color:var(--ink2);margin-left:10px}.ltt i{font-style:normal;color:var(--ink3)}.ltt td.m{color:var(--bad)}
 .ltt .g th{background:color-mix(in srgb,var(--acc) 8%,var(--card));color:var(--acc);font-size:13px;font-weight:700}.ltt .k th{font-size:13px;font-weight:600;color:var(--ink2)}
@@ -1964,8 +1967,8 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
   .ldk{width:100%}.ldk .btn{flex:1 1 45%;min-height:42px}
   .mbox.lansicht.voll{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);gap:8px}.lansicht.voll .mact{grid-area:3/1}.lansicht.voll .lseiten{grid-area:2/1;padding:4px}
   .mbox.lansicht.voll.mehr{grid-template-rows:auto auto minmax(0,1fr) auto}.voll .ltabs{grid-area:2/1}.lansicht.voll.mehr .lseiten{grid-area:3/1}.lansicht.voll.mehr .mact{grid-area:4/1}
- .lzeile .btn{flex:1 1 auto;justify-content:center}
+ .lzeile>.btn{flex:1 1 auto;justify-content:center}.lpdf .btn{flex:0 0 auto;min-height:42px}.lpdf small{display:block;margin:0}
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.lmon.fehlt i,.lfehlt,.lws small.warn){color:#fbbf24}:root:not([data-theme=light]) .lmon.da i{color:#34d399}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.lmon.fehlt i,.lfehlt,.lws small.warn,.lwarn){color:#fbbf24}:root:not([data-theme=light]) :is(.lmon.da i,.lpdf.da>i){color:#34d399}}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ltt .z :is(th,td){color:#6ee7b7}:root:not([data-theme=light]) .lseg button[aria-pressed=true]{color:#0d1020}}:root[data-theme=dark] .lseg button[aria-pressed=true]{color:#0d1020}:root[data-theme=dark] .ltt .z :is(th,td){color:#6ee7b7}
-:root[data-theme=dark] :is(.lmon.fehlt i,.lfehlt,.lws small.warn){color:#fbbf24}:root[data-theme=dark] .lmon.da i{color:#34d399}
+:root[data-theme=dark] :is(.lmon.fehlt i,.lfehlt,.lws small.warn,.lwarn){color:#fbbf24}:root[data-theme=dark] :is(.lmon.da i,.lpdf.da>i){color:#34d399}

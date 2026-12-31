@@ -40,11 +40,29 @@
     const jahr = /lohnsteuerbescheinigungf.{0,2}r(20\d\d)/.exec(t);
     return { ym: jahr ? jahr[1] + '-12' : null, sicher: false };
   }
-  // l = Lohnabrechnung, s = Lohnsteuerbescheinigung, m = Meldebescheinigung, x = anderes Dokument: was im Text zuerst steht (die Überschrift)
+  // l = Lohnabrechnung, s = Lohnsteuerbescheinigung, m = Meldebescheinigung, r = Reisekostenabrechnung, x = anderes Dokument: was im Text zuerst steht (die Überschrift)
   function art(text, name) {
     const t = dicht(text), n = dicht(name), re = { s: /lohnsteuerbescheinigung/, m: /meldebescheinigung|meldungzursozialversicherung/, l: /brutto.{0,3}netto|(?:verdienst|gehalts|lohn|entgelt|bez(?:ü|ue)ge)abrechnung|(?<!kosten)abrechnungder/ };
     for (const q of [t, n]) { const f = Object.keys(re).map(k => [q.search(re[k]), k]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0]); if (f.length) return f[0][1]; }
-    return t.length > 40 ? 'x' : 'l'; // eingescannt, ohne Text: Lohnabrechnung annehmen, den Monat bestätigt der Nutzer
+    return t.length > 40 ? (/reisekosten/.test(t) ? 'r' : 'x') : 'l'; // eingescannt, ohne Text: Lohnabrechnung annehmen, den Monat bestätigt der Nutzer
+  }
+  // Namen im Verzeichnis (ab v2.66, Wunsch des Nutzers): „2026 - Dezember - LA.pdf“ = Lohnabrechnung, „… - RK.pdf“ = Reisekostenabrechnung; dahinter darf noch etwas
+  // stehen („LA 2“, „RK (1)“). Auch „2026-12-LA“ und die bisherigen RK-Namen der App („RK-Dez.-2026“, „RK - Dezember 2026“). s = Fach: gleiches Fach = neuere Fassung
+  function namenform(name) {
+    const n = String(name || '').normalize('NFC').toLowerCase().replace(/\.pdf$/, '').trim(), M = RE_M + '|' + KURZ.join('|'), T = '[\\s_–—-]+';
+    let m = new RegExp('^(20\\d\\d)' + T + '(' + M + '|0?[1-9]|1[0-2])\\.?' + T + '(la|rk)(?![a-zäöüß])(.*)$').exec(n);
+    if (!m) { m = new RegExp('^rk' + T + '(' + M + ')\\.?' + T + '(20\\d\\d)(?!\\d)(.*)$').exec(n); if (!m) return null; m = [0, m[2], m[1], 'rk', m[3]]; }
+    const y = ym(m[1], nr(m[2], MON) || nr(m[2], KURZ) || m[2]), a = m[3] === 'la' ? 'l' : 'r';
+    return y ? { ym: y, a, s: [y, a, m[4].replace(/[\s_–—()-]+/g, ' ').trim()].join('|').slice(0, 80) } : null;
+  }
+  // Der Name entscheidet über Art und Monat. Nur wenn der Inhalt klar widerspricht, bestätigt der Nutzer (sicher: false, hin = Grund). null = anderer Name
+  function ausNamen(text, name) {
+    const f = namenform(name); if (!f) return null;
+    const wert = ausOrdner(text, name), r = monat(text, ''), t = dicht(text);
+    if (f.a === 'r') return wert === 'ja' ? { ym: r.ym || f.ym, a: 'l', s: f.s, sicher: false, hin: 'heißt RK, ist aber eine Lohnabrechnung' } : Object.assign(f, { sicher: true, hin: '' });
+    if (t.length > 40 && wert === 'fremd' && /reisekosten/.test(t)) return Object.assign(f, { a: 'r', sicher: false, hin: 'heißt LA, sieht aber nach Reisekosten aus' });
+    if (r.sicher && r.ym !== f.ym) return Object.assign(f, { ym: r.ym, sicher: false, hin: 'in der PDF steht ein anderer Monat als im Dateinamen' });
+    return Object.assign(f, { sicher: true, hin: '' });
   }
   // Lohn-Ordner (ab v2.64): dort liegt vielleicht auch anderes. ja = sicher eine Lohnabrechnung (Titel und mindestens vier typische Angaben, darunter eine
   // Summenzeile), frage = der Nutzer bestätigt, fremd = nur anbieten. Ohne lesbaren Text nie von selbst ablegen. Funde der Prüfung v2.64: „Brutto Netto“ und
@@ -55,7 +73,7 @@
     const t = dicht(text), titel = /(?:brutto.{0,3}netto.{0,3}|abrechnungder)bez(?:ü|ue|.)ge|(?:verdienst|gehalts|lohn|entgelt|bez(?:ü|ue)ge)abrechnung/;
     if (t.length <= 40) return /lohn|gehalt|entgelt|verdienst|bez(?:ü|ue)ge|brutto.{0,3}netto/.test(dicht(name)) ? 'frage' : 'fremd';
     const a = art(text, name), zahl = l => l.filter(r => r.test(t)).length, sum = zahl(SUMME), n = sum + zahl(MERKMAL);
-    if (a === 'x') return 'fremd'; if (a !== 'l') return 'frage';
+    if (a === 'x' || a === 'r') return 'fremd'; if (a !== 'l') return 'frage';
     if (titel.test(t)) return sum && n > 3 ? 'ja' : (sum && n > 1) || titel.test(t.slice(0, 200)) ? 'frage' : 'fremd';
     return sum && n > 2 ? 'frage' : 'fremd';
   }
@@ -151,6 +169,6 @@
     for (let i = 0; i < 1200; i++) { const k = ym(String(j), m); if (!k || k >= heute.slice(0, 7)) break; if (!s.has(k)) out.push(k); if (++m > 12) { m = 1; j++; } }
     return out;
   }
-  const api = { monat, art, ausOrdner, tabelle, hash, texthash, istPdfInhalt, luecken };
+  const api = { monat, art, namenform, ausNamen, ausOrdner, tabelle, hash, texthash, istPdfInhalt, luecken };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RKLohn = api;
 })(typeof window !== 'undefined' ? window : globalThis);
