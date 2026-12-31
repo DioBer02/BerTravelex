@@ -8567,7 +8567,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
     const z = $('#lohnZeile'); if (!z || !Y()) return;
     const ym = lohnYm(), l = lohnMonat(ym);
     z.innerHTML = `<div class="lzeile"><span class="lzi" aria-hidden="true">💶</span><div class="lzt"><b>Lohnabrechnung ${esc(ymDe(ym))}</b><span class="muted">${l.length ? `${l.length === 1 ? '1 PDF' : l.length + ' PDFs'} abgelegt – nicht im Ausdruck` : 'noch nicht abgelegt'}${LO.wartet.length ? ` · ${LO.wartet.length === 1 ? '1 PDF wartet' : LO.wartet.length + ' PDFs warten'} auf den Monat` : ''}</span></div>${l.length ? '<button type="button" class="btn" data-lz="sehen">Ansehen</button>' : ''}<button type="button" class="btn${l.length ? ' ghost' : ''}" data-lz="ab">Lohnabrechnung abrufen</button></div>`;
-    $$('[data-lz]', z).forEach(b => b.onclick = () => (b.dataset.lz === 'sehen' && l.length === 1 ? lohnAnsehen(l[0].id) : lohnDialog(ym)));
+    $$('[data-lz]', z).forEach(b => b.onclick = () => (b.dataset.lz === 'sehen' ? lohnAnsehen((l.find(e => e.a === 'l') || l[0]).id) : lohnDialog(ym)));
   }
   function lohnDialog(ym) {
     ym = YM_RE.test(ym || '') ? ym : lohnYm();
@@ -8676,20 +8676,28 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
     gz.onclick = () => halten(() => ganz(!ziel.classList.contains('ganz')));
     return () => (box.classList.contains('voll') ? gz.onclick() : ziel.classList.toggle('gross'));
   }
+  // Ansehen: nur die PDFs dieses Monats (ab v2.65, Wunsch des Nutzers), bei mehreren oben umschaltbar
   async function lohnAnsehen(id) {
     const e = lohnAlle().find(x => x.id === id); if (!e) return;
-    const d = dialog(`<h2 style="margin-top:0">${esc(lohnTitel(e))} ${esc(ymDe(e.m))}</h2><div class="lseiten" data-id="${esc(id)}"><div class="spin"></div></div><div class="mact"><button type="button" class="btn ghost" data-ganz hidden></button><button type="button" class="btn ghost" data-voll aria-pressed="false">⛶ Vollbild</button><button type="button" class="btn ghost" data-sichern>Speichern</button><button type="button" class="btn primary" data-n>Schließen</button></div>`);
-    d.firstElementChild.classList.add('lansicht');
-    $('[data-n]', d).onclick = closeDialog; $('[data-sichern]', d).onclick = () => lohnSichern(id);
-    const ziel = $('.lseiten', d), da = () => ziel.isConnected, seiteKlick = lohnVollbild(d.firstElementChild, ziel);
-    const u = await lohnLesen(e); if (!da()) return;
-    if (!u) { ziel.innerHTML = `<p class="muted">${lohnFehltText}</p>`; return; }
-    try {
-      const r = await window.RKPdfLaden.seiten(new Blob([b64Bytes(u)], { type: 'application/pdf' }), { max: 10, lang: isMobile() ? 2000 : 2400, abbruch: () => !da() });
-      if (!da()) return;
-      ziel.innerHTML = ''; r.seiten.forEach((s, i) => { s.cv.setAttribute('role', 'img'); s.cv.setAttribute('aria-label', `Seite ${i + 1}`); s.cv.title = 'Klicken zum Vergrößern oder Verkleinern'; s.cv.onclick = seiteKlick; ziel.appendChild(s.cv); });
-      if (r.gesamt > r.seiten.length) ziel.insertAdjacentHTML('beforeend', `<p class="muted">Weitere ${r.gesamt - r.seiten.length} Seiten – über „Speichern“ öffnen.</p>`);
-    } catch (err) { if (da()) ziel.innerHTML = `<p class="muted">${esc((err && err.message) || 'Die PDF kann nicht angezeigt werden.')} Über „Speichern“ öffnen.</p>`; }
+    const l = lohnMonat(e.m); let jetzt = id;
+    const d = dialog(`<h2 style="margin-top:0"></h2>${l.length > 1 ? `<div class="ltabs" role="group" aria-label="PDFs für ${esc(ymDe(e.m))}">${l.map((x, i) => `<button type="button" data-pdf="${esc(x.id)}" title="${esc(String(x.n || ''))}"><b>${i + 1}. ${esc(lohnTitel(x))}</b><span>${esc(String(x.n || ''))}</span></button>`).join('')}</div>` : ''}<div class="lseiten"></div><div class="mact"><button type="button" class="btn ghost" data-ganz hidden></button><button type="button" class="btn ghost" data-voll aria-pressed="false">⛶ Vollbild</button><button type="button" class="btn ghost" data-sichern>Speichern</button><button type="button" class="btn primary" data-n>Schließen</button></div>`);
+    const box = d.firstElementChild, ziel = $('.lseiten', d), seiteKlick = lohnVollbild(box, ziel); box.classList.add('lansicht'); box.classList.toggle('mehr', l.length > 1);
+    $('[data-n]', d).onclick = closeDialog; $('[data-sichern]', d).onclick = () => lohnSichern(jetzt);
+    const zeig = async x => {
+      jetzt = x.id; const da = () => ziel.isConnected && jetzt === x.id; // geschlossen oder schon weitergeschaltet
+      $('h2', box).textContent = `${lohnTitel(x)} ${ymDe(x.m)}`; $$('[data-pdf]', box).forEach(k => k.setAttribute('aria-pressed', String(k.dataset.pdf === x.id)));
+      ziel.dataset.id = x.id; ziel.classList.remove('gross'); ziel.scrollTop = 0; ziel.innerHTML = '<div class="spin"></div>';
+      const u = await lohnLesen(x); if (!da()) return;
+      if (!u) { ziel.innerHTML = `<p class="muted">${lohnFehltText}</p>`; return; }
+      try {
+        const r = await window.RKPdfLaden.seiten(new Blob([b64Bytes(u)], { type: 'application/pdf' }), { max: 10, lang: isMobile() ? 2000 : 2400, abbruch: () => !da() });
+        if (!da()) return;
+        ziel.innerHTML = ''; r.seiten.forEach((s, i) => { s.cv.setAttribute('role', 'img'); s.cv.setAttribute('aria-label', `Seite ${i + 1}`); s.cv.title = 'Klicken zum Vergrößern oder Verkleinern'; s.cv.onclick = seiteKlick; ziel.appendChild(s.cv); });
+        if (r.gesamt > r.seiten.length) ziel.insertAdjacentHTML('beforeend', `<p class="muted">Weitere ${r.gesamt - r.seiten.length} Seiten – über „Speichern“ öffnen.</p>`);
+      } catch (err) { if (da()) ziel.innerHTML = `<p class="muted">${esc((err && err.message) || 'Die PDF kann nicht angezeigt werden.')} Über „Speichern“ öffnen.</p>`; }
+    };
+    $$('[data-pdf]', box).forEach(k => k.onclick = () => { const x = lohnAlle().find(y => y.id === k.dataset.pdf); if (!x) { toast('Die PDF wurde bereits gelöscht.'); return; } if (x.id !== jetzt) zeig(x); });
+    await zeig(e);
   }
   // ---- Lohn-Ordner (ab v2.64, Wunsch des Nutzers: „ich möchte die Datei direkt von der Homepage hier reinladen“; gewählt: „Lohn-Ordner“) ----
   // Der Nutzer legt am PC (Chrome/Edge) einmal einen Ordner fest und speichert die PDFs von DATEV dort; die App legt sie beim Öffnen, beim
