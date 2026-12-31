@@ -1071,7 +1071,7 @@ ${d === 'c' ? '' : `<div class="grp"><div class="gl">Monate <span class="muted">
     e.preventDefault(); setTblMax(false);
   });
   function render() {
-    closeMenus();
+    closeMenus($('.menu.bgmenu')); queueMicrotask(belegMenuNeu); // die Auswahl „Belege | Abrechnungen“ bleibt beim Abgleich offen
     renderSide(); plAn();
     if (ARTIFACT && !cloud && !localOnly) { renderLoading(); return; }
     if (cloud && !cloud.ready) { renderLoading(); return; }
@@ -1134,7 +1134,7 @@ ${d === 'c' ? '' : `<div class="grp"><div class="gl">Monate <span class="muted">
     const nProt = protArt() === 'b' ? protMonat(m).length : 0;
     // Belege und Abrechnungen (ab v2.69, Wunsch des Nutzers: „fass beide zusammen als Dropdown“): ein Knopf, zeigt den offenen Bereich; Klick öffnet belegMenu
     const abr = tab === 'abr', pfeil = '<svg class="mlpf" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-    const belegKnopf = kurz => `<button data-tab="belege" class="${mob ? '' : abr ? 't-abr' : 't-belege'} ${abr || tab === 'belege' ? 'act' : ''}" title="Belege und Abrechnungen" aria-haspopup="menu" aria-expanded="false">${abr ? ti('lohn', '💶') : ti('belege', '🧾')}${mob ? '' : `<span class="tl">${abr ? 'Abrechnungen' : 'Belege'}${pfeil}</span>`}<span class="ts">${abr ? kurz : 'Belege'}${pfeil}</span>${nRec && !abr ? ` <span class="cnt">${nRec}</span>` : ''}</button>`;
+    const belegKnopf = kurz => `<button data-tab="belege" class="${mob ? '' : abr ? 't-abr' : 't-belege'} ${abr || tab === 'belege' ? 'act' : ''}" title="Belege und Abrechnungen" aria-haspopup="menu" aria-expanded="false">${abr ? ti('lohn', '💶') : ti('belege', '🧾')}${mob ? '' : `<span class="tl">${abr ? kurz : 'Belege'}${pfeil}</span>`}<span class="ts">${abr ? kurz : 'Belege'}${pfeil}</span>${nRec && !abr ? ` <span class="cnt">${nRec}</span>` : ''}</button>`;
     // leoBerPlan (ab v2.58, gewählt: Variante B „Bereiche einzeln in der Leiste“): vier eigene Reiter; am Handy Umschalter „Abrechnung | BerPlan“
     const plan = !!kalUrl(), planAn = istPlan(tab), halb = plan && isMobile();
     const umHtml = halb ? `<div class="mlum" role="group" aria-label="Bereich"><button type="button" data-um="a" class="${planAn ? '' : 'act'}" aria-pressed="${!planAn}">Abrechnung</button><button type="button" data-um="p" class="${planAn ? 'act' : ''}" aria-pressed="${planAn}">BerPlan</button></div>` : '';
@@ -1151,7 +1151,7 @@ ${protArt() === 'b' ? `  <button data-tab="prot" class="${tab === 'prot' ? 'act'
     const tabsHtml = mob ? mobHtml : halb && planAn ? `${umHtml}<div class="tabs">${planHtml}</div>` : `${umHtml}<div class="tabs${plan && !halb ? ' mitplan' : ''}${tabsR ? ' tabs-r' : ''}"${tabsR ? ' role="group" aria-label="Ansicht"' : ''}>
   <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${ti('reise', '🗓')}<span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${ti('kfz', '🚗')}<span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
-  ${belegKnopf('Abrechnungen')}
+  ${belegKnopf('<span class="lg">Abrechnungen</span><span class="kz" data-k="LA / RK"></span>')}
 ${planHtml}  <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht">${ti('druck', '🖨')}<span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
 ${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' ? 'act' : ''}" title="Offene Zeiten">${ti('prot', '⏱')}<span class="tl">Offene Zeiten</span><span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>
 ` : ''}${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
@@ -1588,7 +1588,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     RZ.el = RZ.rail = RZ.vorher = null; RZ.an = false;
   }
   function rzStart() {
-    RZ.an = true; RZ.vorher = $$('.rgr', RZ.rail).map(g => [g, $$('button', g), g.classList.contains('zu')]);
+    closeMenus(); RZ.an = true; RZ.vorher = $$('.rgr', RZ.rail).map(g => [g, $$('button', g), g.classList.contains('zu')]);
     RZ.el.classList.add('rzieh'); RZ.rail.classList.add('rzieht');
     try { RZ.el.setPointerCapture(RZ.id); } catch (e) {}
   }
@@ -2166,7 +2166,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     setTimeout(() => document.addEventListener('pointerdown', outside), 0);
     function outside(e) { if (!menu.contains(e.target)) { closeMenus(); document.removeEventListener('pointerdown', outside); } }
   }
-  function closeMenus() { $$('.menu').forEach(x => { if (x.classList.contains('plmenu') && x._anchor) x._anchor.setAttribute('aria-expanded', 'false'); x.remove(); }); ddClose(); const pb = $('#planBar'); if (pb && pb._spaet) { pb._spaet = false; setTimeout(plAn, 0); } }
+  function closeMenus(bleibt) { $$('.menu').forEach(x => { if (x === bleibt) return; if (x.classList.contains('plmenu') && x._anchor) x._anchor.setAttribute('aria-expanded', 'false'); x.remove(); }); ddClose(); const pb = $('#planBar'); if (pb && pb._spaet) { pb._spaet = false; setTimeout(plAn, 0); } }
   // ---- Moderne Auswahl für Jahr und Monat: Knopf + Kachel-Auswahl; das echte <select> bleibt (unsichtbar) die Quelle ----
   let ddOpen = null;
   function ddEnhance(sel, opt) {
@@ -8651,7 +8651,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
     const t = [];
     if (erg.neu.length) t.push(erg.neu.length === 1 ? `${LOHN_ART[erg.neu[0].a] || LOHN_ART.x} ${erg.neu[0].ersetzt ? `${ymDe(erg.neu[0].m)} durch die neue Fassung ersetzt.` : `bei ${ymDe(erg.neu[0].m)} abgelegt.`}` : `${erg.neu.length} PDFs abgelegt: ${[...new Set(erg.neu.map(x => ymDe(x.m)))].join(', ')}.`);
     if (erg.doppelt.length && !ordner) t.push(erg.doppelt.length === 1 ? `Schon vorhanden${erg.doppelt[0].m ? ' (' + ymDe(erg.doppelt[0].m) + ')' : ''}.` : `${erg.doppelt.length} schon vorhanden.`);
-    if (erg.wartet.length) t.push((ordner ? 'Verzeichnis: ' : '') + (erg.wartet.length === 1 ? 'Bitte den Monat bestätigen.' : `Bei ${erg.wartet.length} PDFs bitte den Monat bestätigen.`));
+    if (erg.wartet.length) t.push((ordner ? 'Verzeichnis: ' : '') + (erg.wartet.length === 1 ? 'Bitte unter „Abrechnungen“ den Monat bestätigen.' : `Bei ${erg.wartet.length} PDFs bitte unter „Abrechnungen“ den Monat bestätigen.`));
     for (const x of erg.fehler) t.push(`${ordner ? 'Verzeichnis – ' : ''}${x.name}: ${x.msg}.`);
     if (t.length) toast(t.join(' '), !!erg.fehler.length, erg.fehler.length || erg.wartet.length ? 7000 : undefined);
     return erg;
