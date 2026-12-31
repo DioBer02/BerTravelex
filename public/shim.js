@@ -402,19 +402,26 @@
   const imgLoeschen = (ids) => tx(['img', 'imgq'], 'readwrite', (s, q) => { for (const id of ids) { const a = q.get(id); a.onsuccess = () => { if (!a.result) s.delete(id); }; } }).catch(() => {});
   let imgBusy = false, qN = 0;
   const qMarke = (w) => w + ':' + Date.now().toString(36) + '.' + (++qN) + '.' + Math.random().toString(36).slice(2, 8);
+  const direktWeg = new Set(); // ohne Gerätespeicher direkt gelöscht: ein noch offener put darf sie nicht wieder hochladen
   async function flushImages() {
     if (imgBusy || S.idbFail || S.passiv) return; imgBusy = true;
     try {
       // Einträge tragen eine eindeutige Marke ('put:…'/'del:…'): nach dem Hochladen nur löschen, wenn inzwischen
       // nichts Neueres eingetragen wurde (Beleg währenddessen neu gescannt oder gelöscht → nächste Runde)
-      for (let runde = 0; runde < 5; runde++) {
-        const q = await getAll('imgq'); let neuer = false;
-        for (const [id, what] of Object.entries(q)) {
-          if (String(what).startsWith('del')) await api('DELETE', '/api/beleg/' + id);
-          else { const u = await imgGet(id); if (u) { const b = dataUrlToBlob(u); if (b) await api('PUT', '/api/beleg/' + id, b, { type: b.type, timeout: 120000 }); } }
-          await tx('imgq', 'readwrite', (s) => { const r = s.get(id); r.onsuccess = () => { if (r.result === what) s.delete(id); else neuer = true; }; });
+      const abgelehnt = new Set(); // Marken, die der Server endgültig abgelehnt hat (nächster Versuch erst beim nächsten Aufruf)
+      for (let runde = 0; runde < 20; runde++) {
+        const q = Object.fromEntries(Object.entries(await getAll('imgq')).filter(([, w]) => !abgelehnt.has(w)));
+        if (!Object.keys(q).length) break; // auch während des Hochladens Hinzugekommenes ist erledigt
+        // Lohnabrechnungen (PDF, ab v2.63) nach den Belegen; lehnt der Server einen Eintrag endgültig ab, hält er die übrigen nicht auf
+        const pdf = ([id]) => (id[0] === 'l' ? 1 : 0);
+        for (const [id, what] of Object.entries(q).sort((a, b) => pdf(a) - pdf(b))) {
+          try {
+            if (String(what).startsWith('del') || direktWeg.has(id)) { await api('DELETE', '/api/beleg/' + id); if (direktWeg.has(id)) { await tx('img', 'readwrite', (s) => { s.delete(id); }); direktWeg.delete(id); } }
+            // Lesefehler nicht als „kein Bild“ werten – sonst fiele der Eintrag ohne Hochladen weg (Fund der Prüfung v2.63)
+            else { const u = await tx('img', 'readonly', (s) => req2p(s.get(id))); if (u) { const b = dataUrlToBlob(u); if (b) await api('PUT', '/api/beleg/' + id, b, { type: b.type, timeout: Math.max(120000, b.size / 20) }); } }
+          } catch (e) { if (e && [400, 413, 415].includes(e.status)) { console.warn('Hochladen abgelehnt', id, e.status); abgelehnt.add(what); continue; } throw e; }
+          await tx('imgq', 'readwrite', (s) => { const r = s.get(id); r.onsuccess = () => { if (r.result === what) s.delete(id); }; });
         }
-        if (!neuer) break;
       }
     } catch (e) { if (e.code === 'offline') setOnline(false, e.message); setTimeout(flushImages, 30000); }
     finally { imgBusy = false; badge(); }
@@ -449,10 +456,10 @@
         return {
           async set(d) {
             if (S.passiv) throw err('unavailable', 'In einem anderen Fenster geöffnet');
-            if (!d || typeof d.img !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(d.img)) throw err('invalid_argument', 'Bild ungültig');
+            if (!d || typeof d.img !== 'string' || !/^data:(?:image\/(?:jpeg|png|webp)|application\/pdf);base64,/.test(d.img)) throw err('invalid_argument', 'Bild ungültig');
             try { await tx(['img', 'imgq'], 'readwrite', (s, q) => { s.put(d.img, id); q.put(qMarke('put'), id); }); }
             catch (e) { const b = dataUrlToBlob(d.img); await api('PUT', '/api/beleg/' + id, b, { type: b.type, timeout: 120000 }); return; } // ohne Gerätespeicher direkt hochladen
-            S.imgMeta[id] = { t: 'lokal' };
+            direktWeg.delete(id); S.imgMeta[id] = { t: 'lokal' };
             flushImages();
           },
           async get() {
@@ -463,7 +470,12 @@
             }
             return { id, exists: !!u, data: () => (u ? { v: 1, img: u } : undefined) };
           },
-          async delete() { if (S.passiv) throw err('unavailable', 'In einem anderen Fenster geöffnet'); await tx(['img', 'imgq'], 'readwrite', (s, q) => { s.delete(id); q.put(qMarke('del'), id); }); delete S.imgMeta[id]; flushImages(); },
+          async delete() {
+            if (S.passiv) throw err('unavailable', 'In einem anderen Fenster geöffnet');
+            try { await tx(['img', 'imgq'], 'readwrite', (s, q) => { s.delete(id); q.put(qMarke('del'), id); }); }
+            catch (e) { await api('DELETE', '/api/beleg/' + id); direktWeg.add(id); delete S.imgMeta[id]; setTimeout(flushImages, 30000); return; } // ohne Gerätespeicher direkt löschen (wie set)
+            delete S.imgMeta[id]; flushImages();
+          },
         };
       },
     };

@@ -85,19 +85,30 @@
     for (const it of tc.items || []) { if (typeof it.str !== 'string') continue; t += it.str; t += it.hasEOL ? '\n' : (it.str && !/\s$/.test(it.str) ? ' ' : ''); }
     return t.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
-  // PDF → Seiten als Bild (Canvas) samt Text und Maß in mm. opts: max (Seiten), lang (längere Bildseite in px), fort(i, n), abbruch()
-  async function seiten(file, opts) {
-    opts = opts || {};
+  async function oeffnen(file) {
     const lib = await laden();
     const data = new Uint8Array(await file.arrayBuffer());
-    let doc;
     try {
-      doc = await lib.getDocument({ data, isEvalSupported: false, enableXfa: false, useSystemFonts: true, stopAtErrors: false, verbosity: 0,
+      return await lib.getDocument({ data, isEvalSupported: false, enableXfa: false, useSystemFonts: true, stopAtErrors: false, verbosity: 0,
         useWorkerFetch: false, wasmUrl: '/rk-wasm/', BinaryDataFactory: Dekoder }).promise;
     } catch (e) {
       if (e && e.name === 'PasswordException') throw new PdfFehler('Das PDF ist mit einem Kennwort geschützt.', 'kennwort');
       throw new PdfFehler('Das PDF konnte nicht gelesen werden.', 'kaputt');
     }
+  }
+  // nur der Text (Lohnabrechnungen, ab v2.63): keine Bilder, höchstens max Seiten
+  async function text(file, max) {
+    const doc = await oeffnen(file);
+    try {
+      const out = [];
+      for (let i = 1; i <= Math.min(doc.numPages, max || 10); i++) { try { const pg = await doc.getPage(i); out.push(seitenText(await pg.getTextContent())); pg.cleanup(); } catch (e) { out.push(''); } }
+      return { text: out.join('\n'), gesamt: doc.numPages };
+    } finally { try { await doc.destroy(); } catch (e) { /* ignore */ } }
+  }
+  // PDF → Seiten als Bild (Canvas) samt Text und Maß in mm. opts: max (Seiten), lang (längere Bildseite in px), fort(i, n), abbruch()
+  async function seiten(file, opts) {
+    opts = opts || {};
+    const doc = await oeffnen(file);
     try {
       const gesamt = doc.numPages, n = Math.min(gesamt, opts.max || 20), out = [];
       const lang = opts.lang || 2600, MAX_PX = 12e6;
@@ -128,5 +139,5 @@
       throw new PdfFehler(/memory|speicher|allocation/i.test(String(e && e.message)) ? 'Zu wenig Speicher für das PDF – bitte weniger Seiten oder PDFs auf einmal wählen.' : 'Das PDF konnte nicht gelesen werden.', 'kaputt');
     } finally { try { await doc.destroy(); } catch (e) { /* ignore */ } }
   }
-  G.RKPdfLaden = { istPdf, seiten, laden, PdfFehler };
+  G.RKPdfLaden = { istPdf, seiten, text, laden, PdfFehler };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -72,6 +72,7 @@
     if (!s.odo || typeof s.odo !== 'object') s.odo = {};
     if (!s.einst || typeof s.einst !== 'object' || Array.isArray(s.einst)) s.einst = {}; // Einstellungen für alle Geräte (ab v2.24: E-Mail-Empfänger)
     if (!s.prot || typeof s.prot !== 'object' || Array.isArray(s.prot)) s.prot = {}; // Tagesprotokoll (ab v2.53)
+    if (!s.lohn || typeof s.lohn !== 'object' || Array.isArray(s.lohn)) s.lohn = {}; // Lohnabrechnungen (ab v2.63)
     if (!s.ui || typeof s.ui !== 'object') s.ui = { tab: 'reise' };
     return s;
   }
@@ -138,7 +139,9 @@
   // (jede Adresse eine eigene Zelle, damit zwei Geräte gleichzeitig Empfänger hinzufügen/entfernen können, ohne dass eine Änderung verloren geht)
   // Tagesprotokoll (ab v2.53): ein Dokument je Kalendermonat prot-2026-12 = { v, d: { <id>: Eintrag } } (Einträge einzeln, feldweise zusammengeführt)
   const protIds = () => Object.keys(state.prot || {}).filter(ym => /^\d{4}-(?:0[1-9]|1[0-2])$/.test(ym)).map(ym => 'prot-' + ym);
-  const allDocIds = () => [...Object.keys(state.years).flatMap(docIds), ...odoIds(), ...protIds(), 'einst'];
+  // Lohnabrechnungen (ab v2.63): ein Dokument je Kalenderjahr lohn-2026 = { v, d: { <id>: { m: 'YYYY-MM', a, n, b, h, x, k, z } } }; die PDF selbst liegt bei den Belegbildern unter <id>
+  const lohnIds = () => Object.keys(state.lohn || {}).filter(j => /^\d{4}$/.test(j)).map(j => 'lohn-' + j);
+  const allDocIds = () => [...Object.keys(state.years).flatMap(docIds), ...odoIds(), ...protIds(), ...lohnIds(), 'einst'];
   function parseId(id) {
     let m = /^y(\d{4})-i$/.exec(id); if (m) return { y: m[1], kind: 'i' };
     m = /^y(\d{4})-m(\d{2})$/.exec(id); if (m && +m[2] >= 1 && +m[2] <= 12) return { y: m[1], kind: 'm', month: MONTHS[+m[2] - 1] };
@@ -146,6 +149,7 @@
     m = /^y(\d{4})$/.exec(id); if (m) return { y: m[1], kind: 'legacy' };
     m = /^odo-(\d{4}-(?:0[1-9]|1[0-2]))$/.exec(id); if (m) return { kind: 'odo', ym: m[1] };
     m = /^prot-(\d{4}-(?:0[1-9]|1[0-2]))$/.exec(id); if (m) return { kind: 'prot', ym: m[1] };
+    m = /^lohn-(\d{4})$/.exec(id); if (m) return { kind: 'lohn', j: m[1] };
     if (id === 'odo-status') return { kind: 'odost' };
     if (id === 'einst') return { kind: 'einst' };
     return null;
@@ -154,6 +158,7 @@
     const p = parseId(id); if (p && p.kind === 'odo') return { v: 1, d: (state.odo || {})[p.ym] || {} };
     if (p && p.kind === 'einst') return { v: 1, d: state.einst || {} };
     if (p && p.kind === 'prot') return { v: 1, d: (state.prot || {})[p.ym] || {} };
+    if (p && p.kind === 'lohn') return { v: 1, d: (state.lohn || {})[p.j] || {} };
     const ys = p && state.years[p.y]; if (!ys) return null;
     if (p.kind === 'i') return { v: 1, info: ys.info || {}, signature: ys.signature === undefined ? null : ys.signature };
     if (p.kind === 'b') { const r = (ys.receipts || {})[p.rid]; return r ? { v: 1, b: r } : null; }
@@ -200,7 +205,7 @@
   function normBody(p, body) {
     if (p.kind === 'i') return { v: 1, info: cleanCells(body.info), signature: body.signature === undefined ? null : body.signature };
     if (p.kind === 'b') return body.b && typeof body.b === 'object' && !Array.isArray(body.b) ? { v: 1, b: ohneNull(body.b) } : null;
-    if (p.kind === 'odo' || p.kind === 'einst' || p.kind === 'prot') return { v: 1, d: cleanCells(body.d) };
+    if (p.kind === 'odo' || p.kind === 'einst' || p.kind === 'prot' || p.kind === 'lohn') return { v: 1, d: cleanCells(body.d) };
     return { v: 1, ov: cleanCells(body.ov) };
   }
   // nur die geänderten Zellen schreiben – so überschreibt ein Gerät nie die Eingaben eines anderen
@@ -288,6 +293,7 @@
     if (p.kind === 'odo') { state.odo = state.odo || {}; state.odo[p.ym] = merge3tief(base && base.d, state.odo[p.ym] || {}, remote.d); return; }
     if (p.kind === 'einst') { state.einst = merge3tief(base && base.d, state.einst || {}, remote.d); return; }
     if (p.kind === 'prot') { state.prot = state.prot || {}; state.prot[p.ym] = merge3tief(base && base.d, state.prot[p.ym] || {}, remote.d); return; }
+    if (p.kind === 'lohn') { state.lohn = state.lohn || {}; state.lohn[p.j] = merge3tief(base && base.d, state.lohn[p.j] || {}, remote.d); return; }
     if (p.kind === 'm') {
       ys.months = ys.months || {};
       // aus dem Tacho berechnete km sind abgeleitet: wie unverändert behandeln (rebuild rechnet sie aus dem neuen Stand neu)
@@ -326,7 +332,7 @@
   function applyRemote(snap) {
     const first = !cloud.ready; cloud.ready = true;
     let changed = false; const touched = new Set(); const seen = new Set();
-    const legacy = []; let odoTouched = false, protTouched = false;
+    const legacy = []; let odoTouched = false, protTouched = false, lohnTouched = false;
     for (const d of snap.docs) {
       const p = parseId(d.id); if (!p) continue;
       seen.add(d.id);
@@ -340,7 +346,7 @@
       const js = JSON.stringify(norm);
       cloud.lastRemote[d.id] = js;
       if (cloud.created[d.id]) { // eigene neu angelegte Zellen sind bestätigt → Schutz aufheben (sonst kämen dort gelöschte Werte zurück)
-        const key = p.kind === 'm' ? 'ov' : p.kind === 'odo' || p.kind === 'einst' || p.kind === 'prot' ? 'd' : 'info';
+        const key = p.kind === 'm' ? 'ov' : p.kind === 'odo' || p.kind === 'einst' || p.kind === 'prot' || p.kind === 'lohn' ? 'd' : 'info';
         if (cloud.created[d.id].every(k => k in (norm[key] || {}))) delete cloud.created[d.id];
       }
       if (cloud.synced[d.id] === js) continue;
@@ -351,7 +357,7 @@
       // eben neu angelegtes Dokument: fehlen dem Stand im Konto eigene Zellen (gleichzeitiges Anlegen auf zwei Geräten),
       // gelten sie als noch nicht gespeichert und werden nachgeschrieben statt verworfen
       if (cloud.created[d.id] && base) {
-        const key = p.kind === 'm' ? 'ov' : p.kind === 'odo' || p.kind === 'einst' || p.kind === 'prot' ? 'd' : 'info';
+        const key = p.kind === 'm' ? 'ov' : p.kind === 'odo' || p.kind === 'einst' || p.kind === 'prot' || p.kind === 'lohn' ? 'd' : 'info';
         const loc = (docBody(d.id) || {})[key] || {};
         const mine = cloud.created[d.id].filter(k => k in loc);
         const missing = mine.filter(k => !(k in (norm[key] || {})));
@@ -361,6 +367,7 @@
       if (p.kind === 'odo') { const before = JSON.stringify(docBody(d.id)); mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; if (JSON.stringify(docBody(d.id)) !== before) odoTouched = true; continue; }
       if (p.kind === 'einst') { mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; mailNeu(); continue; }
       if (p.kind === 'prot') { const before = JSON.stringify(docBody(d.id)); mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; if (JSON.stringify(docBody(d.id)) !== before) protTouched = true; continue; }
+      if (p.kind === 'lohn') { const before = JSON.stringify(docBody(d.id)); mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; if (JSON.stringify(docBody(d.id)) !== before) lohnTouched = true; continue; }
       const ys = ensureYear(p.y);
       const before = JSON.stringify(docBody(d.id));
       mergeDoc(p, ys, base, norm);
@@ -398,6 +405,7 @@
       return;
     }
     if (protTouched) setTimeout(protNeu, 0);
+    if (lohnTouched) setTimeout(lohnNeu, 0);
     if (!changed) return;
     suchIdx = null;
     if (!state.years[state.current]) state.current = Object.keys(state.years).sort().pop() || null;
@@ -855,7 +863,7 @@
   function drawer(open) { $('#app').classList.toggle('drawer', !!open); }
   // Welches Fenster gerade in #modal offen ist ('data' = Import/Export, 'look' = Aussehen), sonst ''
   function modalArt() { const m = $('#modal'), b = m && !m.classList.contains('hidden') && m.firstElementChild; return (b && b.dataset.art) || ''; }
-  const NAV_ART = { btnData: 'data', btnDesign: 'look', btnProt: 'protmon' };
+  const NAV_ART = { btnData: 'data', btnDesign: 'look', btnProt: 'protmon', btnLohn: 'lohn' };
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
@@ -1114,7 +1122,8 @@
   <button class="tact prim" id="btnPrint" title="${printLbl}">${ti('drucken', '🖨')}<span class="ts">${OWN_PAGE ? 'Drucken' : 'PDF'}</span></button>
   <button class="tact" id="btnMail" title="Ausdruck per E-Mail senden">${ti('mail', '✉️')}<span class="ts">E-Mail</span><i class="pt" aria-hidden="true"></i></button>${protArt() === 'a' || protArt() === 'c' ? `
   <button class="tact" id="btnProt" title="Offene Zeiten – alle Einträge des Monats">${ti('prot', '⏱')}<span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>` : ''}${tabsR && gkMoeglich() ? `
-  <button class="tact" id="btnGk" type="button" title="${GK_TIP}">${ti('gk', '🔄')}<span class="ts">Abgleich</span></button>` : ''}`;
+  <button class="tact" id="btnGk" type="button" title="${GK_TIP}">${ti('gk', '🔄')}<span class="ts">Abgleich</span></button>` : ''}${tabsR ? `
+  <button class="tact" id="btnLohn" type="button" title="Lohnabrechnung abrufen">${ti('lohn', '💶')}<span class="ts">Lohn</span></button>` : ''}`;
     const nProt = protArt() === 'b' ? protMonat(m).length : 0;
     // leoBerPlan (ab v2.58, gewählt: Variante B „Bereiche einzeln in der Leiste“): vier eigene Reiter; am Handy Umschalter „Abrechnung | BerPlan“
     const plan = !!kalUrl(), planAn = istPlan(tab), halb = plan && isMobile();
@@ -1171,6 +1180,7 @@ ${tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</di
     $('#btnMail').onclick = () => mailSchnell(); mailNeu();
     if ($('#btnGk')) { $('#btnGk').onclick = () => gkKnopf(); gkKnopfZeigen(); }
     if ($('#btnProt')) $('#btnProt').onclick = () => protMonatDialog();
+    if ($('#btnLohn')) $('#btnLohn').onclick = () => lohnDialog();
     $('#btnHeute').onclick = goToday;
     if ($('#mHeute')) $('#mHeute').onclick = goToday;
     if ($('#mDruck')) $('#mDruck').onclick = e => mDruckMenu(e.currentTarget);
@@ -1451,6 +1461,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     drucken: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
     mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/>',
     gk: '<path d="M20 11a8 8 0 0 0-14.3-4L3.5 9.5M3.5 4.5v5h5M4 13a8 8 0 0 0 14.3 4l2.2-2.5M20.5 19.5v-5h-5"/>',
+    lohn: '<rect x="2.5" y="6" width="19" height="12.5" rx="2.2"/><path d="M14.6 9.8a3 3 0 1 0 0 4.9M9.2 11.4h3.6M9.2 13.2h3.2"/>',
     km: '<path d="M4.5 18a8.5 8.5 0 1 1 15 0"/><path d="m12 13 4-4.5"/><circle cx="12" cy="13" r="1.4"/>',
     notiz: '<path d="M14.5 3.5H6A2 2 0 0 0 4 5.5v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3.5V9h6M8 13h8M8 16.5h5"/>',
     prot: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.8M10 2.5h4M12 2.5V6M18.5 6.5l1.3-1.3"/>',
@@ -1463,8 +1474,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // „mache die 4 Panele verschiebbar“): Fläche mit farbiger Überschrift; die Überschrift ist der Griff zum Verschieben der ganzen Gruppe.
   // Die Trennzeichen der bisherigen Reihenfolge ('|3', '|4', '|', '|2') sind jetzt die Gruppen – gespeicherte Reihenfolgen gelten weiter
   const RAIL_GR = { '|1': ['a', 'Abrechnung'], '|3': ['p', 'BerPlan'], '|4': ['d', 'Ausdruck'], '|': ['t', 'Aktionen'], '|2': ['f', 'Fahrzeug'] };
-  const RAIL_STD = ['|1', 'reise', 'kfz', 'belege', '|3', 'kal', 'pneu', 'pger', 'pauf', '|4', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', 'gk', '|2', 'km', 'not'];
-  const railKey = el => el.dataset.g || el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnProt: 'ptag', btnGk: 'gk' })[el.id] || '';
+  const RAIL_STD = ['|1', 'reise', 'kfz', 'belege', '|3', 'kal', 'pneu', 'pger', 'pauf', '|4', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', 'gk', 'lohn', '|2', 'km', 'not'];
+  const railKey = el => el.dataset.g || el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnProt: 'ptag', btnGk: 'gk', btnLohn: 'lohn' })[el.id] || '';
   function railFolge() {
     const s = Array.isArray(state.ui.railOrd) ? state.ui.railOrd.filter((k, i, a) => RAIL_STD.includes(k) && a.indexOf(k) === i) : [];
     if (s.length && !s.includes('|3') && !s.includes('|4')) { // Reihenfolge von vor v2.58: nur ein Block vor dem ersten Trennzeichen → Druck/Offene Zeiten in die Gruppe „Ausdruck“
@@ -1571,7 +1582,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // ist die Seite schon vergrößert (z. B. nach der Belegansicht), bleibt Fingerziehen erlaubt – sonst käme man nicht mehr heraus
   // Dokumente bleiben zoombar (Wunsch des Nutzers: „Bildschirm nicht zoombar, Dokument schon“): Belegansicht, Druckansicht mit
   // Abrechnungs-, Protokoll- und Belegseiten, Belegbilder in der Liste und im Scanner
-  const ZOOM_DOK = '.rview, .preview, .xl-page, .rpage, .rth, .rcv';
+  const ZOOM_DOK = '.rview, .preview, .xl-page, .rpage, .rth, .rcv, .lseiten';
   // Funde der Prüfung (v2.53.5): nur in der eigenen App, nicht eingebettet (im claude.ai-Artefakt zoomt die Gastseite, deren Maßstab
   // das Iframe nicht sieht – man käme nicht mehr heraus); Entscheidung einmal je Geste (zu Beginn, alle Finger zählen), nicht mitten drin
   let inFrame = true; try { inFrame = window.top !== window; } catch (e) {}
@@ -3676,7 +3687,8 @@ ${bsGruppe()}
     $('#exJson').onclick = async () => {
       const images = {};
       for (const ys of Object.values(state.years)) for (const [rid, r] of Object.entries(ys.receipts || {})) for (const id of bildIds(r, rid)) { const u = await getImage(id); if (u) images[id] = u; }
-      const blob = new Blob([JSON.stringify({ version: 1, current: state.current, years: state.years, odo: state.odo || {}, einst: state.einst || {}, prot: state.prot || {}, ui: state.ui, images }, null, 1)], { type: 'application/json' });
+      const lohnPdf = {}; for (const e of lohnAlle()) { const u = await lohnLesen(e); if (u) lohnPdf[e.id] = u; }
+      const blob = new Blob([JSON.stringify({ version: 1, current: state.current, years: state.years, odo: state.odo || {}, einst: state.einst || {}, prot: state.prot || {}, lohn: state.lohn || {}, ui: state.ui, images, lohnPdf }, null, 1)], { type: 'application/json' });
       if (await saveFile(`Reisekosten-Sicherung-${isoLocal(new Date())}.json`, blob)) toast('Datensicherung gespeichert.');
     };
     $('#imJson').onchange = e => importJsonFile(e.target);
@@ -4885,6 +4897,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       if (s.odo && typeof s.odo === 'object') { state.odo = state.odo || {}; for (const [ym, d] of Object.entries(s.odo)) if (/^\d{4}-\d{2}$/.test(ym) && d && typeof d === 'object') state.odo[ym] = Object.assign({}, state.odo[ym] || {}, d); }
       if (s.einst && typeof s.einst === 'object' && !Array.isArray(s.einst)) { state.einst = state.einst || {}; const da = new Set(mailEintraege().map(x => x.a.toLowerCase())); for (const [k, v] of Object.entries(s.einst)) { if (state.einst[k] !== undefined) continue; if (/^(an|cc|bcc)_/.test(k)) { const lc = v && typeof v.a === 'string' ? v.a.toLowerCase() : ''; if (!lc || da.has(lc)) continue; da.add(lc); } state.einst[k] = v; } } // eigene Einstellungen haben Vorrang (auch die Art An/Cc/Bcc einer schon vorhandenen Adresse)
       if (s.prot && typeof s.prot === 'object' && !Array.isArray(s.prot)) { state.prot = state.prot || {}; for (const [ym, d] of Object.entries(s.prot)) if (/^\d{4}-(?:0[1-9]|1[0-2])$/.test(ym) && d && typeof d === 'object' && !Array.isArray(d)) { const z = Object.assign({}, state.prot[ym] || {}); for (const [id, e] of Object.entries(d)) if (z[id] === undefined && /^[a-z0-9]{4,40}$/.test(id) && e && typeof e === 'object') z[id] = e; state.prot[ym] = z; } } // Tagesprotokoll: nur fehlende Einträge ergänzen
+      await lohnEinspielen(s);
       applyOdo();
       state.current = s.years[s.current] ? String(s.current) : ys[ys.length - 1];
       state.ui = Object.assign({ tab: 'reise' }, state.ui, { view: 'month' });
@@ -7755,7 +7768,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
       }
       h += '</div>';
     }
-    body.innerHTML = h;
+    body.innerHTML = h + '<div id="lohnZeile"></div>'; lohnZeile();
     $('[data-scan]', body).onclick = startScan;
     $('[data-add]', body).onclick = () => addReceipt();
     $$('.rcard', body).forEach(card => {
@@ -8424,6 +8437,230 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
     return h + '</div>';
   }
 
+  // ---------------- Lohnabrechnungen (ab v2.63) ----------------
+  // Wunsch des Nutzers: „baue die Option Lohnabrechnung abrufen ein … zu dem entsprechenden Monat als PDF hinzugefügt“. Gewählt: „Mit Download
+  // bauen“ – der Nutzer meldet sich selbst bei DATEV Arbeitnehmer online an und lädt die PDF; die App ordnet sie dem Monat zu. Kein automatischer
+  // Zugriff auf DATEV (dort nur mit vorheriger Zustimmung erlaubt), keine DATEV-Zugangsdaten in der App. Nie in Ausdruck, PDF oder E-Mail.
+  const LOHN_URL = 'https://apps.datev.de/ano/de/dashboard';
+  const LOHN_ART = { l: 'Lohnabrechnung', s: 'Lohnsteuerbescheinigung', m: 'Meldebescheinigung', x: 'Dokument' };
+  const LOHN_MAX = (ARTIFACT && !window.BT_SERVER ? 3 : 10) * 1024 * 1024, LOHN_TEIL = 200000; // Artefakt: höchstens 256 KB je Eintrag → in Teilen
+  const PDF_RE = /^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/, YM_RE = /^20\d{2}-(?:0[1-9]|1[0-2])$/;
+  const LO = { j: 0, ym: '', wartet: [], laeuft: false }; // Fenster: Jahr, gewählter Monat, PDFs ohne sicheren Monat (überleben Schließen und Neuöffnen), liest gerade ein
+  // { w: 1 } = gelöscht: bleibt als Merkzettel, damit eine gleichzeitige Änderung auf einem anderen Gerät die Abrechnung nicht ohne PDF zurückbringt
+  const lohnOk = (e, id) => !!(e && typeof e === 'object' && !e.w && e.h && YM_RE.test(e.m || '') && /^[a-z0-9]{4,40}$/.test(id));
+  const lohnAlle = () => Object.values(state.lohn || {}).flatMap(d => Object.entries(d || {}).filter(([id, e]) => lohnOk(e, id)).map(([id, e]) => Object.assign({}, e, { id }))).sort((a, b) => a.m.localeCompare(b.m) || (a.z || 0) - (b.z || 0) || a.id.localeCompare(b.id));
+  const lohnMonat = ym => lohnAlle().filter(e => e.m === ym);
+  const lohnYm = () => (Y() && MONTHS.includes(state.ui.month) ? state.current + '-' + pad2(MONTHS.indexOf(state.ui.month) + 1) : isoLocal(new Date()).slice(0, 7));
+  const ymDe = ym => MONTHS[+ym.slice(5) - 1] + ' ' + ym.slice(0, 4);
+  const lohnGroesse = b => (b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round((b || 0) / 1024)) + ' KB');
+  const lohnTitel = e => LOHN_ART[e.a] || LOHN_ART.x;
+  const lohnDatei = e => `${lohnTitel(e)} ${e.m}.pdf`;
+  // Das Dokument richtet sich nach dem Jahr beim Ablegen und bleibt beim Ändern des Monats gleich – sonst stünde dieselbe PDF nach
+  // gleichzeitigen Änderungen auf zwei Geräten in zwei Jahren (Fund der Prüfung v2.63)
+  function lohnSetzen(id, e) {
+    state.lohn = state.lohn || {};
+    const j = Object.keys(state.lohn).find(x => state.lohn[x] && state.lohn[x][id]) || e.m.slice(0, 4);
+    state.lohn[j] = Object.assign({}, state.lohn[j] || {}, { [id]: e });
+    save(); lohnNeu();
+  }
+  // PDF ablegen: wie Belegbilder unter der ID (eigene App: Datei auf dem Server, offline im Gerätespeicher); im Artefakt in Teilen
+  const lohnTeilId = (id, i) => (i ? id + 's' + (i + 1) : id);
+  // neu = ID gerade erst vergeben: nur dann räumt ein Abbruch die schon geschriebenen Teile weg
+  async function lohnAblegen(id, url, neu) {
+    if (cloud) {
+      if (!cloud.ready || cloud.readonly) throw new Error('Speicher nicht verbunden');
+      if (window.BT_SERVER) { await imgCol().doc(id).set({ v: 1, img: url }); return 1; }
+      const n = Math.ceil(url.length / LOHN_TEIL);
+      try { for (let i = 0; i < n; i++) await imgCol().doc(lohnTeilId(id, i)).set({ v: 1, img: url.slice(i * LOHN_TEIL, (i + 1) * LOHN_TEIL) }); }
+      catch (e) { if (neu) await lohnDateiWeg({ id, k: n }).catch(() => {}); throw e; }
+      return n;
+    }
+    if (ARTIFACT) { imgCache.set(id, url); return 1; }
+    await idbOp('readwrite', st => st.put(url, id)); return 1;
+  }
+  // null = Datei fehlt; streng: Lesefehler weiterwerfen statt als „fehlt“ zu melden
+  async function lohnLesen(e, streng) {
+    try {
+      let u = '';
+      if (cloud) for (let i = 0; i < Math.max(1, Math.min(200, e.k || 1)); i++) { const s = await imgCol().doc(lohnTeilId(e.id, i)).get(), d = s && s.exists ? s.data() : null; if (!d || typeof d.img !== 'string') return null; u += d.img; }
+      else u = ARTIFACT ? imgCache.get(e.id) : await idbOp('readonly', st => st.get(e.id));
+      return typeof u === 'string' && PDF_RE.test(u) ? u : null;
+    } catch (err) { if (streng) throw err; return null; }
+  }
+  // Datei löschen; meldet Fehler (anders als delImage), damit „gelöscht“ auch stimmt
+  async function lohnDateiWeg(e) {
+    for (let i = Math.max(1, Math.min(200, e.k || 1)) - 1; i >= 0; i--) { const id = lohnTeilId(e.id, i); imgCache.delete(id); if (cloud) await imgCol().doc(id).delete(); else if (!ARTIFACT) await idbOp('readwrite', st => st.delete(id)); }
+  }
+  const b64Bytes = u => { const s = atob(u.slice(u.indexOf(',') + 1)), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
+  const bytesUrl = b => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return 'data:application/pdf;base64,' + btoa(s); };
+  // gleiche Datei – oder derselbe Text für denselben Monat, auch wenn die Art geändert wurde (DATEV kann die PDF bei jedem Download neu erzeugen)
+  const lohnDoppelt = p => lohnAlle().find(e => e.h === p.h || (p.x && e.x === p.x && (!p.ym || e.m === p.ym)));
+  // neu ablegen → { m: Monat }; schon vorhanden → null. Fehlt zu vorhandenen Angaben die Datei, wird sie dort ergänzt (gewaehlt: Monat vom Nutzer bestätigt)
+  async function lohnSpeichern(p, ym, gewaehlt) {
+    const da = lohnDoppelt(Object.assign({}, p, { ym }));
+    if (da) {
+      if (await lohnLesen(da, true)) return null;
+      const k = await lohnAblegen(da.id, bytesUrl(p.bytes)), e = lohnAlle().find(x => x.id === da.id) || da, id = da.id; delete e.id;
+      lohnSetzen(id, Object.assign(e, { k, h: p.h, b: p.bytes.length }, gewaehlt ? { m: ym } : {})); return { m: e.m };
+    }
+    const id = lohnNeueId(), k = await lohnAblegen(id, bytesUrl(p.bytes), true);
+    lohnSetzen(id, { m: ym, a: p.a, n: p.name, b: p.bytes.length, h: p.h, x: p.x, k, z: Date.now() });
+    return { m: ym };
+  }
+  const lohnNeueId = () => 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  // PDFs annehmen: Monat sicher erkannt → gleich ablegen; sonst zur Bestätigung in die Liste. Ergebnis je Datei für die Meldung
+  async function lohnAnnehmen(files) {
+    const erg = { neu: [], doppelt: [], wartet: [], fehler: [] }; files = [...files];
+    if (!files.length || LO.laeuft || !canWrite()) return erg;
+    LO.laeuft = true; lohnNeu();
+    try {
+      for (const f of files) {
+        const name = String(f.name || 'Dokument.pdf').slice(0, 120);
+        try {
+          if (f.size > LOHN_MAX) throw new Error(`zu groß (höchstens ${LOHN_MAX / 1048576} MB)`);
+          const bytes = new Uint8Array(await f.arrayBuffer());
+          if (!window.RKLohn.istPdfInhalt(bytes)) throw new Error('keine PDF-Datei');
+          let text = '', hin = '';
+          try { text = (await window.RKPdfLaden.text(new Blob([bytes], { type: 'application/pdf' }), 10)).text; }
+          catch (e) { if (e && e.code === 'kaputt') throw new Error('PDF ist beschädigt'); hin = e && e.code === 'kennwort' ? 'mit Kennwort geschützt' : 'Text nicht lesbar'; }
+          const r = window.RKLohn.monat(text, name), p = { name, bytes, h: window.RKLohn.hash(bytes), x: window.RKLohn.texthash(text), a: window.RKLohn.art(text, name), ym: r.ym, hin };
+          if (LO.wartet.some(w => w.h === p.h || (p.x && w.x === p.x))) { erg.doppelt.push({ name, m: null }); continue; }
+          if (r.sicher && r.ym) {
+            const neu = await lohnSpeichern(p, r.ym), m = neu ? neu.m : (lohnDoppelt(p) || { m: r.ym }).m;
+            (neu ? erg.neu : erg.doppelt).push({ name, m }); LO.ym = m; LO.j = +m.slice(0, 4);
+          } else {
+            const da = lohnAlle().find(e => e.h === p.h);
+            if (da && await lohnLesen(da, true)) { erg.doppelt.push({ name, m: da.m }); continue; }
+            [p.wj, p.wm] = r.ym ? r.ym.split('-') : ['', '']; if (da) [p.wj, p.wm] = da.m.split('-');
+            erg.wartet.push(p); LO.wartet.push(p);
+          }
+        } catch (e) { erg.fehler.push({ name, msg: String((e && e.message) || e) }); }
+      }
+    } finally { LO.laeuft = false; lohnNeu(); }
+    const t = [];
+    if (erg.neu.length) t.push(erg.neu.length === 1 ? `Lohnabrechnung bei ${ymDe(erg.neu[0].m)} abgelegt.` : `${erg.neu.length} PDFs abgelegt: ${[...new Set(erg.neu.map(x => ymDe(x.m)))].join(', ')}.`);
+    if (erg.doppelt.length) t.push(erg.doppelt.length === 1 ? `Schon vorhanden${erg.doppelt[0].m ? ' (' + ymDe(erg.doppelt[0].m) + ')' : ''}.` : `${erg.doppelt.length} schon vorhanden.`);
+    if (erg.wartet.length) t.push(erg.wartet.length === 1 ? 'Bitte den Monat bestätigen.' : `Bei ${erg.wartet.length} PDFs bitte den Monat bestätigen.`);
+    for (const x of erg.fehler) t.push(`${x.name}: ${x.msg}.`);
+    if (t.length) toast(t.join(' '), !!erg.fehler.length, erg.fehler.length || erg.wartet.length ? 7000 : undefined);
+    return erg;
+  }
+  // Zeile unten im Reiter „Belege“ (auch der Weg am Handy)
+  function lohnZeile() {
+    const z = $('#lohnZeile'); if (!z || !Y()) return;
+    const ym = lohnYm(), l = lohnMonat(ym);
+    z.innerHTML = `<div class="lzeile"><span class="lzi" aria-hidden="true">💶</span><div class="lzt"><b>Lohnabrechnung ${esc(ymDe(ym))}</b><span class="muted">${l.length ? `${l.length === 1 ? '1 PDF' : l.length + ' PDFs'} abgelegt – nicht im Ausdruck` : 'noch nicht abgelegt'}${LO.wartet.length ? ` · ${LO.wartet.length === 1 ? '1 PDF wartet' : LO.wartet.length + ' PDFs warten'} auf den Monat` : ''}</span></div>${l.length ? '<button type="button" class="btn" data-lz="sehen">Ansehen</button>' : ''}<button type="button" class="btn${l.length ? ' ghost' : ''}" data-lz="ab">Lohnabrechnung abrufen</button></div>`;
+    $$('[data-lz]', z).forEach(b => b.onclick = () => (b.dataset.lz === 'sehen' && l.length === 1 ? lohnAnsehen(l[0].id) : lohnDialog(ym)));
+  }
+  function lohnDialog(ym) {
+    ym = YM_RE.test(ym || '') ? ym : lohnYm();
+    const modal = $('#modal'); LO.j = +ym.slice(0, 4); LO.ym = ym;
+    modal.innerHTML = `<div class="mbox lohn" data-art="lohn" role="dialog" aria-label="Lohnabrechnungen">
+<h2>💶 Lohnabrechnung abrufen</h2>
+<div class="lweg" id="lohnWeg"><div class="lws"><i>1</i><span>Bei DATEV anmelden und die PDF herunterladen</span><a class="btn" href="${LOHN_URL}" target="_blank" rel="noopener noreferrer" data-datev>DATEV öffnen ↗</a></div>
+<div class="lws"><i>2</i><span>Eine oder mehrere PDFs hier auswählen${isMobile() ? '' : ' oder hineinziehen'} – der Monat wird erkannt</span><label class="btn primary filebtn" id="lohnWahl">PDF wählen<input type="file" accept="application/pdf,.pdf" multiple id="lohnFile" hidden></label></div></div>
+<div id="lohnInhalt"></div>
+<div class="mact"><button type="button" class="btn ghost" data-x>Schließen</button></div></div>`;
+    const box = $('.mbox', modal);
+    $('[data-x]', box).onclick = () => { if (!modalBusy(modal)) modal.classList.add('hidden'); };
+    $('#lohnFile', box).onchange = e => { const f = [...e.target.files]; e.target.value = ''; lohnAnnehmen(f); };
+    const zone = $('#lohnWeg', box);
+    box.addEventListener('dragover', e => { if (![...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files')) return; e.preventDefault(); zone.classList.add('over'); });
+    box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) zone.classList.remove('over'); });
+    box.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('over'); lohnAnnehmen((e.dataTransfer && e.dataTransfer.files) || []); });
+    lohnNeu(); modal.classList.remove('hidden');
+  }
+  // Fenster und Zeile neu zeichnen (nach eigener Änderung und nach dem Abgleich)
+  function lohnNeu() {
+    lohnZeile();
+    const ziel = $('#lohnInhalt'), o = LO; if (!ziel) return;
+    const alle = lohnAlle(), heute = isoLocal(new Date()), nurL = alle.filter(e => e.a === 'l').map(e => e.m), fehlt = window.RKLohn.luecken(nurL, heute), hier = alle.filter(e => e.m === o.ym);
+    const wahl = $('#lohnWahl'); if (wahl) { wahl.toggleAttribute('data-busy', o.laeuft); wahl.classList.toggle('zu', o.laeuft); wahl.firstChild.textContent = o.laeuft ? 'Wird gelesen …' : 'PDF wählen'; $('input', wahl).disabled = o.laeuft; }
+    const jahre = [...new Set([+heute.slice(0, 4) + 1, +heute.slice(0, 4), o.j, ...alle.map(e => +e.m.slice(0, 4)), ...o.wartet.filter(w => w.wj).map(w => +w.wj)])].sort();
+    for (let j = jahre[jahre.length - 1] - 1, n = 0; n < 6; j--, n++) if (!jahre.includes(j)) jahre.push(j);
+    jahre.sort((a, b) => a - b);
+    const sel = (j, m, leer, k) => `<span class="lsel"><select class="in2" data-lm data-fk="m${k}" aria-label="Monat">${leer && !m ? '<option value="">Monat …</option>' : ''}${MONTHS.map((n, i) => `<option value="${pad2(i + 1)}"${pad2(i + 1) === m ? ' selected' : ''}>${n}</option>`).join('')}</select><select class="in2" data-lj data-fk="y${k}" aria-label="Jahr">${jahre.map(x => `<option${String(x) === (j || String(o.j)) ? ' selected' : ''}>${x}</option>`).join('')}</select></span>`;
+    const ae = document.activeElement, fk = ae && ziel.contains(ae) ? ae.dataset.fk : '';
+    ziel.innerHTML = `${o.wartet.map(w => `<div class="lwart" data-w="${esc(w.h)}"><div class="ldt"><b>${esc(w.name)}</b><span class="muted">${w.hin ? esc(w.hin) + ' – ' : ''}${w.wm ? 'Monat bitte bestätigen' : 'Monat nicht erkannt – bitte wählen'}</span></div>${sel(w.wj, w.wm, true, esc(w.h))}<button type="button" class="btn primary" data-ablegen${w.laeuft ? ' disabled data-busy' : ''}>${w.laeuft ? 'Wird abgelegt …' : 'Ablegen'}</button><button type="button" class="btn ghost" data-verwerfen${w.laeuft ? ' disabled' : ''}>Verwerfen</button></div>`).join('')}
+<div class="ljahr"><button type="button" class="btn ghost" data-lj2="-1" data-fk="j-" aria-label="Vorjahr">‹</button><b>${o.j}</b><button type="button" class="btn ghost" data-lj2="1" data-fk="j+" aria-label="Folgejahr">›</button></div>
+<div class="lgrid">${MONTHS.map((n, i) => { const ym = o.j + '-' + pad2(i + 1), c = alle.filter(e => e.m === ym).length, f = fehlt.includes(ym); return `<button type="button" class="lmon${c ? ' da' : f ? ' fehlt' : ''}${ym === o.ym ? ' act' : ''}" data-ym="${ym}" data-fk="${ym}" aria-pressed="${ym === o.ym}" aria-label="${n} ${o.j}: ${c ? c + ' PDF' + (c > 1 ? 's' : '') : f ? 'fehlt' : 'keine PDF'}"><span>${n}</span><i>${c ? '✓' + (c > 1 ? ' ' + c : '') : f ? 'fehlt' : '–'}</i></button>`; }).join('')}</div>
+${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'}: ${fehlt.slice(-12).map(ymDe).join(', ')}${fehlt.length > 12 ? ` und ${fehlt.length - 12} ältere` : ''}</p>` : ''}
+<div class="lliste"><h3>${esc(ymDe(o.ym))}</h3>${hier.length ? hier.map(e => `<div class="ldok" data-id="${esc(e.id)}"><div class="ldt"><b>${esc(lohnTitel(e))}</b><span class="muted">${esc(String(e.n || ''))} · ${lohnGroesse(e.b)}</span></div><div class="ldk"><button type="button" class="btn" data-sehen data-fk="s${esc(e.id)}">Ansehen</button><button type="button" class="btn ghost" data-sichern>Speichern</button><button type="button" class="btn ghost" data-monat>Ändern</button><button type="button" class="btn ghost danger" data-weg>Löschen</button></div></div>`).join('') : '<p class="muted">Noch keine PDF für diesen Monat.</p>'}</div>`;
+    $$('[data-lj2]', ziel).forEach(b => b.onclick = () => { o.j += +b.dataset.lj2; o.ym = o.j + o.ym.slice(4); lohnNeu(); });
+    $$('.lmon', ziel).forEach(b => b.onclick = () => { o.ym = b.dataset.ym; lohnNeu(); });
+    $$('.lwart', ziel).forEach(z => {
+      const w = o.wartet.find(x => x.h === z.dataset.w), raus = () => { const i = o.wartet.indexOf(w); if (i >= 0) o.wartet.splice(i, 1); };
+      // Auswahl gleich merken: der Abgleich kann jederzeit neu zeichnen
+      $('[data-lm]', z).onchange = e => { w.wm = e.target.value; if (!w.wj) w.wj = $('[data-lj]', z).value; }; $('[data-lj]', z).onchange = e => { w.wj = e.target.value; };
+      $('[data-verwerfen]', z).onclick = () => { raus(); lohnNeu(); };
+      $('[data-ablegen]', z).onclick = async () => {
+        if (w.laeuft) return;
+        if (!w.wm) { toast('Bitte den Monat wählen.', true); return; }
+        if (!canWrite()) return;
+        const ym = (w.wj || o.j) + '-' + w.wm; w.laeuft = true; lohnNeu();
+        try { const neu = await lohnSpeichern(w, ym, true), m = neu ? neu.m : (lohnDoppelt(Object.assign({}, w, { ym })) || { m: ym }).m; raus(); o.ym = m; o.j = +m.slice(0, 4); toast(neu ? `${LOHN_ART[w.a]} bei ${ymDe(m)} abgelegt.` : `Schon vorhanden (${ymDe(m)}).`); }
+        catch (e) { toast('Ablegen fehlgeschlagen: ' + ((e && e.message) || e), true); }
+        finally { w.laeuft = false; lohnNeu(); }
+      };
+    });
+    $$('.ldok', ziel).forEach(z => {
+      const e = hier.find(x => x.id === z.dataset.id);
+      $('[data-sehen]', z).onclick = () => lohnAnsehen(e.id);
+      $('[data-sichern]', z).onclick = () => lohnSichern(e.id);
+      $('[data-weg]', z).onclick = () => lohnLoeschen(e.id);
+      $('[data-monat]', z).onclick = () => {
+        const d = dialog(`<h2 style="margin-top:0">${esc(lohnTitel(e))}</h2><p class="muted">${esc(String(e.n || ''))}</p><div class="laend">${sel(e.m.slice(0, 4), e.m.slice(5), false, '')}<select class="in2" data-la aria-label="Art">${Object.entries(LOHN_ART).map(([k, n]) => `<option value="${k}"${k === e.a ? ' selected' : ''}>${n}</option>`).join('')}</select></div><div class="mact"><button type="button" class="btn ghost" data-n>Abbrechen</button><button type="button" class="btn primary" data-y>Übernehmen</button></div>`);
+        $('[data-n]', d).onclick = closeDialog;
+        $('[data-y]', d).onclick = () => {
+          const ym = $('[data-lj]', d).value + '-' + $('[data-lm]', d).value, a = $('[data-la]', d).value; closeDialog(); if (!canWrite()) return;
+          const j = lohnAlle().find(x => x.id === e.id); if (!j) { toast('Die PDF wurde bereits gelöscht.'); return; }
+          delete j.id; if (ym === j.m && a === j.a) return;
+          o.ym = ym; o.j = +ym.slice(0, 4); const vorher = j.m; lohnSetzen(e.id, Object.assign(j, { m: ym, a })); toast(ym !== vorher ? `Verschoben nach ${ymDe(ym)}.` : 'Geändert.');
+        };
+      };
+    });
+    if (fk) { const f = $$('[data-fk]', ziel).find(x => x.dataset.fk === fk); if (f) f.focus({ preventScroll: true }); }
+  }
+  const lohnFehltText = 'Die PDF ist auf diesem Gerät noch nicht vorhanden – bitte mit Internet erneut versuchen.';
+  async function lohnSichern(id) {
+    const e = lohnAlle().find(x => x.id === id); if (!e) return;
+    const u = await lohnLesen(e); if (!u) { toast(lohnFehltText, true); return; }
+    if (await saveFile(lohnDatei(e), new Blob([b64Bytes(u)], { type: 'application/pdf' }))) toast('PDF gespeichert.');
+  }
+  async function lohnLoeschen(id) {
+    const e = lohnAlle().find(x => x.id === id); if (!e) return;
+    if (!(await askConfirm(`${lohnTitel(e)} ${ymDe(e.m)} löschen? Die PDF wird auf allen Geräten entfernt.`, 'Löschen')) || !canWrite()) return;
+    try { await lohnDateiWeg(e); } catch (err) { toast('Löschen fehlgeschlagen – bitte mit Internet erneut versuchen.', true); return; }
+    lohnSetzen(id, { w: 1, z: Date.now() }); toast(`${lohnTitel(e)} ${ymDe(e.m)} gelöscht.`);
+  }
+  async function lohnAnsehen(id) {
+    const e = lohnAlle().find(x => x.id === id); if (!e) return;
+    const d = dialog(`<h2 style="margin-top:0">${esc(lohnTitel(e))} ${esc(ymDe(e.m))}</h2><div class="lseiten" data-id="${esc(id)}"><div class="spin"></div></div><div class="mact"><button type="button" class="btn ghost" data-sichern>Speichern</button><button type="button" class="btn primary" data-n>Schließen</button></div>`);
+    d.firstElementChild.classList.add('lansicht');
+    $('[data-n]', d).onclick = closeDialog; $('[data-sichern]', d).onclick = () => lohnSichern(id);
+    const ziel = $('.lseiten', d), da = () => ziel.isConnected;
+    const u = await lohnLesen(e); if (!da()) return;
+    if (!u) { ziel.innerHTML = `<p class="muted">${lohnFehltText}</p>`; return; }
+    try {
+      const r = await window.RKPdfLaden.seiten(new Blob([b64Bytes(u)], { type: 'application/pdf' }), { max: 10, lang: isMobile() ? 2000 : 2400, abbruch: () => !da() });
+      if (!da()) return;
+      ziel.innerHTML = ''; r.seiten.forEach((s, i) => { s.cv.setAttribute('role', 'img'); s.cv.setAttribute('aria-label', `Seite ${i + 1}`); s.cv.title = 'Klicken zum Vergrößern'; s.cv.onclick = () => ziel.classList.toggle('gross'); ziel.appendChild(s.cv); });
+      if (r.gesamt > r.seiten.length) ziel.insertAdjacentHTML('beforeend', `<p class="muted">Weitere ${r.gesamt - r.seiten.length} Seiten – über „Speichern“ öffnen.</p>`);
+    } catch (err) { if (da()) ziel.innerHTML = `<p class="muted">${esc((err && err.message) || 'Die PDF kann nicht angezeigt werden.')} Über „Speichern“ öffnen.</p>`; }
+  }
+  // Datensicherung laden: nur fehlende PDFs ergänzen
+  async function lohnEinspielen(s) {
+    if (!s.lohn || typeof s.lohn !== 'object' || !s.lohnPdf || typeof s.lohnPdf !== 'object') return;
+    for (const d of Object.values(s.lohn)) for (const [id, e] of Object.entries(d && typeof d === 'object' ? d : {})) {
+      const u = s.lohnPdf[id]; if (!lohnOk(e, id) || typeof u !== 'string' || !PDF_RE.test(u)) continue;
+      try {
+        const bytes = b64Bytes(u); if (bytes.length > LOHN_MAX || !window.RKLohn.istPdfInhalt(bytes)) continue;
+        // Prüfsumme aus dem Inhalt, nicht aus der Datei; vorhandene Angaben ohne lesbare PDF bekommen sie zurück (lohnSpeichern)
+        await lohnSpeichern({ name: String(e.n || '').slice(0, 120), bytes, h: window.RKLohn.hash(bytes), x: String(e.x || '').slice(0, 80), a: LOHN_ART[e.a] ? e.a : 'l' }, e.m);
+      } catch (err) { /* PDF fehlt dann */ }
+    }
+  }
+
   // ---------------- Dialoge (statt alert/confirm/prompt – im Artifact nicht verfügbar) ----------------
   function dialog(html) {
     const d = $('#dlg'); d.onclick = null; d.innerHTML = `<div class="mbox">${html}</div>`; d.classList.remove('hidden');
@@ -8486,7 +8723,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
         const rand = e.target === el && downRand; downRand = false;
         if (!rand || modalBusy(el)) return;
         // Klick auf den Rand genau über ⚙ / ⇅ / 🎨: gleiches Fenster → schließen, anderes → wechseln
-        const nav = (document.elementsFromPoint ? document.elementsFromPoint(e.clientX, e.clientY) : []).map(x => x.closest && x.closest('#btnInfo,#btnData,#btnDesign,#btnProt')).find(Boolean);
+        const nav = (document.elementsFromPoint ? document.elementsFromPoint(e.clientX, e.clientY) : []).map(x => x.closest && x.closest('#btnInfo,#btnData,#btnDesign,#btnProt,#btnLohn')).find(Boolean);
         const art = modalArt();
         el.classList.add('hidden');
         if (nav && sichtbar(nav) && NAV_ART[nav.id] !== art) nav.click();
@@ -8545,5 +8782,5 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   const onMq = () => { const a = document.activeElement; if (a && a.classList && a.classList.contains('in')) { mqPending = true; return; } mqPending = false; drawer(false); if (Y() && state.ui.view !== 'info') renderMonth(); };
   document.addEventListener('focusout', () => { if (mqPending) setTimeout(() => { const a = document.activeElement; if (!(a && a.classList && a.classList.contains('in')) && mqPending) onMq(); }, 0); });
   if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
-  window.RKApp = { gkKnopf, bsZeitenNachtragen, checkin, checkinText, checkinEintragen, ortsliste, ckFreigeben, ckOffenListe, offlineBekannt, nlLauf, get nlSt() { return nlSt; }, kmVor, kmHolen, datenVorladen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, gkBsTage, gkSuche, gkStatus, gkFeld, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
+  window.RKApp = { lohnDialog, lohnSetzen, lohnAnnehmen, lohnAlle, lohnLesen, gkKnopf, bsZeitenNachtragen, checkin, checkinText, checkinEintragen, ortsliste, ckFreigeben, ckOffenListe, offlineBekannt, nlLauf, get nlSt() { return nlSt; }, kmVor, kmHolen, datenVorladen, set checkinMaxAlter(v) { ckSt.maxAlter = Math.max(0, +v || 0); }, kmDruckLeer, bsVorschau, bsPlan, bsAutoLauf, gkLauf, gkTage, gkBsTage, gkSuche, gkStatus, gkFeld, openGkal, speichern: () => save(), rebuild: () => { rebuild(); render(); }, setFarbe, openLookDialog, get state() { return state; }, get wb() { return wb; }, applyOdo, get odoInfo() { return odoInfo; }, doPrint, render, makePdf, protDialog, protMonatDialog, protSeiten, protMonat, get cloud() { return cloud; }, openFiles, openPages, get stapel() { return stapel; }, get live() { return live; }, findDay, planReceiptPages, getImage, addReceipt, editReceipt, get scan() { return scan; }, setDesign, newYear, deleteYear };
 })();
