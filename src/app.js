@@ -8653,18 +8653,41 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
     try { await lohnDateiWeg(e); } catch (err) { toast('Löschen fehlgeschlagen – bitte mit Internet erneut versuchen.', true); return; }
     lohnSetzen(id, { w: 1, z: Date.now(), h: e.h, x: e.x || '' }); /* h, x: der Lohn-Ordner holt Gelöschtes nicht zurück */ toast(`${lohnTitel(e)} ${ymDe(e.m)} gelöscht.`);
   }
+  // Vollbild der Ansicht (ab v2.65, Wunsch des Nutzers: „hier Vollbildoption einbauen“): das Fenster füllt die App, dazu das Vollbild des Browsers, wo es
+  // das gibt (nicht am iPhone und im claude.ai-Artefakt). Im Vollbild wechselt ein Klick auf die Seite bzw. der Knopf zwischen Breite und ganzer Seite.
+  let vollAus = null, vollEnde = 0; // Vollbild verlassen (gesetzt, solange es an ist); wann es der Browser zuletzt beendet hat
+  function lohnVollbild(box, ziel) {
+    const kn = $('[data-voll]', box), gz = $('[data-ganz]', box);
+    // beim Umschalten an derselben Stelle der PDF bleiben
+    const halten = f => { const v = ziel.scrollTop / Math.max(1, ziel.scrollHeight); f(); ziel.scrollTop = v * ziel.scrollHeight; };
+    const ganz = an => { ziel.classList.toggle('ganz', an); gz.textContent = an ? 'Volle Breite' : 'Ganze Seite'; };
+    const zeigen = an => halten(() => {
+      box.classList.toggle('voll', an); ziel.classList.remove('gross'); ganz(false); gz.hidden = !an;
+      kn.textContent = an ? 'Vollbild beenden' : '⛶ Vollbild'; kn.setAttribute('aria-pressed', String(an));
+    });
+    const wechsel = () => { if (!document.fullscreenElement && vollAus) { vollEnde = Date.now(); vollAus(); } }; // mit Esc oder F11 vom Browser beendet
+    kn.onclick = () => {
+      if (vollAus) { vollAus(); return; }
+      const el = document.documentElement, selbst = !document.fullscreenElement && typeof el.requestFullscreen === 'function'; let an = false;
+      zeigen(true);
+      const aus = vollAus = () => { vollAus = null; document.removeEventListener('fullscreenchange', wechsel); if (box.isConnected) zeigen(false); if (an && document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+      if (selbst) Promise.resolve(el.requestFullscreen()).then(() => { an = true; if (vollAus === aus) document.addEventListener('fullscreenchange', wechsel); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }, () => { /* dann nur das große Fenster */ });
+    };
+    gz.onclick = () => halten(() => ganz(!ziel.classList.contains('ganz')));
+    return () => (box.classList.contains('voll') ? gz.onclick() : ziel.classList.toggle('gross'));
+  }
   async function lohnAnsehen(id) {
     const e = lohnAlle().find(x => x.id === id); if (!e) return;
-    const d = dialog(`<h2 style="margin-top:0">${esc(lohnTitel(e))} ${esc(ymDe(e.m))}</h2><div class="lseiten" data-id="${esc(id)}"><div class="spin"></div></div><div class="mact"><button type="button" class="btn ghost" data-sichern>Speichern</button><button type="button" class="btn primary" data-n>Schließen</button></div>`);
+    const d = dialog(`<h2 style="margin-top:0">${esc(lohnTitel(e))} ${esc(ymDe(e.m))}</h2><div class="lseiten" data-id="${esc(id)}"><div class="spin"></div></div><div class="mact"><button type="button" class="btn ghost" data-ganz hidden></button><button type="button" class="btn ghost" data-voll aria-pressed="false">⛶ Vollbild</button><button type="button" class="btn ghost" data-sichern>Speichern</button><button type="button" class="btn primary" data-n>Schließen</button></div>`);
     d.firstElementChild.classList.add('lansicht');
     $('[data-n]', d).onclick = closeDialog; $('[data-sichern]', d).onclick = () => lohnSichern(id);
-    const ziel = $('.lseiten', d), da = () => ziel.isConnected;
+    const ziel = $('.lseiten', d), da = () => ziel.isConnected, seiteKlick = lohnVollbild(d.firstElementChild, ziel);
     const u = await lohnLesen(e); if (!da()) return;
     if (!u) { ziel.innerHTML = `<p class="muted">${lohnFehltText}</p>`; return; }
     try {
       const r = await window.RKPdfLaden.seiten(new Blob([b64Bytes(u)], { type: 'application/pdf' }), { max: 10, lang: isMobile() ? 2000 : 2400, abbruch: () => !da() });
       if (!da()) return;
-      ziel.innerHTML = ''; r.seiten.forEach((s, i) => { s.cv.setAttribute('role', 'img'); s.cv.setAttribute('aria-label', `Seite ${i + 1}`); s.cv.title = 'Klicken zum Vergrößern'; s.cv.onclick = () => ziel.classList.toggle('gross'); ziel.appendChild(s.cv); });
+      ziel.innerHTML = ''; r.seiten.forEach((s, i) => { s.cv.setAttribute('role', 'img'); s.cv.setAttribute('aria-label', `Seite ${i + 1}`); s.cv.title = 'Klicken zum Vergrößern oder Verkleinern'; s.cv.onclick = seiteKlick; ziel.appendChild(s.cv); });
       if (r.gesamt > r.seiten.length) ziel.insertAdjacentHTML('beforeend', `<p class="muted">Weitere ${r.gesamt - r.seiten.length} Seiten – über „Speichern“ öffnen.</p>`);
     } catch (err) { if (da()) ziel.innerHTML = `<p class="muted">${esc((err && err.message) || 'Die PDF kann nicht angezeigt werden.')} Über „Speichern“ öffnen.</p>`; }
   }
@@ -8785,7 +8808,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
     const d = $('#dlg'); d.onclick = null; d.innerHTML = `<div class="mbox">${html}</div>`; d.classList.remove('hidden');
     return d;
   }
-  function closeDialog() { const d = $('#dlg'); d.onclick = null; d.classList.add('hidden'); d.innerHTML = ''; }
+  function closeDialog() { if (vollAus) vollAus(); const d = $('#dlg'); d.onclick = null; d.classList.add('hidden'); d.innerHTML = ''; }
   function askConfirm(msg, ok) {
     return new Promise(res => {
       const d = dialog(`<p style="font-size:15px;line-height:1.5;margin:0 0 6px">${esc(msg)}</p><div class="mact"><button class="btn ghost" data-n>Abbrechen</button><button class="btn primary" data-y>${esc(ok || 'OK')}</button></div>`);
@@ -8853,6 +8876,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
     const dlg = $('#dlg'), mod = $('#modal');
     const top = visible(dlg) ? dlg : visible(mod) ? mod : null; if (!top) return;
     if (e.key === 'Escape') {
+      if (vollAus || Date.now() - vollEnde < 400) { e.preventDefault(); e.stopImmediatePropagation(); if (vollAus) vollAus(); return; } // Esc beendet zuerst nur das Vollbild
       if (top === dlg) { const n = $('[data-n]', dlg); if (n) { e.preventDefault(); e.stopImmediatePropagation(); n.click(); } return; }
       if (modalBusy(mod)) return; // arbeitet gerade
       e.preventDefault(); e.stopImmediatePropagation(); mod.classList.add('hidden'); return;

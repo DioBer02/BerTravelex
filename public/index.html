@@ -1947,10 +1947,17 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 .lseiten{max-height:66vh;overflow:auto;background:var(--tabbg);border-radius:12px;padding:10px;min-height:160px}
 .lseiten canvas{display:block;width:100%;height:auto;background:#fff;box-shadow:0 1px 6px rgba(15,23,42,.25);margin:0 auto 10px;cursor:zoom-in}
 .lseiten.gross canvas{width:190%;max-width:none;cursor:zoom-out}
+.mbox.lansicht.voll{position:fixed;inset:0;width:100vw;max-width:none;height:100vh;height:100dvh;max-height:none;border-radius:0;overflow:hidden;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) auto;align-items:center;gap:10px 16px;padding:calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+.lansicht .mact [hidden]{display:none}
+.lansicht.voll h2{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lansicht.voll .mact{margin:0;grid-area:1/2}
+.lansicht.voll .lseiten{grid-area:2/1/3/3;align-self:stretch;max-height:none;min-height:0}
+.voll .lseiten canvas{width:min(100%,1400px);cursor:zoom-out}.voll .lseiten.ganz canvas{width:auto;height:auto;max-width:100%;max-height:100%;cursor:zoom-in}
 @media (max-width:760px){
   .lgrid{grid-template-columns:repeat(3,1fr);gap:6px}.lmon{padding:8px 9px;font-size:13.5px;flex-direction:column;align-items:flex-start;gap:2px}
   .lws{flex-wrap:wrap}.lws>span{flex:1 1 200px}.lws .btn{width:100%}
-  .ldk{width:100%}.ldk .btn{flex:1 1 45%;min-height:42px}.lzeile .btn{flex:1 1 auto;justify-content:center}
+  .ldk{width:100%}.ldk .btn{flex:1 1 45%;min-height:42px}
+  .mbox.lansicht.voll{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);gap:8px}.lansicht.voll .mact{grid-area:3/1}.lansicht.voll .lseiten{grid-area:2/1;padding:4px}
+ .lzeile .btn{flex:1 1 auto;justify-content:center}
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.lmon.fehlt i,.lfehlt,.lws small.warn){color:#fbbf24}:root:not([data-theme=light]) .lmon.da i{color:#34d399}}
 :root[data-theme=dark] :is(.lmon.fehlt i,.lfehlt,.lws small.warn){color:#fbbf24}:root[data-theme=dark] .lmon.da i{color:#34d399}
@@ -8529,7 +8536,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.64';
+  const APP_VERSION = 'v2.65';
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben' };
   function designOf() { return state.ui && state.ui.design === 'b' ? 'b' : 'a'; }
   function applyDesign() {
@@ -16315,18 +16322,41 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
     try { await lohnDateiWeg(e); } catch (err) { toast('Löschen fehlgeschlagen – bitte mit Internet erneut versuchen.', true); return; }
     lohnSetzen(id, { w: 1, z: Date.now(), h: e.h, x: e.x || '' }); /* h, x: der Lohn-Ordner holt Gelöschtes nicht zurück */ toast(`${lohnTitel(e)} ${ymDe(e.m)} gelöscht.`);
   }
+  // Vollbild der Ansicht (ab v2.65, Wunsch des Nutzers: „hier Vollbildoption einbauen“): das Fenster füllt die App, dazu das Vollbild des Browsers, wo es
+  // das gibt (nicht am iPhone und im claude.ai-Artefakt). Im Vollbild wechselt ein Klick auf die Seite bzw. der Knopf zwischen Breite und ganzer Seite.
+  let vollAus = null, vollEnde = 0; // Vollbild verlassen (gesetzt, solange es an ist); wann es der Browser zuletzt beendet hat
+  function lohnVollbild(box, ziel) {
+    const kn = $('[data-voll]', box), gz = $('[data-ganz]', box);
+    // beim Umschalten an derselben Stelle der PDF bleiben
+    const halten = f => { const v = ziel.scrollTop / Math.max(1, ziel.scrollHeight); f(); ziel.scrollTop = v * ziel.scrollHeight; };
+    const ganz = an => { ziel.classList.toggle('ganz', an); gz.textContent = an ? 'Volle Breite' : 'Ganze Seite'; };
+    const zeigen = an => halten(() => {
+      box.classList.toggle('voll', an); ziel.classList.remove('gross'); ganz(false); gz.hidden = !an;
+      kn.textContent = an ? 'Vollbild beenden' : '⛶ Vollbild'; kn.setAttribute('aria-pressed', String(an));
+    });
+    const wechsel = () => { if (!document.fullscreenElement && vollAus) { vollEnde = Date.now(); vollAus(); } }; // mit Esc oder F11 vom Browser beendet
+    kn.onclick = () => {
+      if (vollAus) { vollAus(); return; }
+      const el = document.documentElement, selbst = !document.fullscreenElement && typeof el.requestFullscreen === 'function'; let an = false;
+      zeigen(true);
+      const aus = vollAus = () => { vollAus = null; document.removeEventListener('fullscreenchange', wechsel); if (box.isConnected) zeigen(false); if (an && document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+      if (selbst) Promise.resolve(el.requestFullscreen()).then(() => { an = true; if (vollAus === aus) document.addEventListener('fullscreenchange', wechsel); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }, () => { /* dann nur das große Fenster */ });
+    };
+    gz.onclick = () => halten(() => ganz(!ziel.classList.contains('ganz')));
+    return () => (box.classList.contains('voll') ? gz.onclick() : ziel.classList.toggle('gross'));
+  }
   async function lohnAnsehen(id) {
     const e = lohnAlle().find(x => x.id === id); if (!e) return;
-    const d = dialog(`<h2 style="margin-top:0">${esc(lohnTitel(e))} ${esc(ymDe(e.m))}</h2><div class="lseiten" data-id="${esc(id)}"><div class="spin"></div></div><div class="mact"><button type="button" class="btn ghost" data-sichern>Speichern</button><button type="button" class="btn primary" data-n>Schließen</button></div>`);
+    const d = dialog(`<h2 style="margin-top:0">${esc(lohnTitel(e))} ${esc(ymDe(e.m))}</h2><div class="lseiten" data-id="${esc(id)}"><div class="spin"></div></div><div class="mact"><button type="button" class="btn ghost" data-ganz hidden></button><button type="button" class="btn ghost" data-voll aria-pressed="false">⛶ Vollbild</button><button type="button" class="btn ghost" data-sichern>Speichern</button><button type="button" class="btn primary" data-n>Schließen</button></div>`);
     d.firstElementChild.classList.add('lansicht');
     $('[data-n]', d).onclick = closeDialog; $('[data-sichern]', d).onclick = () => lohnSichern(id);
-    const ziel = $('.lseiten', d), da = () => ziel.isConnected;
+    const ziel = $('.lseiten', d), da = () => ziel.isConnected, seiteKlick = lohnVollbild(d.firstElementChild, ziel);
     const u = await lohnLesen(e); if (!da()) return;
     if (!u) { ziel.innerHTML = `<p class="muted">${lohnFehltText}</p>`; return; }
     try {
       const r = await window.RKPdfLaden.seiten(new Blob([b64Bytes(u)], { type: 'application/pdf' }), { max: 10, lang: isMobile() ? 2000 : 2400, abbruch: () => !da() });
       if (!da()) return;
-      ziel.innerHTML = ''; r.seiten.forEach((s, i) => { s.cv.setAttribute('role', 'img'); s.cv.setAttribute('aria-label', `Seite ${i + 1}`); s.cv.title = 'Klicken zum Vergrößern'; s.cv.onclick = () => ziel.classList.toggle('gross'); ziel.appendChild(s.cv); });
+      ziel.innerHTML = ''; r.seiten.forEach((s, i) => { s.cv.setAttribute('role', 'img'); s.cv.setAttribute('aria-label', `Seite ${i + 1}`); s.cv.title = 'Klicken zum Vergrößern oder Verkleinern'; s.cv.onclick = seiteKlick; ziel.appendChild(s.cv); });
       if (r.gesamt > r.seiten.length) ziel.insertAdjacentHTML('beforeend', `<p class="muted">Weitere ${r.gesamt - r.seiten.length} Seiten – über „Speichern“ öffnen.</p>`);
     } catch (err) { if (da()) ziel.innerHTML = `<p class="muted">${esc((err && err.message) || 'Die PDF kann nicht angezeigt werden.')} Über „Speichern“ öffnen.</p>`; }
   }
@@ -16447,7 +16477,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
     const d = $('#dlg'); d.onclick = null; d.innerHTML = `<div class="mbox">${html}</div>`; d.classList.remove('hidden');
     return d;
   }
-  function closeDialog() { const d = $('#dlg'); d.onclick = null; d.classList.add('hidden'); d.innerHTML = ''; }
+  function closeDialog() { if (vollAus) vollAus(); const d = $('#dlg'); d.onclick = null; d.classList.add('hidden'); d.innerHTML = ''; }
   function askConfirm(msg, ok) {
     return new Promise(res => {
       const d = dialog(`<p style="font-size:15px;line-height:1.5;margin:0 0 6px">${esc(msg)}</p><div class="mact"><button class="btn ghost" data-n>Abbrechen</button><button class="btn primary" data-y>${esc(ok || 'OK')}</button></div>`);
@@ -16515,6 +16545,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
     const dlg = $('#dlg'), mod = $('#modal');
     const top = visible(dlg) ? dlg : visible(mod) ? mod : null; if (!top) return;
     if (e.key === 'Escape') {
+      if (vollAus || Date.now() - vollEnde < 400) { e.preventDefault(); e.stopImmediatePropagation(); if (vollAus) vollAus(); return; } // Esc beendet zuerst nur das Vollbild
       if (top === dlg) { const n = $('[data-n]', dlg); if (n) { e.preventDefault(); e.stopImmediatePropagation(); n.click(); } return; }
       if (modalBusy(mod)) return; // arbeitet gerade
       e.preventDefault(); e.stopImmediatePropagation(); mod.classList.add('hidden'); return;
