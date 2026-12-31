@@ -46,14 +46,18 @@
     for (const q of [t, n]) { const f = Object.keys(re).map(k => [q.search(re[k]), k]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0]); if (f.length) return f[0][1]; }
     return t.length > 40 ? 'x' : 'l'; // eingescannt, ohne Text: Lohnabrechnung annehmen, den Monat bestätigt der Nutzer
   }
-  // Lohn-Ordner (ab v2.64): dort liegt vielleicht auch anderes. ja = sicher eine Lohnabrechnung (Titel und zwei typische Angaben im Text), frage = der
-  // Nutzer bestätigt, fremd = nur anbieten. Ohne lesbaren Text nie von selbst ablegen; „Brutto Netto“ steht auch auf Hotelrechnungen (Funde der Prüfung v2.64)
-  const MERKMAL = [/steuerklasse|st\.?-?kl/, /steuer-?id/, /sv-?(?:nummer|nr)|versicherungsnummer/, /gesamt-?brutto/, /(?:steuer|sv)-?brutto/, /lohnsteuer(?!besch|hilfe)/, /kirchensteuer/, /solidarit/, /krankenkasse/, /(?:kranken|renten|pflege|arbeitslosen)versicherung/, /netto-?(?:verdienst|bez)/];
+  // Lohn-Ordner (ab v2.64): dort liegt vielleicht auch anderes. ja = sicher eine Lohnabrechnung (Titel und mindestens vier typische Angaben, darunter eine
+  // Summenzeile), frage = der Nutzer bestätigt, fremd = nur anbieten. Ohne lesbaren Text nie von selbst ablegen. Funde der Prüfung v2.64: „Brutto Netto“ und
+  // „Umsatzsteuer-ID“ stehen auf Hotelrechnungen, „Gehaltsabrechnung Januar 2027 … Lohnsteuer“ in Schreiben des Arbeitgebers und auf Kontoauszügen
+  const SUMME = [/gesamt-?brutto/, /(?<!(?:umsatz|mehrwert|netto))steuer-?brutto/, /sv-?brutto|[krap]v-?brutto/, /netto-?(?:verdienst|bez(?:ü|ue|.)ge)/, /auszahlungsbetrag/];
+  const MERKMAL = [/steuerklasse|st\.?-?kl/, /(?<!umsatz)steuer-?id/, /sv-?(?:nummer|nr)|versicherungsnummer/, /personal-?n(?:umme)?r/, /lohnsteuer(?!besch|hilfe)/, /kirchensteuer/, /solidarit/, /krankenkasse/, /(?:kranken|renten|pflege|arbeitslosen)versicherung|[krap]v-?beitrag/];
   function ausOrdner(text, name) {
-    const t = dicht(text), titel = /brutto.{0,3}netto.{0,3}bez|abrechnungderbez|(?:verdienst|gehalts|lohn|entgelt|bez(?:ü|ue)ge)abrechnung/;
+    const t = dicht(text), titel = /(?:brutto.{0,3}netto.{0,3}|abrechnungder)bez(?:ü|ue|.)ge|(?:verdienst|gehalts|lohn|entgelt|bez(?:ü|ue)ge)abrechnung/;
     if (t.length <= 40) return /lohn|gehalt|entgelt|verdienst|bez(?:ü|ue)ge|brutto.{0,3}netto/.test(dicht(name)) ? 'frage' : 'fremd';
-    const a = art(text, name), n = MERKMAL.filter(r => r.test(t)).length; if (a === 'x') return 'fremd'; if (a !== 'l') return 'frage';
-    return titel.test(t) ? (n > 1 ? 'ja' : titel.test(t.slice(0, 200)) ? 'frage' : 'fremd') : n > 1 ? 'frage' : 'fremd';
+    const a = art(text, name), zahl = l => l.filter(r => r.test(t)).length, sum = zahl(SUMME), n = sum + zahl(MERKMAL);
+    if (a === 'x') return 'fremd'; if (a !== 'l') return 'frage';
+    if (titel.test(t)) return sum && n > 3 ? 'ja' : (sum && n > 1) || titel.test(t.slice(0, 200)) ? 'frage' : 'fremd';
+    return sum && n > 2 ? 'frage' : 'fremd';
   }
   // Prüfsumme (2 × 53 Bit, auf jedem Gerät gleich, auch ohne crypto.subtle) – nur zum Erkennen doppelter Dateien
   function summe(u, seed) {

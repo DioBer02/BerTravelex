@@ -5540,7 +5540,7 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
   // (syncNow kehrt sofort zurück, wenn schon einer läuft; der laufende hat evtl. vor dem Klick abgefragt)
   async function ckAbgleich(ms) {
     const sh = window.BT_SHIM; if (!sh || typeof sh.syncNow !== 'function' || !sh.state) return false;
-    if (offlineBekannt()) return false; // ohne Netz nicht warten (ab v2.55): eingetragen wird lokal, die Warteschlange lädt später hoch
+    if (serverWeg()) return false; // ohne Netz nicht warten (ab v2.55; Windows-Programm: der Server läuft lokal, auch ohne Internet): eingetragen wird lokal, die Warteschlange lädt später hoch
     const t0 = Date.now(), ende = t0 + (ms || 5000), schlaf = w => new Promise(f => setTimeout(f, w));
     // Funkloch (navigator.onLine bleibt true): syncNow wartet bis zu 20 s (Abruf) bzw. 60 s (Senden) – nie länger als die Frist warten
     const hoechstens = p => Promise.race([Promise.resolve(p).catch(() => {}), schlaf(Math.max(0, ende - Date.now()))]);
@@ -8515,7 +8515,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
     const erg = { neu: [], doppelt: [], wartet: [], fehler: [], je: [] }; files = [...files];
     if (!files.length || (ordner && LO.laeuft) || !canWrite()) return erg;
     if (LO.laeuft) await lohnFrei();
-    LO.laeuft = ordner ? 'ordner' : true; lohnNeu();
+    LO.laeuft = ordner ? 'ordner' : true; if (!ordner) lohnNeu();
     try {
       for (const f of files) {
         if (ordner && (LO.vorrang || !ordner.ok())) break;
@@ -8551,7 +8551,7 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
           if (!ordner || e.endgueltig) erg.fehler.push({ name, msg }); aus(e.endgueltig ? 'fehler' : 'spaeter', msg);
         }
       }
-    } finally { LO.laeuft = false; lohnNeu(); }
+    } finally { LO.laeuft = false; if (!ordner || erg.neu.length || erg.wartet.length) lohnNeu(); } // Ordner: sonst nicht neu zeichnen (offene Auswahlliste)
     const t = [];
     if (erg.neu.length) t.push(erg.neu.length === 1 ? `Lohnabrechnung bei ${ymDe(erg.neu[0].m)} abgelegt.` : `${erg.neu.length} PDFs abgelegt: ${[...new Set(erg.neu.map(x => ymDe(x.m)))].join(', ')}.`);
     if (erg.doppelt.length && !ordner) t.push(erg.doppelt.length === 1 ? `Schon vorhanden${erg.doppelt[0].m ? ' (' + ymDe(erg.doppelt[0].m) + ')' : ''}.` : `${erg.doppelt.length} schon vorhanden.`);
@@ -8709,7 +8709,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
     LORD.fehler = ''; LORD.da = Object.values(g).includes(1); for (const k of LORD.spaeter.keys()) if (!da.has(k)) LORD.spaeter.delete(k);
     // erst den Stand der anderen Geräte holen: vielleicht liegt die Abrechnung dort schon oder wurde gelöscht. Ohne Verbindung später (Fund der Prüfung v2.64)
     if (!neu.length) LORD.offline = false;
-    else if (window.BT_SHIM && !(await ckAbgleich(8000))) { if (ok()) { LORD.offline = true; LORD.fremd = fremd; } return; }
+    else if (window.BT_SHIM && !(await ckAbgleich(8000))) { if (ok()) { LORD.offline = true; await lohnFremdSetzen(fremd, ok); } return; }
     else {
       LORD.offline = false; await new Promise(r => setTimeout(r, 200)); if (!ok()) return;
       const r = await lohnAnnehmen(neu.sort((a, b) => a.lastModified - b.lastModified), { ok }), m = {};
@@ -8723,8 +8723,10 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
       }
       await lohnOrdnerMerken(m);
     }
-    if (ok()) LORD.fremd = fremd;
+    await lohnFremdSetzen(fremd, ok);
   }
+  // was während des Laufs ausgeblendet oder doch abgelegt wurde, nicht wieder zeigen
+  async function lohnFremdSetzen(l, ok) { await lohnMerkP; const g = await lohnGesehen(); if (ok()) LORD.fremd = l.filter(x => g[x.key] !== 1 && !LORD.warten.has(x.key)); }
   // nur neu zeichnen, wenn sich etwas geändert hat (sonst schlösse sich eine offene Auswahlliste)
   const lohnOrdnerNeu = () => { const b = JSON.stringify([LORD.h && LORD.h.name, LORD.recht, LORD.fehler, LORD.da, LORD.offline, [...LORD.spaeter.values()].map(x => x.name), LORD.fremd.map(x => x.key)]); if (b !== LORD.bild) { LORD.bild = b; lohnNeu(); } };
   function lohnOrdnerZeigen() {
