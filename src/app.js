@@ -1668,7 +1668,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     setz(Math.floor(Math.min(spUnten - kopfUnten - 4, platz)));
   }
   // Knöpfe nehmen die ganze Höhe ein; reicht sie nicht, stufenweise enger, dann zweispaltig, zuletzt Überschriften nur als Farbstreifen
-  const RAIL_ST = ['gross', 'weit', 'st1', 'st2', 'st3', 'zwei', 'kopf0'];
+  const RAIL_ST = ['gross', 'weit', 'neb', 'neb2', 'st1', 'st2', 'st3', 'zwei', 'kopf0'];
   function railStufe(rail) {
     rail.classList.remove(...RAIL_ST);
     const passt = () => rail.scrollHeight <= rail.clientHeight + 1;
@@ -1678,7 +1678,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // Symbolleiste oben (Design c): eine Zeile; reicht die Breite nicht, stufenweise enger, zuletzt zwei Zeilen
   function railQuer(rail) {
     rail.style.removeProperty('max-height'); rail.style.removeProperty('min-height'); rail.classList.remove(...RAIL_ST);
-    for (const c of ['', 'st1', 'st2', 'st3', 'zwei']) { if (c) rail.classList.add(c); if (rail.scrollWidth <= rail.clientWidth + 1) return; }
+    // Text neben dem Symbol, wenn alles in eine Zeile passt; sonst darunter und stufenweise enger
+    for (const c of ['neb', 'neb2', '', 'st1', 'st2', 'st3', 'zwei']) { rail.classList.remove('neb', 'neb2'); if (c) rail.classList.add(c); if (rail.scrollWidth <= rail.clientWidth + 1) return; }
   }
   let fitT = null;
   window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitTable, 80); });
