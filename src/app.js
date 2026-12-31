@@ -8465,25 +8465,27 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   }
   // PDF ablegen: wie Belegbilder unter der ID (eigene App: Datei auf dem Server, offline im Gerätespeicher); im Artefakt in Teilen
   const lohnTeilId = (id, i) => (i ? id + 's' + (i + 1) : id);
-  async function lohnAblegen(id, url) {
+  // neu = ID gerade erst vergeben: nur dann räumt ein Abbruch die schon geschriebenen Teile weg
+  async function lohnAblegen(id, url, neu) {
     if (cloud) {
       if (!cloud.ready || cloud.readonly) throw new Error('Speicher nicht verbunden');
       if (window.BT_SERVER) { await imgCol().doc(id).set({ v: 1, img: url }); return 1; }
       const n = Math.ceil(url.length / LOHN_TEIL);
       try { for (let i = 0; i < n; i++) await imgCol().doc(lohnTeilId(id, i)).set({ v: 1, img: url.slice(i * LOHN_TEIL, (i + 1) * LOHN_TEIL) }); }
-      catch (e) { lohnDateiWeg({ id, k: n }).catch(() => {}); throw e; }
+      catch (e) { if (neu) await lohnDateiWeg({ id, k: n }).catch(() => {}); throw e; }
       return n;
     }
     if (ARTIFACT) { imgCache.set(id, url); return 1; }
     await idbOp('readwrite', st => st.put(url, id)); return 1;
   }
-  async function lohnLesen(e) {
+  // null = Datei fehlt; streng: Lesefehler weiterwerfen statt als „fehlt“ zu melden
+  async function lohnLesen(e, streng) {
     try {
       let u = '';
       if (cloud) for (let i = 0; i < Math.max(1, Math.min(200, e.k || 1)); i++) { const s = await imgCol().doc(lohnTeilId(e.id, i)).get(), d = s && s.exists ? s.data() : null; if (!d || typeof d.img !== 'string') return null; u += d.img; }
       else u = ARTIFACT ? imgCache.get(e.id) : await idbOp('readonly', st => st.get(e.id));
       return typeof u === 'string' && PDF_RE.test(u) ? u : null;
-    } catch (err) { return null; }
+    } catch (err) { if (streng) throw err; return null; }
   }
   // Datei löschen; meldet Fehler (anders als delImage), damit „gelöscht“ auch stimmt
   async function lohnDateiWeg(e) {
@@ -8491,19 +8493,19 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
   }
   const b64Bytes = u => { const s = atob(u.slice(u.indexOf(',') + 1)), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
   const bytesUrl = b => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return 'data:application/pdf;base64,' + btoa(s); };
-  // gleiche Datei – oder derselbe Text für denselben Monat (DATEV kann die PDF bei jedem Download neu erzeugen)
-  const lohnDoppelt = p => lohnAlle().find(e => e.h === p.h || (p.x && e.x === p.x && e.a === p.a && (!p.ym || e.m === p.ym)));
-  // neu ablegen; schon vorhanden → null. Fehlt zu vorhandenen Angaben die Datei, wird sie dort ergänzt
-  async function lohnSpeichern(p, ym) {
+  // gleiche Datei – oder derselbe Text für denselben Monat, auch wenn die Art geändert wurde (DATEV kann die PDF bei jedem Download neu erzeugen)
+  const lohnDoppelt = p => lohnAlle().find(e => e.h === p.h || (p.x && e.x === p.x && (!p.ym || e.m === p.ym)));
+  // neu ablegen → { m: Monat }; schon vorhanden → null. Fehlt zu vorhandenen Angaben die Datei, wird sie dort ergänzt (gewaehlt: Monat vom Nutzer bestätigt)
+  async function lohnSpeichern(p, ym, gewaehlt) {
     const da = lohnDoppelt(Object.assign({}, p, { ym }));
     if (da) {
-      if (await lohnLesen(da)) return null;
+      if (await lohnLesen(da, true)) return null;
       const k = await lohnAblegen(da.id, bytesUrl(p.bytes)), e = lohnAlle().find(x => x.id === da.id) || da, id = da.id; delete e.id;
-      lohnSetzen(id, Object.assign(e, { k, h: p.h, b: p.bytes.length })); return id;
+      lohnSetzen(id, Object.assign(e, { k, h: p.h, b: p.bytes.length }, gewaehlt ? { m: ym } : {})); return { m: e.m };
     }
-    const id = lohnNeueId(), k = await lohnAblegen(id, bytesUrl(p.bytes));
+    const id = lohnNeueId(), k = await lohnAblegen(id, bytesUrl(p.bytes), true);
     lohnSetzen(id, { m: ym, a: p.a, n: p.name, b: p.bytes.length, h: p.h, x: p.x, k, z: Date.now() });
-    return id;
+    return { m: ym };
   }
   const lohnNeueId = () => 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   // PDFs annehmen: Monat sicher erkannt → gleich ablegen; sonst zur Bestätigung in die Liste. Ergebnis je Datei für die Meldung
@@ -8524,11 +8526,11 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
           const r = window.RKLohn.monat(text, name), p = { name, bytes, h: window.RKLohn.hash(bytes), x: window.RKLohn.texthash(text), a: window.RKLohn.art(text, name), ym: r.ym, hin };
           if (LO.wartet.some(w => w.h === p.h || (p.x && w.x === p.x))) { erg.doppelt.push({ name, m: null }); continue; }
           if (r.sicher && r.ym) {
-            if (await lohnSpeichern(p, r.ym)) erg.neu.push({ name, m: r.ym }); else erg.doppelt.push({ name, m: lohnDoppelt(p).m });
-            LO.ym = r.ym; LO.j = +r.ym.slice(0, 4);
+            const neu = await lohnSpeichern(p, r.ym), m = neu ? neu.m : (lohnDoppelt(p) || { m: r.ym }).m;
+            (neu ? erg.neu : erg.doppelt).push({ name, m }); LO.ym = m; LO.j = +m.slice(0, 4);
           } else {
             const da = lohnAlle().find(e => e.h === p.h);
-            if (da && await lohnLesen(da)) { erg.doppelt.push({ name, m: da.m }); continue; }
+            if (da && await lohnLesen(da, true)) { erg.doppelt.push({ name, m: da.m }); continue; }
             [p.wj, p.wm] = r.ym ? r.ym.split('-') : ['', '']; if (da) [p.wj, p.wm] = da.m.split('-');
             erg.wartet.push(p); LO.wartet.push(p);
           }
@@ -8596,7 +8598,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt' : 'fehlen'
         if (!w.wm) { toast('Bitte den Monat wählen.', true); return; }
         if (!canWrite()) return;
         const ym = (w.wj || o.j) + '-' + w.wm; w.laeuft = true; lohnNeu();
-        try { const neu = await lohnSpeichern(w, ym); raus(); o.ym = ym; o.j = +ym.slice(0, 4); toast(neu ? `${LOHN_ART[w.a]} bei ${ymDe(ym)} abgelegt.` : `Schon vorhanden (${ymDe((lohnDoppelt(Object.assign({}, w, { ym })) || { m: ym }).m)}).`); }
+        try { const neu = await lohnSpeichern(w, ym, true), m = neu ? neu.m : (lohnDoppelt(Object.assign({}, w, { ym })) || { m: ym }).m; raus(); o.ym = m; o.j = +m.slice(0, 4); toast(neu ? `${LOHN_ART[w.a]} bei ${ymDe(m)} abgelegt.` : `Schon vorhanden (${ymDe(m)}).`); }
         catch (e) { toast('Ablegen fehlgeschlagen: ' + ((e && e.message) || e), true); }
         finally { w.laeuft = false; lohnNeu(); }
       };

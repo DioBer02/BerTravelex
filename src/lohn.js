@@ -23,14 +23,17 @@
   // Sicher nur, wenn Überschrift/Abrechnungsmonat und jedes „für <Monat> <Jahr>“ denselben Monat nennen (sonst z. B. Nachberechnung) –
   // Hinweise wie „Gehaltserhöhung ab Januar 2027“ zählen nicht als Überschrift (Fund der Prüfung v2.63)
   function monat(text, name) {
-    const t = dicht(text), fuer = '(?:für|fuer|fur|f.r)', w = m => ym(m[2], nr(m[1], MON)), z = m => ym(m[2], m[1]);
+    const t = dicht(text), fuer = '(?:fuer|f.r)', w = m => ym(m[2], nr(m[1], MON)), z = m => ym(m[2], m[1]);
     const nach = '(?:' + fuer + '|den|monat|zeitraum|[:–-])*'; // zwischen Titel und Monat dürfen nur diese Wörter stehen
-    const titel = '(?:abrechnung|bez(?:ü|ue|u)ge|abrechnungs(?:monat|zeitraum|periode))' + nach;
+    const titel = '(?:abrechnung|bez(?:ü|ue|u)ge|abrechnungs(?:monat|zeitraum|periode))' + nach, spanne = '(?:abrechnungs(?:monat|zeitraum|periode)|zeitraum)[:vom]*0?1\\.(0?[1-9]|1[0-2])\\.(20\\d\\d)';
     // (nach der Jahreszahl kein Ziffernverbot: ohne Leerraum klebt oft das nächste Datum daran)
-    const kopf = new Set([...alle(t, new RegExp(titel + '(' + RE_M + ')(20\\d\\d)', 'g'), w), ...alle(t, new RegExp(titel + '(?:0?1\\.(?=\\d\\d\\.20))?(0?[1-9]|1[0-2])[./-](20\\d\\d)', 'g'), z)]);
+    const kopf = new Set([...alle(t, new RegExp(titel + '(' + RE_M + ')(20\\d\\d)', 'g'), w), ...alle(t, new RegExp(titel + '(0?[1-9]|1[0-2])[./-](20\\d\\d)', 'g'), z),
+      // volles Datum nur beim Abrechnungszeitraum (sonst Druckdatum); das Ende zählt mit: 01.01.–31.12. ist kein einzelner Monat
+      ...alle(t, new RegExp(spanne, 'g'), z), ...alle(t, new RegExp(spanne + '(?:[–-]|biszum|bis)\\d\\d?\\.(0?[1-9]|1[0-2])\\.(20\\d\\d)', 'g'), m => ym(m[4], m[3]))]);
     const alleFuer = alle(t, new RegExp(fuer + '(?:den)?(?:monat)?(' + RE_M + ')(20\\d\\d)', 'g'), w), k = [...kopf].sort();
-    if (k.length) return { ym: k[k.length - 1], sicher: new Set([...k, ...alleFuer]).size === 1 };
     const frei = alle(t, new RegExp('(' + RE_M + ')(20\\d\\d)', 'g'), w), nm = ausName(name);
+    // steht der Monat nicht als „für <Monat> <Jahr>“ da, darf auch der Dateiname nicht widersprechen
+    if (k.length) return { ym: k[k.length - 1], sicher: new Set([...k, ...alleFuer]).size === 1 && (alleFuer.length > 0 || nm.length !== 1 || nm[0] === k[0] || mitTag(name)) };
     if (nm.length === 1) return { ym: nm[0], sicher: !mitTag(name) && (!frei.length || frei.includes(nm[0])) };
     if (alleFuer.length === 1) return { ym: alleFuer[0], sicher: false };
     if (frei.length === 1) return { ym: frei[0], sicher: false };
