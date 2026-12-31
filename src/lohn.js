@@ -11,8 +11,11 @@
   function alle(t, re, f) { const s = new Set(); for (const m of t.matchAll(re)) { const v = f(m); if (v) s.add(v); } return [...s].sort(); }
   function ausName(name) {
     const n = String(name || '').normalize('NFC').toLowerCase().replace(/\.pdf$/, '');
-    let l = alle(n, new RegExp('(?<![a-zäöü])(' + RE_M + '|' + KURZ.join('|') + ')[ ._-]*(20\\d\\d)(?!\\d)', 'g'), m => ym(m[2], nr(m[1], MON) || nr(m[1], KURZ)));
-    if (!l.length) l = alle(n, new RegExp('(?<!\\d)(20\\d\\d)[ ._-]*(' + RE_M + '|' + KURZ.join('|') + ')(?![a-zäöü])', 'g'), m => ym(m[1], nr(m[2], MON) || nr(m[2], KURZ)));
+    // mehrere Monate vor oder hinter dem Jahr („2026 - Januar-März - RK“, „Jan, Aug 2026“) zählen alle – dann ist der Monat nicht eindeutig
+    const M = '(?:' + RE_M + '|' + KURZ.join('|') + ')', F = '(' + M + '(?:[ ._,+&–-]*(?:(?:und|bis|u)[ ._]+)?' + M + ')*)';
+    const folge = (re, j, m) => [...new Set([...n.matchAll(re)].flatMap(x => (x[m].match(new RegExp(M, 'g')) || []).map(w => ym(x[j], nr(w, MON) || nr(w, KURZ)))).filter(Boolean))].sort();
+    let l = folge(new RegExp('(?<![a-zäöü])' + F + '[ ._-]*(20\\d\\d)(?!\\d)', 'g'), 2, 1);
+    if (!l.length) l = folge(new RegExp('(?<!\\d)(20\\d\\d)[ ._-]*' + F + '(?![a-zäöü])', 'g'), 1, 2);
     if (!l.length) l = alle(n, /(?<!\d)(20\d\d)[ ._-]?(0[1-9]|1[0-2])(?!\d)/g, m => ym(m[1], m[2]));
     if (!l.length) l = alle(n, /(?<!\d)(0[1-9]|1[0-2])[ ._-]?(20\d\d)(?!\d)/g, m => ym(m[2], m[1]));
     return l;
@@ -60,7 +63,7 @@
     const f = namenform(name); if (!f) return null;
     const wert = ausOrdner(text, name), r = monat(text, ''), t = dicht(text);
     if (f.a === 'r') return wert === 'ja' ? { ym: r.ym || f.ym, a: 'l', s: f.s, sicher: false, hin: 'heißt RK, ist aber eine Lohnabrechnung' } : Object.assign(f, { sicher: true, hin: '' });
-    if (t.length > 40 && wert === 'fremd' && /reisekosten/.test(t)) return Object.assign(f, { a: 'r', sicher: false, hin: 'heißt LA, sieht aber nach Reisekosten aus' });
+    if (t.length > 40 && wert === 'fremd' && /reisekosten/.test(t) && !SUMME.some(x => x.test(t)) && !/gesamt-?netto|(?<!nach)lohnsteuer/.test(t)) return Object.assign(f, { a: 'r', sicher: false, hin: 'heißt LA, sieht aber nach Reisekosten aus' });
     if (r.sicher && r.ym !== f.ym) return Object.assign(f, { ym: r.ym, sicher: false, hin: 'in der PDF steht ein anderer Monat als im Dateinamen' });
     return Object.assign(f, { sicher: true, hin: '' });
   }

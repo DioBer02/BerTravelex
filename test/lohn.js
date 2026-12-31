@@ -347,6 +347,64 @@ async function verzeichnis(browser) {
   } finally { srv.kill(); }
 }
 
+// Funde der Prüfung von v2.66: falsch benannte PDFs, umbenannte Dateien, Datensicherung, zweiter PC, beschädigte neuere Datei, Meldungen
+async function funde(browser) {
+  const { srv, seite, perr } = await start(browser, PORT + 6);
+  try {
+    console.log('Funde der Prüfung (Verzeichnis)');
+    const auf1 = { viewport: { width: 1400, height: 900 } }, p = await seite(auf1), zwei = await seite(auf1);
+    const waehle = (q) => q.evaluate(() => { window.__wn = 0; window.__verz = 'Abrechnungen'; window.showDirectoryPicker = async () => { window.__wn++; await new Promise((r) => setTimeout(r, 250)); return (await navigator.storage.getDirectory()).getDirectoryHandle(window.__verz, { create: true }); }; });
+    await waehle(p); await waehle(zwei);
+    const hin = (name, b, ordner = '', q = p, verz = 'Abrechnungen') => q.evaluate(async ([n, x, o, v]) => { let d = await (await navigator.storage.getDirectory()).getDirectoryHandle(v, { create: true }); for (const t of o.split('/').filter(Boolean)) d = await d.getDirectoryHandle(t, { create: true }); const w = await (await d.getFileHandle(n, { create: true })).createWritable(); await w.write(Uint8Array.from(atob(x), (c) => c.charCodeAt(0))); await w.close(); }, [name, b.toString('base64'), ordner, verz]);
+    const weg = (name, ordner = '') => p.evaluate(async ([n, o]) => { let d = await (await navigator.storage.getDirectory()).getDirectoryHandle('Abrechnungen'); if (o) d = await d.getDirectoryHandle(o); await d.removeEntry(n); }, [name, ordner]);
+    const hat = (q = p) => q.evaluate(() => RKApp.lohnAlle().map((e) => e.m + e.a).sort().join());
+    const inhalt = (ym, t) => p.evaluate(async ([m, x]) => { const l = RKApp.lohnAlle().filter((e) => e.m === m), u = l.length === 1 && await RKApp.lohnLesen(l[0]); return !!u && atob(u.split(',')[1]).includes(x); }, [ym, t]);
+    const synch = async (q = p) => { await q.evaluate(() => { document.querySelector('#toast').textContent = ''; const m = document.querySelector('#modal'); if (!m.classList.contains('hidden')) m.querySelector('[data-x]').click(); }); await q.click('[data-lz="synch"]'); await bis(async () => (await q.textContent('#toast')).length > 5 && !/läuft/.test(await q.textContent('[data-lz="synch"]')), 40000); return q.textContent('#toast'); };
+    const ablegen = async () => { await p.locator('.lwart [data-ablegen]').first().click(); await bis(async () => !(await p.locator('.lwart').count())); await p.click('#modal [data-x]'); };
+    let t; await p.locator('[data-lz="synch"]').dblclick(); await warte(900); ok('Doppelklick auf „Verzeichnis wählen“: nur ein Auswahlfenster', await p.evaluate(() => window.__wn) === 1); await bis(async () => !/läuft/.test(await p.textContent('[data-lz="synch"]')));
+    // 1) Januar 2027 aus Versehen als Januar 2026 gespeichert und bestätigt: Januar 2026 bleibt
+    await hin('2026 - Januar - LA.pdf', lohn('Januar 2026', 0, ['alt-jan']), '2026'); await hin('2026 - August - RK.pdf', pdf(['Reisekosten Muster', 'Fahrten und Uebernachtungen im Abrechnungsmonat', 'rk-august'])); await synch(); await warte(1100);
+    await hin('2026 - Januar - LA.pdf', lohn('Januar 2027')); t = await synch(); ok('Falsches Jahr im Namen: fragt nach', /bitte den Monat bestätigen/.test(t) && await hat() === '2026-01l,2026-08r', [t, await hat()]); await ablegen();
+    ok('… nach dem Bestätigen bleibt die Abrechnung des anderen Monats', await hat() === '2026-01l,2026-08r,2027-01l' && await inhalt('2026-01', 'alt-jan'), await hat());
+    await hin('2026 - August - RK.pdf', lohn('August 2026')); await synch(); ok('… Art in der Bestätigung wählbar, vorbelegt mit Lohnabrechnung', await p.inputValue('.lwart [data-lwa]') === 'l'); await ablegen(); ok('LA unter dem Namen RK bestätigt: die RK bleibt', (await hat()).includes('2026-08l,2026-08r') && await p.evaluate(async () => { const e = RKApp.lohnAlle().find((x) => x.m + x.a === '2026-08r'); return atob((await RKApp.lohnLesen(e)).split(',')[1]).includes('rk-august'); }), await hat());
+    // 2) November als Dezember gespeichert, bestätigt, dann die richtige Dezember-Abrechnung
+    await hin('2026 - Dezember - LA.pdf', lohn('November 2026', 0, ['echt-nov'])); await synch(); await ablegen(); await weg('2026 - Dezember - LA.pdf'); await hin('2026 - November - LA.pdf', lohn('November 2026', 0, ['echt-nov'])); await synch(); await warte(1100);
+    await hin('2026 - Dezember - LA.pdf', lohn('Dezember 2026', 0, ['echt-dez'])); t = await synch(); ok('Danach die richtige Datei: kommt zu ihrem Monat, ersetzt nichts', /1 neu: LA Dezember 2026/.test(t) && await inhalt('2026-11', 'echt-nov') && await inhalt('2026-12', 'echt-dez'), [t, await hat()]);
+    await warte(1100); await hin('2026 - November - LA.pdf', lohn('November 2026', 0, ['nov-neu'])); t = await synch(); ok('Umbenannte Datei: neue Fassung ersetzt', /1 aktualisiert: LA November 2026/.test(t) && await inhalt('2026-11', 'nov-neu'), t);
+    // Monat in der App geändert: der alte Name darf den verschobenen Eintrag nicht mehr ersetzen
+    await hin('2026 - Oktober - LA.pdf', pdf([' '])); await synch(); await p.evaluate(() => { RKApp.state.ui.month = 'Oktober'; RKApp.render(); }); await p.click('[data-lz="dialog"]'); await p.click('.ldok [data-monat]'); await p.selectOption('#dlg [data-lm]', '09'); await p.click('#dlg [data-y]'); await p.click('#modal [data-x]'); await warte(1100); await hin('2026 - Oktober - LA.pdf', lohn('Oktober 2026', 0, ['echt-okt'])); t = await synch();
+    ok('In der App verschoben: neue Oktober-Datei kommt zu Oktober, September bleibt', (await hat()).includes('2026-09l,2026-10l') && await inhalt('2026-10', 'echt-okt'), [t, await hat()]);
+    // 3) Sicherung vor der Korrektur: ersetzte Fassung kommt nicht zurück
+    await hin('2026 - April - LA.pdf', lohn('April 2026', 0, ['apr-eins'])); await synch(); await p.click('#btnData'); await p.waitForSelector('#modal:not(.hidden) .mbox');
+    const [dl] = await Promise.all([p.waitForEvent('download'), p.evaluate(() => { const b = [...document.querySelectorAll('#modal button')].find((x) => /sicherung/i.test(x.textContent) && !/laden|einspielen|wiederher/i.test(x.textContent)); b.click(); })]); const sich = path.join(TMP, 'funde-sicherung.json'); await dl.saveAs(sich); await p.click('#modal [data-x]');
+    await warte(1100); await hin('2026 - April - LA.pdf', lohn('April 2026', 0, ['apr-zwei'])); t = await synch(); ok('April korrigiert', /1 aktualisiert: LA April/.test(t) && await inhalt('2026-04', 'apr-zwei'), t);
+    await p.click('#btnData'); await p.setInputFiles('#imJson', sich); await p.click('#dlg [data-y]'); const geladen = await bis(async () => /Sicherung geladen/.test(await p.textContent('#toast')), 30000);
+    ok('Datensicherung bringt die ersetzte Fassung nicht zurück', geladen && await inhalt('2026-04', 'apr-zwei'), await hat());
+    // 4) in der App gelöscht, am zweiten PC liegt noch die ältere Fassung
+    await hin('2026 - April - LA.pdf', lohn('April 2026', 0, ['apr-eins']), '', zwei, 'Zweitkopie'); await zwei.evaluate(async () => { window.__verz = 'Zweitkopie'; }); await p.evaluate(() => { RKApp.state.ui.month = 'April'; RKApp.render(); }); await p.click('[data-lz="dialog"]');
+    // (Änderungszeit der Zweitkopie liegt vor der gelöschten Fassung)
+    await zwei.evaluate(() => { const g = FileSystemFileHandle.prototype.getFile; FileSystemFileHandle.prototype.getFile = async function () { const f = await g.call(this); return new File([await f.arrayBuffer()], f.name, { type: f.type, lastModified: f.lastModified - 3600000 }); }; });
+    await p.click('.ldok [data-weg]'); await p.click('#dlg [data-y]'); await p.click('#modal [data-x]'); await bis(async () => { const x = await hat(zwei); return x.includes('2027-01') && !x.includes('2026-04'); }, 45000); const wegDa = [await hat(), await hat(zwei)]; t = await synch(zwei); await warte(3000); ok('Gelöschtes kommt am zweiten PC auch in älterer Fassung nicht zurück', !(await hat()).includes('2026-04') && !(await hat(zwei)).includes('2026-04') && /gelöscht/.test(t), [t, wegDa, await hat(zwei)]);
+    // 5) neuere Datei beschädigt: die ältere gute zählt
+    await hin('2026 - Mai - LA.pdf', lohn('Mai 2026', 0, ['mai-gut']), '2026'); await warte(1100); await hin('2026 - Mai - LA.pdf', Buffer.from('%PDF-1.4\nkein echtes pdf')); t = await synch(); ok('Beschädigte neuere Datei: die ältere wird abgelegt', await inhalt('2026-05', 'mai-gut') && /Nicht lesbar: 2026 - Mai/.test(t), [t, await hat()]);
+    // 7) gleichzeitig eingelesen: ein Eintrag bleibt
+    await p.evaluate(() => { const e = RKApp.lohnAlle().find((x) => x.m === '2026-12'), id = 'lzzzzzzzzzz9'; delete e.id; return RKApp.lohnLesen(Object.assign({ id: RKApp.lohnAlle().find((x) => x.m === '2026-12').id }, e)).then((u) => fetch('/api/x').catch(() => {}).then(() => { RKApp.lohnSetzen(id, e); window.__u = u; })); }); await hin('2026 - Februar - LA.pdf', lohn('Februar 2026')); await synch(); ok('Doppelt eingelesene PDF: ein Eintrag bleibt, mit Datei', await inhalt('2026-12', 'echt-dez'), await hat());
+    // verworfen bleibt verworfen, wenn der Monat da ist
+    await hin('2026 - Februar - LA 2.pdf', lohn('Januar 2028')); await synch(); await p.locator('.lwart [data-verwerfen]').first().click(); t = await synch(); ok('Verworfene PDF wird nicht erneut gefragt', !(await p.locator('.lwart').count()) && !/bestätigen/.test(t), t);
+    // Meldungen
+    await p.click('[data-lz="dialog"]'); await p.focus('[data-lo="synch"]'); await p.keyboard.press('Enter'); await warte(30); await p.click('#modal [data-x]'); ok('Während Synch lässt sich das Fenster schließen', await p.evaluate(() => document.querySelector('#modal').classList.contains('hidden'))); await bis(async () => !/läuft/.test(await p.textContent('[data-lz="synch"]')));
+    await p.click('[data-lz="dialog"]'); await p.focus('[data-lo="synch"]'); await p.keyboard.press('Enter'); await warte(200); await bis(async () => !/läuft/.test(await p.textContent('[data-lo="synch"]'))); ok('Fokus bleibt auf „Synch“', await p.evaluate(() => document.activeElement && document.activeElement.dataset.lo === 'synch'));
+    await p.evaluate(() => { document.querySelector('#toast').textContent = ''; window.__verz = 'Leer mit einem sehr langen Namen für alle Lohnabrechnungen und Reisekosten'; const v = FileSystemDirectoryHandle.prototype.values; window.__v = v; FileSystemDirectoryHandle.prototype.values = function () { const i = v.call(this); return { [Symbol.asyncIterator]() { return this; }, async next() { await new Promise((r) => setTimeout(r, 400)); return i.next(); } }; }; });
+    await hin('Abrechnung_November.pdf', lohn('November 2025'), '2025', p, 'Leer mit einem sehr langen Namen für alle Lohnabrechnungen und Reisekosten'); await p.click('[data-lo="synch"]'); await warte(150); await p.click('[data-lo="wahl"]'); await bis(async () => /Unterordnern/.test(await p.textContent('#toast')), 20000); t = await p.textContent('#toast');
+    ok('„Ändern“ während Synch: neues Verzeichnis wird gleich eingelesen, PDFs mit anderem Namen genannt', /liegt 1 PDF nur in Unterordnern und mit anderem Namen/.test(t), t); await p.evaluate(() => { document.querySelector('#toast').textContent = ''; });
+    await p.click('[data-lo="synch"]'); await warte(150); await p.click('[data-lo="weg"]'); await warte(2500); t = await p.textContent('#toast'); ok('„Trennen“ während Synch: keine Fehlermeldung danach', /^\W*Verzeichnis getrennt/.test(t), t); await p.click('#modal [data-x]');
+    await p.click('[data-lz="synch"]'); await bis(async () => /Unterordnern/.test(await p.textContent('#toast')), 20000); await p.evaluate(() => { FileSystemDirectoryHandle.prototype.values = window.__v; FileSystemHandle.prototype.queryPermission = async () => 'prompt'; FileSystemHandle.prototype.requestPermission = async () => 'denied'; }); await synch();
+    for (const w of [1400, 1000]) { await p.setViewportSize({ width: w, height: 800 }); ok(`Hinweis „Zugriff erlauben“ bei langem Verzeichnisnamen ganz zu sehen (${w})`, await p.evaluate(() => { const e = [...document.querySelectorAll('.lwarn')].find((x) => /Zugriff mit/.test(x.textContent)); return !!e && e.scrollWidth <= e.clientWidth + 1 && e.offsetHeight > 0; })); }
+    if (BILD) { await p.evaluate(() => document.querySelector('#lohnZeile').scrollIntoView()); await p.screenshot({ path: BILD + '-funde.png' }); }
+    const h = await seite({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' }); await h.evaluate(() => { RKApp.state.ui.month = 'April'; RKApp.render(); }); ok('Handy: Name mit „LA“ ganz zu lesen', await h.evaluate(() => [...document.querySelectorAll('.lpdf>span')].every((x) => x.scrollWidth <= x.clientWidth + 1 && getComputedStyle(x).whiteSpace === 'normal')));
+    ok('Funde: keine Skriptfehler', !perr.length, perr);
+  } finally { srv.kill(); }
+}
 async function stoerungen(browser) {
   const { srv, seite, perr } = await start(browser, PORT + 2);
   try {
@@ -426,7 +484,7 @@ async function artefakt(browser) {
     'kaputt.pdf': Buffer.from('%PDF-1.4\nkein echtes pdf'), 'bild.pdf': Buffer.from('nur text'), 'gross.pdf': lohn('November 2026', 700000), 'riesig.pdf': lohn('Juli 2026', 3300000) };
   for (const [n, b] of Object.entries(f)) fs.writeFileSync(path.join(TMP, n), b);
   const browser = await require('playwright').chromium.launch();
-  const r = await Promise.allSettled([app, ordner, stoerungen, artefakt, tabelleApp, verzeichnis].filter((f) => !process.env.NUR || process.env.NUR.split(',').includes(f.name)).map((f) => f(browser))); r.forEach((x) => { if (x.status === 'rejected') ok('Ablauf', false, String(x.reason && x.reason.stack).slice(0, 700)); });
+  const r = await Promise.allSettled([app, ordner, stoerungen, artefakt, tabelleApp, verzeichnis, funde].filter((f) => !process.env.NUR || process.env.NUR.split(',').includes(f.name)).map((f) => f(browser))); r.forEach((x) => { if (x.status === 'rejected') ok('Ablauf', false, String(x.reason && x.reason.stack).slice(0, 700)); });
   await browser.close(); fs.rmSync(TMP, { recursive: true, force: true });
   console.log(fehler ? `\n${fehler} Fehler` : '\nAlles in Ordnung'); process.exit(fehler ? 1 : 0);
 })();

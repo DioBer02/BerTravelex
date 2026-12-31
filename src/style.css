@@ -1120,6 +1120,7 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
 }
 @media (min-width:1241px) and (max-width:1400px){ .d2 .side .suchbox .skbd{display:none} }
 @media (min-width:761px) and (max-width:900px){ .d2 .side{column-gap:6px} }
+@media (min-width:761px) and (max-width:860px){ .d2 .side.side{padding-left:10px;padding-right:10px} .d2 .side .brand .logo{display:none} .d2 .side .yearbox{min-width:0} .d2 .side .navbtn{padding-left:8px;padding-right:8px} }
 #mSuche{display:none}
 @media (max-width:760px){
   .side .suchbox#suchBox{display:none}
@@ -1908,7 +1909,7 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
 /* Lohnabrechnungen (ab v2.63) */
 .k-lohn{background:linear-gradient(135deg,#10b981,#047857)}
 .lzeile{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
-.lzt .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lwarn{color:#b45309;font-weight:600;font-size:13.5px}
+.lzt .muted{display:flex;min-width:0;white-space:nowrap}.lzt .muted>span{overflow:hidden;text-overflow:ellipsis}.lzt .muted>em{flex:0 0 auto;font-style:normal;white-space:pre}.lwarn{color:#b45309;font-weight:600;font-size:13.5px}
 .lpdfs{flex:1 1 100%;min-width:0}.lpdf{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line2);min-height:50px}.lpdf>i{flex:0 0 24px;text-align:center;font-style:normal;font-weight:700;color:var(--ink3)}.lpdf.da>i{color:#059669}
 .lpdf>span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2)}.lpdf.da>span{font-weight:600;color:var(--ink)}.lpdf small{margin-left:10px;font-size:12.5px;color:var(--ink2)}.lpdf .btn,.ldat{padding:7px 13px;font-size:13.5px;text-decoration:none;color:var(--ink)}.lzeile>.ldat{margin-left:auto}
 .lzi{font-size:22px}.lzt{flex:1 1 180px;display:flex;flex-direction:column;min-width:0}
@@ -1967,8 +1968,34 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
   .ldk{width:100%}.ldk .btn{flex:1 1 45%;min-height:42px}
   .mbox.lansicht.voll{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);gap:8px}.lansicht.voll .mact{grid-area:3/1}.lansicht.voll .lseiten{grid-area:2/1;padding:4px}
   .mbox.lansicht.voll.mehr{grid-template-rows:auto auto minmax(0,1fr) auto}.voll .ltabs{grid-area:2/1}.lansicht.voll.mehr .lseiten{grid-area:3/1}.lansicht.voll.mehr .mact{grid-area:4/1}
- .lzeile>.btn{flex:1 1 auto;justify-content:center}.lpdf .btn{flex:0 0 auto;min-height:42px}.lpdf small{display:block;margin:0}
+ .lzeile>.btn{flex:1 1 auto;justify-content:center}.lpdf .btn{flex:0 0 auto;min-height:42px}.lpdf small{display:block;margin:0}.lpdf>span{white-space:normal;overflow-wrap:anywhere}
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.lmon.fehlt i,.lfehlt,.lws small.warn,.lwarn){color:#fbbf24}:root:not([data-theme=light]) :is(.lmon.da i,.lpdf.da>i){color:#34d399}}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ltt .z :is(th,td){color:#6ee7b7}:root:not([data-theme=light]) .lseg button[aria-pressed=true]{color:#0d1020}}:root[data-theme=dark] .lseg button[aria-pressed=true]{color:#0d1020}:root[data-theme=dark] .ltt .z :is(th,td){color:#6ee7b7}
 :root[data-theme=dark] :is(.lmon.fehlt i,.lfehlt,.lws small.warn,.lwarn){color:#fbbf24}:root[data-theme=dark] :is(.lmon.da i,.lpdf.da>i){color:#34d399}
+/* ---- Design c „Symbolleiste oben“ (ab v2.67, nur Desktop; gewählt: Muster C ohne Monatszeile): Gruppen nebeneinander, farbiger Streifen statt Überschrift; Stufen aus railQuer() ---- */
+.k-kmj{background:linear-gradient(135deg,#14b8a6,#0f766e)}
+#btnKm.tact.busy{opacity:.65;cursor:progress}.tabsplit>.tabs.tabs-r .rgr #btnKm.kmvor{color:var(--warn)}
+.tabsplit.oben{display:block}
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r{flex-direction:row;align-items:stretch;top:0;z-index:20;margin:0 0 10px;padding:5px;gap:8px;overflow:visible;box-shadow:var(--sh),0 -22px 0 12px var(--pgb);--kach:32px;--ksvg:19px;--kpad:4px 9px 3px;--kfs:12.5px}
+.tabsplit.oben .rgr.rgr{flex:var(--n,1) 0 auto;flex-direction:row;gap:2px;padding:12px 4px 3px}
+.tabsplit.oben>.tabs.tabs-r.tabs-r .rgr button{flex:1 0 auto;min-width:50px;padding:var(--kpad);gap:3px;font-size:var(--kfs);line-height:1.2;white-space:nowrap}
+.tabsplit.oben .rgr:not(.zu) .rgt.rgt.rgt{position:absolute;left:0;right:0;top:0;height:9px;margin:0;padding:0;font-size:0;z-index:1}
+.tabsplit.oben .rgr:not(.zu) .rgt.rgt.rgt::before{left:50%;top:50%;width:4px;height:4px;margin:-3px 0 0 -3px}
+.tabsplit.oben .rgr:not(.zu) .rgt.rgt.rgt::after{inset:-4px 0 -3px;width:auto;height:auto;margin:0;opacity:1;background:none}
+.tabsplit.oben .tabs-r .rgr.zu.zu.zu{display:flex;flex:0 0 auto;padding:0}
+.tabsplit.oben .tabs-r .rgr.zu.zu.zu .rgt{display:flex;align-items:center;margin:0;padding:0 16px 0 20px;border-radius:11px;font-size:12px}
+.tabsplit.oben .tabs-r:not(.rzieht) .rgr.zu.leer.leer.leer,.tabsplit.oben .tabs-r .rgr.zu.leer.leer.fehlt.fehlt{display:none}
+.tabsplit.oben .rzieht .rgr.leer:not(.fehlt){min-width:54px;min-height:0}
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.st1{--kpad:4px 5px 3px;--kfs:12px}
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.st2{--kpad:3px 3px 2px;--kfs:11.5px;--kach:29px;--ksvg:17px;gap:6px}
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.st3{--kpad:3px 1px 2px;--kfs:10.5px;--kach:27px;--ksvg:16px;gap:4px;padding:4px}.tabsplit.oben .st3 .rgr.rgr{gap:0;padding-left:2px;padding-right:2px}
+.tabsplit.oben>.tabs.tabs-r.tabs-r.tabs-r.zwei{flex-wrap:wrap;--kpad:3px 6px 2px;--kfs:12px;--kach:29px;--ksvg:17px;gap:6px}
+.tabsplit.oben .zwei .rgr.rgr.rgr{display:flex;grid-template-columns:none}.tabsplit.oben .zwei:not(.rzieht) .rgr.rgr.leer,.tabsplit.oben .zwei .rgr.rgr.leer.fehlt{display:none}
+.tabsplit.oben>.mhead{display:none}
+.tabsplit.oben>.mhead.mit{display:flex;justify-content:flex-end;padding:0;margin-bottom:8px;border:0;background:none!important;box-shadow:none}.tabsplit.oben>.mhead.mit>div:first-child{display:none}
+#main:has(#kalPlatz) .tabsplit.oben>.mhead{display:none}
+@media (pointer:coarse){.tabsplit.oben .rgr.rgr{padding-top:19px}.tabsplit.oben .rgr:not(.zu) .rgt.rgt.rgt{height:16px}}
+.xpan.unten::after{right:auto;top:-7px;left:var(--pfeil,30px)}
+.xpan.unten .xin{max-height:calc(100vh - var(--xtop,0px) - 14px)}
+@media (min-width:761px){.d3 #main#main{padding-top:10px}}
