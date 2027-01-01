@@ -1290,8 +1290,8 @@ ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"
     mpBauen(hand);
   }
   // Handy (ab v2.60, Wunsch des Nutzers: „das nach oben, damit mehr Platz für den Kalender bleibt, Woche und Monat gleich“; gewählt: A – eine Zeile):
-  // Zeitraum, Woche/Monat und „+“ in der blauen Kopfzeile, alles andere im Menü ⋮. Geblättert wird im Kalender mit Wischen.
-  const MP_MENU = { heute: 'Heute', ord: 'Zeilen / Spalten', suche: 'Termine suchen', papier: 'Gelöschte Termine', neu: 'Neu laden', einst: 'Einstellungen' };
+  // Zeitraum, „Heute“ (ab v2.71, Wunsch des Nutzers, vorher im Menü), Woche/Monat und „+“ in der blauen Kopfzeile, alles andere im Menü ⋮. Geblättert wird im Kalender mit Wischen.
+  const MP_MENU = { ord: 'Zeilen / Spalten', suche: 'Termine suchen', papier: 'Gelöschte Termine', neu: 'Neu laden', einst: 'Einstellungen' };
   const mpTeile = () => (KAL.da && KAL.leiste.kal) || [];
   function mpBauen(an) {
     const bar = $('#mPlan'), alle = mpTeile(); if (!bar) return;
@@ -1300,12 +1300,12 @@ ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"
     if (anders) { document.body.classList.toggle('mitmplan', an); bar.hidden = !an; setTimeout(kalLage, 0); }
     if (!an) { if (anders && $('.menu.mpmenu')) closeMenus(); return; }
     const ti = alle.find(t => t.art === 'titel') || {}, roh = String(ti.t || ''), w = /^(\d\d\.\d\d\.)(\d\d)\s*[-–]\s*(\d\d\.\d\d\.)(\d\d)$/.exec(roh), mo = /^(\D+) (\d{4})$/.exec(roh);
-    const [gross, klein, kurz, kklein] = w ? [`${w[1]} – ${w[3]}`, `KW ${ti.kw} · 20${w[2]}${w[2] === w[4] ? '' : '/' + w[4]}`, `KW ${ti.kw}`, `${w[1]}–${w[3]}`] : mo ? [mo[1], mo[2], mo[1], mo[2]] : [roh, '', roh, ''];
+    const [gross, klein, kurz, kklein] = w ? [`KW ${ti.kw}`, '', `KW ${ti.kw}`, ''] : /* nur die KW (ab v2.71, Wunsch des Nutzers): die Tage stehen im Kalender */ mo ? [mo[1], mo[2], mo[1], mo[2]] : [roh, '', roh, ''];
     const seg = k => { const t = alle.find(x => x.k === k); return t ? `<button type="button" data-k="${k}" aria-pressed="${!!t.an}"${t.an ? ' class="an"' : ''} aria-label="${k === 'woche' ? 'Woche' : 'Monat'}"><span class="lang">${k === 'woche' ? 'Woche' : 'Monat'}</span><span class="kurz" aria-hidden="true">${k === 'woche' ? 'W' : 'M'}</span></button>` : ''; };
     const svg = p => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
     // schmales Fenster mit Maus: dort gibt es kein Wischen → ‹ › (Fund der Prüfung)
     const maus = window.matchMedia('(hover:hover) and (pointer:fine)').matches, pf = (k, z, l) => maus && alle.some(t => t.k === k) ? `<button type="button" class="ib" data-k="${k}" aria-label="${l}">${z}</button>` : '';
-    const h = `${pf('vorher', '‹', 'Zurück')}${pf('weiter', '›', 'Weiter')}<div class="mpt" aria-live="polite"><span class="lang">${esc(gross)}<small>${esc(klein)}</small></span><span class="kurz">${esc(kurz)}<small>${esc(kklein)}</small></span></div><div class="mpseg" role="group" aria-label="Ansicht">${seg('woche')}${seg('monat')}</div>${alle.some(t => t.k === 'termin') ? `<button type="button" class="ib hell" data-k="termin" aria-label="Termin anlegen">${svg(PL_ICO.termin)}</button>` : ''}<button type="button" class="ib" id="mpMehr" aria-label="Weitere Funktionen" aria-haspopup="menu" aria-expanded="false">${svg('<path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3.4"/>')}</button>`;
+    const h = `${pf('vorher', '‹', 'Zurück')}${pf('weiter', '›', 'Weiter')}<div class="mpt${w ? ' kw' : ''}" aria-live="polite"${w ? ` title="${esc(roh)}"` : ''}><span class="lang">${esc(gross)}<small>${esc(klein)}</small></span><span class="kurz">${esc(kurz)}<small>${esc(kklein)}</small></span></div>${alle.some(t => t.k === 'heute') ? `<button type="button" class="ib mph" data-k="heute" aria-label="Heute"><span class="lang">Heute</span><span class="kurz" aria-hidden="true">${svg(RAIL_ICO.heute)}</span></button>` : ''}<div class="mpseg" role="group" aria-label="Ansicht">${seg('woche')}${seg('monat')}</div>${alle.some(t => t.k === 'termin') ? `<button type="button" class="ib hell" data-k="termin" aria-label="Termin anlegen">${svg(PL_ICO.termin)}</button>` : ''}<button type="button" class="ib" id="mpMehr" aria-label="Weitere Funktionen" aria-haspopup="menu" aria-expanded="false">${svg('<path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3.4"/>')}</button>`;
     if (bar._h !== h) {
       const war = $('.menu.mpmenu'), fk = bar.contains(document.activeElement) ? document.activeElement.dataset.k || '' : null;
       bar._h = h; bar.innerHTML = h;
@@ -1319,8 +1319,8 @@ ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"
   function mpDruck(k) { closeMenus(); if (PL_FENSTER.includes(k)) KAL.f.focus(); kalSende({ was: 'knopf', k, ort: 'kal' }); }
   function mpMenu(btn) {
     const war = $('.menu.mpmenu'); closeMenus(); if (war) return;
-    const alle = mpTeile(), nicht = ['vorher', 'weiter', 'woche', 'monat', 'termin', 'titel'];
-    const punkte = alle.filter(t => t.art === 'knopf' && !nicht.includes(t.k)).map(t => [t.k, MP_MENU[t.k] || String(t.t || t.tipp || t.k), t.k === 'heute' ? RAIL_ICO.heute : t.k === 'seite' ? PL_ICO[t.an ? 'eine' : 'scroll'] : PL_ICO[t.k] || PL_ICO.auf]);
+    const alle = mpTeile(), nicht = ['vorher', 'weiter', 'heute', 'woche', 'monat', 'termin', 'titel'];
+    const punkte = alle.filter(t => t.art === 'knopf' && !nicht.includes(t.k)).map(t => [t.k, MP_MENU[t.k] || String(t.t || t.tipp || t.k), t.k === 'seite' ? PL_ICO[t.an ? 'eine' : 'scroll'] : PL_ICO[t.k] || PL_ICO.auf]);
     punkte.sort((a, b) => (Object.keys(MP_MENU).indexOf(a[0]) + 99) % 99 - (Object.keys(MP_MENU).indexOf(b[0]) + 99) % 99);
     punkte.push(['_dunkel', isDark() ? 'Hell' : 'Dunkel', isDark() ? '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/>' : '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 7 7 0 0 0 20 14.5z"/>']);
     const m = document.createElement('div'); m.className = 'menu plmenu mpmenu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'Weitere Funktionen');
@@ -1338,11 +1338,11 @@ ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"
     const weg = e => { if (!m.isConnected || !(m.contains(e.target) || m._anchor.contains(e.target))) { if (m.isConnected) closeMenus(); document.removeEventListener('pointerdown', weg, true); } };
     setTimeout(() => document.addEventListener('pointerdown', weg, true), 0);
   }
-  // Schmale Handys: erst kleinere Schrift, dann „KW 53“ groß, zuletzt W/M statt Woche/Monat
+  // Schmale Handys: erst kleinere Schrift, dann „KW 53“ groß und engere Knöpfe, dann W/M statt Woche/Monat, zuletzt „Heute“ als Symbol
   function mpStufe() {
     const bar = $('#mPlan'); if (!bar || bar.hidden) return;
     const t = $('.mpt', bar);
-    for (const st of [[], ['m1'], ['m1', 'm2'], ['m1', 'm2', 'm3']]) { bar.classList.remove('m1', 'm2', 'm3'); bar.classList.add(...st); if (!t || t.scrollWidth <= t.clientWidth + 1) break; }
+    for (const st of [[], ['m1'], ['m1', 'm2'], ['m1', 'm2', 'm3'], ['m1', 'm2', 'm3', 'mh']]) { bar.classList.remove('m1', 'm2', 'mh', 'm3'); bar.classList.add(...st); if (!t || t.scrollWidth <= t.clientWidth + 1) break; }
   }
   function plBauen(bar) {
     const ort = planOrt(state.ui.tab), teile = (KAL.da && KAL.leiste[ort]) || [], ti = teile.find(t => t.art === 'titel');

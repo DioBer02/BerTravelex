@@ -1527,12 +1527,16 @@ textarea.in2.mz{width:100%}
   body.mitmplan .mtop>:not(#mMenu):not(.mplan){display:none!important}
   .mplan:not([hidden]){flex:1;min-width:0;display:flex;align-items:center;gap:6px}
   .mpt{flex:1;min-width:0;overflow:hidden;white-space:nowrap;font-weight:700;font-size:15px;line-height:1.15;color:#fff;padding-left:2px}.mpt small{display:block;font-size:11.5px;font-weight:600;opacity:.85}
-  .mplan .kurz,.mplan.m2 .mpt .lang,.mplan.m3 .mpseg .lang{display:none}.mplan.m2 .mpt .kurz,.mplan.m3 .mpseg .kurz{display:inline}
+  .mplan .kurz,.mplan.m2 .mpt .lang,.mplan.mh .mph .lang,.mplan.m3 .mpseg .lang{display:none}.mplan.m2 .mpt .kurz,.mplan.m3 .mpseg .kurz{display:inline}.mplan.mh .mph .kurz{display:grid}
   .mplan.m1 .mpt{font-size:13.5px}.mplan.m1 .mpt small{font-size:10.5px}
   .mpseg{flex:0 0 auto;display:flex;gap:2px;padding:3px;border-radius:12px;background:rgba(255,255,255,.2)}
   .mpseg button{border:0;background:none;box-shadow:none;min-height:0;height:34px;padding:0 9px;border-radius:9px;font-size:13px;font-weight:700;color:#fff}.mplan.m3 .mpseg button{padding:0 11px}
   .mpseg button.an{background:#fff;color:#0b4a86}
   .mtop .mplan .ib{flex:0 0 auto;width:40px;padding:0;display:grid;place-items:center}.mtop .mplan .ib.hell{background:#fff;color:#0b4a86}
+  .mtop .mplan .mph{width:auto;min-width:40px;padding:0 9px;font-size:13px;font-weight:700}
+  .mplan.m2{gap:4px}.mplan.m2 .mpt{font-size:13px}.mtop .mplan.m2 .ib{width:36px;min-width:0}.mtop .mplan.m2 .mph{width:auto;min-width:36px;padding:0 6px}.mplan.m2:not(.m3) .mpseg button{padding:0 5px}
+  .mplan .mpt.kw,.mplan.m2 .mpt.kw{font-size:17px;padding-top:4px}.mpt.kw small{display:none}
+  .mplan.m3.mh .mpt{font-size:12px}.mplan.m3.mh .mpt.kw{font-size:15px}.mplan.m3.mh .mpt small{font-size:9.5px}.mtop .mplan.m3.mh .ib,.mtop .mplan.m3.mh .mph{width:34px;min-width:0;padding:0}.mplan.m3.mh .mpseg button{padding:0 8px}
   .mplan .ib svg,.mpmenu svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
   .mpmenu{min-width:220px;max-height:calc(100dvh - 90px);overflow-y:auto;border-radius:14px}.mpmenu button{display:flex;align-items:center;gap:12px;min-height:44px;font-size:15px;font-weight:600;color:var(--ink)}.mpmenu svg{color:var(--acc)}
 }
