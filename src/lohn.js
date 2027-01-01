@@ -126,9 +126,10 @@
     if (!h) return null;
     const sp = n => auf(n, h.y), ein = sp('Einheit'), men = sp('Menge'), fak = sp('Faktor'), st = sp('St'), gb = sp('GB');
     if (!ein || !st) return null;
+    let luecke = 0; // Zeilen mit unlesbarem Betrag: ohne Kennzeichen J merkt es keine Summe
     for (const l of zw(h.y + 3 * k, gB.y - 2 * k)) {
-      const b = betrag(l); if (b === null) continue;
-      const r = nrName(l, h, ein.x - 3 * k), mitte = l.w.filter(o => o.x >= ein.x - 3 * k && o.x < st.x - 3 * k), za = mitte.filter(o => /^-?[\d.]+(?:,\d+)?-?$/.test(o.s)); if (!r.nr && !r.n) continue;
+      const b = betrag(l), r = nrName(l, h, ein.x - 3 * k); if (b === null) { if (/^[JN]$/.test((nah(l, gb) || { s: '' }).s) || (r.nr && /[a-zäöü]{3}/i.test(r.n))) luecke++; continue; }
+      const  mitte = l.w.filter(o => o.x >= ein.x - 3 * k && o.x < st.x - 3 * k), za = mitte.filter(o => /^-?[\d.]+(?:,\d+)?-?$/.test(o.s)); if (!r.nr && !r.n) continue;
       const f = (von, bis) => (za.find(o => o.e > von && o.e <= bis) || { s: '' }).s, m1 = men ? men.e + 8 * k : 0, f1 = fak ? fak.e + 8 * k : m1, g = nah(l, gb);
       bez.push(Object.assign(r, { ei: mitte.filter(o => /^[a-zäöü%]/i.test(o.s) && (!scan || o.x < ein.e + 6 * k)).map(o => o.s).join(' '), me: f(0, m1), fa: f(m1, f1), pr: f(f1, 1e9), gb: g && /^[JN]$/.test(g.s) ? g.s : '', b }));
     }
@@ -136,7 +137,7 @@
     const h2 = auf2('Bezeichnung', kN.y), netto = [];
     if (h2) for (const l of zw(h2.y + 3 * k, aB.y - 4 * k)) { const b = betrag(l); if (b === null) continue; const r = nrName(l, h2, aB.e - 70 * k); if (r.nr || r.n) netto.push(Object.assign(r, { b })); }
     const kopf = z.filter(l => l.y < kB.y).map(l => l.w.map(o => o.s).join('')).join(' '), mo = new RegExp('f.r(' + RE_M + ')(20\\d\\d)', 'i').exec(kopf.normalize('NFC'));
-    return { ym: mo ? ym(mo[2], nr(mo[1], MON)) : null, bez, B: erst(werte(gB.y + 3 * k, gB.y + 20 * k)), st: spalten([['Lohnsteuer', 'Lohnsteuer'], ['Kirchensteuer', 'Kirchensteuer'], ['Solidaritätszuschlag', 'Solidaritätszuschlag']], sA, vA.y), S: sum(werte(sA.y + 3 * k, vA.y - 3 * k)),
+    return { ym: mo ? ym(mo[2], nr(mo[1], MON)) : !scan && seite.bild ? scanMonat(scanZeilen(seite), kB.y) : null, scan: !!(scan || seite.bild), luecke, bez, B: erst(werte(gB.y + 3 * k, gB.y + 20 * k)), st: spalten([['Lohnsteuer', 'Lohnsteuer'], ['Kirchensteuer', 'Kirchensteuer'], ['Solidaritätszuschlag', 'Solidaritätszuschlag']], sA, vA.y), S: sum(werte(sA.y + 3 * k, vA.y - 3 * k)),
       sv: spalten([['Krankenversicherung', 'KV-Beitrag'], ['Rentenversicherung', 'RV-Beitrag'], ['Arbeitslosenversicherung', 'AV-Beitrag'], ['Pflegeversicherung', 'PV-Beitrag']], vA, nV.y), V: sum(werte(vA.y + 3 * k, nV.y - 3 * k)), N: erst(werte(nV.y + 3 * k, nV.y + 20 * k)), netto, A: erst(werte(aB.y + 3 * k, aB.y + 20 * k)) };
   }
   // ---- Eingescannte Abrechnungen (ab v2.70, Fund des Nutzers: Januar bis Juni fehlten in der Jahresansicht) ---- Scanner-Apps legen erkannten Text unter das Bild:
@@ -197,14 +198,14 @@
   function verein(lesungen, soll) {
     const alle = lesungen.filter(Boolean); if (!alle.length) return null;
     const eine = alle.every(t => t.blatt === 1), y = alle.some(t => soll && t.ym === soll) ? soll : (alle.find(t => t.ym) || {}).ym || null;
-    let l = alle.filter(t => t.ym === y || (eine && !t.ym)); const gleich = Math.max(...l.map(t => t.gleich)), rest = { gleich, weitere: Math.max(...alle.map(t => t.weitere)), offen: Math.min(...alle.map(t => t.offen)) };
+    let l = alle.filter(t => t.ym === y || (eine && !t.ym)); const gleich = Math.max(...l.map(t => t.gleich)), gel = Math.max(...alle.map(t => t.gel)), rest = { gleich, gel, weitere: Math.max(...alle.map(t => t.weitere)), offen: Math.max(...alle.filter(t => t.gel === gel).map(t => t.offen)), mehr: Math.max(...alle.map(t => t.mehr || 0)) }; // offen: nur eine Lesung mit mehr Seiten nimmt den Hinweis zurück
     l = l.filter(t => t.gleich === gleich); // die Lesung, die alle Seiten dieses Monats gefunden hat
-    const fertig = l.find(t => t.pruef && t.ym) || l.find(t => t.pruef); if (fertig) return Object.assign({}, fertig, rest, { ym: y });
+    const fertig = l.filter(t => t.pruef).sort((a, b) => a.luecke - b.luecke || !a.ym - !b.ym)[0]; if (fertig && !fertig.luecke) return Object.assign({}, fertig, rest, { ym: y });
     const w = f => [...new Set(l.map(t => t[f]).filter(v => v !== null))], klar = (q, f, ges) => { const t = l.find(t => summeB(t[q]) === ges && !t[q].some(x => /^Weitere/.test(x.n))); return t && t[q]; };
     if (eine || y) for (const B of w('B')) for (const S of w('S')) for (const V of w('V')) for (const A of w('A')) {
       const N = B - S - V, st = klar('st', 'S', S), sv = klar('sv', 'V', V); if (!w('N').includes(N) || !st || !sv) continue;
-      const bez = l.map(t => t.bez.length && passend(t.bez, B, true)).filter(Boolean).sort((a, b) => a.filter(q => !q.gb).length - b.filter(q => !q.gb).length)[0], netto = l.map(t => passend(t.netto, A - N)).find(Boolean);
-      if (bez && netto) return Object.assign({}, l[0], rest, { ym: y, bez, netto, st, sv, B, S, V, N, A, pruef: true });
+      const bz = l.map(t => ({ q: t.bez.length && passend(t.bez, B, true), n: t.luecke })).filter(x => x.q).sort((a, b) => a.n - b.n || a.q.filter(q => !q.gb).length - b.q.filter(q => !q.gb).length)[0], bez = bz && bz.q, netto = l.map(t => passend(t.netto, A - N)).find(Boolean);
+      if (bez && netto) return Object.assign({}, l[0], rest, { ym: y, luecke: bz.n, bez, netto, st, sv, B, S, V, N, A, pruef: true });
     }
     const voll = t => ['B', 'N', 'A'].filter(f => t[f] !== null).length * 10 + (t.B - t.S - t.V === t.N ? 5 : 0) + (summeB(t.bez.filter(q => q.gb !== 'N')) === t.B ? 3 : 0) + (summeB(t.netto) === t.A - t.N ? 3 : 0);
     return Object.assign({}, [...l].sort((a, b) => voll(b) - voll(a))[0], rest, { ym: y });
@@ -270,19 +271,19 @@
     return ende(verein([t, u], soll));
   }
   function lesung(seiten, soll, lies) {
-    const l = []; let offen = 0; // Seiten, die nach dem Vordruck aussehen, aber nicht lesbar waren
+    const l = []; let offen = 0, gel = 0; // Seiten, die nach dem Vordruck aussehen, aber nicht lesbar waren
     for (const s of seiten || []) {
       const t = lies(s); if (!t) { if (vordruck([s])) offen++; continue; }
       const v = l[l.length - 1], forts = v && v.A === null && (v.ym === t.ym || ((t.scan || v.scan) && !(t.ym && v.ym)));
       if (t.teil && !(forts && t.A !== null)) { offen++; continue; }
-      if (forts) { t.ym = t.ym || v.ym; if (v.scan) t.scan = true; t.bez = v.bez.concat(t.bez); t.netto = v.netto.concat(t.netto); for (const f of ['B', 'N']) if (t[f] === null) t[f] = v[f]; for (const [f, q] of [['S', 'st'], ['V', 'sv']]) if (!t[f] && t[q].every(x => !x.b)) { t[f] = v[f]; t[q] = v[q]; } l.pop(); if (t.scan && t.N !== null && t.A !== null) t.netto = passend(t.netto, t.A - t.N) || t.netto; } // Fortsetzung auf Blatt 2
+      gel++; if (forts) { t.luecke += v.luecke; t.ym = t.ym || v.ym; if (v.scan) t.scan = true; t.bez = v.bez.concat(t.bez); t.netto = v.netto.concat(t.netto); for (const f of ['B', 'N']) if (t[f] === null) t[f] = v[f]; for (const [f, q] of [['S', 'st'], ['V', 'sv']]) if (!t[f] && t[q].every(x => !x.b)) { t[f] = v[f]; t[q] = v[q]; } l.pop(); if (t.scan && t.N !== null && t.A !== null) t.netto = passend(t.netto, t.A - t.N) || t.netto; } // Fortsetzung auf Blatt 2
       l.push(t);
     }
     const g = l.filter(t => t.A !== null || t.B !== null), pass = g.filter(t => t.ym === soll), t = (pass.length ? pass : g).slice(-1)[0]; if (!t) return null;
     const sum = x => x.reduce((s, q) => s + q.b, 0);
     for (const [q, ges, n] of [[t.st, t.S, 'Weitere Steuern'], [t.sv, t.V, 'Weitere Beiträge']]) if (sum(q) !== ges) q.push({ n, b: ges - sum(q) });
     t.pruef = t.B !== null && t.N !== null && t.A !== null && sum(t.bez.filter(q => q.gb !== 'N')) === t.B && t.B - t.S - t.V === t.N && t.N + sum(t.netto) === t.A && !t.st.concat(t.sv).some(q => /^Weitere/.test(q.n));
-    t.offen = offen; t.blatt = (seiten || []).length;
+    t.offen = offen; t.gel = gel; t.blatt = (seiten || []).length;
     t.gleich = pass.length; t.weitere = l.length - Math.max(1, pass.length); // mehrere für diesen Monat in einer PDF; Seiten für andere Monate
     return t;
   }

@@ -113,12 +113,26 @@
       for (let i = 1; i <= Math.min(doc.numPages, max || 10); i++) {
         const pg = await doc.getPage(i), v = pg.getViewport({ scale: 1 }), t = v.transform;
         out.push({ b: v.width, i: ((await pg.getTextContent()).items || []).filter(o => typeof o.str === 'string' && o.str.trim()).map(o => { const m = o.transform, x = t[0] * m[4] + t[2] * m[5] + t[4]; return { s: o.str, x, e: x + o.width, y: t[1] * m[4] + t[3] * m[5] + t[5], g: Math.hypot(m[2], m[3]) || 1 }; }) });
+        out[i - 1].bild = out[i - 1].i.length > 0 && await istBild(pg, v).catch(() => false);
         pg.cleanup();
       }
       return out;
     } finally { try { await doc.destroy(); } catch (e) { /* ignore */ } }
   }
-  // PDF → Seiten als Bild (Canvas) samt Text und Maß in mm. opts: von (erste Seite), max (Seiten), lang (längere Bildseite in px), fort(i, n), abbruch()
+  // Scan mit erkanntem Text? Bilder füllen mindestens die halbe Seite, oder der Text ist überwiegend unsichtbar gesetzt
+  async function istBild(pg, v) {
+    const lib = await laden(), O = lib.OPS, o = await pg.getOperatorList(), bilder = new Set(Object.keys(O).filter(n => /^paint.*Image/.test(n)).map(n => O[n])), st = []; let m = [1, 0, 0, 1, 0, 0], fl = 0, tr = 0, un = 0, text = 0;
+    o.fnArray.forEach((f, i) => {
+      const a = o.argsArray[i];
+      if (f === O.save) st.push([m, tr]); else if (f === O.restore) [m, tr] = st.pop() || [m, tr];
+      else if (f === O.transform) m = lib.Util.transform(m, a);
+      else if (f === O.paintFormXObjectBegin) { st.push([m, tr]); if (a && a[0]) m = lib.Util.transform(m, a[0]); } else if (f === O.paintFormXObjectEnd) [m, tr] = st.pop() || [m, tr];
+      else if (f === O.setTextRenderingMode) tr = a[0]; else if (f === O.showText) { text++; if (tr === 3 || tr === 7) un++; }
+      else if (bilder.has(f)) fl += Math.abs(m[0] * m[3] - m[1] * m[2]);
+    });
+    const [x, y, r, u] = pg.view; return fl >= 0.5 * Math.abs((r - x) * (u - y)) || un > text / 2;
+  }
+  // PDF → Seiten als Bild (Canvas) samt Text und Maß in mm. opts: druck (rechnet auch im verdeckten Fenster weiter: pdf.js wartet sonst auf das nächste Bild am Bildschirm), von (erste Seite), max (Seiten), lang (längere Bildseite in px), fort(i, n), abbruch()
   async function seiten(file, opts) {
     opts = opts || {};
     const doc = await oeffnen(file), out = []; let cv = null;
@@ -139,7 +153,7 @@
         const ctx = cv.getContext('2d');
         if (!ctx) throw new PdfFehler('Zu wenig Speicher für das PDF – bitte weniger Seiten oder PDFs auf einmal wählen.', 'speicher');
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
-        await pg.render({ canvas: cv, canvasContext: ctx, viewport: vp, background: 'rgb(255,255,255)' }).promise;
+        await pg.render({ canvas: cv, canvasContext: ctx, viewport: vp, background: 'rgb(255,255,255)', intent: opts.druck ? 'print' : 'display' }).promise;
         let text = '';
         try { text = seitenText(await pg.getTextContent()); } catch (e) { text = ''; }
         const mm = pt => Math.round(pt * 25.4 / 72);

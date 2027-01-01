@@ -7493,12 +7493,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       for (let i = 1; i <= Math.min(doc.numPages, max || 10); i++) {
         const pg = await doc.getPage(i), v = pg.getViewport({ scale: 1 }), t = v.transform;
         out.push({ b: v.width, i: ((await pg.getTextContent()).items || []).filter(o => typeof o.str === 'string' && o.str.trim()).map(o => { const m = o.transform, x = t[0] * m[4] + t[2] * m[5] + t[4]; return { s: o.str, x, e: x + o.width, y: t[1] * m[4] + t[3] * m[5] + t[5], g: Math.hypot(m[2], m[3]) || 1 }; }) });
+        out[i - 1].bild = out[i - 1].i.length > 0 && await istBild(pg, v).catch(() => false);
         pg.cleanup();
       }
       return out;
     } finally { try { await doc.destroy(); } catch (e) { /* ignore */ } }
   }
-  // PDF → Seiten als Bild (Canvas) samt Text und Maß in mm. opts: von (erste Seite), max (Seiten), lang (längere Bildseite in px), fort(i, n), abbruch()
+  // Scan mit erkanntem Text? Bilder füllen mindestens die halbe Seite, oder der Text ist überwiegend unsichtbar gesetzt
+  async function istBild(pg, v) {
+    const lib = await laden(), O = lib.OPS, o = await pg.getOperatorList(), bilder = new Set(Object.keys(O).filter(n => /^paint.*Image/.test(n)).map(n => O[n])), st = []; let m = [1, 0, 0, 1, 0, 0], fl = 0, tr = 0, un = 0, text = 0;
+    o.fnArray.forEach((f, i) => {
+      const a = o.argsArray[i];
+      if (f === O.save) st.push([m, tr]); else if (f === O.restore) [m, tr] = st.pop() || [m, tr];
+      else if (f === O.transform) m = lib.Util.transform(m, a);
+      else if (f === O.paintFormXObjectBegin) { st.push([m, tr]); if (a && a[0]) m = lib.Util.transform(m, a[0]); } else if (f === O.paintFormXObjectEnd) [m, tr] = st.pop() || [m, tr];
+      else if (f === O.setTextRenderingMode) tr = a[0]; else if (f === O.showText) { text++; if (tr === 3 || tr === 7) un++; }
+      else if (bilder.has(f)) fl += Math.abs(m[0] * m[3] - m[1] * m[2]);
+    });
+    const [x, y, r, u] = pg.view; return fl >= 0.5 * Math.abs((r - x) * (u - y)) || un > text / 2;
+  }
+  // PDF → Seiten als Bild (Canvas) samt Text und Maß in mm. opts: druck (rechnet auch im verdeckten Fenster weiter: pdf.js wartet sonst auf das nächste Bild am Bildschirm), von (erste Seite), max (Seiten), lang (längere Bildseite in px), fort(i, n), abbruch()
   async function seiten(file, opts) {
     opts = opts || {};
     const doc = await oeffnen(file), out = []; let cv = null;
@@ -7519,7 +7533,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
         const ctx = cv.getContext('2d');
         if (!ctx) throw new PdfFehler('Zu wenig Speicher für das PDF – bitte weniger Seiten oder PDFs auf einmal wählen.', 'speicher');
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
-        await pg.render({ canvas: cv, canvasContext: ctx, viewport: vp, background: 'rgb(255,255,255)' }).promise;
+        await pg.render({ canvas: cv, canvasContext: ctx, viewport: vp, background: 'rgb(255,255,255)', intent: opts.druck ? 'print' : 'display' }).promise;
         let text = '';
         try { text = seitenText(await pg.getTextContent()); } catch (e) { text = ''; }
         const mm = pt => Math.round(pt * 25.4 / 72);
@@ -7799,9 +7813,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     if (!h) return null;
     const sp = n => auf(n, h.y), ein = sp('Einheit'), men = sp('Menge'), fak = sp('Faktor'), st = sp('St'), gb = sp('GB');
     if (!ein || !st) return null;
+    let luecke = 0; // Zeilen mit unlesbarem Betrag: ohne Kennzeichen J merkt es keine Summe
     for (const l of zw(h.y + 3 * k, gB.y - 2 * k)) {
-      const b = betrag(l); if (b === null) continue;
-      const r = nrName(l, h, ein.x - 3 * k), mitte = l.w.filter(o => o.x >= ein.x - 3 * k && o.x < st.x - 3 * k), za = mitte.filter(o => /^-?[\d.]+(?:,\d+)?-?$/.test(o.s)); if (!r.nr && !r.n) continue;
+      const b = betrag(l), r = nrName(l, h, ein.x - 3 * k); if (b === null) { if (/^[JN]$/.test((nah(l, gb) || { s: '' }).s) || (r.nr && /[a-zäöü]{3}/i.test(r.n))) luecke++; continue; }
+      const  mitte = l.w.filter(o => o.x >= ein.x - 3 * k && o.x < st.x - 3 * k), za = mitte.filter(o => /^-?[\d.]+(?:,\d+)?-?$/.test(o.s)); if (!r.nr && !r.n) continue;
       const f = (von, bis) => (za.find(o => o.e > von && o.e <= bis) || { s: '' }).s, m1 = men ? men.e + 8 * k : 0, f1 = fak ? fak.e + 8 * k : m1, g = nah(l, gb);
       bez.push(Object.assign(r, { ei: mitte.filter(o => /^[a-zäöü%]/i.test(o.s) && (!scan || o.x < ein.e + 6 * k)).map(o => o.s).join(' '), me: f(0, m1), fa: f(m1, f1), pr: f(f1, 1e9), gb: g && /^[JN]$/.test(g.s) ? g.s : '', b }));
     }
@@ -7809,7 +7824,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     const h2 = auf2('Bezeichnung', kN.y), netto = [];
     if (h2) for (const l of zw(h2.y + 3 * k, aB.y - 4 * k)) { const b = betrag(l); if (b === null) continue; const r = nrName(l, h2, aB.e - 70 * k); if (r.nr || r.n) netto.push(Object.assign(r, { b })); }
     const kopf = z.filter(l => l.y < kB.y).map(l => l.w.map(o => o.s).join('')).join(' '), mo = new RegExp('f.r(' + RE_M + ')(20\\d\\d)', 'i').exec(kopf.normalize('NFC'));
-    return { ym: mo ? ym(mo[2], nr(mo[1], MON)) : null, bez, B: erst(werte(gB.y + 3 * k, gB.y + 20 * k)), st: spalten([['Lohnsteuer', 'Lohnsteuer'], ['Kirchensteuer', 'Kirchensteuer'], ['Solidaritätszuschlag', 'Solidaritätszuschlag']], sA, vA.y), S: sum(werte(sA.y + 3 * k, vA.y - 3 * k)),
+    return { ym: mo ? ym(mo[2], nr(mo[1], MON)) : !scan && seite.bild ? scanMonat(scanZeilen(seite), kB.y) : null, scan: !!(scan || seite.bild), luecke, bez, B: erst(werte(gB.y + 3 * k, gB.y + 20 * k)), st: spalten([['Lohnsteuer', 'Lohnsteuer'], ['Kirchensteuer', 'Kirchensteuer'], ['Solidaritätszuschlag', 'Solidaritätszuschlag']], sA, vA.y), S: sum(werte(sA.y + 3 * k, vA.y - 3 * k)),
       sv: spalten([['Krankenversicherung', 'KV-Beitrag'], ['Rentenversicherung', 'RV-Beitrag'], ['Arbeitslosenversicherung', 'AV-Beitrag'], ['Pflegeversicherung', 'PV-Beitrag']], vA, nV.y), V: sum(werte(vA.y + 3 * k, nV.y - 3 * k)), N: erst(werte(nV.y + 3 * k, nV.y + 20 * k)), netto, A: erst(werte(aB.y + 3 * k, aB.y + 20 * k)) };
   }
   // ---- Eingescannte Abrechnungen (ab v2.70, Fund des Nutzers: Januar bis Juni fehlten in der Jahresansicht) ---- Scanner-Apps legen erkannten Text unter das Bild:
@@ -7870,14 +7885,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   function verein(lesungen, soll) {
     const alle = lesungen.filter(Boolean); if (!alle.length) return null;
     const eine = alle.every(t => t.blatt === 1), y = alle.some(t => soll && t.ym === soll) ? soll : (alle.find(t => t.ym) || {}).ym || null;
-    let l = alle.filter(t => t.ym === y || (eine && !t.ym)); const gleich = Math.max(...l.map(t => t.gleich)), rest = { gleich, weitere: Math.max(...alle.map(t => t.weitere)), offen: Math.min(...alle.map(t => t.offen)) };
+    let l = alle.filter(t => t.ym === y || (eine && !t.ym)); const gleich = Math.max(...l.map(t => t.gleich)), gel = Math.max(...alle.map(t => t.gel)), rest = { gleich, gel, weitere: Math.max(...alle.map(t => t.weitere)), offen: Math.max(...alle.filter(t => t.gel === gel).map(t => t.offen)), mehr: Math.max(...alle.map(t => t.mehr || 0)) }; // offen: nur eine Lesung mit mehr Seiten nimmt den Hinweis zurück
     l = l.filter(t => t.gleich === gleich); // die Lesung, die alle Seiten dieses Monats gefunden hat
-    const fertig = l.find(t => t.pruef && t.ym) || l.find(t => t.pruef); if (fertig) return Object.assign({}, fertig, rest, { ym: y });
+    const fertig = l.filter(t => t.pruef).sort((a, b) => a.luecke - b.luecke || !a.ym - !b.ym)[0]; if (fertig && !fertig.luecke) return Object.assign({}, fertig, rest, { ym: y });
     const w = f => [...new Set(l.map(t => t[f]).filter(v => v !== null))], klar = (q, f, ges) => { const t = l.find(t => summeB(t[q]) === ges && !t[q].some(x => /^Weitere/.test(x.n))); return t && t[q]; };
     if (eine || y) for (const B of w('B')) for (const S of w('S')) for (const V of w('V')) for (const A of w('A')) {
       const N = B - S - V, st = klar('st', 'S', S), sv = klar('sv', 'V', V); if (!w('N').includes(N) || !st || !sv) continue;
-      const bez = l.map(t => t.bez.length && passend(t.bez, B, true)).filter(Boolean).sort((a, b) => a.filter(q => !q.gb).length - b.filter(q => !q.gb).length)[0], netto = l.map(t => passend(t.netto, A - N)).find(Boolean);
-      if (bez && netto) return Object.assign({}, l[0], rest, { ym: y, bez, netto, st, sv, B, S, V, N, A, pruef: true });
+      const bz = l.map(t => ({ q: t.bez.length && passend(t.bez, B, true), n: t.luecke })).filter(x => x.q).sort((a, b) => a.n - b.n || a.q.filter(q => !q.gb).length - b.q.filter(q => !q.gb).length)[0], bez = bz && bz.q, netto = l.map(t => passend(t.netto, A - N)).find(Boolean);
+      if (bez && netto) return Object.assign({}, l[0], rest, { ym: y, luecke: bz.n, bez, netto, st, sv, B, S, V, N, A, pruef: true });
     }
     const voll = t => ['B', 'N', 'A'].filter(f => t[f] !== null).length * 10 + (t.B - t.S - t.V === t.N ? 5 : 0) + (summeB(t.bez.filter(q => q.gb !== 'N')) === t.B ? 3 : 0) + (summeB(t.netto) === t.A - t.N ? 3 : 0);
     return Object.assign({}, [...l].sort((a, b) => voll(b) - voll(a))[0], rest, { ym: y });
@@ -7943,19 +7958,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     return ende(verein([t, u], soll));
   }
   function lesung(seiten, soll, lies) {
-    const l = []; let offen = 0; // Seiten, die nach dem Vordruck aussehen, aber nicht lesbar waren
+    const l = []; let offen = 0, gel = 0; // Seiten, die nach dem Vordruck aussehen, aber nicht lesbar waren
     for (const s of seiten || []) {
       const t = lies(s); if (!t) { if (vordruck([s])) offen++; continue; }
       const v = l[l.length - 1], forts = v && v.A === null && (v.ym === t.ym || ((t.scan || v.scan) && !(t.ym && v.ym)));
       if (t.teil && !(forts && t.A !== null)) { offen++; continue; }
-      if (forts) { t.ym = t.ym || v.ym; if (v.scan) t.scan = true; t.bez = v.bez.concat(t.bez); t.netto = v.netto.concat(t.netto); for (const f of ['B', 'N']) if (t[f] === null) t[f] = v[f]; for (const [f, q] of [['S', 'st'], ['V', 'sv']]) if (!t[f] && t[q].every(x => !x.b)) { t[f] = v[f]; t[q] = v[q]; } l.pop(); if (t.scan && t.N !== null && t.A !== null) t.netto = passend(t.netto, t.A - t.N) || t.netto; } // Fortsetzung auf Blatt 2
+      gel++; if (forts) { t.luecke += v.luecke; t.ym = t.ym || v.ym; if (v.scan) t.scan = true; t.bez = v.bez.concat(t.bez); t.netto = v.netto.concat(t.netto); for (const f of ['B', 'N']) if (t[f] === null) t[f] = v[f]; for (const [f, q] of [['S', 'st'], ['V', 'sv']]) if (!t[f] && t[q].every(x => !x.b)) { t[f] = v[f]; t[q] = v[q]; } l.pop(); if (t.scan && t.N !== null && t.A !== null) t.netto = passend(t.netto, t.A - t.N) || t.netto; } // Fortsetzung auf Blatt 2
       l.push(t);
     }
     const g = l.filter(t => t.A !== null || t.B !== null), pass = g.filter(t => t.ym === soll), t = (pass.length ? pass : g).slice(-1)[0]; if (!t) return null;
     const sum = x => x.reduce((s, q) => s + q.b, 0);
     for (const [q, ges, n] of [[t.st, t.S, 'Weitere Steuern'], [t.sv, t.V, 'Weitere Beiträge']]) if (sum(q) !== ges) q.push({ n, b: ges - sum(q) });
     t.pruef = t.B !== null && t.N !== null && t.A !== null && sum(t.bez.filter(q => q.gb !== 'N')) === t.B && t.B - t.S - t.V === t.N && t.N + sum(t.netto) === t.A && !t.st.concat(t.sv).some(q => /^Weitere/.test(q.n));
-    t.offen = offen; t.blatt = (seiten || []).length;
+    t.offen = offen; t.gel = gel; t.blatt = (seiten || []).length;
     t.gleich = pass.length; t.weitere = l.length - Math.max(1, pass.length); // mehrere für diesen Monat in einer PDF; Seiten für andere Monate
     return t;
   }
@@ -16695,10 +16710,11 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
           let scan = false, mehr = false; const nm = window.RKLohn.monat('', name).ym;
           if (leser && text.trim().length <= 40 && window.RKOcr.da() && !window.RKLohn.namenform(name) && (!ordner || window.RKLohn.ausOrdner('', name) === 'frage')) {
             try {
-              const q = await scanSeiten(new Blob([bytes], { type: 'application/pdf' }), 6, 3, () => true), t = q.l.map(x => x.i.map(o => o.s).join(' ')).join('\n');
+              const q = await scanSeiten(new Blob([bytes], { type: 'application/pdf' }), 6, 3, () => !ordner || (ordner.ok() && !LO.vorrang)), t = q.l.map(x => x.i.map(o => o.s).join(' ')).join('\n');
               // Kauderwelsch (unscharf, auf dem Kopf) zählt nicht: dann wie ohne Text
               if (ordner ? window.RKLohn.ausOrdner(t, name) !== 'fremd' : window.RKLohn.art(t, name) !== 'x') { text = t; scan = true; mehr = q.gesamt > 3; }
-            } catch (e) { console.warn('Texterkennung', (e && e.code) || ''); }
+            } catch (e) { if (e && e.code === 'abbruch') break; console.warn('Texterkennung', (e && e.code) || ''); } // Hand-Auswahl geht vor, oder Verzeichnis getrennt: Datei kommt später dran
+            if (ordner && !ordner.ok()) break;
           }
           const nf = window.RKLohn.ausNamen(text, name), r = nf ? { ym: nf.ym, sicher: nf.sicher } : window.RKLohn.monat(text, name); if (!nf && (!leser || (scan && (ordner || mehr || (nm && nm !== r.ym))))) r.sicher = false; // im Zweifel fragen
           const p = { name, bytes, h: window.RKLohn.hash(bytes), x: '', a: nf ? nf.a : window.RKLohn.art(text, name), ym: r.ym, hin: (nf && nf.hin) || hin, keys: f.btKey ? [f.btKey] : [] };
@@ -16833,7 +16849,7 @@ ${kann ? `<button type="button" class="btn primary" data-lz="synch" data-fz="syn
       const halt = () => { if (!weiter()) throw Object.assign(new Error('nicht mehr gebraucht'), { code: 'abbruch' }); }; halt();
       await window.RKOcr.start(); const l = []; let gesamt = 1;
       for (let i = 1; i <= Math.min(gesamt, max); i++) {
-        halt(); const s = await window.RKPdfLaden.seiten(pdf, { von: i, max: 1, lang: 3508 }), x = s.seiten[0]; gesamt = s.gesamt;
+        halt(); const s = await window.RKPdfLaden.seiten(pdf, { von: i, max: 1, lang: 3508, druck: true }), x = s.seiten[0]; gesamt = s.gesamt;
         try { l.push(await window.RKOcr.lies(x.cv, x.mm[0] * 72 / 25.4, art)); } finally { x.cv.width = x.cv.height = 0; }
       }
       return { l, gesamt };
@@ -16845,8 +16861,8 @@ ${kann ? `<button type="button" class="btn primary" data-lz="synch" data-fz="syn
     const l = [t0], R = window.RKLohn; let t = null;
     for (const art of [11, 6]) {
       let q; try { q = await scanSeiten(pdf, art, 10, weiter); } catch (e) { if (t && e.code !== 'abbruch') break; throw e; } // der erste Durchgang war schon lesbar
-      const u = R.tabelle(q.l, m); if (u) { R.gescannt(u); u.offen += Math.max(0, q.gesamt - 10); l.push(u); }
-      t = R.verein(l, m); if (t && t.pruef && t.ym === m && !t.offen) break;
+      const u = R.tabelle(q.l, m); if (u) { R.gescannt(u); u.mehr = Math.max(0, q.gesamt - 10); l.push(u); }
+      t = R.verein(l, m); if (t && t.pruef && t.ym === m && !t.offen && !t.luecke) break;
     }
     return t;
   }
@@ -16869,14 +16885,14 @@ ${kann ? `<button type="button" class="btn primary" data-lz="synch" data-fz="syn
     const offen = l.filter(e => !LT.da.has(ltKey(e))), erg = new Map(), wert = e => LT.da.get(ltKey(e)) || erg.get(e.id) || { laeuft: true };
     const malen = fertig => (jahr ? lohnTabJahr(ziel, ym, l, wert, fertig) : lohnTabMonat(ziel, l, wert));
     for (let i = 0; i < offen.length; i++) {
-      if (jahr && l.some(e => wert(e).t)) malen(false); // Gelesenes gleich zeigen, eine hängende PDF hält die anderen nicht auf
+      if (l.some(e => wert(e).t)) malen(false); // Gelesenes gleich zeigen, eine hängende PDF hält die anderen nicht auf
       else ziel.innerHTML = `<p class="muted">${jahr && offen.length > 1 ? `Abrechnungen werden gelesen … ${i + 1} von ${offen.length}` : 'Abrechnung wird gelesen …'}</p>`;
       erg.set(offen[i].id, await lohnWerte(offen[i])); if (!da()) return;
     }
     // eingescannte zum Schluss, sie dauern je einige Sekunden
     const scans = offen.filter(e => wert(e).scan);
     for (let i = 0; i < scans.length; i++) {
-      if (jahr && l.some(e => wert(e).t)) malen(false); else ziel.innerHTML = `<p class="muted">Eingescannte Abrechnung wird gelesen, das dauert einige Sekunden …${scans.length > 1 ? ` ${i + 1} von ${scans.length}` : ''}</p>`;
+      if (l.some(e => wert(e).t)) malen(false); else ziel.innerHTML = `<p class="muted">Eingescannte Abrechnung wird gelesen, das dauert einige Sekunden …${scans.length > 1 ? ` ${i + 1} von ${scans.length}` : ''}</p>`;
       for (let v = 0; v < 3; v++) { const w = await lohnWerte(scans[i], true); if (!da()) return; erg.set(scans[i].id, w); if (!w.laeuft) break; } // „laeuft“: beim Wegblättern abgebrochen, neu beginnen
     }
     malen(true);
@@ -16892,14 +16908,14 @@ ${kann ? `<button type="button" class="btn primary" data-lz="synch" data-fz="syn
   function lohnTabMonat(ziel, l, wert) {
     const e = ltWahl(l), w = wert(e), t = w.t, z = (n, b, k, zus) => `<tr${k ? ` class="${k}"` : ''}><th scope="row">${esc(n)}${zus ? `<em>${esc(zus)}</em>` : ''}</th><td${b < 0 ? ' class="m"' : ''}>${ltE(b)}${k === 'z' ? ' €' : ''}</td></tr>`, g = n => `<tr class="g"><th colspan="2" scope="colgroup">${n}</th></tr>`;
     let h = l.length > 1 ? `<div class="ltabs" role="group" aria-label="Abrechnungen dieses Monats">${l.map((x, i) => `<button type="button" data-ltpdf="${esc(x.id)}" aria-pressed="${x.id === e.id}" title="${esc(String(x.n || ''))}"><b>${i + 1}. ${esc(lohnTitel(x))}</b><span>${esc(String(x.n || ''))}</span></button>`).join('')}</div>` : '';
-    if (!t) h += `<p class="muted">${w.leer ? (w.bild ? ltHinweis.bild : ltHinweis.leer) : w.leser ? esc(w.leser) : ltHinweis.fehlt}</p>`;
+    if (!t) h += `<p class="muted">${w.laeuft ? 'Abrechnung wird gelesen, ein Scan dauert einige Sekunden …' : w.leer ? (w.bild ? ltHinweis.bild : ltHinweis.leer) : w.leser ? esc(w.leser) : ltHinweis.fehlt}</p>`;
     else {
       const oz = q => q.replace(/,00$/, ''), zus = q => [[q.me && [q.me, q.ei].filter(Boolean).join(' '), q.fa, q.pr && oz(q.pr) + ' %'].filter(Boolean).join(' × '), q.gb === 'N' ? 'zählt nicht zum Gesamt-Brutto' + (t.scan ? ', beim Scan nicht nachrechenbar' : '') : ''].filter(Boolean).join(' · ');
       const ab = q => q.filter(x => x.b).map(x => z(x.n, -x.b)).join('');
       h += `<table class="ltt">${g('Brutto-Bezüge')}${t.bez.map(q => z(q.n || 'Lohnart ' + q.nr, q.b, q.gb === 'N' ? 'n' : '', zus(q))).join('')}${t.B === null ? '' : z('Gesamt-Brutto', t.B, 's')}
 ${ab(t.st) ? g('Steuern') + ab(t.st) : ''}${ab(t.sv) ? g('Sozialversicherung') + ab(t.sv) : ''}${t.N === null ? '' : z('Netto-Verdienst', t.N, 's')}
 ${t.netto.length ? g('Netto-Bezüge / Netto-Abzüge') + t.netto.map(q => z(q.n || 'Lohnart ' + q.nr, q.b)).join('') : ''}${t.A === null ? '' : z('Auszahlungsbetrag', t.A, 'z')}</table>`;
-      const n = []; if (t.scan && !t.ym) n.push('Der Monat ist auf dem Scan nicht lesbar – bitte prüfen, ob es die richtige Abrechnung ist.'); if (t.scan && t.offen) n.push('Mindestens eine Seite des Scans war nicht lesbar.'); if (w.spaeter) n.push(w.spaeter); if (t.ym && t.ym !== e.m) n.push(`Die PDF nennt ${ymDe(t.ym)}, abgelegt ist sie bei ${ymDe(e.m)}.`); if (!t.pruef) n.push('Die Summen gehen nicht ganz auf – bitte mit der PDF vergleichen.'); if (t.gleich > 1) n.push('Die PDF enthält mehrere Abrechnungen für diesen Monat – hier steht nur die letzte.'); if (t.weitere > 0) n.push('Die PDF enthält weitere Abrechnungsseiten (zum Beispiel Nachberechnungen) – hier steht nur dieser Monat.');
+      const n = []; if (t.scan) n.push('Aus einem Scan gelesen – im Zweifel gilt die PDF.'); if (t.scan && t.luecke) n.push('Mindestens eine Zeile war nicht lesbar und fehlt hier – bitte mit der PDF vergleichen.'); if (!t.ym) n.push('Der Monat ist in der PDF nicht lesbar – bitte prüfen, ob es die richtige Abrechnung ist.'); if (t.scan && (t.offen || t.mehr)) n.push('Mindestens eine Seite des Scans war nicht lesbar.'); if (w.spaeter) n.push(w.spaeter); if (t.ym && t.ym !== e.m) n.push(`Die PDF nennt ${ymDe(t.ym)}, abgelegt ist sie bei ${ymDe(e.m)}.`); if (!t.pruef) n.push('Die Summen gehen nicht ganz auf – bitte mit der PDF vergleichen.'); if (t.gleich > 1) n.push('Die PDF enthält mehrere Abrechnungen für diesen Monat – hier steht nur die letzte.'); if (t.weitere > 0) n.push('Die PDF enthält weitere Abrechnungsseiten (zum Beispiel Nachberechnungen) – hier steht nur dieser Monat.');
       if (n.length) h += `<p class="lthin">${n.map(esc).join('<br>')}</p>`;
     }
     ziel.innerHTML = h;
@@ -16922,10 +16938,10 @@ ${g('Abzüge')}${zeile('Steuern', t => -t.S)}${zeile('Sozialversicherung', t => 
       wo.push(t + ' ' + gr.map(g => (g.length > 2 ? nm(g[0]) + ' bis ' + nm(g[g.length - 1]) : g.map(nm).join(', '))).join(', ') + '.'); };
     nenne(mon.filter(x => x.w.laeuft).map(x => x.m), 'Wird noch gelesen, in der Summe noch nicht enthalten:', oben); nenne(MONTHS.map((_, i) => j + '-' + pad2(i + 1)).filter(m => m < mon[mon.length - 1].m && !mon.some(x => x.m === m)), 'Ohne Abrechnung:', oben); nenne(mon.filter(x => x.w.leer).map(x => x.m), 'Nicht auslesbar, in der Summe nicht enthalten:', oben); nenne(mon.filter(x => x.w.fehlt).map(x => x.m), 'Auf diesem Gerät noch nicht vorhanden:', oben); nenne(mon.filter(x => x.w.leser).map(x => x.m), 'PDF-Leser gerade nicht verfügbar:', oben);
     nenne(mon.filter(x => x.w.t && x.w.t.ym && x.w.t.ym !== x.m).map(x => x.m), 'Achtung, die PDF nennt einen anderen Monat:'); nenne(mon.filter(x => x.w.t && x.w.t.gleich > 1).map(x => x.m), 'Mehrere Abrechnungen in einer PDF, gezeigt ist die letzte:'); nenne(mon.filter(x => x.w.t && x.w.t.weitere > 0).map(x => x.m), 'Die PDF enthält weitere Seiten (zum Beispiel Nachberechnungen), die hier nicht mitgerechnet sind:');
-    const scan = f => mon.filter(x => x.w.t && x.w.t.scan && f(x.w.t)).map(x => x.m); nenne(scan(t => !t.ym), 'Monat auf dem Scan nicht lesbar, bitte prüfen:'); nenne(scan(t => t.offen), 'Scan mit unlesbarer Seite:'); nenne(scan(t => t.bez.some(q => q.gb === 'N' && q.b)), 'Beträge außerhalb des Gesamt-Bruttos lassen sich beim Scan nicht nachrechnen, bitte vergleichen:');
+    const scan = f => mon.filter(x => x.w.t && x.w.t.scan && f(x.w.t)).map(x => x.m); nenne(mon.filter(x => x.w.t && !x.w.t.ym).map(x => x.m), 'Monat in der PDF nicht lesbar, bitte prüfen:'); nenne(scan(t => t.offen || t.mehr), 'Scan mit unlesbarer Seite:'); nenne(scan(t => t.luecke), 'Scan mit unlesbarer Zeile, bitte vergleichen:'); nenne(scan(t => t.bez.some(q => q.gb === 'N' && q.b)), 'Beträge außerhalb des Gesamt-Bruttos lassen sich beim Scan nicht nachrechnen, bitte vergleichen:');
     nenne(mon.filter(x => x.w.t && !x.w.t.pruef).map(x => x.m), 'Summen bitte mit der PDF vergleichen:'); nenne(mon.filter(x => x.mehr).map(x => x.m), 'Mehrere Abrechnungen, gezeigt ist die in der Monatsansicht gewählte:');
     ziel.innerHTML = (oben.length ? `<p class="lthin oben">${oben.map(esc).join('<br>')}</p>` : '') + h + (n.length ? `<p class="lthin">${n.map(esc).join('<br>')}</p>` : '');
-    const w = $('.ltw', ziel), jz = $('th.jetzt', ziel); if (w) { if (fertig && LT.sj === ym) w.scrollLeft = LT.sx; else if (jz) w.scrollLeft = jz.offsetLeft + jz.offsetWidth - w.clientWidth + 8; if (fertig) w.onscroll = () => { LT.sx = w.scrollLeft; LT.sj = ym; }; }
+    const w = $('.ltw', ziel), jz = $('th.jetzt', ziel); if (w) { if (LT.sj === ym) w.scrollLeft = LT.sx; else if (jz) w.scrollLeft = jz.offsetLeft + jz.offsetWidth - w.clientWidth + 8; const s0 = w.scrollLeft; w.onscroll = () => { if (LT.sj !== ym && Math.abs(w.scrollLeft - s0) < 3) return; LT.sx = w.scrollLeft; LT.sj = ym; }; } // selbst gerollt: bleibt beim Neuzeichnen stehen
   }
   function lohnDialog(ym) {
     ym = YM_RE.test(ym || '') ? ym : lohnYm();
@@ -17211,7 +17227,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt die Lohnabr
     try {
       LORD.nein = false; const recht = await ordnerRecht(h, true, 'read'); if (!weiter()) return;
       if (recht !== 'granted') { LORD.recht = recht === 'denied' ? recht : 'prompt'; sag(recht === 'denied' ? 'Der Browser hat den Zugriff auf das Verzeichnis abgelehnt. Unter „Verwalten“ mit „Ändern“ das Verzeichnis neu wählen.' : 'Der Browser hat den Zugriff auf das Verzeichnis nicht erlaubt – bitte noch einmal „Synch“ klicken und „Zulassen“ wählen.', true, 7000); return; }
-      for (let i = 0; (LORD.laeuft || LO.laeuft) && weiter() && i < 200; i++) await new Promise(r => setTimeout(r, 100)); // laufendes Einlesen abwarten
+      for (let i = 0; (LORD.laeuft || LO.laeuft) && weiter() && i < 3000; i++) await new Promise(r => setTimeout(r, 100)); // laufendes Einlesen abwarten (mehrere Scans: je einige Sekunden)
       const e = weiter() ? await lohnOrdnerPruefen(false, true) : null; if (!weiter()) return;
       if (!e) { sag(LORD.fehler ? `${LORD.fehler}: „${h.name}“. Unter „Verwalten“ kannst du es neu wählen.` : 'Synch gerade nicht möglich – bitte gleich noch einmal versuchen.', true, 7000); return; }
       if (e.belegt) { sag('Ein anderes Fenster der App liest das Verzeichnis gerade ein.'); return; }
