@@ -365,7 +365,7 @@
         else delete cloud.created[d.id];
       }
       if (p.kind === 'odo') { const before = JSON.stringify(docBody(d.id)); mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; if (JSON.stringify(docBody(d.id)) !== before) odoTouched = true; continue; }
-      if (p.kind === 'einst') { mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; mailNeu(); continue; }
+      if (p.kind === 'einst') { const vorher = druckStand(); mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; mailNeu(); druckNeu(vorher); continue; }
       if (p.kind === 'prot') { const before = JSON.stringify(docBody(d.id)); mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; if (JSON.stringify(docBody(d.id)) !== before) protTouched = true; continue; }
       if (p.kind === 'lohn') { const before = JSON.stringify(docBody(d.id)); mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; if (JSON.stringify(docBody(d.id)) !== before) lohnTouched = true; continue; }
       const ys = ensureYear(p.y);
@@ -725,10 +725,25 @@
   const KM_DRUCK_LEER = new Set(DAY_ROWS.map(r => 'X' + r));
   // Tachostände im Ausdruck (ab v2.60, Wunsch des Nutzers: nur erster und letzter Stand oder alle; ab v2.62 umgekehrt: „Aktiv druckt die km“; bis v2.59
   // blendete der Haken den Tacho an freien Tagen aus). Nur der Ausdruck – Werte und Formeln bleiben.
-  // Haken in Drucken/PDF, E-Mail und Druckansicht, je Gerät state.ui.kmFrei ('zeigen' = Haken drin = alle Stände, Schlüssel wie bisher).
-  const kmNurRand = () => !(state.ui && state.ui.kmFrei === 'zeigen');
+  // Haken in Drucken/PDF, E-Mail und Druckansicht. Ab v2.70 auf allen Geräten gleich (state.einst.druckKm 'alle' | 'rand', state.einst.druckProt 'an' | 'aus'; Wunsch des
+  // Nutzers: „das PDF wird so verschickt, wie ich es im Druck einstelle“ – vorher je Gerät: am PC abgewählt, das Handy verschickte trotzdem alle km). Solange noch auf
+  // keinem Gerät neu gesetzt, gilt der bisherige Wert des Geräts (state.ui.kmFrei 'zeigen' = Haken drin, state.ui.protDruck 'an')
+  const kmNurRand = () => (state.einst && /^(?:alle|rand)$/.test(state.einst.druckKm) ? state.einst.druckKm === 'rand' : !(state.ui && state.ui.kmFrei === 'zeigen'));
+  function druckMerken(k, v) { if ((state.einst || {})[k] !== v) state.einst = Object.assign({}, state.einst || {}, { [k]: v }); save(); }
+  // einer der beiden Haken wurde geändert, hier (gleich in welchem Fenster) oder auf einem anderen Gerät: offene Druckansicht und Fenster folgen, ein vorbereitetes PDF gilt nicht mehr
+  const druckStand = () => !kmNurRand() + '|' + protDruckAn();
+  function druckNeu(vorher) {
+    if (vorher === druckStand()) return;
+    const km = !kmNurRand(), pr = protDruckAn(); $('#print-root').innerHTML = '';
+    for (const [ids, an] of [['#mlKm,#pgKm', km], ['#mlP,#pgP', pr]]) $$(ids).forEach(c => { if (c.checked !== an) { c.checked = an; c.dispatchEvent(new Event('change')); } });
+    for (const [ids, an] of [['#pvKm', km], ['#pvP,#pbDruck', pr]]) $$(ids).forEach(c => { c.checked = an; });
+    const ms = $('#modal .mlschnell'); if (ms && ms.druckNeu && !$('#modal').classList.contains('hidden')) ms.druckNeu();
+    const zeig = () => { if (state.ui.tab === 'druck' && state.ui.view === 'month' && $('#tabbody .preview')) renderPreview(); }, ae = document.activeElement;
+    if (ae && ae.closest && ae.closest('#tabbody') && /^(?:INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.type !== 'checkbox') ae.addEventListener('blur', () => setTimeout(zeig, 0), { once: true }); else zeig(); // laufende Eingabe nicht abbrechen
+  }
+  const druckText = () => `km-Stände: ${kmNurRand() ? 'nur erster und letzter' : 'alle'}${protDruckAn() ? ' · mit offenen Zeiten' : ''}`;
   const KM_RAND_NAME = 'Druck KM an/aus', KM_RAND_TXT = 'Mit Haken: alle km-Stände, ohne Haken: nur erster und letzter'; // Name vom Nutzer
-  function kmRandSetzen(an) /* an = nur erster und letzter */ { state.ui.kmFrei = an ? '' : 'zeigen'; if (!state.ui.kmFrei) delete state.ui.kmFrei; save(); }
+  function kmRandSetzen(an) /* an = nur erster und letzter */ { const vorher = druckStand(); state.ui.kmFrei = an ? '' : 'zeigen'; if (!state.ui.kmFrei) delete state.ui.kmFrei; druckMerken('druckKm', an ? 'rand' : 'alle'); druckNeu(vorher); }
   function kmDruckLeer(m) {
     const leer = new Set(KM_DRUCK_LEER);
     if (!wb || !kmNurRand()) return leer;
@@ -953,7 +968,7 @@
 ${d === 'c' ? '' : `<div class="grp"><div class="gl">Monate <span class="muted">(Aufbau „Leiste oben“)</span></div><div class="seg"><button class="${state.ui.mreiter !== 'aus' ? 'act' : ''}" data-mreiter="">▤ Reiterzeile + Auswahlfeld</button><button class="${state.ui.mreiter === 'aus' ? 'act' : ''}" data-mreiter="aus">▾ Nur Auswahlfeld (schmaler)</button></div></div>
 <div class="grp"><div class="gl">Reiter <span class="muted">(Reise · Kfz · Belege · Druck)</span></div><div class="seg"><button class="${state.ui.reiter !== 'rechts' ? 'act' : ''}" data-reiter="">▭ Eigene Zeile</button><button class="${state.ui.reiter === 'rechts' ? 'act' : ''}" data-reiter="rechts">⇥ Rechts neben der Tabelle, schmal</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Spart eine Zeile über der Tabelle (am Handy bleiben die Reiter wie gewohnt).</div></div>`}
 <div class="grp"><div class="gl">Offene Zeiten <span class="muted">(Wartezeiten, Arbeit ohne Auftrag, Sonstiges – zum Ausprobieren, die Einträge bleiben bei jeder Variante gleich)</span></div><div class="seg">${[['a', '▤ A · Am Tag'], ['b', '⏱ B · Eigener Reiter'], ['c', '▶ C · Start/Stopp'], ['aus', 'Aus']].map(([k, t]) => `<button class="${protArt() === k ? 'act' : ''}" data-protart="${k}">${t}</button>`).join('')}</div><div class="muted" style="font-size:12.5px;margin-top:4px">${esc(PROT_INFO[protArt()])}</div></div>
-<div class="grp"><div class="gl">Kennzahlen <span class="muted">(Karten unten mit der Maus ziehen, am Handy lange drücken und ziehen)</span></div><div class="seg"><button data-kpistd${state.ui.kpi ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
+<div class="grp"><div class="gl">Kennzahlen <span class="muted">(${railAn() ? 'mit „Summen“ in der Leiste einblenden; ' : ''}Karten mit der Maus ziehen, am Handy lange drücken und ziehen)</span></div><div class="seg"><button data-kpistd${state.ui.kpi ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
 <div class="grp"><div class="gl">${d === 'c' ? 'Symbolleiste' : 'Rechte Leiste'} <span class="muted">(${d === 'c' ? 'farbiger Streifen' : 'farbige Überschrift'}: Klick klappt die Gruppe ein oder aus, Ziehen verschiebt sie; Symbole direkt ziehen; am Touchscreen vorher lange drücken)</span></div><div class="seg"><button data-railstd${state.ui.railOrd || state.ui.railZu ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
 <div class="grp"><div class="gl">Farbprofil <span class="muted">(Seitenleiste, Kopfleiste, Kennzahlen, Reiter, Knöpfe)</span></div><div class="sws">${sw('prof', '', 'Standard', 'linear-gradient(135deg,#4f46e5 50%,#db2777 50%)', profOk(farben.prof))}${Object.entries(FARBPROFILE).map(([key, [n, a, b]]) => sw('prof', key, n, `linear-gradient(135deg,${a} 50%,${b} 50%)`, profOk(farben.prof))).join('')}</div></div>
 <div class="grp"><div class="gl">Hintergrund – zart</div><div class="sws">${sw('bg', '', 'Standard', '#f3f5fa', farben.bg)}${row('bg', BG_ZART, 'z:', farben.bg)}</div></div>
@@ -1152,7 +1167,7 @@ ${protArt() === 'b' ? `  <button data-tab="prot" class="${tab === 'prot' ? 'act'
   <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${ti('reise', '🗓')}<span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${ti('kfz', '🚗')}<span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
   ${belegKnopf('<span class="lg">Abrechnungen</span><span class="kz" data-k="LA / RK"></span>')}
-${planHtml}  <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht">${ti('druck', '🖨')}<span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
+${tabsR ? `  <button class="tact" id="btnSum" type="button" aria-controls="kpis" aria-expanded="${sumAuf && !planAn}" title="${SUM_TIP}">${ti('sum', '📊')}<span class="ts">Summen</span></button>\n` : ''}${planHtml}  <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht">${ti('druck', '🖨')}<span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
 ${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' ? 'act' : ''}" title="Offene Zeiten">${ti('prot', '⏱')}<span class="tl">Offene Zeiten</span><span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>
 ` : ''}${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
     // Handy: Zeitraum, Heute/Drucken und Reiter bleiben beim Scrollen oben stehen (ab v2.19)
@@ -1179,7 +1194,7 @@ ${tabsR ? '' : `    <button class="btn" id="btnScan"><span>📷</span> Beleg sca
     main.innerHTML = `${kopf ? '<div class="mkopf" id="mKopf">' : ''}
 ${oben ? '' : kopfHtml}
 ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"></section></div>` : tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + (kopf ? '</div>' : '') + '<section id="tabbody"></section>'}
-<section class="kpis" id="kpis"></section>
+<section class="kpis${tabsR && !sumAuf ? ' zu' : ''}" id="kpis"></section>
 <button class="fab" id="fabScan" aria-label="Beleg scannen"><svg class="fabi" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button>${ortOk() ? `<button class="fab fabort" id="fabOrt" type="button" aria-label="Check-in: aktuellen Ort beim heutigen Tag eintragen" title="Check-in – aktuellen Ort beim heutigen Tag eintragen (sucht im Gerät, auch ohne Netz; ${CK_QUELLE})"${ckSt.laeuft ? ' data-busy="1" aria-busy="true"' : ''}><svg class="fabi" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.2s-6.6-5.7-6.6-11.1a6.6 6.6 0 0 1 13.2 0c0 5.4-6.6 11.1-6.6 11.1z"/><circle cx="12" cy="10.1" r="2.5"/></svg><span class="fabspin" aria-hidden="true"></span></button>` : ''}`;
     $$('.tabs button[data-tab]', main).forEach(b => b.onclick = () => { const k = b.dataset.tab; if (k === 'belege') { belegMenu(b); return; } if (istPlan(k)) kalGehe(k); state.ui.tab = k; save(); renderMonth(); });
     $$('.mlum button', main).forEach(b => b.onclick = () => { const p = b.dataset.um === 'p'; if (p === istPlan()) return; state.ui.tab = p ? KAL.letztP || 'kal' : KAL.letztA || 'reise'; save(); renderMonth(); });
@@ -1189,6 +1204,7 @@ ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"
     kopfBeobachten();
     $('#btnPrint').onclick = () => openPrintDialog();
     $('#btnMail').onclick = () => mailSchnell(); mailNeu();
+    if ($('#btnSum')) $('#btnSum').onclick = () => { if (planAn) { sumAuf = true; state.ui.tab = KAL.letztA || 'reise'; save(); renderMonth(); sumZeigen(); return; } /* BerPlan hat keine Summen: zurück zur Abrechnung */ sumAuf = !sumAuf; $('#btnSum').setAttribute('aria-expanded', String(sumAuf)); $('#kpis').classList.toggle('zu', !sumAuf); tabHoehe(); railMessen(); sumZeigen(); };
     if ($('#btnGk')) { $('#btnGk').onclick = () => gkKnopf(); gkKnopfZeigen(); }
     if ($('#btnProt')) $('#btnProt').onclick = () => protMonatDialog();
     $('#btnHeute').onclick = goToday;
@@ -1490,7 +1506,13 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   }
   // Tabelle füllt den Platz bis zu den Kennzahlen unten (statt fester Höhe); bei Größenänderung neu
   // Symbole der rechten Reiterleiste (ab v2.52, Wunsch des Nutzers: „moderne Icons“, gewählt: C – farbige Kacheln); Strich-Icons 24×24
+  // Kennzahlen unten (ab v2.70, Wunsch des Nutzers: „Baue hierzu oben in die Leiste einen Button ein, der diesen Teil öffnet. Dieser Teil soll ansonsten ausgeblendet
+  // sein“): nur wo es die Leiste gibt (PC, `tabsR`); bei jedem Start ausgeblendet, offen bleiben sie beim Blättern bis zum nächsten Klick. Am Handy wie bisher
+  // Design „Seitenleiste“: die Summen stehen unter dem ganzen Inhalt, dann hinrollen
+  const sumZeigen = () => { const k = $('#kpis'); if (sumAuf && k && k.offsetHeight && getComputedStyle(k).position !== 'sticky') k.scrollIntoView({ block: 'nearest' }); };
+  let sumAuf = false; const SUM_TIP = 'Summen des Monats (Spesen, Stunden, Urlaub …) ein- oder ausblenden';
   const RAIL_ICO = {
+    sum: '<path d="M4 20.5h16"/><rect x="5" y="12" width="3.4" height="5.5" rx=".8"/><rect x="10.3" y="4" width="3.4" height="13.5" rx=".8"/><rect x="15.6" y="8.5" width="3.4" height="9" rx=".8"/>',
     kmj: '<path d="M4 14a8 8 0 1 1 16 0"/><path d="m12 14 3.5-4"/><path d="M12 17v5m-2.2-2.2L12 22l2.2-2.2"/>',
     reise: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 13.5h3M13.5 13.5h3M7.5 17h3"/>',
     kfz: '<path d="M5 16.5V12l1.8-4.6A2 2 0 0 1 8.7 6h6.6a2 2 0 0 1 1.9 1.4L19 12v4.5"/><path d="M3.5 12h17v4.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/><circle cx="7.5" cy="14.8" r=".9"/><circle cx="16.5" cy="14.8" r=".9"/><path d="M6 17.5v2M18 17.5v2"/>',
@@ -1517,8 +1539,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // „mache die 4 Panele verschiebbar“): Fläche mit farbiger Überschrift; die Überschrift ist der Griff zum Verschieben der ganzen Gruppe.
   // Die Trennzeichen der bisherigen Reihenfolge ('|3', '|4', '|', '|2') sind jetzt die Gruppen – gespeicherte Reihenfolgen gelten weiter
   const RAIL_GR = { '|1': ['a', 'Abrechnung'], '|3': ['p', 'BerPlan'], '|4': ['d', 'Ausdruck'], '|': ['t', 'Aktionen'], '|2': ['f', 'Fahrzeug'] };
-  const RAIL_STD = ['|1', 'reise', 'kfz', 'belege', 'abr', '|3', 'kal', 'pneu', 'pger', 'pauf', '|4', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', 'gk', '|2', 'kmj', 'km', 'not'];
-  const railKey = el => el.dataset.g || el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnProt: 'ptag', btnGk: 'gk', btnKm: 'kmj' })[el.id] || '';
+  const RAIL_STD = ['|1', 'reise', 'kfz', 'belege', 'abr', 'sum', '|3', 'kal', 'pneu', 'pger', 'pauf', '|4', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', 'gk', '|2', 'kmj', 'km', 'not'];
+  const railKey = el => el.dataset.g || el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnSum: 'sum', btnProt: 'ptag', btnGk: 'gk', btnKm: 'kmj' })[el.id] || '';
   function railFolge() {
     const s = Array.isArray(state.ui.railOrd) ? state.ui.railOrd.filter((k, i, a) => RAIL_STD.includes(k) && a.indexOf(k) === i) : [];
     if (s.length && !s.includes('|3') && !s.includes('|4')) { // Reihenfolge von vor v2.58: nur ein Block vor dem ersten Trennzeichen → Druck/Offene Zeiten in die Gruppe „Ausdruck“
@@ -1527,7 +1549,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     }
     if (s.length && !RAIL_GR[s[0]]) s.unshift(...(s.includes('|1') ? s.splice(s.indexOf('|1'), 1) : ['|1'])); // Reihenfolge von vor v2.59
     const out = s.slice();
-    RAIL_STD.forEach((k, i) => { if (out.includes(k)) return; const vor = RAIL_STD.slice(0, i).reverse().find(v => out.includes(v)); out.splice(vor ? out.indexOf(vor) + 1 : 0, 0, k); });
+    RAIL_STD.forEach((k, i) => { if (out.includes(k)) return; if (k === 'sum') { let j = out.indexOf('|1') + 1; while (out[j] && !RAIL_GR[out[j]]) j++; out.splice(j, 0, k); return; } /* ans Ende von „Abrechnung“ */ const vor = RAIL_STD.slice(0, i).reverse().find(v => out.includes(v)); out.splice(vor ? out.indexOf(vor) + 1 : 0, 0, k); });
     return out;
   }
   // [[Gruppe, [Knöpfe]], …] aus der flachen Reihenfolge
@@ -2537,8 +2559,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     body.innerHTML = `<div class="prevbar"><span>Exakte Druckausgabe (A4, 100 %). Klick auf eine Zelle bearbeitet sie direkt – wie in Excel.</span></div>
 <div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig, leer: kmDruckLeer(m), vermerk: protVermerk(m, 0) })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${protDruckAn() ? (pvProt = protSeiten(m)).map(pg => protPageHtml(pg, true)).join('') : ''}<div class="pvbel" hidden></div></div>`;
     fitPreview();
-    const pk = $('#pvKm'); if (pk) pk.onchange = e => { kmRandSetzen(!e.target.checked); renderPreview(); }; // Schalter im Monatskopf (ab v2.28.1)
-    const pp = $('#pvP'); if (pp) pp.onchange = e => { protDruckSetzen(e.target.checked); renderPreview(); };
+    const pk = $('#pvKm'); if (pk) pk.onchange = e => kmRandSetzen(!e.target.checked); // Schalter im Monatskopf (ab v2.28.1)
+    const pp = $('#pvP'); if (pp) pp.onchange = e => protDruckSetzen(e.target.checked);
     $$('.hit', body).forEach(h => h.onclick = e => cellEditor(m, h.dataset.ref, h));
     $$('.pprot', body).forEach((pgEl, k) => $$('[data-phit]', pgEl).forEach(h => h.onclick = () => { const hit = pvProt[k] && pvProt[k].hits[+h.dataset.phit]; if (hit) protZelle(m, hit, h); }));
     // gescannte Belege des Monats: so wie sie beim Drucken / im PDF angehängt werden
@@ -3322,7 +3344,7 @@ ${MLED_HTML('ml')}</div>
     modal.innerHTML = `<div class="mbox mailbox mlschnell" data-art="mailschnell">
 <h2>✉ E-Mail an ${esc(wer)}</h2>
 <div class="muted small mlziel">${esc((mailVon() ? 'Von: ' + mailVon() + ' · ' : '') + mailZielText(mailZiel()))}</div>
-<div class="muted small">${esc(m)} ${esc(state.current)} · Seite 1 + 2 mit Belegen</div>
+<div class="muted small">${esc(m)} ${esc(state.current)} · Seite 1 + 2 mit Belegen · <span id="mlDruck">${druckText()}</span></div>
 <div class="mlres" id="mlRes" aria-live="polite"><button type="button" class="btn" disabled data-busy="1">Erstelle PDF …</button></div>
 <div class="mact"><button type="button" class="link" data-stamm>Feste Empfänger einstellen</button><button type="button" class="link" data-dlg>Monate/Text ändern</button><button class="btn ghost" data-x>Schließen</button></div></div>`;
     modal.classList.remove('hidden');
@@ -3332,8 +3354,9 @@ ${MLED_HTML('ml')}</div>
     $('[data-dlg]', box).onclick = () => { if (!modalBusy(box)) openMailDialog(); };
     $('[data-stamm]', box).onclick = () => { if (modalBusy(box)) return; modal.classList.add('hidden'); mailEinstellungen(); };
     (async () => {
-      let pdf = null;
-      try { pdf = await makePdf([m], [0, 1], true); }
+      let pdf = null, stand = '';
+      const bauen = async () => { for (;;) { const s = druckStand(), r = await makePdf([m], [0, 1], true); if (s !== druckStand()) continue; stand = s; const t = $('#mlDruck', box); if (t) t.textContent = druckText(); return r; } }; // Haken währenddessen geändert: noch einmal
+      try { pdf = await bauen(); }
       catch (e) { console.error(e); if (box.isConnected) res.innerHTML = `<div class="mlst err">⚠ PDF konnte nicht erstellt werden.</div>`; return; }
       if (!box.isConnected) return; // Fenster inzwischen gewechselt
       if (!pdf) { res.innerHTML = `<div class="mlst err">⚠ Kein PDF erstellt.</div>`; return; }
@@ -3378,14 +3401,23 @@ ${MLED_HTML('ml')}</div>
           : desk ? 'Zum Speichern „PDF speichern …“ klicken.' : teilenDa ? 'Zum Speichern „PDF speichern …“ tippen → „In Dateien sichern“.' : 'Zum Speichern „PDF speichern …“ tippen.';
       };
       let spLaeuft = false;
-      const sichern = async (opts) => { if (spLaeuft) return; spLaeuft = true; try { spZeig(await pdfSichern(pdf, Object.assign({ ordner: true }, opts))); } catch (e) { console.error(e); sp.className = 'mlst err'; sp.textContent = '⚠ PDF konnte nicht gespeichert werden.'; } finally { spLaeuft = false; } };
+      // Druckeinstellung geändert, während das Fenster offen ist (meist vom anderen Gerät): PDF neu erstellen, nichts von selbst verschicken oder speichern
+      let neuP = null;
+      const auffrischen = () => neuP || (stand === druckStand() ? null : (neuP = (async () => {
+        const kn = [go, spK, ...$$('[data-w]', andere)]; kn.forEach(b => { b.disabled = true; }); meld(null, 'Druckeinstellung geändert – PDF wird neu erstellt …');
+        try { const r = await bauen(); if (r) { pdf = r; spZeig('klick'); meld(null, `Die Druckeinstellung wurde geändert, das PDF ist neu erstellt. Bitte noch einmal auf „${WEGE[weg][0].replace(/^\S+\s/, '')}“ ${klick}.`); } }
+        catch (e) { console.error(e); stand = '?'; meld(false, '⚠ PDF konnte nicht neu erstellt werden – bitte das Fenster schließen und erneut öffnen.'); }
+        finally { kn.forEach(b => { b.disabled = false; }); neuP = null; }
+      })()));
+      box.druckNeu = auffrischen;
+      const sichern = async (opts) => { if (spLaeuft) return; { const a = auffrischen(); if (a) { await a; return; } } spLaeuft = true; try { spZeig(await pdfSichern(pdf, Object.assign({ ordner: true }, opts))); } catch (e) { console.error(e); sp.className = 'mlst err'; sp.textContent = '⚠ PDF konnte nicht gespeichert werden.'; } finally { spLaeuft = false; } };
       spK.onclick = () => sichern({ download: true });
       const meld = (ok, t) => { info.className = 'mlst mlinfo' + (ok === true ? ' ok' : ok === false ? ' err' : ''); info.textContent = t; };
       let laeuft = false; // kein zweiter Weg, solange einer läuft (zweites Teilen → InvalidStateError, doppelte .eml)
-      const oeffnen = async (imKlick) => { if (laeuft) return; laeuft = true; try { await oeffnen1(imKlick); } catch (e) { console.error(e); meld(false, '⚠ E-Mail konnte nicht vorbereitet werden – bitte einen anderen Weg wählen.'); } finally { laeuft = false; } };
+      const oeffnen = async (imKlick) => { if (laeuft) return; { const a = auffrischen(); if (a) { await a; return; } } laeuft = true; try { await oeffnen1(imKlick); } catch (e) { console.error(e); meld(false, '⚠ E-Mail konnte nicht vorbereitet werden – bitte einen anderen Weg wählen.'); } finally { laeuft = false; } };
       const klick = desk ? 'klicken' : 'tippen';
       const oeffnen1 = async (imKlick) => {
-        const an = mailAn(), z = mailZiel(), text = mailText();
+        const an = mailAn(), z = mailZiel(), text = mailText(), st0 = stand;
         if (!an.length) { meld(false, '⚠ Keine Empfänger mehr hinterlegt.'); return; }
         if (weg === 'teilen') {
           const adr = mailKopie(z), rest = mailRest(z), feld = mailFeld(z), plus = rest ? ` Zusätzlich eintragen: ${rest}.` : '';
@@ -3416,7 +3448,7 @@ ${MLED_HTML('ml')}</div>
           // Fund der Prüfung v2.38: während des Hochladens „Schließen“/„Monate/Text ändern“ sperren, danach nur öffnen, wenn das Fenster noch offen ist
           go.dataset.busy = '1';
           try { url = await anhangVorbereiten(pdf, true); } finally { delete go.dataset.busy; }
-          if (!offen()) return;
+          if (!offen() || stand !== st0 || stand !== druckStand()) return; // Druckeinstellung geändert: dieses PDF nicht mehr verschicken
         }
         try { if (echtArt) auf = !!window.open(mailtoMitAnhang(link, null, z, betr, text, kp), '_blank'); else location.href = mailtoMitAnhang(link, url, z, betr, text, kp); } catch (e) { auf = false; }
         const tx = auf ? await mailtoTextHinweis('aus den Stammdaten ⚙ (Nachricht)') : '';
@@ -5449,10 +5481,10 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     }
     return orteP;
   }
-  // Große Dateien (Ortsliste, PDF-Leser) im Hintergrund vorladen, sobald die App mit dem Server abgeglichen hat – der Service Worker
+  // Große Dateien (Ortsliste, PDF-Leser, Texterkennung) im Hintergrund vorladen, sobald die App mit dem Server abgeglichen hat – der Service Worker
   // speichert sie dauerhaft (bt-daten). Liegen sie schon im Gerät, wird nichts geladen. Der Offline-Schnellstart bleibt unberührt.
   async function datenVorladen() {
-    const adr = ['rkOrteQ', 'rkPdfQ'].filter(id => id !== 'rkOrteQ' || !window.btDesktop).map(id => document.getElementById(id)).filter(Boolean).map(e => e.textContent.trim()).filter(Boolean);
+    const adr = ['rkOrteQ', 'rkPdfQ', ...(window.RKOcr.da() ? ['rkOcrQ'] : [])].filter(id => id !== 'rkOrteQ' || !window.btDesktop).map(id => document.getElementById(id)).filter(Boolean).map(e => e.textContent.trim()).filter(Boolean);
     for (const a of adr) {
       if (serverWeg()) return;
       try { if (window.caches && await caches.match(a)) continue; } catch (e) { /* dann laden */ }
@@ -8049,7 +8081,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   // „Aussehen“ (state.ui.protArt): A Knopf am Tag, B eigener Reiter, C wie A + Start/Stopp. Die Daten sind bei allen Varianten gleich:
   // je Kalendermonat das Sync-Dokument prot-YYYY-MM = { v, d: { <id>: { t:'DD', a:'w'|'o'|'s', v:'HH:MM', b:'HH:MM'|'', g:Grund,
   // i:1 = nur für mich (nicht drucken), l:1 = läuft (Start/Stopp), z:Zeitstempel } } } – jeder Eintrag eine eigene Zelle (zwei Geräte gleichzeitig).
-  // Ende vor Beginn = über Mitternacht (+24 Std.), der Eintrag gehört zum Starttag. 🔒 ist nie vorausgewählt (ab v2.53.1, Wunsch des Nutzers). Druck: Haken je Gerät state.ui.protDruck = 'an'.
+  // Ende vor Beginn = über Mitternacht (+24 Std.), der Eintrag gehört zum Starttag. 🔒 ist nie vorausgewählt (ab v2.53.1, Wunsch des Nutzers). Druck: Haken auf allen Geräten gleich (state.einst.druckProt, siehe kmNurRand).
   const PROT_ART = { w: ['Wartezeit', '⏳'], o: ['Ohne Auftrag', '🛠'], s: ['Sonstiges', '📝'] };
   const PROT_INFO = {
     a: 'A · Am Tag: an jedem Tag ein kleiner Knopf (＋ bzw. ⏱ mit Anzahl und Dauer) – Klick öffnet die offenen Zeiten dieses Tages.',
@@ -8057,8 +8089,8 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     c: 'C · Start/Stopp: wie A, dazu oben ein Knopf „▶ Start“, der die Zeit mitlaufen lässt, „jetzt“-Knöpfe und Vorschläge aus früheren Gründen.',
     aus: 'Aus: keine Bedienung sichtbar – vorhandene Einträge bleiben gespeichert.' };
   const protArt = () => (['b', 'c', 'aus'].includes(state.ui && state.ui.protArt) ? state.ui.protArt : 'a');
-  const protDruckAn = () => !!(state.ui && state.ui.protDruck === 'an');
-  function protDruckSetzen(an) { if (an) state.ui.protDruck = 'an'; else delete state.ui.protDruck; save(); }
+  const protDruckAn = () => (state.einst && /^(?:an|aus)$/.test(state.einst.druckProt) ? state.einst.druckProt === 'an' : !!(state.ui && state.ui.protDruck === 'an')); // ab v2.70 alle Geräte, siehe kmNurRand
+  function protDruckSetzen(an) { const vorher = druckStand(); if (an) state.ui.protDruck = 'an'; else delete state.ui.protDruck; druckMerken('druckProt', an ? 'an' : 'aus'); druckNeu(vorher); }
   const PROT_ZEIT = /^([01]\d|2[0-3]):[0-5]\d$/;
   // v2.53.7: Uhrzeit als Zahlenfeld („845“ = 08:45, „1830“ = 18:30, „8“ = 08:00; „8:45“/„8.45“ geht auch)
   const zeitNorm = s => {
@@ -8312,7 +8344,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const box = $('.mbox', modal);
     box._neu = protListeNeu;
     // Druckansicht dahinter (Reiter „Druck“) gleich mitziehen – wie der Haken #pvP (Fund der Prüfung v2.53.3)
-    $('#pbDruck', box).onchange = e => { protDruckSetzen(e.target.checked); const pv = $('#pvP'); if (pv) pv.checked = e.target.checked; if (state.ui.tab === 'druck') renderPreview(); };
+    $('#pbDruck', box).onchange = e => protDruckSetzen(e.target.checked);
     $('[data-x]', box).onclick = () => modal.classList.add('hidden');
     $('[data-pneu]', box).onclick = () => { const isos = monatIsos(m).map(x => x.iso), h = isoLocal(new Date()); protDialog(isos.includes(h) ? h : isos[0], { zurueck: true }); };
     protListeNeu(); modal.classList.remove('hidden');
@@ -8613,9 +8645,19 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
           let text = '', hin = '', leser = true;
           try { text = (await window.RKPdfLaden.text(new Blob([bytes], { type: 'application/pdf' }), 10)).text; }
           catch (e) { if (e && e.code === 'kaputt') throw end('PDF ist beschädigt'); leser = !!(e && e.code === 'kennwort'); if (!leser && ordner) throw new Error('PDF-Leser nicht geladen'); hin = leser ? 'mit Kennwort geschützt' : 'Text nicht lesbar'; }
-          const nf = window.RKLohn.ausNamen(text, name), r = nf ? { ym: nf.ym, sicher: nf.sicher } : window.RKLohn.monat(text, name); if (!leser && !nf) r.sicher = false;
+          // Scan ohne Text und ohne richtigen Namen: Monat und Art mit der Texterkennung auf dem Gerät suchen
+          let scan = false, mehr = false; const nm = window.RKLohn.monat('', name).ym;
+          if (leser && text.trim().length <= 40 && window.RKOcr.da() && !window.RKLohn.namenform(name) && (!ordner || window.RKLohn.ausOrdner('', name) === 'frage')) {
+            try {
+              const q = await scanSeiten(new Blob([bytes], { type: 'application/pdf' }), 6, 3, () => !ordner || (ordner.ok() && !LO.vorrang)), t = q.l.map(x => x.i.map(o => o.s).join(' ')).join('\n');
+              // Kauderwelsch (unscharf, auf dem Kopf) zählt nicht: dann wie ohne Text
+              if (ordner ? window.RKLohn.ausOrdner(t, name) !== 'fremd' : window.RKLohn.art(t, name) !== 'x') { text = t; scan = true; mehr = q.gesamt > 3; }
+            } catch (e) { if (e && e.code === 'abbruch') break; console.warn('Texterkennung', (e && e.code) || ''); } // Hand-Auswahl geht vor, oder Verzeichnis getrennt: Datei kommt später dran
+            if (ordner && !ordner.ok()) break;
+          }
+          const nf = window.RKLohn.ausNamen(text, name), r = nf ? { ym: nf.ym, sicher: nf.sicher } : window.RKLohn.monat(text, name); if (!nf && (!leser || (scan && (ordner || mehr || (nm && nm !== r.ym))))) r.sicher = false; // im Zweifel fragen
           const p = { name, bytes, h: window.RKLohn.hash(bytes), x: '', a: nf ? nf.a : window.RKLohn.art(text, name), ym: r.ym, hin: (nf && nf.hin) || hin, keys: f.btKey ? [f.btKey] : [] };
-          if (p.a !== 'r') p.x = window.RKLohn.texthash(text); // RK: gleicher Text, aber vielleicht andere Belegbilder
+          if (p.a !== 'r' && !scan) p.x = window.RKLohn.texthash(text); // RK: gleicher Text, aber vielleicht andere Belegbilder
           if (nf && ordner) { p.s = nf.s; p.t = f.lastModified || 0; }
           if (ordner) {
             const gleich = e => e.h === p.h || (p.x && e.x === p.x), da = lohnAlle().find(gleich); // gleicher Text = dieselbe Abrechnung, auch wenn der Monat geändert wurde
@@ -8710,20 +8752,58 @@ ${kann ? `<button type="button" class="btn primary" data-lz="synch" data-fz="syn
   }
   // ---- Lohn-Tabelle (ab v2.65, Wunsch des Nutzers: „Baue zu jedem Monat eine Tabelle bei Lohnabrechnung ein“, gewählt: „A für Monat und C für eine
   // Jahresansicht“) ---- Die Werte werden auf dem Gerät aus der abgelegten PDF gelesen und nur im Arbeitsspeicher gehalten, nie gespeichert oder gedruckt
-  const LT = { da: new Map(), lauf: new Map(), wahl: {}, nr: 0, sx: 0 };
+  const LT = { da: new Map(), vor: new Map(), mal: new Map(), lauf: new Map(), zeigt: new Set(), wahl: {}, nr: 0, sx: 0 };
   const ltArt = () => (lsGet('bt-lohntab') === 'jahr' ? 'jahr' : 'monat'), ltZu = () => lsGet('bt-lohntab-zu') === '1', ltKey = e => e.id + '|' + e.h + '|' + e.m;
   const ltE = c => (c < 0 ? '−' : '') + (Math.abs(c) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const ltListe = p => lohnAlle().filter(e => e.a === 'l' && e.m.startsWith(p));
+  // Erst der Text der PDF. Reicht er nicht und sieht die Seite nach einem Scan aus: { scan: true } – dann mit gruendlich = true die Texterkennung auf dem Gerät (src/ocr.js)
   // Ergebnis { t } = gelesen, { leer } = kein lesbares DATEV-Formular; { fehlt } = PDF (noch) nicht da, { leser } = PDF-Leser nicht verfügbar – beides wird später erneut versucht
-  function lohnWerte(e) {
-    const k = ltKey(e); if (LT.da.has(k)) return Promise.resolve(LT.da.get(k)); if (LT.lauf.has(k)) return LT.lauf.get(k);
+  function lohnWerte(e, gruendlich) {
+    const k = ltKey(e), lk = k + (gruendlich ? '|g' : ''); if (LT.da.has(k)) return Promise.resolve(LT.da.get(k)); if (LT.lauf.has(lk)) return LT.lauf.get(lk); if (!gruendlich && LT.vor.has(k)) return Promise.resolve({ scan: true, laeuft: true });
     const p = (async () => {
       const u = await lohnLesen(e); if (!u) return { fehlt: true }; let r;
-      try { const t = window.RKLohn.tabelle(await window.RKPdfLaden.stuecke(new Blob([b64Bytes(u)], { type: 'application/pdf' }), 10), e.m); r = t ? { t } : { leer: true }; }
-      catch (err) { if (!(err && /^(?:kaputt|kennwort)$/.test(err.code))) return { leser: (err && err.code && err.message) || 'Die PDF kann gerade nicht gelesen werden.' }; r = { leer: true }; }
-      LT.da.set(k, r); return r;
-    })().finally(() => LT.lauf.delete(k));
-    LT.lauf.set(k, p); return p;
+      try {
+        const pdf = new Blob([b64Bytes(u)], { type: 'application/pdf' }); let v = LT.vor.get(k);
+        if (!v) {
+          const s = await window.RKPdfLaden.stuecke(pdf, 10), t = window.RKLohn.tabelle(s, e.m), zeichen = s.reduce((n, x) => n + x.i.reduce((k, o) => k + String(o.s).trim().length, 0), 0), bild = zeichen <= 40; v = { t, bild };
+          if (!(t && t.pruef) && window.RKOcr.da() && (zeichen < 200 || (t ? t.scan : window.RKLohn.vordruck(s)))) { LT.vor.set(k, v); if (!gruendlich) return { scan: true, laeuft: true }; }
+        }
+        const t = LT.vor.has(k) ? await lohnScan(pdf, e.m, v.t, () => LT.zeigt.has(k) && !!$('#lohnTab')) : v.t; r = t ? { t } : { leer: true, bild: v.bild };
+      }
+      catch (err) {
+        const c = (err && err.code) || '', msg = (c && err.message) || 'Die PDF kann gerade nicht gelesen werden.', bei = LT.vor.has(k), t = bei ? LT.vor.get(k).t : null; // t: Text der PDF war schon lesbar, nur nicht ganz
+        if (c === 'abbruch') return { scan: true, laeuft: true };
+        if (c === 'netz') return t ? { t, spaeter: msg } : { leser: msg };
+        if (/^(?:kaputt|kennwort)$/.test(c)) r = t ? { t } : { leer: true };
+        else { const n = (LT.mal.get(k) || 0) + 1; if (!bei) return { leser: msg }; LT.mal.set(k, n); if (!t && n < 3) return { leser: msg }; r = t ? { t } : { leer: true, bild: true }; } // Texterkennung oder Speicher: nicht endlos versuchen
+      }
+      LT.da.set(k, r); LT.vor.delete(k); return r;
+    })().finally(() => LT.lauf.delete(lk));
+    LT.lauf.set(lk, p); return p;
+  }
+  // Texterkennung: immer nur eine PDF und eine Seite zugleich (ein A4-Bild belegt rund 35 MB, am iPhone knapp); weiter() = wird das Ergebnis noch gebraucht?
+  let scanKette = Promise.resolve();
+  function scanSeiten(pdf, art, max, weiter) {
+    const p = scanKette.then(async () => {
+      const halt = () => { if (!weiter()) throw Object.assign(new Error('nicht mehr gebraucht'), { code: 'abbruch' }); }; halt();
+      await window.RKOcr.start(); const l = []; let gesamt = 1;
+      for (let i = 1; i <= Math.min(gesamt, max); i++) {
+        halt(); const s = await window.RKPdfLaden.seiten(pdf, { von: i, max: 1, lang: 3508, druck: true }), x = s.seiten[0]; gesamt = s.gesamt;
+        try { l.push(await window.RKOcr.lies(x.cv, x.mm[0] * 72 / 25.4, art)); } finally { x.cv.width = x.cv.height = 0; }
+      }
+      return { l, gesamt };
+    });
+    scanKette = p.catch(() => {}); return p;
+  }
+  // Seiten als Bild lesen, bis alle Summen aufgehen: verstreuter Text, dann als Block; was ein Durchgang verliest, liefert ein anderer (RKLohn.verein)
+  async function lohnScan(pdf, m, t0, weiter) {
+    const l = [t0], R = window.RKLohn; let t = null;
+    for (const art of [11, 6]) {
+      let q; try { q = await scanSeiten(pdf, art, 10, weiter); } catch (e) { if (t && e.code !== 'abbruch') break; throw e; } // der erste Durchgang war schon lesbar
+      const u = R.tabelle(q.l, m); if (u) { R.gescannt(u); u.mehr = Math.max(0, q.gesamt - 10); l.push(u); }
+      t = R.verein(l, m); if (t && t.pruef && t.ym === m && !t.offen && !t.luecke) break;
+    }
+    return t;
   }
   // mehrere Abrechnungen im Monat: die gewählte, sonst die zuletzt abgelegte lesbare
   const ltWahl = l => l.find(e => e.id === LT.wahl[e.m]) || [...l].reverse().find(e => (LT.da.get(ltKey(e)) || {}).t) || l[l.length - 1];
@@ -8739,35 +8819,42 @@ ${kann ? `<button type="button" class="btn primary" data-lz="synch" data-fz="syn
       lohnZeile(); const n = $(`[data-lt="${a}"]`); if (n) n.focus();
     });
     const jahr = ltArt() === 'jahr', l = ltListe(jahr ? ym.slice(0, 4) : ym);
+    LT.zeigt = new Set(ltZu() ? [] : l.map(ltKey)); // nur dafür läuft die Texterkennung weiter
     if (ltZu() || !l.length) { ziel.hidden = true; return; }
     const offen = l.filter(e => !LT.da.has(ltKey(e))), erg = new Map(), wert = e => LT.da.get(ltKey(e)) || erg.get(e.id) || { laeuft: true };
     const malen = fertig => (jahr ? lohnTabJahr(ziel, ym, l, wert, fertig) : lohnTabMonat(ziel, l, wert));
     for (let i = 0; i < offen.length; i++) {
-      if (jahr && l.some(e => wert(e).t)) malen(false); // Gelesenes gleich zeigen, eine hängende PDF hält die anderen nicht auf
+      if (l.some(e => wert(e).t)) malen(false); // Gelesenes gleich zeigen, eine hängende PDF hält die anderen nicht auf
       else ziel.innerHTML = `<p class="muted">${jahr && offen.length > 1 ? `Abrechnungen werden gelesen … ${i + 1} von ${offen.length}` : 'Abrechnung wird gelesen …'}</p>`;
       erg.set(offen[i].id, await lohnWerte(offen[i])); if (!da()) return;
+    }
+    // eingescannte zum Schluss, sie dauern je einige Sekunden
+    const scans = offen.filter(e => wert(e).scan);
+    for (let i = 0; i < scans.length; i++) {
+      if (l.some(e => wert(e).t)) malen(false); else ziel.innerHTML = `<p class="muted">Eingescannte Abrechnung wird gelesen, das dauert einige Sekunden …${scans.length > 1 ? ` ${i + 1} von ${scans.length}` : ''}</p>`;
+      for (let v = 0; v < 3; v++) { const w = await lohnWerte(scans[i], true); if (!da()) return; erg.set(scans[i].id, w); if (!w.laeuft) break; } // „laeuft“: beim Wegblättern abgebrochen, neu beginnen
     }
     malen(true);
     // PDF kommt erst nach dem Eintrag an (langsames Hochladen auf dem anderen Gerät) oder der PDF-Leser fehlte: leise erneut versuchen
     const nochmal = l.filter(e => !LT.da.has(ltKey(e)));
     while (nochmal.length) {
       await new Promise(r => setTimeout(r, 10000)); if (!da()) return; if (document.hidden) continue;
-      for (const e of nochmal) { const w = await lohnWerte(e); if (!da()) return; if (LT.da.has(ltKey(e)) || !!w.leser !== !!wert(e).leser) { lohnZeile(); return; } }
+      for (const e of nochmal) { const w = await lohnWerte(e, true); if (!da()) return; if (LT.da.has(ltKey(e)) || !!w.leser !== !!wert(e).leser) { lohnZeile(); return; } }
     }
   }
   window.addEventListener('online', () => setTimeout(lohnZeile, 1500)); // fehlende PDFs nachladen
-  const ltHinweis = { leer: 'Diese PDF lässt sich nicht als Tabelle auslesen – bitte „Ansehen“ benutzen.', fehlt: 'Die PDF ist auf diesem Gerät noch nicht vorhanden – sie wird geladen, sobald Internet da ist.' };
+  const ltHinweis = { get bild() { return window.RKOcr.da() ? 'Dieser Scan lässt sich nicht als Tabelle auslesen, vielleicht ist er zu unscharf – bitte „Ansehen“ benutzen.' : 'Diese PDF ist ein Bild ohne lesbaren Text – bitte „Ansehen“ benutzen.'; }, leer: 'Diese PDF lässt sich nicht als Tabelle auslesen – bitte „Ansehen“ benutzen.', fehlt: 'Die PDF ist auf diesem Gerät noch nicht vorhanden – sie wird geladen, sobald Internet da ist.' };
   function lohnTabMonat(ziel, l, wert) {
-    const e = ltWahl(l), w = wert(e), t = w.t, z = (n, b, k, zus) => `<tr${k ? ` class="${k}"` : ''}><th scope="row">${esc(n)}${zus ? `<em>${esc(zus)}</em>` : ''}</th><td${b < 0 ? ' class="m"' : ''}>${ltE(b)}${k === 'z' ? ' €' : ''}</td></tr>`, g = n => `<tr class="g"><th colspan="2" scope="colgroup">${n}</th></tr>`;
+    const e = ltWahl(l), w = wert(e), t = w.t, z = (n, b, k, zus) => `<tr${k ? ` class="${k}"` : ''}><th scope="row">${esc(n)}${zus ? `<em>${esc(zus)}</em>` : ''}</th><td${b < 0 ? ' class="m"' : ''}>${ltE(b)}${k === 'z' ? ' €' : ''}</td></tr>`, g = (n, k = '') => `<tr class="g${k}"><th colspan="2" scope="colgroup">${n}</th></tr>`;
     let h = l.length > 1 ? `<div class="ltabs" role="group" aria-label="Abrechnungen dieses Monats">${l.map((x, i) => `<button type="button" data-ltpdf="${esc(x.id)}" aria-pressed="${x.id === e.id}" title="${esc(String(x.n || ''))}"><b>${i + 1}. ${esc(lohnTitel(x))}</b><span>${esc(String(x.n || ''))}</span></button>`).join('')}</div>` : '';
-    if (!t) h += `<p class="muted">${w.leer ? ltHinweis.leer : w.leser ? esc(w.leser) : ltHinweis.fehlt}</p>`;
+    if (!t) h += `<p class="muted">${w.laeuft ? 'Abrechnung wird gelesen, ein Scan dauert einige Sekunden …' : w.leer ? (w.bild ? ltHinweis.bild : ltHinweis.leer) : w.leser ? esc(w.leser) : ltHinweis.fehlt}</p>`;
     else {
-      const oz = q => q.replace(/,00$/, ''), zus = q => [[q.me && [q.me, q.ei].filter(Boolean).join(' '), q.fa, q.pr && oz(q.pr) + ' %'].filter(Boolean).join(' × '), q.gb === 'N' ? 'zählt nicht zum Gesamt-Brutto' : ''].filter(Boolean).join(' · ');
+      const oz = q => q.replace(/,00$/, ''), zus = q => [[q.me && [q.me, q.ei].filter(Boolean).join(' '), q.fa, q.pr && oz(q.pr) + ' %'].filter(Boolean).join(' × '), q.gb === 'N' ? 'zählt nicht zum Gesamt-Brutto' + (t.scan ? ', beim Scan nicht nachrechenbar' : '') : ''].filter(Boolean).join(' · ');
       const ab = q => q.filter(x => x.b).map(x => z(x.n, -x.b)).join('');
       h += `<table class="ltt">${g('Brutto-Bezüge')}${t.bez.map(q => z(q.n || 'Lohnart ' + q.nr, q.b, q.gb === 'N' ? 'n' : '', zus(q))).join('')}${t.B === null ? '' : z('Gesamt-Brutto', t.B, 's')}
-${ab(t.st) ? g('Steuern') + ab(t.st) : ''}${ab(t.sv) ? g('Sozialversicherung') + ab(t.sv) : ''}${t.N === null ? '' : z('Netto-Verdienst', t.N, 's')}
+${ab(t.st) ? g('Steuern', ' ab') + ab(t.st) : ''}${ab(t.sv) ? g('Sozialversicherung', ' ab') + ab(t.sv) : ''}${t.N === null ? '' : z('Netto-Verdienst', t.N, 's')}
 ${t.netto.length ? g('Netto-Bezüge / Netto-Abzüge') + t.netto.map(q => z(q.n || 'Lohnart ' + q.nr, q.b)).join('') : ''}${t.A === null ? '' : z('Auszahlungsbetrag', t.A, 'z')}</table>`;
-      const n = []; if (t.ym && t.ym !== e.m) n.push(`Die PDF nennt ${ymDe(t.ym)}, abgelegt ist sie bei ${ymDe(e.m)}.`); if (!t.pruef) n.push('Die Summen gehen nicht ganz auf – bitte mit der PDF vergleichen.'); if (t.gleich > 1) n.push('Die PDF enthält mehrere Abrechnungen für diesen Monat – hier steht nur die letzte.'); if (t.weitere > 0) n.push('Die PDF enthält weitere Abrechnungsseiten (zum Beispiel Nachberechnungen) – hier steht nur dieser Monat.');
+      const n = []; if (t.scan) n.push('Aus einem Scan gelesen – im Zweifel gilt die PDF.'); if (t.scan && t.luecke) n.push('Mindestens eine Zeile war nicht lesbar und fehlt hier – bitte mit der PDF vergleichen.'); if (!t.ym) n.push('Der Monat ist in der PDF nicht lesbar – bitte prüfen, ob es die richtige Abrechnung ist.'); if (t.scan && (t.offen || t.mehr)) n.push('Mindestens eine Seite des Scans war nicht lesbar.'); if (w.spaeter) n.push(w.spaeter); if (t.ym && t.ym !== e.m) n.push(`Die PDF nennt ${ymDe(t.ym)}, abgelegt ist sie bei ${ymDe(e.m)}.`); if (!t.pruef) n.push('Die Summen gehen nicht ganz auf – bitte mit der PDF vergleichen.'); if (t.gleich > 1) n.push('Die PDF enthält mehrere Abrechnungen für diesen Monat – hier steht nur die letzte.'); if (t.weitere > 0) n.push('Die PDF enthält weitere Abrechnungsseiten (zum Beispiel Nachberechnungen) – hier steht nur dieser Monat.');
       if (n.length) h += `<p class="lthin">${n.map(esc).join('<br>')}</p>`;
     }
     ziel.innerHTML = h;
@@ -8778,18 +8865,22 @@ ${t.netto.length ? g('Netto-Bezüge / Netto-Abzüge') + t.netto.map(q => z(q.n |
     const sp = mon.filter(x => x.w.t).map(x => Object.assign(x, x.w)), nm = m => MONTHS[+m.slice(5) - 1], summe = (q, k) => q.reduce((s, x) => (schl(x) === k ? s + x.b : s), 0);
     const schl = q => (q.nr ? q.nr : q.n) + (q.gb === 'N' ? '|N' : '');
     const arten = f => { const o = new Map(); for (const x of sp) for (const q of x.t[f]) o.set(schl(q), q); return [...o].sort((a, b) => (a[1].gb === 'N') - (b[1].gb === 'N') || (+a[1].nr || 1e9) - (+b[1].nr || 1e9)); };
-    const zeile = (n, f, k, zus) => { const v = sp.map(x => f(x.t)); return `<tr${k ? ` class="${k}"` : ''}><th scope="row">${esc(n)}${zus ? `<em>${zus}</em>` : ''}</th>${v.map((b, i) => `<td${sp[i].m === ym ? ' class="jetzt"' : ''}>${b ? ltE(b) : '<i>–</i>'}</td>`).join('')}<td class="ges">${ltE(v.reduce((s, b) => s + (b || 0), 0))}</td></tr>`; };
-    const g = n => `<tr class="g"><th scope="colgroup" colspan="${sp.length + 2}"><span>${n}</span></th></tr>`;
+    const zeile = (n, f, k, zus) => { const v = sp.map(x => f(x.t)), sum = v.reduce((s, b) => s + (b || 0), 0), kl = (...c) => { c = c.filter(Boolean).join(' '); return c ? ` class="${c}"` : ''; }; return `<tr${k ? ` class="${k}"` : ''}><th scope="row">${esc(n)}${zus ? `<em>${zus}</em>` : ''}</th>${v.map((b, i) => `<td${kl(sp[i].m === ym && 'jetzt', b < 0 && 'm')}>${b ? ltE(b) : '<i>–</i>'}</td>`).join('')}<td${kl('ges', sum < 0 && 'm')}>${ltE(sum)}</td></tr>`; }; // m: Abzüge und andere Minusbeträge rot (ab v2.70, Wunsch des Nutzers), wie im Monat
+    const g = (n, k = '') => `<tr class="g${k}"><th scope="colgroup" colspan="${sp.length + 2}"><span>${n}</span></th></tr>`;
     let h = '';
     if (sp.length) h = `<div class="ltw" tabindex="0" role="region" aria-label="Lohn-Tabelle ${j}"><table class="ltt jahr"><tr class="k"><th scope="col">${j}</th>${sp.map(x => `<th scope="col"${x.m === ym ? ' class="jetzt"' : ''}>${nm(x.m)}</th>`).join('')}<th scope="col">Summe</th></tr>
 ${g('Brutto-Bezüge')}${arten('bez').map(([k, q]) => zeile(q.n || 'Lohnart ' + q.nr, t => summe(t.bez, k), q.gb === 'N' ? 'n' : '', q.gb === 'N' ? 'nicht im Gesamt-Brutto' : '')).join('')}${zeile('Gesamt-Brutto', t => t.B, 's')}
-${g('Abzüge')}${zeile('Steuern', t => -t.S)}${zeile('Sozialversicherung', t => -t.V)}${zeile('Netto-Verdienst', t => t.N, 's')}${arten('netto').map(([k, q]) => zeile(q.n || 'Lohnart ' + q.nr, t => summe(t.netto, k))).join('')}${zeile('Auszahlungsbetrag', t => t.A, 'z')}</table></div>`;
-    const n = [], nenne = (q, t) => { if (q.length) n.push(t + ' ' + q.map(nm).join(', ') + '.'); };
-    nenne(mon.filter(x => x.w.laeuft).map(x => x.m), 'Wird noch gelesen, in der Summe noch nicht enthalten:'); nenne(window.RKLohn.luecken(mon.map(x => x.m), mon[mon.length - 1].m), 'Ohne Abrechnung:'); nenne(mon.filter(x => x.w.leer).map(x => x.m), 'Nicht auslesbar:'); nenne(mon.filter(x => x.w.fehlt).map(x => x.m), 'Auf diesem Gerät noch nicht vorhanden:'); nenne(mon.filter(x => x.w.leser).map(x => x.m), 'PDF-Leser gerade nicht verfügbar:');
+${g('Abzüge', ' ab')}${zeile('Steuern', t => -t.S)}${zeile('Sozialversicherung', t => -t.V)}${zeile('Netto-Verdienst', t => t.N, 's')}${arten('netto').map(([k, q]) => zeile(q.n || 'Lohnart ' + q.nr, t => summe(t.netto, k))).join('')}${zeile('Auszahlungsbetrag', t => t.A, 'z')}</table></div>`;
+    // fehlende Monate stehen über der Tabelle: dort sucht man sie (Fund des Nutzers: Januar bis Juni fehlten ohne sichtbaren Hinweis)
+    const n = [], oben = [], nenne = (q, t, wo = n) => { if (!q.length) return; const nr = m => +m.slice(5), gr = []; // ab drei Monaten hintereinander „Januar bis Juni“
+      for (const m of q) { const g = gr[gr.length - 1]; if (g && nr(m) === nr(g[g.length - 1]) + 1) g.push(m); else gr.push([m]); }
+      wo.push(t + ' ' + gr.map(g => (g.length > 2 ? nm(g[0]) + ' bis ' + nm(g[g.length - 1]) : g.map(nm).join(', '))).join(', ') + '.'); };
+    nenne(mon.filter(x => x.w.laeuft).map(x => x.m), 'Wird noch gelesen, in der Summe noch nicht enthalten:', oben); nenne(MONTHS.map((_, i) => j + '-' + pad2(i + 1)).filter(m => m < mon[mon.length - 1].m && !mon.some(x => x.m === m)), 'Ohne Abrechnung:', oben); nenne(mon.filter(x => x.w.leer).map(x => x.m), 'Nicht auslesbar, in der Summe nicht enthalten:', oben); nenne(mon.filter(x => x.w.fehlt).map(x => x.m), 'Auf diesem Gerät noch nicht vorhanden:', oben); nenne(mon.filter(x => x.w.leser).map(x => x.m), 'PDF-Leser gerade nicht verfügbar:', oben);
     nenne(mon.filter(x => x.w.t && x.w.t.ym && x.w.t.ym !== x.m).map(x => x.m), 'Achtung, die PDF nennt einen anderen Monat:'); nenne(mon.filter(x => x.w.t && x.w.t.gleich > 1).map(x => x.m), 'Mehrere Abrechnungen in einer PDF, gezeigt ist die letzte:'); nenne(mon.filter(x => x.w.t && x.w.t.weitere > 0).map(x => x.m), 'Die PDF enthält weitere Seiten (zum Beispiel Nachberechnungen), die hier nicht mitgerechnet sind:');
+    const scan = f => mon.filter(x => x.w.t && x.w.t.scan && f(x.w.t)).map(x => x.m); nenne(mon.filter(x => x.w.t && !x.w.t.ym).map(x => x.m), 'Monat in der PDF nicht lesbar, bitte prüfen:'); nenne(scan(t => t.offen || t.mehr), 'Scan mit unlesbarer Seite:'); nenne(scan(t => t.luecke), 'Scan mit unlesbarer Zeile, bitte vergleichen:'); nenne(scan(t => t.bez.some(q => q.gb === 'N' && q.b)), 'Beträge außerhalb des Gesamt-Bruttos lassen sich beim Scan nicht nachrechnen, bitte vergleichen:');
     nenne(mon.filter(x => x.w.t && !x.w.t.pruef).map(x => x.m), 'Summen bitte mit der PDF vergleichen:'); nenne(mon.filter(x => x.mehr).map(x => x.m), 'Mehrere Abrechnungen, gezeigt ist die in der Monatsansicht gewählte:');
-    ziel.innerHTML = h + (n.length ? `<p class="lthin">${n.map(esc).join('<br>')}</p>` : '');
-    const w = $('.ltw', ziel), jz = $('th.jetzt', ziel); if (w) { if (fertig && LT.sj === ym) w.scrollLeft = LT.sx; else if (jz) w.scrollLeft = jz.offsetLeft + jz.offsetWidth - w.clientWidth + 8; if (fertig) w.onscroll = () => { LT.sx = w.scrollLeft; LT.sj = ym; }; }
+    ziel.innerHTML = (oben.length ? `<p class="lthin oben">${oben.map(esc).join('<br>')}</p>` : '') + h + (n.length ? `<p class="lthin">${n.map(esc).join('<br>')}</p>` : '');
+    const w = $('.ltw', ziel), jz = $('th.jetzt', ziel); if (w) { if (LT.sj === ym) w.scrollLeft = LT.sx; else if (jz) w.scrollLeft = jz.offsetLeft + jz.offsetWidth - w.clientWidth + 8; const s0 = w.scrollLeft; w.onscroll = () => { if (LT.sj !== ym && Math.abs(w.scrollLeft - s0) < 3) return; LT.sx = w.scrollLeft; LT.sj = ym; }; } // selbst gerollt: bleibt beim Neuzeichnen stehen
   }
   function lohnDialog(ym) {
     ym = YM_RE.test(ym || '') ? ym : lohnYm();
@@ -9075,7 +9166,7 @@ ${fehlt.length ? `<p class="lfehlt">Es ${fehlt.length === 1 ? 'fehlt die Lohnabr
     try {
       LORD.nein = false; const recht = await ordnerRecht(h, true, 'read'); if (!weiter()) return;
       if (recht !== 'granted') { LORD.recht = recht === 'denied' ? recht : 'prompt'; sag(recht === 'denied' ? 'Der Browser hat den Zugriff auf das Verzeichnis abgelehnt. Unter „Verwalten“ mit „Ändern“ das Verzeichnis neu wählen.' : 'Der Browser hat den Zugriff auf das Verzeichnis nicht erlaubt – bitte noch einmal „Synch“ klicken und „Zulassen“ wählen.', true, 7000); return; }
-      for (let i = 0; (LORD.laeuft || LO.laeuft) && weiter() && i < 200; i++) await new Promise(r => setTimeout(r, 100)); // laufendes Einlesen abwarten
+      for (let i = 0; (LORD.laeuft || LO.laeuft) && weiter() && i < 3000; i++) await new Promise(r => setTimeout(r, 100)); // laufendes Einlesen abwarten (mehrere Scans: je einige Sekunden)
       const e = weiter() ? await lohnOrdnerPruefen(false, true) : null; if (!weiter()) return;
       if (!e) { sag(LORD.fehler ? `${LORD.fehler}: „${h.name}“. Unter „Verwalten“ kannst du es neu wählen.` : 'Synch gerade nicht möglich – bitte gleich noch einmal versuchen.', true, 7000); return; }
       if (e.belegt) { sag('Ein anderes Fenster der App liest das Verzeichnis gerade ein.'); return; }

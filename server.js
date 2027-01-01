@@ -472,7 +472,7 @@ async function handle(req, res) {
   }
   if (p === '/sw.js' || p === '/shim.js' || p.startsWith('/manifest')) return staticFile(res, p.slice(1), { cache: 'no-cache' });
   if (!p.startsWith('/api/')) {
-    if (/^\/(pdfjs|orte)-[0-9a-f]{12}\.(json|bin)$/.test(p)) return staticFile(res, p.slice(1), { cache: 'public, max-age=31536000, immutable' }); // Name ändert sich mit dem Inhalt
+    if (/^\/(pdfjs|orte|ocr)-[0-9a-f]{12}\.(json|bin)$/.test(p)) return staticFile(res, p.slice(1), { cache: 'public, max-age=31536000, immutable' }); // Name ändert sich mit dem Inhalt
     if (/^\/[A-Za-z0-9_.-]+$/.test(p) && !['/index.html', '/login.html', '/einstellungen.html'].includes(p)) return staticFile(res, p.slice(1));
     return send(res, 404, 'Nicht gefunden');
   }

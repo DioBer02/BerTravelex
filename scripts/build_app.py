@@ -17,7 +17,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src')
-JSFILES = ['engine.js', 'model.js', 'render.js', 'pdf.js', 'xlsx.js', 'schaerfe.js', 'scan.js', 'urlaub.js', 'ical.js', 'pdfladen.js', 'orte.js', 'lohn.js']
+JSFILES = ['engine.js', 'model.js', 'render.js', 'pdf.js', 'xlsx.js', 'schaerfe.js', 'scan.js', 'urlaub.js', 'ical.js', 'pdfladen.js', 'orte.js', 'lohn.js', 'ocr.js']
 ART = '--artifact' in sys.argv
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 
@@ -101,6 +101,23 @@ if not ART:
         with open(_ziel, 'wb') as f:
             f.write(_ob)
     ORTE = f'<script type="text/plain" id="rkOrteQ">/{ORTEDATEI}</script>\n'
+    # Texterkennung für eingescannte Abrechnungen (ab v2.70): vendor/tesseract → public/ocr-<sha12>.bin, geladen erst beim ersten Scan (src/ocr.js)
+    import struct
+    _ot = []
+    for _n in ('kern.js', 'kern.wasm', 'deu.traineddata.gz'):
+        with open(os.path.join(ROOT, 'vendor', 'tesseract', _n), 'rb') as f:
+            _t = f.read()
+        _ot.append(_t if _n.endswith('.gz') else gzip.compress(_t, 9, mtime=0))
+    _oz = b'RKT1' + struct.pack('<3I', *map(len, _ot)) + b''.join(_ot)
+    OCRDATEI = 'ocr-' + _hl2.sha256(_oz).hexdigest()[:12] + '.bin'
+    for _alt in os.listdir(os.path.join(ROOT, 'public')):
+        if re.fullmatch(r'ocr-[0-9a-f]+\.bin', _alt) and _alt != OCRDATEI:
+            os.remove(os.path.join(ROOT, 'public', _alt))
+    _ziel = os.path.join(ROOT, 'public', OCRDATEI)
+    if not os.path.exists(_ziel):
+        with open(_ziel, 'wb') as f:
+            f.write(_oz)
+    ORTE += f'<script type="text/plain" id="rkOcrQ">/{OCRDATEI}</script>\n'
 
 
 def safe(s):
