@@ -1893,6 +1893,7 @@ input.zt{width:5.2em;text-align:center;font-variant-numeric:tabular-nums}
   .planbar .plk:focus-visible{outline:3px solid #fff;outline-offset:2px}
   .planbar .plk[aria-disabled=true]{opacity:.65;cursor:default}
   .planbar .plk.an,.planbar .plk.an:hover{background:linear-gradient(135deg,#3b6cf6,#6d4bff);color:#fff}
+  .planbar .plk.pl-heute{background:linear-gradient(135deg,#ff9a3c,#f4511e);color:#fff}.planbar .plk.pl-heute:hover{background:linear-gradient(135deg,#ff8a1f,#e0430f)}
   .planbar .plk.rund{width:38px;padding:0;border-radius:50%}
   .planbar .plk svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .planbar .pl-termin{height:42px;color:#0b4a86;font-weight:700}
