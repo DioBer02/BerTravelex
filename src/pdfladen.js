@@ -118,14 +118,14 @@
       return out;
     } finally { try { await doc.destroy(); } catch (e) { /* ignore */ } }
   }
-  // PDF → Seiten als Bild (Canvas) samt Text und Maß in mm. opts: max (Seiten), lang (längere Bildseite in px), fort(i, n), abbruch()
+  // PDF → Seiten als Bild (Canvas) samt Text und Maß in mm. opts: von (erste Seite), max (Seiten), lang (längere Bildseite in px), fort(i, n), abbruch()
   async function seiten(file, opts) {
     opts = opts || {};
-    const doc = await oeffnen(file);
+    const doc = await oeffnen(file), out = []; let cv = null;
     try {
-      const gesamt = doc.numPages, n = Math.min(gesamt, opts.max || 20), out = [];
+      const gesamt = doc.numPages, von = opts.von || 1, n = Math.min(gesamt, von - 1 + (opts.max || 20));
       const lang = opts.lang || 2600, MAX_PX = 12e6;
-      for (let i = 1; i <= n; i++) {
+      for (let i = von; i <= n; i++) {
         if (opts.abbruch && opts.abbruch()) break;
         if (opts.fort) opts.fort(i, n);
         const pg = await doc.getPage(i);
@@ -134,7 +134,7 @@
         let sc = Math.min(lang / Math.max(v1.width, v1.height), 300 / 72);
         sc = Math.min(sc, Math.sqrt(MAX_PX / (v1.width * v1.height)));
         const vp = pg.getViewport({ scale: sc });
-        const cv = document.createElement('canvas');
+        cv = document.createElement('canvas');
         cv.width = Math.max(1, Math.round(vp.width)); cv.height = Math.max(1, Math.round(vp.height));
         const ctx = cv.getContext('2d');
         if (!ctx) throw new PdfFehler('Zu wenig Speicher für das PDF – bitte weniger Seiten oder PDFs auf einmal wählen.', 'speicher');
@@ -148,6 +148,7 @@
       }
       return { seiten: out, gesamt };
     } catch (e) {
+      for (const c of [cv, ...out.map(o => o.cv)]) if (c) c.width = c.height = 0; // Speicher gleich freigeben
       if (e instanceof PdfFehler) throw e;
       throw new PdfFehler(/memory|speicher|allocation/i.test(String(e && e.message)) ? 'Zu wenig Speicher für das PDF – bitte weniger Seiten oder PDFs auf einmal wählen.' : 'Das PDF konnte nicht gelesen werden.', 'kaputt');
     } finally { try { await doc.destroy(); } catch (e) { /* ignore */ } }

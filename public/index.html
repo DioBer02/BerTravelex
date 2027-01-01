@@ -7498,14 +7498,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       return out;
     } finally { try { await doc.destroy(); } catch (e) { /* ignore */ } }
   }
-  // PDF → Seiten als Bild (Canvas) samt Text und Maß in mm. opts: max (Seiten), lang (längere Bildseite in px), fort(i, n), abbruch()
+  // PDF → Seiten als Bild (Canvas) samt Text und Maß in mm. opts: von (erste Seite), max (Seiten), lang (längere Bildseite in px), fort(i, n), abbruch()
   async function seiten(file, opts) {
     opts = opts || {};
-    const doc = await oeffnen(file);
+    const doc = await oeffnen(file), out = []; let cv = null;
     try {
-      const gesamt = doc.numPages, n = Math.min(gesamt, opts.max || 20), out = [];
+      const gesamt = doc.numPages, von = opts.von || 1, n = Math.min(gesamt, von - 1 + (opts.max || 20));
       const lang = opts.lang || 2600, MAX_PX = 12e6;
-      for (let i = 1; i <= n; i++) {
+      for (let i = von; i <= n; i++) {
         if (opts.abbruch && opts.abbruch()) break;
         if (opts.fort) opts.fort(i, n);
         const pg = await doc.getPage(i);
@@ -7514,7 +7514,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
         let sc = Math.min(lang / Math.max(v1.width, v1.height), 300 / 72);
         sc = Math.min(sc, Math.sqrt(MAX_PX / (v1.width * v1.height)));
         const vp = pg.getViewport({ scale: sc });
-        const cv = document.createElement('canvas');
+        cv = document.createElement('canvas');
         cv.width = Math.max(1, Math.round(vp.width)); cv.height = Math.max(1, Math.round(vp.height));
         const ctx = cv.getContext('2d');
         if (!ctx) throw new PdfFehler('Zu wenig Speicher für das PDF – bitte weniger Seiten oder PDFs auf einmal wählen.', 'speicher');
@@ -7528,6 +7528,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
       }
       return { seiten: out, gesamt };
     } catch (e) {
+      for (const c of [cv, ...out.map(o => o.cv)]) if (c) c.width = c.height = 0; // Speicher gleich freigeben
       if (e instanceof PdfFehler) throw e;
       throw new PdfFehler(/memory|speicher|allocation/i.test(String(e && e.message)) ? 'Zu wenig Speicher für das PDF – bitte weniger Seiten oder PDFs auf einmal wählen.' : 'Das PDF konnte nicht gelesen werden.', 'kaputt');
     } finally { try { await doc.destroy(); } catch (e) { /* ignore */ } }
@@ -7864,20 +7865,41 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     if (weg.length !== 1) return null; weg[0](); return l;
   }
   // mehrere Lesungen derselben PDF (erkannter Text in der Datei, eigene Texterkennung): was ein Durchgang verliest, liefert ein anderer – zusammengesetzt wird nur,
-  // was die Summen des Vordrucks beweisen. Sonst die vollständigste Lesung, mit Hinweis
-  function verein(lesungen) {
-    const l = lesungen.filter(Boolean), fertig = l.find(t => t.pruef); if (fertig || l.length < 2) return fertig || l[0] || null;
+  // was die Summen des Vordrucks beweisen. Sonst die vollständigste Lesung, mit Hinweis. Vorrang hat der Monat, unter dem die PDF abgelegt ist (soll): eine aufgehende
+  // Nachberechnung für einen anderen Monat verdrängt ihn nie. Ein unlesbarer Monat zählt nur bei einer einzigen Seite als derselbe
+  function verein(lesungen, soll) {
+    const alle = lesungen.filter(Boolean); if (!alle.length) return null;
+    const eine = alle.every(t => t.blatt === 1), y = alle.some(t => soll && t.ym === soll) ? soll : (alle.find(t => t.ym) || {}).ym || null;
+    let l = alle.filter(t => t.ym === y || (eine && !t.ym)); const gleich = Math.max(...l.map(t => t.gleich)), rest = { gleich, weitere: Math.max(...alle.map(t => t.weitere)), offen: Math.min(...alle.map(t => t.offen)) };
+    l = l.filter(t => t.gleich === gleich); // die Lesung, die alle Seiten dieses Monats gefunden hat
+    const fertig = l.find(t => t.pruef && t.ym) || l.find(t => t.pruef); if (fertig) return Object.assign({}, fertig, rest, { ym: y });
     const w = f => [...new Set(l.map(t => t[f]).filter(v => v !== null))], klar = (q, f, ges) => { const t = l.find(t => summeB(t[q]) === ges && !t[q].some(x => /^Weitere/.test(x.n))); return t && t[q]; };
-    for (const B of w('B')) for (const S of w('S')) for (const V of w('V')) for (const A of w('A')) {
+    if (eine || y) for (const B of w('B')) for (const S of w('S')) for (const V of w('V')) for (const A of w('A')) {
       const N = B - S - V, st = klar('st', 'S', S), sv = klar('sv', 'V', V); if (!w('N').includes(N) || !st || !sv) continue;
       const bez = l.map(t => t.bez.length && passend(t.bez, B, true)).filter(Boolean).sort((a, b) => a.filter(q => !q.gb).length - b.filter(q => !q.gb).length)[0], netto = l.map(t => passend(t.netto, A - N)).find(Boolean);
-      if (bez && netto) return Object.assign({}, l[0], { ym: (l.find(t => t.ym) || {}).ym || null, bez, netto, st, sv, B, S, V, N, A, pruef: true });
+      if (bez && netto) return Object.assign({}, l[0], rest, { ym: y, bez, netto, st, sv, B, S, V, N, A, pruef: true });
     }
     const voll = t => ['B', 'N', 'A'].filter(f => t[f] !== null).length * 10 + (t.B - t.S - t.V === t.N ? 5 : 0) + (summeB(t.bez.filter(q => q.gb !== 'N')) === t.B ? 3 : 0) + (summeB(t.netto) === t.A - t.N ? 3 : 0);
-    return [...l].sort((a, b) => voll(b) - voll(a))[0];
+    return Object.assign({}, [...l].sort((a, b) => voll(b) - voll(a))[0], rest, { ym: y });
   }
+  // Ergebnis aus einem Scan: Menge, Faktor und Prozentsatz stehen in keiner Summe – nur zeigen, wenn sie ausgerechnet den Betrag ergeben
+  function gescannt(t) {
+    if (!t) return t; t.scan = true; const zahl = s => parseFloat(s.replace(/\./g, '').replace(',', '.'));
+    for (const q of t.bez) if ((q.me || q.fa || q.pr) && !(q.me && q.fa && Math.abs(Math.abs(zahl(q.me) * zahl(q.fa) * (q.pr ? zahl(q.pr) : 100)) - Math.abs(q.b)) <= 1)) q.me = q.fa = q.pr = q.ei = '';
+    return t;
+  }
+  // Monat im Kopf („für Dezember 2026“) mit Lesefehlern („fiir Novernber“); mehrdeutig (Juni oder Juli) → null
+  function scanMonat(z, bis) {
+    for (const l of z) {
+      if (l.y > bis) continue; const m = /^(.*?[^\d\s])\s*(20\d\d)/.exec(l.w.map(o => o.s).join('')); if (!m) continue;
+      const t = grob(m[1]), a = MONATE.map((n, i) => { const g = grob(n); let d = 99; for (let k = g.length - 1; k <= g.length + 2; k++) if (k > 2 && /[ftl][a-z]{0,2}r$/.test(t.slice(0, -k))) d = Math.min(d, abstand(t.slice(-k), g, 2)); return { i, d: d > (g.length > 5 ? 2 : g.length > 3 ? 1 : 0) ? 99 : d }; }).sort((p, q) => p.d - q.d);
+      if (a[0].d < 99 && a[0].d < a[1].d) return ym(m[2], a[0].i + 1);
+    }
+    return null;
+  }
+  const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
   // sieht die Seite nach dem Vordruck aus (lohnt sich eine Texterkennung)?
-  const vordruck = seiten => (seiten || []).some(s => { const z = scanZeilen(s); return new Set(VORDRUCK.filter(v => v.n.length > 9 && scanFinde(z, v.n, 0.25).length).map(v => v.n)).size > 4; });
+  const vordruck = seiten => (seiten || []).some(s => { if (!s.i || s.i.length < 10) return false; const z = scanZeilen(s); return new Set(VORDRUCK.filter(v => v.n.length > 9 && scanFinde(z, v.n, 0.25).length).map(v => v.n)).size > 4; });
   function scanSeite(seite) {
     if (!seite.i || seite.i.length < 30) return null;
     const roh = scanZeilen(seite), an = [];
@@ -7904,8 +7926,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     }), da = kopf.filter(q => q.o);
     // unleserliche Überschrift: Platz im Vordruck, verschoben wie die nächste lesbare (das Blatt ist oft etwas verzogen)
     const lage = ({ v, o }) => { if (o) return { n: v.n, x: o.x, e: o.e, y: o.y }; const q = da.map(q => [Math.abs(q.v.y - v.y) + 0.2 * Math.abs(q.v.e - v.e), q]).sort((a, b) => a[0] - b[0])[0][1]; return { n: v.n, x: v.x + q.o.e - q.v.e, e: v.e + q.o.e - q.v.e, y: v.y + q.o.y - q.v.y }; };
-    const t = lohnSeite(g, { z, kopf: kopf.map(lage) }); if (!t || [t.B, t.N, t.A].filter(x => x !== null).length < 2) return null;
-    t.scan = true;
+    const t = lohnSeite(g, { z, kopf: kopf.map(lage) }); const n = t ? [t.B, t.N, t.A].filter(x => x !== null).length : 0; if (!n) return null;
+    t.scan = true; if (n < 2) t.teil = true; if (!t.ym) t.ym = scanMonat(z, 284); // teil: nur als Fortsetzung auf dem zweiten Blatt brauchbar
     for (const q of t.bez.concat(t.netto)) q.n = q.n.replace(/([a-zäöü])1(?=[.\s]|$)/g, '$1l').replace(/^[|[\]\s]+|[|[\]\s]+$/g, '');
     if (t.B !== null) t.bez = passend(t.bez, t.B, true) || t.bez; if (t.N !== null && t.A !== null) t.netto = passend(t.netto, t.A - t.N) || t.netto;
     return t;
@@ -7914,24 +7936,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
   // Erst der genaue Weg für PDFs aus DATEV. Gehen die Summen nicht auf, kann es ein Scan sein, der den Vordruck nur stückweise trifft: dann über den Vordruck
   // (scanSeite) – genommen wird das nur, wenn dort alles aufgeht oder der erste Weg ohnehin nur Bruchstücke fand
   function tabelle(seiten, soll) {
-    const t = lesung(seiten, soll, s => lohnSeite(s) || scanSeite(s)); if (!t || t.pruef) return t;
+    const t = lesung(seiten, soll, s => lohnSeite(s) || scanSeite(s)), ende = x => (x && x.scan ? gescannt(x) : x); if (!t || t.pruef) return ende(t);
     const u = lesung(seiten, soll, s => scanSeite(s) || lohnSeite(s)), karg = !t.bez.length || t.B === null || t.N === null;
-    if (u && u.pruef && u.ym === t.ym && u.gleich === t.gleich) return u;
-    if (!karg) return t;
-    const v = verein([u, t]); v.scan = true; return v;
+    if (u && u.pruef && u.gleich >= t.gleich && (u.ym === t.ym || u.ym === soll)) return ende(u);
+    if (!karg || !u || (['B', 'S', 'V', 'N', 'A'].every(f => u[f] === t[f]) && u.bez.length === t.bez.length)) return ende(t);
+    return ende(verein([t, u], soll));
   }
   function lesung(seiten, soll, lies) {
-    const l = [];
+    const l = []; let offen = 0; // Seiten, die nach dem Vordruck aussehen, aber nicht lesbar waren
     for (const s of seiten || []) {
-      const t = lies(s); if (!t) continue;
-      const v = l[l.length - 1];
-      if (v && v.ym === t.ym && v.A === null) { t.bez = v.bez.concat(t.bez); t.netto = v.netto.concat(t.netto); for (const f of ['B', 'N']) if (t[f] === null) t[f] = v[f]; for (const [f, q] of [['S', 'st'], ['V', 'sv']]) if (!t[f] && t[q].every(x => !x.b)) { t[f] = v[f]; t[q] = v[q]; } l.pop(); } // Fortsetzung auf Blatt 2
+      const t = lies(s); if (!t) { if (vordruck([s])) offen++; continue; }
+      const v = l[l.length - 1], forts = v && v.A === null && (v.ym === t.ym || ((t.scan || v.scan) && !(t.ym && v.ym)));
+      if (t.teil && !(forts && t.A !== null)) { offen++; continue; }
+      if (forts) { t.ym = t.ym || v.ym; if (v.scan) t.scan = true; t.bez = v.bez.concat(t.bez); t.netto = v.netto.concat(t.netto); for (const f of ['B', 'N']) if (t[f] === null) t[f] = v[f]; for (const [f, q] of [['S', 'st'], ['V', 'sv']]) if (!t[f] && t[q].every(x => !x.b)) { t[f] = v[f]; t[q] = v[q]; } l.pop(); if (t.scan && t.N !== null && t.A !== null) t.netto = passend(t.netto, t.A - t.N) || t.netto; } // Fortsetzung auf Blatt 2
       l.push(t);
     }
     const g = l.filter(t => t.A !== null || t.B !== null), pass = g.filter(t => t.ym === soll), t = (pass.length ? pass : g).slice(-1)[0]; if (!t) return null;
     const sum = x => x.reduce((s, q) => s + q.b, 0);
     for (const [q, ges, n] of [[t.st, t.S, 'Weitere Steuern'], [t.sv, t.V, 'Weitere Beiträge']]) if (sum(q) !== ges) q.push({ n, b: ges - sum(q) });
     t.pruef = t.B !== null && t.N !== null && t.A !== null && sum(t.bez.filter(q => q.gb !== 'N')) === t.B && t.B - t.S - t.V === t.N && t.N + sum(t.netto) === t.A && !t.st.concat(t.sv).some(q => /^Weitere/.test(q.n));
+    t.offen = offen; t.blatt = (seiten || []).length;
     t.gleich = pass.length; t.weitere = l.length - Math.max(1, pass.length); // mehrere für diesen Monat in einer PDF; Seiten für andere Monate
     return t;
   }
@@ -7953,7 +7977,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
     for (let i = 0; i < 1200; i++) { const k = ym(String(j), m); if (!k || k >= heute.slice(0, 7)) break; if (!s.has(k)) out.push(k); if (++m > 12) { m = 1; j++; } }
     return out;
   }
-  const api = { monat, art, namenform, ausNamen, ausOrdner, tabelle, verein, vordruck, hash, texthash, istPdfInhalt, luecken };
+  const api = { monat, art, namenform, ausNamen, ausOrdner, tabelle, verein, gescannt, vordruck, hash, texthash, istPdfInhalt, luecken };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RKLohn = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -8038,7 +8062,9 @@ self.onmessage = async (e) => {
     };
     const p = kette.then(lauf); kette = p.catch(() => {}); return p; // eine Seite nach der anderen
   }
-  G.RKOcr = { da, lies };
+  // Paket laden und starten, bevor Seiten gerechnet werden (ohne Netz und ohne Paket: Fehler „netz“)
+  const start = async () => { clearTimeout(ruhe); await bereit(); clearTimeout(ruhe); ruhe = setTimeout(weg, RUHE_MS); };
+  G.RKOcr = { da, start, lies };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>(function(){var F=window.RK_FONTS,ff=function(w,d){return "@font-face{font-family:'RKSans';font-weight:"+w+";font-style:normal;font-display:block;src:url(data:font/ttf;base64,"+d+") format('truetype')}"};document.head.insertAdjacentHTML('beforeend','<style>'+ff(400,F.r)+ff(700,F.b)+RKRender.PRINT_CSS+'</style>');})();</script>
@@ -8998,7 +9024,7 @@ self.onmessage = async (e) => {
 ${d === 'c' ? '' : `<div class="grp"><div class="gl">Monate <span class="muted">(Aufbau „Leiste oben“)</span></div><div class="seg"><button class="${state.ui.mreiter !== 'aus' ? 'act' : ''}" data-mreiter="">▤ Reiterzeile + Auswahlfeld</button><button class="${state.ui.mreiter === 'aus' ? 'act' : ''}" data-mreiter="aus">▾ Nur Auswahlfeld (schmaler)</button></div></div>
 <div class="grp"><div class="gl">Reiter <span class="muted">(Reise · Kfz · Belege · Druck)</span></div><div class="seg"><button class="${state.ui.reiter !== 'rechts' ? 'act' : ''}" data-reiter="">▭ Eigene Zeile</button><button class="${state.ui.reiter === 'rechts' ? 'act' : ''}" data-reiter="rechts">⇥ Rechts neben der Tabelle, schmal</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Spart eine Zeile über der Tabelle (am Handy bleiben die Reiter wie gewohnt).</div></div>`}
 <div class="grp"><div class="gl">Offene Zeiten <span class="muted">(Wartezeiten, Arbeit ohne Auftrag, Sonstiges – zum Ausprobieren, die Einträge bleiben bei jeder Variante gleich)</span></div><div class="seg">${[['a', '▤ A · Am Tag'], ['b', '⏱ B · Eigener Reiter'], ['c', '▶ C · Start/Stopp'], ['aus', 'Aus']].map(([k, t]) => `<button class="${protArt() === k ? 'act' : ''}" data-protart="${k}">${t}</button>`).join('')}</div><div class="muted" style="font-size:12.5px;margin-top:4px">${esc(PROT_INFO[protArt()])}</div></div>
-<div class="grp"><div class="gl">Kennzahlen <span class="muted">(am PC mit „Summen“ in der Leiste einblenden; Karten mit der Maus ziehen, am Handy lange drücken und ziehen)</span></div><div class="seg"><button data-kpistd${state.ui.kpi ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
+<div class="grp"><div class="gl">Kennzahlen <span class="muted">(${railAn() ? 'mit „Summen“ in der Leiste einblenden; ' : ''}Karten mit der Maus ziehen, am Handy lange drücken und ziehen)</span></div><div class="seg"><button data-kpistd${state.ui.kpi ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
 <div class="grp"><div class="gl">${d === 'c' ? 'Symbolleiste' : 'Rechte Leiste'} <span class="muted">(${d === 'c' ? 'farbiger Streifen' : 'farbige Überschrift'}: Klick klappt die Gruppe ein oder aus, Ziehen verschiebt sie; Symbole direkt ziehen; am Touchscreen vorher lange drücken)</span></div><div class="seg"><button data-railstd${state.ui.railOrd || state.ui.railZu ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
 <div class="grp"><div class="gl">Farbprofil <span class="muted">(Seitenleiste, Kopfleiste, Kennzahlen, Reiter, Knöpfe)</span></div><div class="sws">${sw('prof', '', 'Standard', 'linear-gradient(135deg,#4f46e5 50%,#db2777 50%)', profOk(farben.prof))}${Object.entries(FARBPROFILE).map(([key, [n, a, b]]) => sw('prof', key, n, `linear-gradient(135deg,${a} 50%,${b} 50%)`, profOk(farben.prof))).join('')}</div></div>
 <div class="grp"><div class="gl">Hintergrund – zart</div><div class="sws">${sw('bg', '', 'Standard', '#f3f5fa', farben.bg)}${row('bg', BG_ZART, 'z:', farben.bg)}</div></div>
@@ -9234,7 +9260,7 @@ ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"
     kopfBeobachten();
     $('#btnPrint').onclick = () => openPrintDialog();
     $('#btnMail').onclick = () => mailSchnell(); mailNeu();
-    if ($('#btnSum')) $('#btnSum').onclick = () => { if (planAn) { sumAuf = true; state.ui.tab = KAL.letztA || 'reise'; save(); renderMonth(); return; } /* BerPlan hat keine Summen: zurück zur Abrechnung */ sumAuf = !sumAuf; $('#btnSum').setAttribute('aria-expanded', String(sumAuf)); $('#kpis').classList.toggle('zu', !sumAuf); fitTable(); };
+    if ($('#btnSum')) $('#btnSum').onclick = () => { if (planAn) { sumAuf = true; state.ui.tab = KAL.letztA || 'reise'; save(); renderMonth(); sumZeigen(); return; } /* BerPlan hat keine Summen: zurück zur Abrechnung */ sumAuf = !sumAuf; $('#btnSum').setAttribute('aria-expanded', String(sumAuf)); $('#kpis').classList.toggle('zu', !sumAuf); tabHoehe(); railMessen(); sumZeigen(); };
     if ($('#btnGk')) { $('#btnGk').onclick = () => gkKnopf(); gkKnopfZeigen(); }
     if ($('#btnProt')) $('#btnProt').onclick = () => protMonatDialog();
     $('#btnHeute').onclick = goToday;
@@ -9538,6 +9564,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // Symbole der rechten Reiterleiste (ab v2.52, Wunsch des Nutzers: „moderne Icons“, gewählt: C – farbige Kacheln); Strich-Icons 24×24
   // Kennzahlen unten (ab v2.70, Wunsch des Nutzers: „Baue hierzu oben in die Leiste einen Button ein, der diesen Teil öffnet. Dieser Teil soll ansonsten ausgeblendet
   // sein“): nur wo es die Leiste gibt (PC, `tabsR`); bei jedem Start ausgeblendet, offen bleiben sie beim Blättern bis zum nächsten Klick. Am Handy wie bisher
+  // Design „Seitenleiste“: die Summen stehen unter dem ganzen Inhalt, dann hinrollen
+  const sumZeigen = () => { const k = $('#kpis'); if (sumAuf && k && k.offsetHeight && getComputedStyle(k).position !== 'sticky') k.scrollIntoView({ block: 'nearest' }); };
   let sumAuf = false; const SUM_TIP = 'Summen des Monats (Spesen, Stunden, Urlaub …) ein- oder ausblenden';
   const RAIL_ICO = {
     sum: '<path d="M4 20.5h16"/><rect x="5" y="12" width="3.4" height="5.5" rx=".8"/><rect x="10.3" y="4" width="3.4" height="13.5" rx=".8"/><rect x="15.6" y="8.5" width="3.4" height="9" rx=".8"/>',
@@ -16664,12 +16692,15 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
           try { text = (await window.RKPdfLaden.text(new Blob([bytes], { type: 'application/pdf' }), 10)).text; }
           catch (e) { if (e && e.code === 'kaputt') throw end('PDF ist beschädigt'); leser = !!(e && e.code === 'kennwort'); if (!leser && ordner) throw new Error('PDF-Leser nicht geladen'); hin = leser ? 'mit Kennwort geschützt' : 'Text nicht lesbar'; }
           // Scan ohne Text und ohne richtigen Namen: Monat und Art mit der Texterkennung auf dem Gerät suchen
-          let scan = false;
+          let scan = false, mehr = false; const nm = window.RKLohn.monat('', name).ym;
           if (leser && text.trim().length <= 40 && window.RKOcr.da() && !window.RKLohn.namenform(name) && (!ordner || window.RKLohn.ausOrdner('', name) === 'frage')) {
-            try { const s = (await window.RKPdfLaden.seiten(new Blob([bytes], { type: 'application/pdf' }), { max: 1, lang: 3508 })).seiten[0]; text = (await window.RKOcr.lies(s.cv, s.mm[0] * 72 / 25.4, 6)).i.map(x => x.s).join(' '); s.cv.width = s.cv.height = 0; scan = true; }
-            catch (e) { console.warn('Texterkennung', e); }
+            try {
+              const q = await scanSeiten(new Blob([bytes], { type: 'application/pdf' }), 6, 3, () => true), t = q.l.map(x => x.i.map(o => o.s).join(' ')).join('\n');
+              // Kauderwelsch (unscharf, auf dem Kopf) zählt nicht: dann wie ohne Text
+              if (ordner ? window.RKLohn.ausOrdner(t, name) !== 'fremd' : window.RKLohn.art(t, name) !== 'x') { text = t; scan = true; mehr = q.gesamt > 3; }
+            } catch (e) { console.warn('Texterkennung', (e && e.code) || ''); }
           }
-          const nf = window.RKLohn.ausNamen(text, name), r = nf ? { ym: nf.ym, sicher: nf.sicher } : window.RKLohn.monat(text, name); if ((!leser || (scan && ordner)) && !nf) r.sicher = false;
+          const nf = window.RKLohn.ausNamen(text, name), r = nf ? { ym: nf.ym, sicher: nf.sicher } : window.RKLohn.monat(text, name); if (!nf && (!leser || (scan && (ordner || mehr || (nm && nm !== r.ym))))) r.sicher = false; // im Zweifel fragen
           const p = { name, bytes, h: window.RKLohn.hash(bytes), x: '', a: nf ? nf.a : window.RKLohn.art(text, name), ym: r.ym, hin: (nf && nf.hin) || hin, keys: f.btKey ? [f.btKey] : [] };
           if (p.a !== 'r' && !scan) p.x = window.RKLohn.texthash(text); // RK: gleicher Text, aber vielleicht andere Belegbilder
           if (nf && ordner) { p.s = nf.s; p.t = f.lastModified || 0; }
@@ -16766,7 +16797,7 @@ ${kann ? `<button type="button" class="btn primary" data-lz="synch" data-fz="syn
   }
   // ---- Lohn-Tabelle (ab v2.65, Wunsch des Nutzers: „Baue zu jedem Monat eine Tabelle bei Lohnabrechnung ein“, gewählt: „A für Monat und C für eine
   // Jahresansicht“) ---- Die Werte werden auf dem Gerät aus der abgelegten PDF gelesen und nur im Arbeitsspeicher gehalten, nie gespeichert oder gedruckt
-  const LT = { da: new Map(), vor: new Map(), mal: new Map(), lauf: new Map(), wahl: {}, nr: 0, sx: 0 };
+  const LT = { da: new Map(), vor: new Map(), mal: new Map(), lauf: new Map(), zeigt: new Set(), wahl: {}, nr: 0, sx: 0 };
   const ltArt = () => (lsGet('bt-lohntab') === 'jahr' ? 'jahr' : 'monat'), ltZu = () => lsGet('bt-lohntab-zu') === '1', ltKey = e => e.id + '|' + e.h + '|' + e.m;
   const ltE = c => (c < 0 ? '−' : '') + (Math.abs(c) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const ltListe = p => lohnAlle().filter(e => e.a === 'l' && e.m.startsWith(p));
@@ -16782,22 +16813,41 @@ ${kann ? `<button type="button" class="btn primary" data-lz="synch" data-fz="syn
           const s = await window.RKPdfLaden.stuecke(pdf, 10), t = window.RKLohn.tabelle(s, e.m), zeichen = s.reduce((n, x) => n + x.i.reduce((k, o) => k + String(o.s).trim().length, 0), 0), bild = zeichen <= 40; v = { t, bild };
           if (!(t && t.pruef) && window.RKOcr.da() && (zeichen < 200 || (t ? t.scan : window.RKLohn.vordruck(s)))) { LT.vor.set(k, v); if (!gruendlich) return { scan: true, laeuft: true }; }
         }
-        const t = LT.vor.has(k) ? await lohnScan(pdf, e.m, v.t) : v.t; r = t ? { t } : { leer: true, bild: v.bild };
+        const t = LT.vor.has(k) ? await lohnScan(pdf, e.m, v.t, () => LT.zeigt.has(k) && !!$('#lohnTab')) : v.t; r = t ? { t } : { leer: true, bild: v.bild };
       }
       catch (err) {
-        if (err && err.code === 'ocr') { const n = (LT.mal.get(k) || 0) + 1, t = (LT.vor.get(k) || {}).t; LT.mal.set(k, n); if (t || n > 2) { r = t ? { t } : { leer: true, bild: true }; LT.da.set(k, r); LT.vor.delete(k); return r; } }
-        if (!(err && /^(?:kaputt|kennwort)$/.test(err.code))) return { leser: (err && err.code && err.message) || 'Die PDF kann gerade nicht gelesen werden.' }; r = { leer: true }; }
+        const c = (err && err.code) || '', msg = (c && err.message) || 'Die PDF kann gerade nicht gelesen werden.', bei = LT.vor.has(k), t = bei ? LT.vor.get(k).t : null; // t: Text der PDF war schon lesbar, nur nicht ganz
+        if (c === 'abbruch') return { scan: true, laeuft: true };
+        if (c === 'netz') return t ? { t, spaeter: msg } : { leser: msg };
+        if (/^(?:kaputt|kennwort)$/.test(c)) r = t ? { t } : { leer: true };
+        else { const n = (LT.mal.get(k) || 0) + 1; if (!bei) return { leser: msg }; LT.mal.set(k, n); if (!t && n < 3) return { leser: msg }; r = t ? { t } : { leer: true, bild: true }; } // Texterkennung oder Speicher: nicht endlos versuchen
+      }
       LT.da.set(k, r); LT.vor.delete(k); return r;
     })().finally(() => LT.lauf.delete(lk));
     LT.lauf.set(lk, p); return p;
   }
+  // Texterkennung: immer nur eine PDF und eine Seite zugleich (ein A4-Bild belegt rund 35 MB, am iPhone knapp); weiter() = wird das Ergebnis noch gebraucht?
+  let scanKette = Promise.resolve();
+  function scanSeiten(pdf, art, max, weiter) {
+    const p = scanKette.then(async () => {
+      const halt = () => { if (!weiter()) throw Object.assign(new Error('nicht mehr gebraucht'), { code: 'abbruch' }); }; halt();
+      await window.RKOcr.start(); const l = []; let gesamt = 1;
+      for (let i = 1; i <= Math.min(gesamt, max); i++) {
+        halt(); const s = await window.RKPdfLaden.seiten(pdf, { von: i, max: 1, lang: 3508 }), x = s.seiten[0]; gesamt = s.gesamt;
+        try { l.push(await window.RKOcr.lies(x.cv, x.mm[0] * 72 / 25.4, art)); } finally { x.cv.width = x.cv.height = 0; }
+      }
+      return { l, gesamt };
+    });
+    scanKette = p.catch(() => {}); return p;
+  }
   // Seiten als Bild lesen, bis alle Summen aufgehen: verstreuter Text, dann als Block; was ein Durchgang verliest, liefert ein anderer (RKLohn.verein)
-  async function lohnScan(pdf, m, t0) {
-    const s = (await window.RKPdfLaden.seiten(pdf, { max: 3, lang: 3508 })).seiten, l = [t0]; let t = t0;
-    try {
-      for (const art of [11, 6]) { const q = []; for (const x of s) q.push(await window.RKOcr.lies(x.cv, x.mm[0] * 72 / 25.4, art)); l.push(window.RKLohn.tabelle(q, m)); t = window.RKLohn.verein(l); if (t && t.pruef) break; }
-    } catch (e) { if (!(t && t !== t0)) throw e; } // der erste Durchgang war schon lesbar
-    finally { for (const x of s) x.cv.width = x.cv.height = 0; }
+  async function lohnScan(pdf, m, t0, weiter) {
+    const l = [t0], R = window.RKLohn; let t = null;
+    for (const art of [11, 6]) {
+      let q; try { q = await scanSeiten(pdf, art, 10, weiter); } catch (e) { if (t && e.code !== 'abbruch') break; throw e; } // der erste Durchgang war schon lesbar
+      const u = R.tabelle(q.l, m); if (u) { R.gescannt(u); u.offen += Math.max(0, q.gesamt - 10); l.push(u); }
+      t = R.verein(l, m); if (t && t.pruef && t.ym === m && !t.offen) break;
+    }
     return t;
   }
   // mehrere Abrechnungen im Monat: die gewählte, sonst die zuletzt abgelegte lesbare
@@ -16814,6 +16864,7 @@ ${kann ? `<button type="button" class="btn primary" data-lz="synch" data-fz="syn
       lohnZeile(); const n = $(`[data-lt="${a}"]`); if (n) n.focus();
     });
     const jahr = ltArt() === 'jahr', l = ltListe(jahr ? ym.slice(0, 4) : ym);
+    LT.zeigt = new Set(ltZu() ? [] : l.map(ltKey)); // nur dafür läuft die Texterkennung weiter
     if (ltZu() || !l.length) { ziel.hidden = true; return; }
     const offen = l.filter(e => !LT.da.has(ltKey(e))), erg = new Map(), wert = e => LT.da.get(ltKey(e)) || erg.get(e.id) || { laeuft: true };
     const malen = fertig => (jahr ? lohnTabJahr(ziel, ym, l, wert, fertig) : lohnTabMonat(ziel, l, wert));
@@ -16826,7 +16877,7 @@ ${kann ? `<button type="button" class="btn primary" data-lz="synch" data-fz="syn
     const scans = offen.filter(e => wert(e).scan);
     for (let i = 0; i < scans.length; i++) {
       if (jahr && l.some(e => wert(e).t)) malen(false); else ziel.innerHTML = `<p class="muted">Eingescannte Abrechnung wird gelesen, das dauert einige Sekunden …${scans.length > 1 ? ` ${i + 1} von ${scans.length}` : ''}</p>`;
-      erg.set(scans[i].id, await lohnWerte(scans[i], true)); if (!da()) return;
+      for (let v = 0; v < 3; v++) { const w = await lohnWerte(scans[i], true); if (!da()) return; erg.set(scans[i].id, w); if (!w.laeuft) break; } // „laeuft“: beim Wegblättern abgebrochen, neu beginnen
     }
     malen(true);
     // PDF kommt erst nach dem Eintrag an (langsames Hochladen auf dem anderen Gerät) oder der PDF-Leser fehlte: leise erneut versuchen
@@ -16843,12 +16894,12 @@ ${kann ? `<button type="button" class="btn primary" data-lz="synch" data-fz="syn
     let h = l.length > 1 ? `<div class="ltabs" role="group" aria-label="Abrechnungen dieses Monats">${l.map((x, i) => `<button type="button" data-ltpdf="${esc(x.id)}" aria-pressed="${x.id === e.id}" title="${esc(String(x.n || ''))}"><b>${i + 1}. ${esc(lohnTitel(x))}</b><span>${esc(String(x.n || ''))}</span></button>`).join('')}</div>` : '';
     if (!t) h += `<p class="muted">${w.leer ? (w.bild ? ltHinweis.bild : ltHinweis.leer) : w.leser ? esc(w.leser) : ltHinweis.fehlt}</p>`;
     else {
-      const oz = q => q.replace(/,00$/, ''), zus = q => [[q.me && [q.me, q.ei].filter(Boolean).join(' '), q.fa, q.pr && oz(q.pr) + ' %'].filter(Boolean).join(' × '), q.gb === 'N' ? 'zählt nicht zum Gesamt-Brutto' : ''].filter(Boolean).join(' · ');
+      const oz = q => q.replace(/,00$/, ''), zus = q => [[q.me && [q.me, q.ei].filter(Boolean).join(' '), q.fa, q.pr && oz(q.pr) + ' %'].filter(Boolean).join(' × '), q.gb === 'N' ? 'zählt nicht zum Gesamt-Brutto' + (t.scan ? ', beim Scan nicht nachrechenbar' : '') : ''].filter(Boolean).join(' · ');
       const ab = q => q.filter(x => x.b).map(x => z(x.n, -x.b)).join('');
       h += `<table class="ltt">${g('Brutto-Bezüge')}${t.bez.map(q => z(q.n || 'Lohnart ' + q.nr, q.b, q.gb === 'N' ? 'n' : '', zus(q))).join('')}${t.B === null ? '' : z('Gesamt-Brutto', t.B, 's')}
 ${ab(t.st) ? g('Steuern') + ab(t.st) : ''}${ab(t.sv) ? g('Sozialversicherung') + ab(t.sv) : ''}${t.N === null ? '' : z('Netto-Verdienst', t.N, 's')}
 ${t.netto.length ? g('Netto-Bezüge / Netto-Abzüge') + t.netto.map(q => z(q.n || 'Lohnart ' + q.nr, q.b)).join('') : ''}${t.A === null ? '' : z('Auszahlungsbetrag', t.A, 'z')}</table>`;
-      const n = []; if (t.ym && t.ym !== e.m) n.push(`Die PDF nennt ${ymDe(t.ym)}, abgelegt ist sie bei ${ymDe(e.m)}.`); if (!t.pruef) n.push('Die Summen gehen nicht ganz auf – bitte mit der PDF vergleichen.'); if (t.gleich > 1) n.push('Die PDF enthält mehrere Abrechnungen für diesen Monat – hier steht nur die letzte.'); if (t.weitere > 0) n.push('Die PDF enthält weitere Abrechnungsseiten (zum Beispiel Nachberechnungen) – hier steht nur dieser Monat.');
+      const n = []; if (t.scan && !t.ym) n.push('Der Monat ist auf dem Scan nicht lesbar – bitte prüfen, ob es die richtige Abrechnung ist.'); if (t.scan && t.offen) n.push('Mindestens eine Seite des Scans war nicht lesbar.'); if (w.spaeter) n.push(w.spaeter); if (t.ym && t.ym !== e.m) n.push(`Die PDF nennt ${ymDe(t.ym)}, abgelegt ist sie bei ${ymDe(e.m)}.`); if (!t.pruef) n.push('Die Summen gehen nicht ganz auf – bitte mit der PDF vergleichen.'); if (t.gleich > 1) n.push('Die PDF enthält mehrere Abrechnungen für diesen Monat – hier steht nur die letzte.'); if (t.weitere > 0) n.push('Die PDF enthält weitere Abrechnungsseiten (zum Beispiel Nachberechnungen) – hier steht nur dieser Monat.');
       if (n.length) h += `<p class="lthin">${n.map(esc).join('<br>')}</p>`;
     }
     ziel.innerHTML = h;
@@ -16871,6 +16922,7 @@ ${g('Abzüge')}${zeile('Steuern', t => -t.S)}${zeile('Sozialversicherung', t => 
       wo.push(t + ' ' + gr.map(g => (g.length > 2 ? nm(g[0]) + ' bis ' + nm(g[g.length - 1]) : g.map(nm).join(', '))).join(', ') + '.'); };
     nenne(mon.filter(x => x.w.laeuft).map(x => x.m), 'Wird noch gelesen, in der Summe noch nicht enthalten:', oben); nenne(MONTHS.map((_, i) => j + '-' + pad2(i + 1)).filter(m => m < mon[mon.length - 1].m && !mon.some(x => x.m === m)), 'Ohne Abrechnung:', oben); nenne(mon.filter(x => x.w.leer).map(x => x.m), 'Nicht auslesbar, in der Summe nicht enthalten:', oben); nenne(mon.filter(x => x.w.fehlt).map(x => x.m), 'Auf diesem Gerät noch nicht vorhanden:', oben); nenne(mon.filter(x => x.w.leser).map(x => x.m), 'PDF-Leser gerade nicht verfügbar:', oben);
     nenne(mon.filter(x => x.w.t && x.w.t.ym && x.w.t.ym !== x.m).map(x => x.m), 'Achtung, die PDF nennt einen anderen Monat:'); nenne(mon.filter(x => x.w.t && x.w.t.gleich > 1).map(x => x.m), 'Mehrere Abrechnungen in einer PDF, gezeigt ist die letzte:'); nenne(mon.filter(x => x.w.t && x.w.t.weitere > 0).map(x => x.m), 'Die PDF enthält weitere Seiten (zum Beispiel Nachberechnungen), die hier nicht mitgerechnet sind:');
+    const scan = f => mon.filter(x => x.w.t && x.w.t.scan && f(x.w.t)).map(x => x.m); nenne(scan(t => !t.ym), 'Monat auf dem Scan nicht lesbar, bitte prüfen:'); nenne(scan(t => t.offen), 'Scan mit unlesbarer Seite:'); nenne(scan(t => t.bez.some(q => q.gb === 'N' && q.b)), 'Beträge außerhalb des Gesamt-Bruttos lassen sich beim Scan nicht nachrechnen, bitte vergleichen:');
     nenne(mon.filter(x => x.w.t && !x.w.t.pruef).map(x => x.m), 'Summen bitte mit der PDF vergleichen:'); nenne(mon.filter(x => x.mehr).map(x => x.m), 'Mehrere Abrechnungen, gezeigt ist die in der Monatsansicht gewählte:');
     ziel.innerHTML = (oben.length ? `<p class="lthin oben">${oben.map(esc).join('<br>')}</p>` : '') + h + (n.length ? `<p class="lthin">${n.map(esc).join('<br>')}</p>` : '');
     const w = $('.ltw', ziel), jz = $('th.jetzt', ziel); if (w) { if (fertig && LT.sj === ym) w.scrollLeft = LT.sx; else if (jz) w.scrollLeft = jz.offsetLeft + jz.offsetWidth - w.clientWidth + 8; if (fertig) w.onscroll = () => { LT.sx = w.scrollLeft; LT.sj = ym; }; }

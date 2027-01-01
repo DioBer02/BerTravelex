@@ -79,5 +79,7 @@ self.onmessage = async (e) => {
     };
     const p = kette.then(lauf); kette = p.catch(() => {}); return p; // eine Seite nach der anderen
   }
-  G.RKOcr = { da, lies };
+  // Paket laden und starten, bevor Seiten gerechnet werden (ohne Netz und ohne Paket: Fehler „netz“)
+  const start = async () => { clearTimeout(ruhe); await bereit(); clearTimeout(ruhe); ruhe = setTimeout(weg, RUHE_MS); };
+  G.RKOcr = { da, start, lies };
 })(typeof window !== 'undefined' ? window : globalThis);
