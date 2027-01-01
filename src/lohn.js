@@ -198,14 +198,15 @@
   function verein(lesungen, soll) {
     const alle = lesungen.filter(Boolean); if (!alle.length) return null;
     const eine = alle.every(t => t.blatt === 1), y = alle.some(t => soll && t.ym === soll) ? soll : (alle.find(t => t.ym) || {}).ym || null;
-    let l = alle.filter(t => t.ym === y || (eine && !t.ym)); const gleich = Math.max(...l.map(t => t.gleich)), gel = Math.max(...alle.map(t => t.gel)), rest = { gleich, gel, weitere: Math.max(...alle.map(t => t.weitere)), offen: Math.max(...alle.filter(t => t.gel === gel).map(t => t.offen)), mehr: Math.max(...alle.map(t => t.mehr || 0)) }; // offen: nur eine Lesung mit mehr Seiten nimmt den Hinweis zurück
+    let l = alle.filter(t => t.ym === y || (eine && !t.ym)); const gleich = Math.max(...l.map(t => t.gleich)), gel = Math.max(...alle.map(t => t.gel)), rest = { gleich, gel, weitere: Math.max(...alle.map(t => t.weitere)), offen: Math.max(...alle.map(t => t.gel + t.offen)) - gel, mehr: Math.max(...alle.map(t => t.mehr || 0)) }; // offen: erkannte Vordruck-Seiten, die kein Durchgang lesen konnte
     l = l.filter(t => t.gleich === gleich); // die Lesung, die alle Seiten dieses Monats gefunden hat
-    const fertig = l.filter(t => t.pruef).sort((a, b) => a.luecke - b.luecke || !a.ym - !b.ym)[0]; if (fertig && !fertig.luecke) return Object.assign({}, fertig, rest, { ym: y });
+    // fehlende Zeilen: gemessen an der Lesung, die die meisten gesehen hat (ein Durchgang, der die Zeile gar nicht bemerkt, nimmt den Hinweis nicht zurück)
+    const fehlt = (q, r) => Math.max(0, ...r.map(x => x.q.length + x.n)) - q.length, auf = l.filter(t => t.pruef).map(t => ({ t, q: t.bez, n: t.luecke })).sort((a, b) => b.q.length - a.q.length || !a.t.ym - !b.t.ym), fertig = auf[0] && auf[0].t; if (fertig && !fehlt(fertig.bez, auf)) return Object.assign({}, fertig, rest, { ym: y, luecke: 0 });
     const w = f => [...new Set(l.map(t => t[f]).filter(v => v !== null))], klar = (q, f, ges) => { const t = l.find(t => summeB(t[q]) === ges && !t[q].some(x => /^Weitere/.test(x.n))); return t && t[q]; };
     if (eine || y) for (const B of w('B')) for (const S of w('S')) for (const V of w('V')) for (const A of w('A')) {
       const N = B - S - V, st = klar('st', 'S', S), sv = klar('sv', 'V', V); if (!w('N').includes(N) || !st || !sv) continue;
-      const bz = l.map(t => ({ q: t.bez.length && passend(t.bez, B, true), n: t.luecke })).filter(x => x.q).sort((a, b) => a.n - b.n || a.q.filter(q => !q.gb).length - b.q.filter(q => !q.gb).length)[0], bez = bz && bz.q, netto = l.map(t => passend(t.netto, A - N)).find(Boolean);
-      if (bez && netto) return Object.assign({}, l[0], rest, { ym: y, luecke: bz.n, bez, netto, st, sv, B, S, V, N, A, pruef: true });
+      const bz = l.map(t => ({ q: t.bez.length && passend(t.bez, B, true), n: t.luecke })).filter(x => x.q).sort((a, b) => b.q.length - a.q.length || a.q.filter(q => !q.gb).length - b.q.filter(q => !q.gb).length), bez = bz[0] && bz[0].q, netto = l.map(t => passend(t.netto, A - N)).find(Boolean);
+      if (bez && netto) return Object.assign({}, l[0], rest, { ym: y, luecke: fehlt(bez, bz), bez, netto, st, sv, B, S, V, N, A, pruef: true });
     }
     const voll = t => ['B', 'N', 'A'].filter(f => t[f] !== null).length * 10 + (t.B - t.S - t.V === t.N ? 5 : 0) + (summeB(t.bez.filter(q => q.gb !== 'N')) === t.B ? 3 : 0) + (summeB(t.netto) === t.A - t.N ? 3 : 0);
     return Object.assign({}, [...l].sort((a, b) => voll(b) - voll(a))[0], rest, { ym: y });

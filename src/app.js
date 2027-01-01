@@ -730,19 +730,20 @@
   // keinem Gerät neu gesetzt, gilt der bisherige Wert des Geräts (state.ui.kmFrei 'zeigen' = Haken drin, state.ui.protDruck 'an')
   const kmNurRand = () => (state.einst && /^(?:alle|rand)$/.test(state.einst.druckKm) ? state.einst.druckKm === 'rand' : !(state.ui && state.ui.kmFrei === 'zeigen'));
   function druckMerken(k, v) { if ((state.einst || {})[k] !== v) state.einst = Object.assign({}, state.einst || {}, { [k]: v }); save(); }
-  // anderes Gerät hat einen der beiden Haken geändert: offene Druckansicht und Fenster folgen, ein vorbereitetes PDF gilt nicht mehr
+  // einer der beiden Haken wurde geändert, hier (gleich in welchem Fenster) oder auf einem anderen Gerät: offene Druckansicht und Fenster folgen, ein vorbereitetes PDF gilt nicht mehr
   const druckStand = () => !kmNurRand() + '|' + protDruckAn();
   function druckNeu(vorher) {
     if (vorher === druckStand()) return;
     const km = !kmNurRand(), pr = protDruckAn(); $('#print-root').innerHTML = '';
     for (const [ids, an] of [['#mlKm,#pgKm', km], ['#mlP,#pgP', pr]]) $$(ids).forEach(c => { if (c.checked !== an) { c.checked = an; c.dispatchEvent(new Event('change')); } });
     for (const [ids, an] of [['#pvKm', km], ['#pvP,#pbDruck', pr]]) $$(ids).forEach(c => { c.checked = an; });
+    const ms = $('#modal .mlschnell'); if (ms && ms.druckNeu && !$('#modal').classList.contains('hidden')) ms.druckNeu();
     const zeig = () => { if (state.ui.tab === 'druck' && state.ui.view === 'month' && $('#tabbody .preview')) renderPreview(); }, ae = document.activeElement;
-    if (ae && ae.closest && ae.closest('#tabbody') && /^(?:INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) ae.addEventListener('blur', () => setTimeout(zeig, 0), { once: true }); else zeig(); // laufende Eingabe nicht abbrechen
+    if (ae && ae.closest && ae.closest('#tabbody') && /^(?:INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.type !== 'checkbox') ae.addEventListener('blur', () => setTimeout(zeig, 0), { once: true }); else zeig(); // laufende Eingabe nicht abbrechen
   }
   const druckText = () => `km-Stände: ${kmNurRand() ? 'nur erster und letzter' : 'alle'}${protDruckAn() ? ' · mit offenen Zeiten' : ''}`;
   const KM_RAND_NAME = 'Druck KM an/aus', KM_RAND_TXT = 'Mit Haken: alle km-Stände, ohne Haken: nur erster und letzter'; // Name vom Nutzer
-  function kmRandSetzen(an) /* an = nur erster und letzter */ { state.ui.kmFrei = an ? '' : 'zeigen'; if (!state.ui.kmFrei) delete state.ui.kmFrei; druckMerken('druckKm', an ? 'rand' : 'alle'); }
+  function kmRandSetzen(an) /* an = nur erster und letzter */ { const vorher = druckStand(); state.ui.kmFrei = an ? '' : 'zeigen'; if (!state.ui.kmFrei) delete state.ui.kmFrei; druckMerken('druckKm', an ? 'rand' : 'alle'); druckNeu(vorher); }
   function kmDruckLeer(m) {
     const leer = new Set(KM_DRUCK_LEER);
     if (!wb || !kmNurRand()) return leer;
@@ -2558,8 +2559,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     body.innerHTML = `<div class="prevbar"><span>Exakte Druckausgabe (A4, 100 %). Klick auf eine Zelle bearbeitet sie direkt – wie in Excel.</span></div>
 <div class="preview">${R.renderPage(layout, wb, m, 0, { editable: true, signature: sig, leer: kmDruckLeer(m), vermerk: protVermerk(m, 0) })}${R.renderPage(layout, wb, m, 1, { editable: true, signature: sig, leer: kmDruckLeer(m) })}${protDruckAn() ? (pvProt = protSeiten(m)).map(pg => protPageHtml(pg, true)).join('') : ''}<div class="pvbel" hidden></div></div>`;
     fitPreview();
-    const pk = $('#pvKm'); if (pk) pk.onchange = e => { kmRandSetzen(!e.target.checked); renderPreview(); }; // Schalter im Monatskopf (ab v2.28.1)
-    const pp = $('#pvP'); if (pp) pp.onchange = e => { protDruckSetzen(e.target.checked); renderPreview(); };
+    const pk = $('#pvKm'); if (pk) pk.onchange = e => kmRandSetzen(!e.target.checked); // Schalter im Monatskopf (ab v2.28.1)
+    const pp = $('#pvP'); if (pp) pp.onchange = e => protDruckSetzen(e.target.checked);
     $$('.hit', body).forEach(h => h.onclick = e => cellEditor(m, h.dataset.ref, h));
     $$('.pprot', body).forEach((pgEl, k) => $$('[data-phit]', pgEl).forEach(h => h.onclick = () => { const hit = pvProt[k] && pvProt[k].hits[+h.dataset.phit]; if (hit) protZelle(m, hit, h); }));
     // gescannte Belege des Monats: so wie sie beim Drucken / im PDF angehängt werden
@@ -3343,7 +3344,7 @@ ${MLED_HTML('ml')}</div>
     modal.innerHTML = `<div class="mbox mailbox mlschnell" data-art="mailschnell">
 <h2>✉ E-Mail an ${esc(wer)}</h2>
 <div class="muted small mlziel">${esc((mailVon() ? 'Von: ' + mailVon() + ' · ' : '') + mailZielText(mailZiel()))}</div>
-<div class="muted small">${esc(m)} ${esc(state.current)} · Seite 1 + 2 mit Belegen · ${druckText()}</div>
+<div class="muted small">${esc(m)} ${esc(state.current)} · Seite 1 + 2 mit Belegen · <span id="mlDruck">${druckText()}</span></div>
 <div class="mlres" id="mlRes" aria-live="polite"><button type="button" class="btn" disabled data-busy="1">Erstelle PDF …</button></div>
 <div class="mact"><button type="button" class="link" data-stamm>Feste Empfänger einstellen</button><button type="button" class="link" data-dlg>Monate/Text ändern</button><button class="btn ghost" data-x>Schließen</button></div></div>`;
     modal.classList.remove('hidden');
@@ -3353,8 +3354,9 @@ ${MLED_HTML('ml')}</div>
     $('[data-dlg]', box).onclick = () => { if (!modalBusy(box)) openMailDialog(); };
     $('[data-stamm]', box).onclick = () => { if (modalBusy(box)) return; modal.classList.add('hidden'); mailEinstellungen(); };
     (async () => {
-      let pdf = null;
-      try { pdf = await makePdf([m], [0, 1], true); }
+      let pdf = null, stand = '';
+      const bauen = async () => { for (;;) { const s = druckStand(), r = await makePdf([m], [0, 1], true); if (s !== druckStand()) continue; stand = s; const t = $('#mlDruck', box); if (t) t.textContent = druckText(); return r; } }; // Haken währenddessen geändert: noch einmal
+      try { pdf = await bauen(); }
       catch (e) { console.error(e); if (box.isConnected) res.innerHTML = `<div class="mlst err">⚠ PDF konnte nicht erstellt werden.</div>`; return; }
       if (!box.isConnected) return; // Fenster inzwischen gewechselt
       if (!pdf) { res.innerHTML = `<div class="mlst err">⚠ Kein PDF erstellt.</div>`; return; }
@@ -3399,14 +3401,23 @@ ${MLED_HTML('ml')}</div>
           : desk ? 'Zum Speichern „PDF speichern …“ klicken.' : teilenDa ? 'Zum Speichern „PDF speichern …“ tippen → „In Dateien sichern“.' : 'Zum Speichern „PDF speichern …“ tippen.';
       };
       let spLaeuft = false;
-      const sichern = async (opts) => { if (spLaeuft) return; spLaeuft = true; try { spZeig(await pdfSichern(pdf, Object.assign({ ordner: true }, opts))); } catch (e) { console.error(e); sp.className = 'mlst err'; sp.textContent = '⚠ PDF konnte nicht gespeichert werden.'; } finally { spLaeuft = false; } };
+      // Druckeinstellung geändert, während das Fenster offen ist (meist vom anderen Gerät): PDF neu erstellen, nichts von selbst verschicken oder speichern
+      let neuP = null;
+      const auffrischen = () => neuP || (stand === druckStand() ? null : (neuP = (async () => {
+        const kn = [go, spK, ...$$('[data-w]', andere)]; kn.forEach(b => { b.disabled = true; }); meld(null, 'Druckeinstellung geändert – PDF wird neu erstellt …');
+        try { const r = await bauen(); if (r) { pdf = r; spZeig('klick'); meld(null, `Die Druckeinstellung wurde geändert, das PDF ist neu erstellt. Bitte noch einmal auf „${WEGE[weg][0].replace(/^\S+\s/, '')}“ ${klick}.`); } }
+        catch (e) { console.error(e); stand = '?'; meld(false, '⚠ PDF konnte nicht neu erstellt werden – bitte das Fenster schließen und erneut öffnen.'); }
+        finally { kn.forEach(b => { b.disabled = false; }); neuP = null; }
+      })()));
+      box.druckNeu = auffrischen;
+      const sichern = async (opts) => { if (spLaeuft) return; { const a = auffrischen(); if (a) { await a; return; } } spLaeuft = true; try { spZeig(await pdfSichern(pdf, Object.assign({ ordner: true }, opts))); } catch (e) { console.error(e); sp.className = 'mlst err'; sp.textContent = '⚠ PDF konnte nicht gespeichert werden.'; } finally { spLaeuft = false; } };
       spK.onclick = () => sichern({ download: true });
       const meld = (ok, t) => { info.className = 'mlst mlinfo' + (ok === true ? ' ok' : ok === false ? ' err' : ''); info.textContent = t; };
       let laeuft = false; // kein zweiter Weg, solange einer läuft (zweites Teilen → InvalidStateError, doppelte .eml)
-      const oeffnen = async (imKlick) => { if (laeuft) return; laeuft = true; try { await oeffnen1(imKlick); } catch (e) { console.error(e); meld(false, '⚠ E-Mail konnte nicht vorbereitet werden – bitte einen anderen Weg wählen.'); } finally { laeuft = false; } };
+      const oeffnen = async (imKlick) => { if (laeuft) return; { const a = auffrischen(); if (a) { await a; return; } } laeuft = true; try { await oeffnen1(imKlick); } catch (e) { console.error(e); meld(false, '⚠ E-Mail konnte nicht vorbereitet werden – bitte einen anderen Weg wählen.'); } finally { laeuft = false; } };
       const klick = desk ? 'klicken' : 'tippen';
       const oeffnen1 = async (imKlick) => {
-        const an = mailAn(), z = mailZiel(), text = mailText();
+        const an = mailAn(), z = mailZiel(), text = mailText(), st0 = stand;
         if (!an.length) { meld(false, '⚠ Keine Empfänger mehr hinterlegt.'); return; }
         if (weg === 'teilen') {
           const adr = mailKopie(z), rest = mailRest(z), feld = mailFeld(z), plus = rest ? ` Zusätzlich eintragen: ${rest}.` : '';
@@ -3437,7 +3448,7 @@ ${MLED_HTML('ml')}</div>
           // Fund der Prüfung v2.38: während des Hochladens „Schließen“/„Monate/Text ändern“ sperren, danach nur öffnen, wenn das Fenster noch offen ist
           go.dataset.busy = '1';
           try { url = await anhangVorbereiten(pdf, true); } finally { delete go.dataset.busy; }
-          if (!offen()) return;
+          if (!offen() || stand !== st0 || stand !== druckStand()) return; // Druckeinstellung geändert: dieses PDF nicht mehr verschicken
         }
         try { if (echtArt) auf = !!window.open(mailtoMitAnhang(link, null, z, betr, text, kp), '_blank'); else location.href = mailtoMitAnhang(link, url, z, betr, text, kp); } catch (e) { auf = false; }
         const tx = auf ? await mailtoTextHinweis('aus den Stammdaten ⚙ (Nachricht)') : '';
@@ -8079,7 +8090,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     aus: 'Aus: keine Bedienung sichtbar – vorhandene Einträge bleiben gespeichert.' };
   const protArt = () => (['b', 'c', 'aus'].includes(state.ui && state.ui.protArt) ? state.ui.protArt : 'a');
   const protDruckAn = () => (state.einst && /^(?:an|aus)$/.test(state.einst.druckProt) ? state.einst.druckProt === 'an' : !!(state.ui && state.ui.protDruck === 'an')); // ab v2.70 alle Geräte, siehe kmNurRand
-  function protDruckSetzen(an) { if (an) state.ui.protDruck = 'an'; else delete state.ui.protDruck; druckMerken('druckProt', an ? 'an' : 'aus'); }
+  function protDruckSetzen(an) { const vorher = druckStand(); if (an) state.ui.protDruck = 'an'; else delete state.ui.protDruck; druckMerken('druckProt', an ? 'an' : 'aus'); druckNeu(vorher); }
   const PROT_ZEIT = /^([01]\d|2[0-3]):[0-5]\d$/;
   // v2.53.7: Uhrzeit als Zahlenfeld („845“ = 08:45, „1830“ = 18:30, „8“ = 08:00; „8:45“/„8.45“ geht auch)
   const zeitNorm = s => {
@@ -8333,7 +8344,7 @@ ${C ? '<div class="psug" id="pS"></div>' : ''}
     const box = $('.mbox', modal);
     box._neu = protListeNeu;
     // Druckansicht dahinter (Reiter „Druck“) gleich mitziehen – wie der Haken #pvP (Fund der Prüfung v2.53.3)
-    $('#pbDruck', box).onchange = e => { protDruckSetzen(e.target.checked); const pv = $('#pvP'); if (pv) pv.checked = e.target.checked; if (state.ui.tab === 'druck') renderPreview(); };
+    $('#pbDruck', box).onchange = e => protDruckSetzen(e.target.checked);
     $('[data-x]', box).onclick = () => modal.classList.add('hidden');
     $('[data-pneu]', box).onclick = () => { const isos = monatIsos(m).map(x => x.iso), h = isoLocal(new Date()); protDialog(isos.includes(h) ? h : isos[0], { zurueck: true }); };
     protListeNeu(); modal.classList.remove('hidden');
