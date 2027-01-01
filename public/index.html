@@ -8974,7 +8974,7 @@ self.onmessage = async (e) => {
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.71';
+  const APP_VERSION = 'v2.72';
   // c (ab v2.67, Wunsch des Nutzers: „Leiste weg, dafür Symbolleiste oben hin“, gewählt: Muster C ohne Monatszeile; das alte Design bleibt wählbar):
   // wie b, aber ohne Monatsreiter und Monatskopf; die Gruppen der Symbolleiste stehen waagerecht über der Tabelle. Am Handy wie b.
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben', c: 'Symbolleiste oben' };
@@ -9436,6 +9436,10 @@ ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"
     const t = $('.mpt', bar);
     for (const st of [[], ['m1'], ['m1', 'm2'], ['m1', 'm2', 'm3'], ['m1', 'm2', 'm3', 'mh']]) { bar.classList.remove('m1', 'm2', 'mh', 'm3'); bar.classList.add(...st); if (!t || t.scrollWidth <= t.clientWidth + 1) break; }
   }
+  // Kalenderwoche nach ISO 8601; im Monat (ab v2.72, Wunsch des Nutzers: „hier auch KW hin“) die heutige KW, in anderen Monaten von–bis
+  const isoKw = (j, m, t) => { const x = new Date(Date.UTC(j, m, t)); x.setUTCDate(x.getUTCDate() + 4 - (x.getUTCDay() || 7)); return Math.ceil(((x - Date.UTC(x.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7); };
+  const monatKw = t => { const x = /^(\S+) (\d{4})$/.exec(String(t || '').trim()), m = x ? MONTHS.indexOf(x[1]) : -1; if (m < 0) return null; const j = +x[2], h = new Date();
+    return h.getFullYear() === j && h.getMonth() === m ? [isoKw(j, m, h.getDate()), 'Kalenderwoche heute'] : [isoKw(j, m, 1) + '–' + isoKw(j, m + 1, 0), 'Kalenderwochen dieses Monats']; };
   function plBauen(bar) {
     const ort = planOrt(state.ui.tab), teile = (KAL.da && KAL.leiste[ort]) || [], ti = teile.find(t => t.art === 'titel');
     const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${PL_ICO[k]}</svg>`;
@@ -9447,7 +9451,8 @@ ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"
       return `<button type="button" class="plk pl-${esc(k)}${nur ? ' rund' : ''}${t.an && k !== 'seite' ? ' an' : ''}" data-k="${esc(k)}" title="${esc(tipp)}"${nur || ico ? ` aria-label="${esc(nur ? tipp : tx)}"` : ''}${k === 'woche' || k === 'monat' ? ` aria-pressed="${!!t.an}"` : ''}${t.aus ? ' aria-disabled="true"' : ''}>${ico ? svg(ico) : ''}${nur ? '' : `<span class="pll">${esc(tx)}</span>`}</button>`;
     };
     const kns = teile.filter(t => t && t.art !== 'titel'), li = kns.filter(t => PL_LINKS.includes(t.k)), re = kns.filter(t => !PL_LINKS.includes(t.k));
-    const titel = `<h2 class="plt">${ti && ti.kw ? `<small title="Kalenderwoche ${esc(ti.kw)}">KW ${esc(ti.kw)}</small>` : ''}<span>${esc(ti ? ti.t : (PLAN.find(x => x[0] === state.ui.tab) || [])[1] || '')}</span></h2>`;
+    const mkw = ti && !ti.kw ? monatKw(ti.t) : null;
+    const titel = `<h2 class="plt">${ti && ti.kw ? `<small title="Kalenderwoche ${esc(ti.kw)}">KW ${esc(ti.kw)}</small>` : ''}<span>${esc(ti ? ti.t : (PLAN.find(x => x[0] === state.ui.tab) || [])[1] || '')}</span>${mkw ? `<small title="${mkw[1]}">KW ${mkw[0]}</small>` : ''}</h2>`;
     const h = (ort === 'kal' ? li.map(kn).join('') + titel : titel + li.map(kn).join('')) + '<i class="plf"></i>' + re.map(kn).join('');
     if ($('.menu.plmenu') && bar._ort === ort) { bar._spaet = true; return; } // offenes Menü behält seinen Knopf, gezeichnet wird beim Schließen
     bar._ort = ort; bar._spaet = false;
