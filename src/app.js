@@ -365,7 +365,7 @@
         else delete cloud.created[d.id];
       }
       if (p.kind === 'odo') { const before = JSON.stringify(docBody(d.id)); mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; if (JSON.stringify(docBody(d.id)) !== before) odoTouched = true; continue; }
-      if (p.kind === 'einst') { mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; mailNeu(); continue; }
+      if (p.kind === 'einst') { const vorher = druckStand(); mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; mailNeu(); druckNeu(vorher); continue; }
       if (p.kind === 'prot') { const before = JSON.stringify(docBody(d.id)); mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; if (JSON.stringify(docBody(d.id)) !== before) protTouched = true; continue; }
       if (p.kind === 'lohn') { const before = JSON.stringify(docBody(d.id)); mergeDoc(p, null, base, norm); cloud.synced[d.id] = js; if (JSON.stringify(docBody(d.id)) !== before) lohnTouched = true; continue; }
       const ys = ensureYear(p.y);
@@ -725,10 +725,24 @@
   const KM_DRUCK_LEER = new Set(DAY_ROWS.map(r => 'X' + r));
   // Tachostände im Ausdruck (ab v2.60, Wunsch des Nutzers: nur erster und letzter Stand oder alle; ab v2.62 umgekehrt: „Aktiv druckt die km“; bis v2.59
   // blendete der Haken den Tacho an freien Tagen aus). Nur der Ausdruck – Werte und Formeln bleiben.
-  // Haken in Drucken/PDF, E-Mail und Druckansicht, je Gerät state.ui.kmFrei ('zeigen' = Haken drin = alle Stände, Schlüssel wie bisher).
-  const kmNurRand = () => !(state.ui && state.ui.kmFrei === 'zeigen');
+  // Haken in Drucken/PDF, E-Mail und Druckansicht. Ab v2.70 auf allen Geräten gleich (state.einst.druckKm 'alle' | 'rand', state.einst.druckProt 'an' | 'aus'; Wunsch des
+  // Nutzers: „das PDF wird so verschickt, wie ich es im Druck einstelle“ – vorher je Gerät: am PC abgewählt, das Handy verschickte trotzdem alle km). Solange noch auf
+  // keinem Gerät neu gesetzt, gilt der bisherige Wert des Geräts (state.ui.kmFrei 'zeigen' = Haken drin, state.ui.protDruck 'an')
+  const kmNurRand = () => (state.einst && /^(?:alle|rand)$/.test(state.einst.druckKm) ? state.einst.druckKm === 'rand' : !(state.ui && state.ui.kmFrei === 'zeigen'));
+  function druckMerken(k, v) { if ((state.einst || {})[k] !== v) state.einst = Object.assign({}, state.einst || {}, { [k]: v }); save(); }
+  // anderes Gerät hat einen der beiden Haken geändert: offene Druckansicht und Fenster folgen, ein vorbereitetes PDF gilt nicht mehr
+  const druckStand = () => !kmNurRand() + '|' + protDruckAn();
+  function druckNeu(vorher) {
+    if (vorher === druckStand()) return;
+    const km = !kmNurRand(), pr = protDruckAn(); $('#print-root').innerHTML = '';
+    for (const [ids, an] of [['#mlKm,#pgKm', km], ['#mlP,#pgP', pr]]) $$(ids).forEach(c => { if (c.checked !== an) { c.checked = an; c.dispatchEvent(new Event('change')); } });
+    for (const [ids, an] of [['#pvKm', km], ['#pvP,#pbDruck', pr]]) $$(ids).forEach(c => { c.checked = an; });
+    const zeig = () => { if (state.ui.tab === 'druck' && state.ui.view === 'month' && $('#tabbody .preview')) renderPreview(); }, ae = document.activeElement;
+    if (ae && ae.closest && ae.closest('#tabbody') && /^(?:INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) ae.addEventListener('blur', () => setTimeout(zeig, 0), { once: true }); else zeig(); // laufende Eingabe nicht abbrechen
+  }
+  const druckText = () => `km-Stände: ${kmNurRand() ? 'nur erster und letzter' : 'alle'}${protDruckAn() ? ' · mit offenen Zeiten' : ''}`;
   const KM_RAND_NAME = 'Druck KM an/aus', KM_RAND_TXT = 'Mit Haken: alle km-Stände, ohne Haken: nur erster und letzter'; // Name vom Nutzer
-  function kmRandSetzen(an) /* an = nur erster und letzter */ { state.ui.kmFrei = an ? '' : 'zeigen'; if (!state.ui.kmFrei) delete state.ui.kmFrei; save(); }
+  function kmRandSetzen(an) /* an = nur erster und letzter */ { state.ui.kmFrei = an ? '' : 'zeigen'; if (!state.ui.kmFrei) delete state.ui.kmFrei; druckMerken('druckKm', an ? 'rand' : 'alle'); }
   function kmDruckLeer(m) {
     const leer = new Set(KM_DRUCK_LEER);
     if (!wb || !kmNurRand()) return leer;
@@ -3329,7 +3343,7 @@ ${MLED_HTML('ml')}</div>
     modal.innerHTML = `<div class="mbox mailbox mlschnell" data-art="mailschnell">
 <h2>✉ E-Mail an ${esc(wer)}</h2>
 <div class="muted small mlziel">${esc((mailVon() ? 'Von: ' + mailVon() + ' · ' : '') + mailZielText(mailZiel()))}</div>
-<div class="muted small">${esc(m)} ${esc(state.current)} · Seite 1 + 2 mit Belegen</div>
+<div class="muted small">${esc(m)} ${esc(state.current)} · Seite 1 + 2 mit Belegen · ${druckText()}</div>
 <div class="mlres" id="mlRes" aria-live="polite"><button type="button" class="btn" disabled data-busy="1">Erstelle PDF …</button></div>
 <div class="mact"><button type="button" class="link" data-stamm>Feste Empfänger einstellen</button><button type="button" class="link" data-dlg>Monate/Text ändern</button><button class="btn ghost" data-x>Schließen</button></div></div>`;
     modal.classList.remove('hidden');
@@ -8056,7 +8070,7 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
   // „Aussehen“ (state.ui.protArt): A Knopf am Tag, B eigener Reiter, C wie A + Start/Stopp. Die Daten sind bei allen Varianten gleich:
   // je Kalendermonat das Sync-Dokument prot-YYYY-MM = { v, d: { <id>: { t:'DD', a:'w'|'o'|'s', v:'HH:MM', b:'HH:MM'|'', g:Grund,
   // i:1 = nur für mich (nicht drucken), l:1 = läuft (Start/Stopp), z:Zeitstempel } } } – jeder Eintrag eine eigene Zelle (zwei Geräte gleichzeitig).
-  // Ende vor Beginn = über Mitternacht (+24 Std.), der Eintrag gehört zum Starttag. 🔒 ist nie vorausgewählt (ab v2.53.1, Wunsch des Nutzers). Druck: Haken je Gerät state.ui.protDruck = 'an'.
+  // Ende vor Beginn = über Mitternacht (+24 Std.), der Eintrag gehört zum Starttag. 🔒 ist nie vorausgewählt (ab v2.53.1, Wunsch des Nutzers). Druck: Haken auf allen Geräten gleich (state.einst.druckProt, siehe kmNurRand).
   const PROT_ART = { w: ['Wartezeit', '⏳'], o: ['Ohne Auftrag', '🛠'], s: ['Sonstiges', '📝'] };
   const PROT_INFO = {
     a: 'A · Am Tag: an jedem Tag ein kleiner Knopf (＋ bzw. ⏱ mit Anzahl und Dauer) – Klick öffnet die offenen Zeiten dieses Tages.',
@@ -8064,8 +8078,8 @@ ${typeof r.txt === 'string' && r.txt.trim() ? `<details class="rtxt"><summary>Er
     c: 'C · Start/Stopp: wie A, dazu oben ein Knopf „▶ Start“, der die Zeit mitlaufen lässt, „jetzt“-Knöpfe und Vorschläge aus früheren Gründen.',
     aus: 'Aus: keine Bedienung sichtbar – vorhandene Einträge bleiben gespeichert.' };
   const protArt = () => (['b', 'c', 'aus'].includes(state.ui && state.ui.protArt) ? state.ui.protArt : 'a');
-  const protDruckAn = () => !!(state.ui && state.ui.protDruck === 'an');
-  function protDruckSetzen(an) { if (an) state.ui.protDruck = 'an'; else delete state.ui.protDruck; save(); }
+  const protDruckAn = () => (state.einst && /^(?:an|aus)$/.test(state.einst.druckProt) ? state.einst.druckProt === 'an' : !!(state.ui && state.ui.protDruck === 'an')); // ab v2.70 alle Geräte, siehe kmNurRand
+  function protDruckSetzen(an) { if (an) state.ui.protDruck = 'an'; else delete state.ui.protDruck; druckMerken('druckProt', an ? 'an' : 'aus'); }
   const PROT_ZEIT = /^([01]\d|2[0-3]):[0-5]\d$/;
   // v2.53.7: Uhrzeit als Zahlenfeld („845“ = 08:45, „1830“ = 18:30, „8“ = 08:00; „8:45“/„8.45“ geht auch)
   const zeitNorm = s => {
