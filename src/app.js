@@ -953,7 +953,7 @@
 ${d === 'c' ? '' : `<div class="grp"><div class="gl">Monate <span class="muted">(Aufbau „Leiste oben“)</span></div><div class="seg"><button class="${state.ui.mreiter !== 'aus' ? 'act' : ''}" data-mreiter="">▤ Reiterzeile + Auswahlfeld</button><button class="${state.ui.mreiter === 'aus' ? 'act' : ''}" data-mreiter="aus">▾ Nur Auswahlfeld (schmaler)</button></div></div>
 <div class="grp"><div class="gl">Reiter <span class="muted">(Reise · Kfz · Belege · Druck)</span></div><div class="seg"><button class="${state.ui.reiter !== 'rechts' ? 'act' : ''}" data-reiter="">▭ Eigene Zeile</button><button class="${state.ui.reiter === 'rechts' ? 'act' : ''}" data-reiter="rechts">⇥ Rechts neben der Tabelle, schmal</button></div><div class="muted" style="font-size:12.5px;margin-top:4px">Spart eine Zeile über der Tabelle (am Handy bleiben die Reiter wie gewohnt).</div></div>`}
 <div class="grp"><div class="gl">Offene Zeiten <span class="muted">(Wartezeiten, Arbeit ohne Auftrag, Sonstiges – zum Ausprobieren, die Einträge bleiben bei jeder Variante gleich)</span></div><div class="seg">${[['a', '▤ A · Am Tag'], ['b', '⏱ B · Eigener Reiter'], ['c', '▶ C · Start/Stopp'], ['aus', 'Aus']].map(([k, t]) => `<button class="${protArt() === k ? 'act' : ''}" data-protart="${k}">${t}</button>`).join('')}</div><div class="muted" style="font-size:12.5px;margin-top:4px">${esc(PROT_INFO[protArt()])}</div></div>
-<div class="grp"><div class="gl">Kennzahlen <span class="muted">(Karten unten mit der Maus ziehen, am Handy lange drücken und ziehen)</span></div><div class="seg"><button data-kpistd${state.ui.kpi ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
+<div class="grp"><div class="gl">Kennzahlen <span class="muted">(am PC mit „Summen“ in der Leiste einblenden; Karten mit der Maus ziehen, am Handy lange drücken und ziehen)</span></div><div class="seg"><button data-kpistd${state.ui.kpi ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
 <div class="grp"><div class="gl">${d === 'c' ? 'Symbolleiste' : 'Rechte Leiste'} <span class="muted">(${d === 'c' ? 'farbiger Streifen' : 'farbige Überschrift'}: Klick klappt die Gruppe ein oder aus, Ziehen verschiebt sie; Symbole direkt ziehen; am Touchscreen vorher lange drücken)</span></div><div class="seg"><button data-railstd${state.ui.railOrd || state.ui.railZu ? '' : ' disabled'}>↺ Standard-Reihenfolge</button></div></div>
 <div class="grp"><div class="gl">Farbprofil <span class="muted">(Seitenleiste, Kopfleiste, Kennzahlen, Reiter, Knöpfe)</span></div><div class="sws">${sw('prof', '', 'Standard', 'linear-gradient(135deg,#4f46e5 50%,#db2777 50%)', profOk(farben.prof))}${Object.entries(FARBPROFILE).map(([key, [n, a, b]]) => sw('prof', key, n, `linear-gradient(135deg,${a} 50%,${b} 50%)`, profOk(farben.prof))).join('')}</div></div>
 <div class="grp"><div class="gl">Hintergrund – zart</div><div class="sws">${sw('bg', '', 'Standard', '#f3f5fa', farben.bg)}${row('bg', BG_ZART, 'z:', farben.bg)}</div></div>
@@ -1152,7 +1152,7 @@ ${protArt() === 'b' ? `  <button data-tab="prot" class="${tab === 'prot' ? 'act'
   <button data-tab="reise" class="t-reise ${tab === 'reise' ? 'act' : ''}" title="Reise &amp; Arbeitszeit">${ti('reise', '🗓')}<span class="tl">Reise &amp; Arbeitszeit</span><span class="ts">Reise</span></button>
   <button data-tab="kfz" class="t-kfz ${tab === 'kfz' ? 'act' : ''}" title="Fahrzeug &amp; Kosten">${ti('kfz', '🚗')}<span class="tl">Fahrzeug &amp; Kosten</span><span class="ts">Kfz</span></button>
   ${belegKnopf('<span class="lg">Abrechnungen</span><span class="kz" data-k="LA / RK"></span>')}
-${planHtml}  <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht">${ti('druck', '🖨')}<span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
+${tabsR ? `  <button class="tact" id="btnSum" type="button" aria-controls="kpis" aria-expanded="${sumAuf && !planAn}" title="${SUM_TIP}">${ti('sum', '📊')}<span class="ts">Summen</span></button>\n` : ''}${planHtml}  <button data-tab="druck" class="t-druck ${tab === 'druck' ? 'act' : ''}" title="Druckansicht">${ti('druck', '🖨')}<span class="tl">Druckansicht</span><span class="ts">Druck</span></button>
 ${protArt() === 'b' ? `  <button data-tab="prot" class="t-prot ${tab === 'prot' ? 'act' : ''}" title="Offene Zeiten">${ti('prot', '⏱')}<span class="tl">Offene Zeiten</span><span class="ts">Offene Zeiten</span>${protMonat(m).length ? ` <span class="cnt">${protMonat(m).length}</span>` : ''}</button>
 ` : ''}${tabsR ? actHtml + (tab === 'kfz' ? xKnoepfe() : '') : ''}</div>`;
     // Handy: Zeitraum, Heute/Drucken und Reiter bleiben beim Scrollen oben stehen (ab v2.19)
@@ -1179,7 +1179,7 @@ ${tabsR ? '' : `    <button class="btn" id="btnScan"><span>📷</span> Beleg sca
     main.innerHTML = `${kopf ? '<div class="mkopf" id="mKopf">' : ''}
 ${oben ? '' : kopfHtml}
 ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"></section></div>` : tabsR ? `<div class="tabsplit"><section id="tabbody"></section>${tabsHtml}</div>` : tabsHtml + (kopf ? '</div>' : '') + '<section id="tabbody"></section>'}
-<section class="kpis" id="kpis"></section>
+<section class="kpis${tabsR && !sumAuf ? ' zu' : ''}" id="kpis"></section>
 <button class="fab" id="fabScan" aria-label="Beleg scannen"><svg class="fabi" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button>${ortOk() ? `<button class="fab fabort" id="fabOrt" type="button" aria-label="Check-in: aktuellen Ort beim heutigen Tag eintragen" title="Check-in – aktuellen Ort beim heutigen Tag eintragen (sucht im Gerät, auch ohne Netz; ${CK_QUELLE})"${ckSt.laeuft ? ' data-busy="1" aria-busy="true"' : ''}><svg class="fabi" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.2s-6.6-5.7-6.6-11.1a6.6 6.6 0 0 1 13.2 0c0 5.4-6.6 11.1-6.6 11.1z"/><circle cx="12" cy="10.1" r="2.5"/></svg><span class="fabspin" aria-hidden="true"></span></button>` : ''}`;
     $$('.tabs button[data-tab]', main).forEach(b => b.onclick = () => { const k = b.dataset.tab; if (k === 'belege') { belegMenu(b); return; } if (istPlan(k)) kalGehe(k); state.ui.tab = k; save(); renderMonth(); });
     $$('.mlum button', main).forEach(b => b.onclick = () => { const p = b.dataset.um === 'p'; if (p === istPlan()) return; state.ui.tab = p ? KAL.letztP || 'kal' : KAL.letztA || 'reise'; save(); renderMonth(); });
@@ -1189,6 +1189,7 @@ ${oben ? `<div class="tabsplit oben">${tabsHtml}${kopfHtml}<section id="tabbody"
     kopfBeobachten();
     $('#btnPrint').onclick = () => openPrintDialog();
     $('#btnMail').onclick = () => mailSchnell(); mailNeu();
+    if ($('#btnSum')) $('#btnSum').onclick = () => { if (planAn) { sumAuf = true; state.ui.tab = KAL.letztA || 'reise'; save(); renderMonth(); return; } /* BerPlan hat keine Summen: zurück zur Abrechnung */ sumAuf = !sumAuf; $('#btnSum').setAttribute('aria-expanded', String(sumAuf)); $('#kpis').classList.toggle('zu', !sumAuf); fitTable(); };
     if ($('#btnGk')) { $('#btnGk').onclick = () => gkKnopf(); gkKnopfZeigen(); }
     if ($('#btnProt')) $('#btnProt').onclick = () => protMonatDialog();
     $('#btnHeute').onclick = goToday;
@@ -1490,7 +1491,11 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   }
   // Tabelle füllt den Platz bis zu den Kennzahlen unten (statt fester Höhe); bei Größenänderung neu
   // Symbole der rechten Reiterleiste (ab v2.52, Wunsch des Nutzers: „moderne Icons“, gewählt: C – farbige Kacheln); Strich-Icons 24×24
+  // Kennzahlen unten (ab v2.70, Wunsch des Nutzers: „Baue hierzu oben in die Leiste einen Button ein, der diesen Teil öffnet. Dieser Teil soll ansonsten ausgeblendet
+  // sein“): nur wo es die Leiste gibt (PC, `tabsR`); bei jedem Start ausgeblendet, offen bleiben sie beim Blättern bis zum nächsten Klick. Am Handy wie bisher
+  let sumAuf = false; const SUM_TIP = 'Summen des Monats (Spesen, Stunden, Urlaub …) ein- oder ausblenden';
   const RAIL_ICO = {
+    sum: '<path d="M4 20.5h16"/><rect x="5" y="12" width="3.4" height="5.5" rx=".8"/><rect x="10.3" y="4" width="3.4" height="13.5" rx=".8"/><rect x="15.6" y="8.5" width="3.4" height="9" rx=".8"/>',
     kmj: '<path d="M4 14a8 8 0 1 1 16 0"/><path d="m12 14 3.5-4"/><path d="M12 17v5m-2.2-2.2L12 22l2.2-2.2"/>',
     reise: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 13.5h3M13.5 13.5h3M7.5 17h3"/>',
     kfz: '<path d="M5 16.5V12l1.8-4.6A2 2 0 0 1 8.7 6h6.6a2 2 0 0 1 1.9 1.4L19 12v4.5"/><path d="M3.5 12h17v4.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/><circle cx="7.5" cy="14.8" r=".9"/><circle cx="16.5" cy="14.8" r=".9"/><path d="M6 17.5v2M18 17.5v2"/>',
@@ -1517,8 +1522,8 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
   // „mache die 4 Panele verschiebbar“): Fläche mit farbiger Überschrift; die Überschrift ist der Griff zum Verschieben der ganzen Gruppe.
   // Die Trennzeichen der bisherigen Reihenfolge ('|3', '|4', '|', '|2') sind jetzt die Gruppen – gespeicherte Reihenfolgen gelten weiter
   const RAIL_GR = { '|1': ['a', 'Abrechnung'], '|3': ['p', 'BerPlan'], '|4': ['d', 'Ausdruck'], '|': ['t', 'Aktionen'], '|2': ['f', 'Fahrzeug'] };
-  const RAIL_STD = ['|1', 'reise', 'kfz', 'belege', 'abr', '|3', 'kal', 'pneu', 'pger', 'pauf', '|4', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', 'gk', '|2', 'kmj', 'km', 'not'];
-  const railKey = el => el.dataset.g || el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnProt: 'ptag', btnGk: 'gk', btnKm: 'kmj' })[el.id] || '';
+  const RAIL_STD = ['|1', 'reise', 'kfz', 'belege', 'abr', 'sum', '|3', 'kal', 'pneu', 'pger', 'pauf', '|4', 'druck', 'prot', '|', 'scan', 'drucken', 'mail', 'ptag', 'gk', '|2', 'kmj', 'km', 'not'];
+  const railKey = el => el.dataset.g || el.dataset.tab || el.dataset.xpan || ({ btnScan: 'scan', btnPrint: 'drucken', btnMail: 'mail', btnSum: 'sum', btnProt: 'ptag', btnGk: 'gk', btnKm: 'kmj' })[el.id] || '';
   function railFolge() {
     const s = Array.isArray(state.ui.railOrd) ? state.ui.railOrd.filter((k, i, a) => RAIL_STD.includes(k) && a.indexOf(k) === i) : [];
     if (s.length && !s.includes('|3') && !s.includes('|4')) { // Reihenfolge von vor v2.58: nur ein Block vor dem ersten Trennzeichen → Druck/Offene Zeiten in die Gruppe „Ausdruck“
@@ -1527,7 +1532,7 @@ ${CAN_PRINT ? `<button type="button" role="menuitem" data-md="drucken">${ico('dr
     }
     if (s.length && !RAIL_GR[s[0]]) s.unshift(...(s.includes('|1') ? s.splice(s.indexOf('|1'), 1) : ['|1'])); // Reihenfolge von vor v2.59
     const out = s.slice();
-    RAIL_STD.forEach((k, i) => { if (out.includes(k)) return; const vor = RAIL_STD.slice(0, i).reverse().find(v => out.includes(v)); out.splice(vor ? out.indexOf(vor) + 1 : 0, 0, k); });
+    RAIL_STD.forEach((k, i) => { if (out.includes(k)) return; if (k === 'sum') { let j = out.indexOf('|1') + 1; while (out[j] && !RAIL_GR[out[j]]) j++; out.splice(j, 0, k); return; } /* ans Ende von „Abrechnung“ */ const vor = RAIL_STD.slice(0, i).reverse().find(v => out.includes(v)); out.splice(vor ? out.indexOf(vor) + 1 : 0, 0, k); });
     return out;
   }
   // [[Gruppe, [Knöpfe]], …] aus der flachen Reihenfolge
@@ -5449,10 +5454,10 @@ ${newYs.size ? `<label class="ulnew"><input type="checkbox" id="ulNew" ${mkYears
     }
     return orteP;
   }
-  // Große Dateien (Ortsliste, PDF-Leser) im Hintergrund vorladen, sobald die App mit dem Server abgeglichen hat – der Service Worker
+  // Große Dateien (Ortsliste, PDF-Leser, Texterkennung) im Hintergrund vorladen, sobald die App mit dem Server abgeglichen hat – der Service Worker
   // speichert sie dauerhaft (bt-daten). Liegen sie schon im Gerät, wird nichts geladen. Der Offline-Schnellstart bleibt unberührt.
   async function datenVorladen() {
-    const adr = ['rkOrteQ', 'rkPdfQ'].filter(id => id !== 'rkOrteQ' || !window.btDesktop).map(id => document.getElementById(id)).filter(Boolean).map(e => e.textContent.trim()).filter(Boolean);
+    const adr = ['rkOrteQ', 'rkPdfQ', ...(window.RKOcr.da() ? ['rkOcrQ'] : [])].filter(id => id !== 'rkOrteQ' || !window.btDesktop).map(id => document.getElementById(id)).filter(Boolean).map(e => e.textContent.trim()).filter(Boolean);
     for (const a of adr) {
       if (serverWeg()) return;
       try { if (window.caches && await caches.match(a)) continue; } catch (e) { /* dann laden */ }
@@ -8613,9 +8618,15 @@ ${hit.f === 'g' ? '<div class="muted" style="font-size:12px">Enter = neue Zeile,
           let text = '', hin = '', leser = true;
           try { text = (await window.RKPdfLaden.text(new Blob([bytes], { type: 'application/pdf' }), 10)).text; }
           catch (e) { if (e && e.code === 'kaputt') throw end('PDF ist beschädigt'); leser = !!(e && e.code === 'kennwort'); if (!leser && ordner) throw new Error('PDF-Leser nicht geladen'); hin = leser ? 'mit Kennwort geschützt' : 'Text nicht lesbar'; }
-          const nf = window.RKLohn.ausNamen(text, name), r = nf ? { ym: nf.ym, sicher: nf.sicher } : window.RKLohn.monat(text, name); if (!leser && !nf) r.sicher = false;
+          // Scan ohne Text und ohne richtigen Namen: Monat und Art mit der Texterkennung auf dem Gerät suchen
+          let scan = false;
+          if (leser && text.trim().length <= 40 && window.RKOcr.da() && !window.RKLohn.namenform(name) && (!ordner || window.RKLohn.ausOrdner('', name) === 'frage')) {
+            try { const s = (await window.RKPdfLaden.seiten(new Blob([bytes], { type: 'application/pdf' }), { max: 1, lang: 3508 })).seiten[0]; text = (await window.RKOcr.lies(s.cv, s.mm[0] * 72 / 25.4, 6)).i.map(x => x.s).join(' '); s.cv.width = s.cv.height = 0; scan = true; }
+            catch (e) { console.warn('Texterkennung', e); }
+          }
+          const nf = window.RKLohn.ausNamen(text, name), r = nf ? { ym: nf.ym, sicher: nf.sicher } : window.RKLohn.monat(text, name); if ((!leser || (scan && ordner)) && !nf) r.sicher = false;
           const p = { name, bytes, h: window.RKLohn.hash(bytes), x: '', a: nf ? nf.a : window.RKLohn.art(text, name), ym: r.ym, hin: (nf && nf.hin) || hin, keys: f.btKey ? [f.btKey] : [] };
-          if (p.a !== 'r') p.x = window.RKLohn.texthash(text); // RK: gleicher Text, aber vielleicht andere Belegbilder
+          if (p.a !== 'r' && !scan) p.x = window.RKLohn.texthash(text); // RK: gleicher Text, aber vielleicht andere Belegbilder
           if (nf && ordner) { p.s = nf.s; p.t = f.lastModified || 0; }
           if (ordner) {
             const gleich = e => e.h === p.h || (p.x && e.x === p.x), da = lohnAlle().find(gleich); // gleicher Text = dieselbe Abrechnung, auch wenn der Monat geändert wurde
@@ -8710,20 +8721,39 @@ ${kann ? `<button type="button" class="btn primary" data-lz="synch" data-fz="syn
   }
   // ---- Lohn-Tabelle (ab v2.65, Wunsch des Nutzers: „Baue zu jedem Monat eine Tabelle bei Lohnabrechnung ein“, gewählt: „A für Monat und C für eine
   // Jahresansicht“) ---- Die Werte werden auf dem Gerät aus der abgelegten PDF gelesen und nur im Arbeitsspeicher gehalten, nie gespeichert oder gedruckt
-  const LT = { da: new Map(), lauf: new Map(), wahl: {}, nr: 0, sx: 0 };
+  const LT = { da: new Map(), vor: new Map(), mal: new Map(), lauf: new Map(), wahl: {}, nr: 0, sx: 0 };
   const ltArt = () => (lsGet('bt-lohntab') === 'jahr' ? 'jahr' : 'monat'), ltZu = () => lsGet('bt-lohntab-zu') === '1', ltKey = e => e.id + '|' + e.h + '|' + e.m;
   const ltE = c => (c < 0 ? '−' : '') + (Math.abs(c) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const ltListe = p => lohnAlle().filter(e => e.a === 'l' && e.m.startsWith(p));
+  // Erst der Text der PDF. Reicht er nicht und sieht die Seite nach einem Scan aus: { scan: true } – dann mit gruendlich = true die Texterkennung auf dem Gerät (src/ocr.js)
   // Ergebnis { t } = gelesen, { leer } = kein lesbares DATEV-Formular; { fehlt } = PDF (noch) nicht da, { leser } = PDF-Leser nicht verfügbar – beides wird später erneut versucht
-  function lohnWerte(e) {
-    const k = ltKey(e); if (LT.da.has(k)) return Promise.resolve(LT.da.get(k)); if (LT.lauf.has(k)) return LT.lauf.get(k);
+  function lohnWerte(e, gruendlich) {
+    const k = ltKey(e), lk = k + (gruendlich ? '|g' : ''); if (LT.da.has(k)) return Promise.resolve(LT.da.get(k)); if (LT.lauf.has(lk)) return LT.lauf.get(lk); if (!gruendlich && LT.vor.has(k)) return Promise.resolve({ scan: true, laeuft: true });
     const p = (async () => {
       const u = await lohnLesen(e); if (!u) return { fehlt: true }; let r;
-      try { const t = window.RKLohn.tabelle(await window.RKPdfLaden.stuecke(new Blob([b64Bytes(u)], { type: 'application/pdf' }), 10), e.m); r = t ? { t } : { leer: true }; }
-      catch (err) { if (!(err && /^(?:kaputt|kennwort)$/.test(err.code))) return { leser: (err && err.code && err.message) || 'Die PDF kann gerade nicht gelesen werden.' }; r = { leer: true }; }
-      LT.da.set(k, r); return r;
-    })().finally(() => LT.lauf.delete(k));
-    LT.lauf.set(k, p); return p;
+      try {
+        const pdf = new Blob([b64Bytes(u)], { type: 'application/pdf' }); let v = LT.vor.get(k);
+        if (!v) {
+          const s = await window.RKPdfLaden.stuecke(pdf, 10), t = window.RKLohn.tabelle(s, e.m), zeichen = s.reduce((n, x) => n + x.i.reduce((k, o) => k + String(o.s).trim().length, 0), 0), bild = zeichen <= 40; v = { t, bild };
+          if (!(t && t.pruef) && window.RKOcr.da() && (zeichen < 200 || (t ? t.scan : window.RKLohn.vordruck(s)))) { LT.vor.set(k, v); if (!gruendlich) return { scan: true, laeuft: true }; }
+        }
+        const t = LT.vor.has(k) ? await lohnScan(pdf, e.m, v.t) : v.t; r = t ? { t } : { leer: true, bild: v.bild };
+      }
+      catch (err) {
+        if (err && err.code === 'ocr') { const n = (LT.mal.get(k) || 0) + 1, t = (LT.vor.get(k) || {}).t; LT.mal.set(k, n); if (t || n > 2) { r = t ? { t } : { leer: true, bild: true }; LT.da.set(k, r); LT.vor.delete(k); return r; } }
+        if (!(err && /^(?:kaputt|kennwort)$/.test(err.code))) return { leser: (err && err.code && err.message) || 'Die PDF kann gerade nicht gelesen werden.' }; r = { leer: true }; }
+      LT.da.set(k, r); LT.vor.delete(k); return r;
+    })().finally(() => LT.lauf.delete(lk));
+    LT.lauf.set(lk, p); return p;
+  }
+  // Seiten als Bild lesen, bis alle Summen aufgehen: verstreuter Text, dann als Block; was ein Durchgang verliest, liefert ein anderer (RKLohn.verein)
+  async function lohnScan(pdf, m, t0) {
+    const s = (await window.RKPdfLaden.seiten(pdf, { max: 3, lang: 3508 })).seiten, l = [t0]; let t = t0;
+    try {
+      for (const art of [11, 6]) { const q = []; for (const x of s) q.push(await window.RKOcr.lies(x.cv, x.mm[0] * 72 / 25.4, art)); l.push(window.RKLohn.tabelle(q, m)); t = window.RKLohn.verein(l); if (t && t.pruef) break; }
+    } catch (e) { if (!(t && t !== t0)) throw e; } // der erste Durchgang war schon lesbar
+    finally { for (const x of s) x.cv.width = x.cv.height = 0; }
+    return t;
   }
   // mehrere Abrechnungen im Monat: die gewählte, sonst die zuletzt abgelegte lesbare
   const ltWahl = l => l.find(e => e.id === LT.wahl[e.m]) || [...l].reverse().find(e => (LT.da.get(ltKey(e)) || {}).t) || l[l.length - 1];
@@ -8747,20 +8777,26 @@ ${kann ? `<button type="button" class="btn primary" data-lz="synch" data-fz="syn
       else ziel.innerHTML = `<p class="muted">${jahr && offen.length > 1 ? `Abrechnungen werden gelesen … ${i + 1} von ${offen.length}` : 'Abrechnung wird gelesen …'}</p>`;
       erg.set(offen[i].id, await lohnWerte(offen[i])); if (!da()) return;
     }
+    // eingescannte zum Schluss, sie dauern je einige Sekunden
+    const scans = offen.filter(e => wert(e).scan);
+    for (let i = 0; i < scans.length; i++) {
+      if (jahr && l.some(e => wert(e).t)) malen(false); else ziel.innerHTML = `<p class="muted">Eingescannte Abrechnung wird gelesen, das dauert einige Sekunden …${scans.length > 1 ? ` ${i + 1} von ${scans.length}` : ''}</p>`;
+      erg.set(scans[i].id, await lohnWerte(scans[i], true)); if (!da()) return;
+    }
     malen(true);
     // PDF kommt erst nach dem Eintrag an (langsames Hochladen auf dem anderen Gerät) oder der PDF-Leser fehlte: leise erneut versuchen
     const nochmal = l.filter(e => !LT.da.has(ltKey(e)));
     while (nochmal.length) {
       await new Promise(r => setTimeout(r, 10000)); if (!da()) return; if (document.hidden) continue;
-      for (const e of nochmal) { const w = await lohnWerte(e); if (!da()) return; if (LT.da.has(ltKey(e)) || !!w.leser !== !!wert(e).leser) { lohnZeile(); return; } }
+      for (const e of nochmal) { const w = await lohnWerte(e, true); if (!da()) return; if (LT.da.has(ltKey(e)) || !!w.leser !== !!wert(e).leser) { lohnZeile(); return; } }
     }
   }
   window.addEventListener('online', () => setTimeout(lohnZeile, 1500)); // fehlende PDFs nachladen
-  const ltHinweis = { leer: 'Diese PDF lässt sich nicht als Tabelle auslesen – bitte „Ansehen“ benutzen.', fehlt: 'Die PDF ist auf diesem Gerät noch nicht vorhanden – sie wird geladen, sobald Internet da ist.' };
+  const ltHinweis = { get bild() { return window.RKOcr.da() ? 'Dieser Scan lässt sich nicht als Tabelle auslesen, vielleicht ist er zu unscharf – bitte „Ansehen“ benutzen.' : 'Diese PDF ist ein Bild ohne lesbaren Text – bitte „Ansehen“ benutzen.'; }, leer: 'Diese PDF lässt sich nicht als Tabelle auslesen – bitte „Ansehen“ benutzen.', fehlt: 'Die PDF ist auf diesem Gerät noch nicht vorhanden – sie wird geladen, sobald Internet da ist.' };
   function lohnTabMonat(ziel, l, wert) {
     const e = ltWahl(l), w = wert(e), t = w.t, z = (n, b, k, zus) => `<tr${k ? ` class="${k}"` : ''}><th scope="row">${esc(n)}${zus ? `<em>${esc(zus)}</em>` : ''}</th><td${b < 0 ? ' class="m"' : ''}>${ltE(b)}${k === 'z' ? ' €' : ''}</td></tr>`, g = n => `<tr class="g"><th colspan="2" scope="colgroup">${n}</th></tr>`;
     let h = l.length > 1 ? `<div class="ltabs" role="group" aria-label="Abrechnungen dieses Monats">${l.map((x, i) => `<button type="button" data-ltpdf="${esc(x.id)}" aria-pressed="${x.id === e.id}" title="${esc(String(x.n || ''))}"><b>${i + 1}. ${esc(lohnTitel(x))}</b><span>${esc(String(x.n || ''))}</span></button>`).join('')}</div>` : '';
-    if (!t) h += `<p class="muted">${w.leer ? ltHinweis.leer : w.leser ? esc(w.leser) : ltHinweis.fehlt}</p>`;
+    if (!t) h += `<p class="muted">${w.leer ? (w.bild ? ltHinweis.bild : ltHinweis.leer) : w.leser ? esc(w.leser) : ltHinweis.fehlt}</p>`;
     else {
       const oz = q => q.replace(/,00$/, ''), zus = q => [[q.me && [q.me, q.ei].filter(Boolean).join(' '), q.fa, q.pr && oz(q.pr) + ' %'].filter(Boolean).join(' × '), q.gb === 'N' ? 'zählt nicht zum Gesamt-Brutto' : ''].filter(Boolean).join(' · ');
       const ab = q => q.filter(x => x.b).map(x => z(x.n, -x.b)).join('');
@@ -8784,11 +8820,14 @@ ${t.netto.length ? g('Netto-Bezüge / Netto-Abzüge') + t.netto.map(q => z(q.n |
     if (sp.length) h = `<div class="ltw" tabindex="0" role="region" aria-label="Lohn-Tabelle ${j}"><table class="ltt jahr"><tr class="k"><th scope="col">${j}</th>${sp.map(x => `<th scope="col"${x.m === ym ? ' class="jetzt"' : ''}>${nm(x.m)}</th>`).join('')}<th scope="col">Summe</th></tr>
 ${g('Brutto-Bezüge')}${arten('bez').map(([k, q]) => zeile(q.n || 'Lohnart ' + q.nr, t => summe(t.bez, k), q.gb === 'N' ? 'n' : '', q.gb === 'N' ? 'nicht im Gesamt-Brutto' : '')).join('')}${zeile('Gesamt-Brutto', t => t.B, 's')}
 ${g('Abzüge')}${zeile('Steuern', t => -t.S)}${zeile('Sozialversicherung', t => -t.V)}${zeile('Netto-Verdienst', t => t.N, 's')}${arten('netto').map(([k, q]) => zeile(q.n || 'Lohnart ' + q.nr, t => summe(t.netto, k))).join('')}${zeile('Auszahlungsbetrag', t => t.A, 'z')}</table></div>`;
-    const n = [], nenne = (q, t) => { if (q.length) n.push(t + ' ' + q.map(nm).join(', ') + '.'); };
-    nenne(mon.filter(x => x.w.laeuft).map(x => x.m), 'Wird noch gelesen, in der Summe noch nicht enthalten:'); nenne(window.RKLohn.luecken(mon.map(x => x.m), mon[mon.length - 1].m), 'Ohne Abrechnung:'); nenne(mon.filter(x => x.w.leer).map(x => x.m), 'Nicht auslesbar:'); nenne(mon.filter(x => x.w.fehlt).map(x => x.m), 'Auf diesem Gerät noch nicht vorhanden:'); nenne(mon.filter(x => x.w.leser).map(x => x.m), 'PDF-Leser gerade nicht verfügbar:');
+    // fehlende Monate stehen über der Tabelle: dort sucht man sie (Fund des Nutzers: Januar bis Juni fehlten ohne sichtbaren Hinweis)
+    const n = [], oben = [], nenne = (q, t, wo = n) => { if (!q.length) return; const nr = m => +m.slice(5), gr = []; // ab drei Monaten hintereinander „Januar bis Juni“
+      for (const m of q) { const g = gr[gr.length - 1]; if (g && nr(m) === nr(g[g.length - 1]) + 1) g.push(m); else gr.push([m]); }
+      wo.push(t + ' ' + gr.map(g => (g.length > 2 ? nm(g[0]) + ' bis ' + nm(g[g.length - 1]) : g.map(nm).join(', '))).join(', ') + '.'); };
+    nenne(mon.filter(x => x.w.laeuft).map(x => x.m), 'Wird noch gelesen, in der Summe noch nicht enthalten:', oben); nenne(MONTHS.map((_, i) => j + '-' + pad2(i + 1)).filter(m => m < mon[mon.length - 1].m && !mon.some(x => x.m === m)), 'Ohne Abrechnung:', oben); nenne(mon.filter(x => x.w.leer).map(x => x.m), 'Nicht auslesbar, in der Summe nicht enthalten:', oben); nenne(mon.filter(x => x.w.fehlt).map(x => x.m), 'Auf diesem Gerät noch nicht vorhanden:', oben); nenne(mon.filter(x => x.w.leser).map(x => x.m), 'PDF-Leser gerade nicht verfügbar:', oben);
     nenne(mon.filter(x => x.w.t && x.w.t.ym && x.w.t.ym !== x.m).map(x => x.m), 'Achtung, die PDF nennt einen anderen Monat:'); nenne(mon.filter(x => x.w.t && x.w.t.gleich > 1).map(x => x.m), 'Mehrere Abrechnungen in einer PDF, gezeigt ist die letzte:'); nenne(mon.filter(x => x.w.t && x.w.t.weitere > 0).map(x => x.m), 'Die PDF enthält weitere Seiten (zum Beispiel Nachberechnungen), die hier nicht mitgerechnet sind:');
     nenne(mon.filter(x => x.w.t && !x.w.t.pruef).map(x => x.m), 'Summen bitte mit der PDF vergleichen:'); nenne(mon.filter(x => x.mehr).map(x => x.m), 'Mehrere Abrechnungen, gezeigt ist die in der Monatsansicht gewählte:');
-    ziel.innerHTML = h + (n.length ? `<p class="lthin">${n.map(esc).join('<br>')}</p>` : '');
+    ziel.innerHTML = (oben.length ? `<p class="lthin oben">${oben.map(esc).join('<br>')}</p>` : '') + h + (n.length ? `<p class="lthin">${n.map(esc).join('<br>')}</p>` : '');
     const w = $('.ltw', ziel), jz = $('th.jetzt', ziel); if (w) { if (fertig && LT.sj === ym) w.scrollLeft = LT.sx; else if (jz) w.scrollLeft = jz.offsetLeft + jz.offsetWidth - w.clientWidth + 8; if (fertig) w.onscroll = () => { LT.sx = w.scrollLeft; LT.sj = ym; }; }
   }
   function lohnDialog(ym) {

@@ -1,0 +1,5 @@
+Texterkennung für eingescannte Abrechnungen (ab v2.70), läuft vollständig auf dem Gerät.
+kern.js, kern.wasm: tesseract.js-core 6.1.2 (tesseract-core-simd-lstm), Apache-2.0 (LICENSE).
+deu.traineddata.gz: Sprachdaten Deutsch (tessdata_best, ganzzahlig, aus dem npm-Paket @tesseract.js-data/deu 1.0.0, Ordner 4.0.0_best_int), Apache-2.0.
+Wird von scripts/build_app.py zu public/ocr-<prüfsumme>.bin gepackt (Kennung RKT1, drei Längen zu 4 Byte, dann kern.js, kern.wasm und
+deu.traineddata je als gzip); gelesen von src/ocr.js bei eingescannten Abrechnungen ohne lesbaren Text. Nicht im claude.ai-Artefakt.

@@ -70,6 +70,50 @@ function reinTabelle() {
   ok('Einzeln gesetzte Buchstaben und ganze Zeilen am Stück', (() => { const s = stuecke(muster('Dezember 2026', 1)), z = { b: 595, i: s.i.flatMap((o) => [...o.s].map((c, i) => ({ s: c, x: o.x + i * 0.6 * o.g, e: o.x + (i + 1) * 0.6 * o.g, y: o.y, g: o.g }))) }; const r = L.tabelle([z], '2026-12'); return r && r.pruef && r.bez[1].n === 'Überstunden, 25%'; })());
   ok('Anderes Dokument, leere Seite: keine Tabelle', T([[[45, 45, 10, 'Abrechnung der Brutto/Netto-Bezüge'], [45, 80, 10, 'Gesamt-Brutto 3.000,00'], [45, 95, 10, 'Auszahlungsbetrag 2.000,00']]]) === null && L.tabelle([{ b: 595, i: [] }]) === null && L.tabelle([]) === null);
 }
+// Scan mit Textebene, wie ihn Scanner-Apps schreiben: Seite verschoben, gedreht und etwas größer, Buchstaben einzeln, Überschriften verlesen
+function verzerrt(t, d = {}) {
+  const w = (d.w || 0.6) * Math.PI / 180, k = d.k || 1.02, v = d.v || ((s) => s.replace('Abzüge', 'AbzOge').replace('Betrag', 'Bctrag').replace('Gesamt-Brutto', 'Gesamt-Brullo'));
+  const q = (x, y) => [6 + k * (x * Math.cos(w) - y * Math.sin(w)), 9 + k * (x * Math.sin(w) + y * Math.cos(w))];
+  return { b: 595, i: t.map(([x, y, g, s0]) => { const s = v(s0, x, y), [x1, y1] = q(x, y), [e] = q(x + s0.length * 0.6 * g, y); return { s: g > 5 && !/\d/.test(s) ? [...s].join(' ') : s, x: x1, y: y1, g: g * k, e }; }) };
+}
+function reinScan() {
+  console.log('Eingescannte Abrechnungen lesen');
+  const S = (t, d) => L.tabelle([verzerrt(t, d)], '2026-12'), kurz = (t) => t && [t.B, t.S, t.V, t.N, t.A, t.bez.length, t.pruef].join(), soll = '456750,75599,70192,310959,309693,4,true';
+  const gut = [[0.6, 1.02], [0.3, 1], [-0.3, 1], [0.15, 0.99], [-0.8, 0.97], [1, 1.04], [0, 0.94]].map(([w, k]) => kurz(S(muster('Dezember 2026', 1), { w, k }))); ok('Schiefe, verschobene Seite mit verlesenen Überschriften: alle Summen', gut.every((x) => x === soll), gut);
+  const t = S(muster('Dezember 2026', 1)); ok('… Bezeichnungen ohne Lücken zwischen den Buchstaben', t && t.scan && t.bez[3].n === 'UrlaubsgeldMuster' || (t && /^Urlaubsgeld ?Muster$/.test(t.bez[3].n)), t && t.bez);
+  ok('Überlesenes Minus wird ergänzt, weil die Summe es beweist', kurz(S(muster('Dezember 2026', 1), { v: (s, x, y) => (y === 621 && /^25,00-$/.test(s) ? '25,00' : s) })) === soll);
+  const f = S(muster('Dezember 2026', 1), { v: (s, x, y) => (y === 309 && s === '3.000,00' ? '8.000,00' : s) }); ok('Falsch gelesener Betrag: nie als geprüft ausgegeben', f && f.pruef === false, f);
+  const a = S(muster('Dezember 2026', 1), { v: (s, x, y) => (y === 309 && s === '3.000,00' ? '8.000,00' : s) }), b = S(muster('Dezember 2026', 1), { v: (s, x, y) => (y === 765 && x > 480 && /,/.test(s) ? '' : s) });
+  ok('Zwei Lesungen ergänzen sich, wenn die Summen es beweisen', !a.pruef && !b.pruef && kurz(L.verein([a, b])) === soll && kurz(L.verein([b, null, a])) === soll, [kurz(a), kurz(b), kurz(L.verein([a, b]))]); ok('… sonst bleibt der Hinweis', L.verein([a, a]).pruef === false && L.verein([null, null]) === null);
+  ok('Vordruck erkannt, Rechnung nicht', L.vordruck([verzerrt(muster('Dezember 2026'))]) && !L.vordruck([{ b: 595, i: [{ s: 'Hotel Muster Rechnung Betrag Gesamt-Brutto 107,00', x: 40, e: 300, y: 50, g: 10 }] }]));
+}
+// PDF, deren Seiten nur aus einem Bild bestehen (JPEG)
+function bildPdf(jpg, b, h) {
+  const t = 'q 595 0 0 842 0 0 cm /I Do Q', teile = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /I 4 0 R >> >> /Contents 5 0 R >>', Buffer.concat([Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${b} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`), jpg, Buffer.from('\nendstream')]), `<< /Length ${t.length} >>\nstream\n${t}\nendstream`];
+  let out = Buffer.from('%PDF-1.4\n'); const off = []; teile.forEach((o, i) => { off.push(out.length); out = Buffer.concat([out, Buffer.from(`${i + 1} 0 obj\n`), Buffer.from(o), Buffer.from('\nendobj\n')]); });
+  return Buffer.concat([out, Buffer.from('xref\n0 6\n0000000000 65535 f \n' + off.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${out.length}\n%%EOF\n`)]);
+}
+async function scanApp(browser) {
+  const { srv, seite, perr } = await start(browser, PORT + 9);
+  try {
+    const p = await seite({ viewport: { width: 1400, height: 1000 } }), txt = (q = p) => q.evaluate(() => document.querySelector('#lohnTab').innerText.replace(/\s+/g, ' ').trim()), fertig = (q = p) => q.waitForFunction(() => { const t = document.querySelector('#lohnTab'); return t && t.textContent && !/gelesen …|gelesen,/.test(t.textContent); }, null, { timeout: 90000 });
+    const fremd = []; p.on('request', (r) => { const u = r.url(); if (!u.startsWith('http://127.0.0.1') && !/^(?:blob|data):/.test(u)) fremd.push(u); });
+    for (const [n, w] of [['bild-dez.pdf', 0.5], ['2026 - November - LA.pdf', -0.4]]) {
+      const [u, b, h] = await p.evaluate(async ([b64, w]) => { const s = (await RKPdfLaden.seiten(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'application/pdf' }), { max: 1, lang: 2339 })).seiten[0].cv, c = document.createElement('canvas'); c.width = s.width; c.height = s.height; const x = c.getContext('2d'); x.fillStyle = '#f4f2ee'; x.fillRect(0, 0, c.width, c.height); x.translate(c.width / 2, c.height / 2); x.rotate(w * Math.PI / 180); x.drawImage(s, -s.width / 2, -s.height / 2); return [c.toDataURL('image/jpeg', 0.8), c.width, c.height]; }, [fs.readFileSync(path.join(TMP, n === 'bild-dez.pdf' ? 't-dez1.pdf' : 't-nov.pdf')).toString('base64'), w]);
+      fs.writeFileSync(path.join(TMP, n), bildPdf(Buffer.from(u.split(',')[1], 'base64'), b, h));
+    }
+    await p.evaluate(() => RKApp.lohnDialog()); await legeAb(p, ['bild-dez.pdf', '2026 - November - LA.pdf']); await p.click('#modal [data-x]');
+    ok('Scan ohne Text und ohne Namen: Monat und Art erkannt', await p.evaluate(() => RKApp.lohnAlle().map((e) => e.m + e.a).sort().join()) === '2026-11l,2026-12l', await p.evaluate(() => RKApp.lohnAlle()));
+    await fertig(); let t = await txt(); ok('Nur ein Bild: Tabelle mit allen Beträgen', ['Gesamt-Brutto 4.567,50', 'Lohnsteuer −697,07', 'Netto-Verdienst 3.109,59', 'Auszahlungsbetrag 3.096,93'].every((s) => t.includes(s)) && !/vergleichen/.test(t), t);
+    await p.click('[data-lt="jahr"]'); await fertig(); t = await txt(); ok('Jahr: beide Scans, fehlende Monate davor genannt', /November Dezember Summe/.test(t) && !/vergleichen/.test(t) && t.includes('Urlaubsgeld Muster 1.500,00 1.500,00 3.000,00') && t.includes('Gesamt-Brutto 4.567,50 4.567,50 9.135,00') && /Ohne Abrechnung: Januar bis Oktober\./.test(t), t);
+    ok('… der Hinweis steht über der Tabelle', await p.evaluate(() => { const a = document.querySelector('.lthin.oben'), b = document.querySelector('.ltw'); return !!a && a.getBoundingClientRect().bottom <= b.getBoundingClientRect().top; })); if (BILD) await p.locator('#lohnZeile').screenshot({ path: BILD + '-scan-jahr.png' });
+    ok('Nichts verlässt das Gerät, nichts gespeichert', !fremd.length && await p.evaluate(() => !/Urlaubsgeld|4\.567/.test(JSON.stringify(RKApp.state)) && !Object.keys(localStorage).some((k) => /Urlaubsgeld|4\.567/.test(localStorage.getItem(k)))), fremd);
+    ok('Texterkennung liegt für offline bereit', await bis(() => p.evaluate(async () => (await (await caches.open('bt-daten')).keys()).some((r) => /\/ocr-/.test(r.url))), 30000));
+    { const g = await seite({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }); let zu = true; await g.route('**/ocr-*', (r) => (zu ? r.abort() : r.continue())); await g.reload(); await g.waitForFunction(() => window.RKApp && RKApp.state.current === '2026'); await g.evaluate(() => { const u = RKApp.state.ui; u.month = 'Dezember'; u.tab = 'abr'; u.view = 'month'; RKApp.render(); }); await fertig(g); const a = await txt(g); zu = false;
+      const da = await bis(() => g.evaluate(() => !!document.querySelector('#lohnTab .ltt')), 60000); ok('Handy ohne Texterkennung: sagt es und liest später von selbst', /Texterkennung für Scans konnte nicht geladen/.test(a) && da, a); await g.context().close(); }
+    ok('Scans: keine Skriptfehler', !perr.length, perr);
+  } finally { srv.kill(); }
+}
 async function tabelleApp(browser) {
   const { srv, seite, perr } = await start(browser, PORT + 3);
   try {
@@ -99,7 +143,7 @@ async function tabelleApp(browser) {
       await g.reload(); await g.waitForFunction(() => window.RKApp && RKApp.state.current === '2026'); await g.evaluate(() => { const u = RKApp.state.ui; u.month = 'November'; u.tab = 'abr'; u.view = 'month'; RKApp.render(); }); await fertig(g);
       const a = await g.evaluate(() => document.querySelector('#lohnTab').innerText); sperre = ''; const da = await bis(() => g.evaluate(() => !!document.querySelector('#lohnTab .ltt')), 25000); ok('Zweites Gerät: sagt ehrlich, was fehlt, und liest später von selbst', !/noch nicht vorhanden/.test(a) && a.length > 10 && da, a);
       ok('Dunkles Design: gewählter Knopf lesbar', await g.evaluate(() => { document.documentElement.dataset.theme = 'dark'; const c = getComputedStyle(document.querySelector('.lseg [aria-pressed=true]')).color; return c === 'rgb(13, 16, 32)'; })); await g.context().close(); }
-    { const id = await p.evaluate(() => { const e = RKApp.lohnAlle().find((x) => x.m === '2026-10'), id = e.id; delete e.id; RKApp.lohnSetzen(id, Object.assign(e, { m: '2026-09' })); return id; }); await p.click('[data-lt="jahr"]'); await fertig(); ok('Jahr: Hinweis, wenn die PDF einen anderen Monat nennt', !!id && /anderen Monat: September/.test(await txt()) && /Ohne Abrechnung: Oktober/.test(await txt()), await txt()); }
+    { const id = await p.evaluate(() => { const e = RKApp.lohnAlle().find((x) => x.m === '2026-10'), id = e.id; delete e.id; RKApp.lohnSetzen(id, Object.assign(e, { m: '2026-09' })); return id; }); await p.click('[data-lt="jahr"]'); await fertig(); ok('Jahr: Hinweis, wenn die PDF einen anderen Monat nennt', !!id && /anderen Monat: September/.test(await txt()) && /Ohne Abrechnung: Januar bis August, Oktober/.test(await txt()), await txt()); }
     ok('Tabelle: keine Skriptfehler', !perr.length, perr);
   } finally { srv.kill(); }
 }
@@ -583,16 +627,16 @@ async function artefakt(browser) {
 }
 
 (async () => {
-  rein(); reinTabelle();
+  rein(); reinTabelle(); reinScan();
   fs.rmSync(TMP, { recursive: true, force: true }); fs.mkdirSync(TMP, { recursive: true });
-  const f = { 't-okt.pdf': formPdf(muster('Oktober 2026')), 't-nov.pdf': formPdf(muster('November 2026', 1)), 't-dez.pdf': formPdf(muster('Dezember 2026', 2)), 'okt.pdf': lohn('Oktober 2026'), 'dez.pdf': lohn('Dezember 2026'), 'dez-neu-erzeugt.pdf': lohn('Dezember 2026', 50), 'dez-korrektur.pdf': lohn('Dezember 2026', 0, ['Korrektur', 'Nachzahlung 10,00']), 'jan27.pdf': lohn('Januar 2027'), 'ordner-aug.pdf': lohn('August 2026'), 'ordner-juli.pdf': lohn('Juli 2026'), 'ordner-juni.pdf': lohn('Juni 2026'), 'ordner-mai.pdf': lohn('Mai 2026'), 'leer.pdf': Buffer.alloc(0), 'ordner-juli2.pdf': lohn('Juli 2026', 60), 'scan.pdf': pdf(['']), 'hotel.pdf': pdf(['Hotel Muster Rechnung Nr. 4711', 'MwSt % Brutto Netto MwSt', '7 % 107,00 100,00 7,00', 'Diese Seite ist frei erfunden und dient nur dem Test.']),
+  const f = { 't-okt.pdf': formPdf(muster('Oktober 2026')), 't-dez1.pdf': formPdf(muster('Dezember 2026', 1)), 't-nov.pdf': formPdf(muster('November 2026', 1)), 't-dez.pdf': formPdf(muster('Dezember 2026', 2)), 'okt.pdf': lohn('Oktober 2026'), 'dez.pdf': lohn('Dezember 2026'), 'dez-neu-erzeugt.pdf': lohn('Dezember 2026', 50), 'dez-korrektur.pdf': lohn('Dezember 2026', 0, ['Korrektur', 'Nachzahlung 10,00']), 'jan27.pdf': lohn('Januar 2027'), 'ordner-aug.pdf': lohn('August 2026'), 'ordner-juli.pdf': lohn('Juli 2026'), 'ordner-juni.pdf': lohn('Juni 2026'), 'ordner-mai.pdf': lohn('Mai 2026'), 'leer.pdf': Buffer.alloc(0), 'ordner-juli2.pdf': lohn('Juli 2026', 60), 'scan.pdf': pdf(['']), 'hotel.pdf': pdf(['Hotel Muster Rechnung Nr. 4711', 'MwSt % Brutto Netto MwSt', '7 % 107,00 100,00 7,00', 'Diese Seite ist frei erfunden und dient nur dem Test.']),
     'rk.pdf': pdf(['Reisekostenabrechnung der Fahrten für November 2026', 'Muster, Max', 'Diese Seite ist frei erfunden und dient nur dem Test.']), 'ordner-doppelmonat.pdf': pdf(['Abrechnung der Bezüge für März 2026', 'Nachberechnung für Februar 2026', ...POSTEN]),
     'nachberechnung2.pdf': pdf(['Abrechnung der Bezüge für Mai 2026', 'Nachberechnung für April 2026', ...POSTEN]), 'nachberechnung3.pdf': pdf(['Abrechnung der Bezüge für Mai 2026', 'Nachberechnung für April 2026', ...POSTEN], 40),
     'nachberechnung.pdf': pdf(['Abrechnung der Brutto/Netto-Bezüge für November 2026', 'Abrechnung der Brutto/Netto-Bezüge für Dezember 2026', ...POSTEN]), 'ohnemonat.pdf': pdf(['Allgemeine Mitteilung an alle Beschäftigten im Betrieb', 'ohne Datum']),
     'kaputt.pdf': Buffer.from('%PDF-1.4\nkein echtes pdf'), 'bild.pdf': Buffer.from('nur text'), 'gross.pdf': lohn('November 2026', 700000), 'riesig.pdf': lohn('Juli 2026', 3300000) };
   for (const [n, b] of Object.entries(f)) fs.writeFileSync(path.join(TMP, n), b);
   const browser = await require('playwright').chromium.launch();
-  const r = await Promise.allSettled([app, ordner, stoerungen, artefakt, tabelleApp, verzeichnis, funde, funde2, bereich].filter((f) => !process.env.NUR || process.env.NUR.split(',').includes(f.name)).map((f) => f(browser))); r.forEach((x) => { if (x.status === 'rejected') ok('Ablauf', false, String(x.reason && x.reason.stack).slice(0, 700)); });
+  const r = await Promise.allSettled([app, ordner, stoerungen, artefakt, tabelleApp, scanApp, verzeichnis, funde, funde2, bereich].filter((f) => !process.env.NUR || process.env.NUR.split(',').includes(f.name)).map((f) => f(browser))); r.forEach((x) => { if (x.status === 'rejected') ok('Ablauf', false, String(x.reason && x.reason.stack).slice(0, 700)); });
   await browser.close(); fs.rmSync(TMP, { recursive: true, force: true });
   console.log(fehler ? `\n${fehler} Fehler` : '\nAlles in Ordnung'); process.exit(fehler ? 1 : 0);
 })();

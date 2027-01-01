@@ -38,7 +38,7 @@ async function probe(dir) {
     if (!index.includes(kurz)) throw new Error('index.html ohne Version ' + kurz);
     const sw = (await holen('/sw.js')).toString('utf8');
     const namen = new Set(fs.readdirSync(path.join(dir, 'public')).filter((n) => !/^(index|login|einstellungen)\.html$/.test(n)));
-    for (const t of [index, sw]) for (const x of t.matchAll(/(?:orte|pdfjs)-[0-9a-f]{12}\.(?:bin|json)/g)) if (!namen.has(x[0])) throw new Error('Fehlt in public: ' + x[0]);
+    for (const t of [index, sw]) for (const x of t.matchAll(/(?:orte|pdfjs|ocr)-[0-9a-f]{12}\.(?:bin|json)/g)) if (!namen.has(x[0])) throw new Error('Fehlt in public: ' + x[0]);
     for (const n of namen) await holen('/' + n);
     const me = JSON.parse((await holen('/api/me')).toString('utf8'));
     if (!me.desktop) throw new Error('/api/me ohne desktop');
