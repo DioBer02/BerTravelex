@@ -895,9 +895,9 @@ details.tipps:not([open]){display:inline-block;width:auto;padding:5px 12px}
   .d2 .side .topnav{display:flex;grid-area:heute;align-items:center;gap:10px}
   .d2 .side .topmn{display:flex;gap:6px;background:rgba(255,255,255,.14);border-radius:12px;padding:5px}
   .d2 .side .topmn .ib{width:30px;height:30px}
-  .d2 .side .topheute{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px;border:0;border-radius:12px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
-  .d2 .side .topheute::before{content:"";width:8px;height:8px;border-radius:50%;background:#fb923c;box-shadow:0 0 0 3px rgba(251,146,60,.3)}
-  .d2 .side .topheute:hover{background:rgba(255,255,255,.24)}
+  .d2 .side .topheute{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px;border:0;border-radius:12px;background:linear-gradient(135deg,#ff9a3c,#f4511e);box-shadow:0 2px 8px rgba(244,81,30,.35);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
+  .d2 .side .topheute::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.3)}
+  .d2 .side .topheute:hover{background:linear-gradient(135deg,#ff8a1f,#e0430f)}
   .d2 .side .topheute:focus-visible{outline:2px solid #fff;outline-offset:2px}
   .d2 .mhead #btnHeute,.d2 .mhead #prevM,.d2 .mhead #nextM{display:none}
   /* Monatskopf schmaler (v2.2, Wunsch des Nutzers) */
@@ -8976,7 +8976,7 @@ self.onmessage = async (e) => {
   // Fenster arbeitet gerade (Knopf mit data-busy: PDF, Kalender, Zugangscode) – dann nicht schließen
   const modalBusy = el => !!(el && $('[data-busy]', el));
   // Zwei Designs: a = Seitenleiste links (farbig), b = Leiste oben mit Monatsreitern (andere Anordnung)
-  const APP_VERSION = 'v2.73';
+  const APP_VERSION = 'v2.74';
   // c (ab v2.67, Wunsch des Nutzers: „Leiste weg, dafür Symbolleiste oben hin“, gewählt: Muster C ohne Monatszeile; das alte Design bleibt wählbar):
   // wie b, aber ohne Monatsreiter und Monatskopf; die Gruppen der Symbolleiste stehen waagerecht über der Tabelle. Am Handy wie b.
   const DESIGNS = { a: 'Seitenleiste', b: 'Leiste oben', c: 'Symbolleiste oben' };
