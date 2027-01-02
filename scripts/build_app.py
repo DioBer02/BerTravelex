@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""leoBerTravelex – Oberfläche bauen.
+"""leoBerService24 – Oberfläche bauen.
 
 Setzt die Quellen aus src/ zu einer einzigen HTML-Datei zusammen.
 
@@ -135,11 +135,11 @@ if ART:
             'fill=\'white\' text-anchor=\'middle\'%3ERK%3C/text%3E%3C/svg%3E">')
     shim = ''
 else:
-    title = 'leoBerTravelex'
+    title = 'leoBerService24'
     iv = pkg.get('iconVersion', '1')
     head = ('<meta name="color-scheme" content="light dark">\n<meta name="theme-color" content="#4338ca">\n'
             '<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n'
-            '<meta name="apple-mobile-web-app-status-bar-style" content="default">\n<meta name="apple-mobile-web-app-title" content="leoBerTravelex">\n'
+            '<meta name="apple-mobile-web-app-status-bar-style" content="default">\n<meta name="apple-mobile-web-app-title" content="leoBerService24">\n'
             f'<link rel="manifest" href="/manifest.webmanifest?v={iv}">\n<link rel="icon" href="/icon.svg?v={iv}" type="image/svg+xml">\n'
             f'<link rel="apple-touch-icon" href="/apple-touch-icon.png?v={iv}">')
     shim = '<script>window.RK_SERVER=true</script>\n<script src="/shim.js"></script>\n'

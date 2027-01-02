@@ -1,6 +1,6 @@
-/* leoBerTravelex – Brücke zwischen der Oberfläche und dem eigenen Server.
+/* leoBerService24 – Brücke zwischen der Oberfläche und dem eigenen Server.
    Stellt dieselben Funktionen bereit, die die App im claude.ai-Artifact über window.claude nutzt
-   (db, user, downloads, sample), arbeitet aber mit dem leoBerTravelex-Server und hält alles zusätzlich
+   (db, user, downloads, sample), arbeitet aber mit dem leoBerService24-Server und hält alles zusätzlich
    im Gerät (IndexedDB): Die App startet und arbeitet auch ohne Internet (iPhone, Funkloch beim Kunden).
    Offline gemachte Änderungen werden gemerkt und beim nächsten Netz feldgenau hochgeladen.
    Belegbilder liegen in voller Auflösung auf dem Gerät und werden im Hintergrund auf alle Geräte verteilt. */
@@ -73,7 +73,7 @@
       let d = document.getElementById('btFenster');
       if (!d) { d = document.createElement('div'); d.id = 'btFenster'; document.body.appendChild(d); }
       d.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.55);font:15px/1.5 system-ui,-apple-system,sans-serif';
-      d.innerHTML = '<div style="background:#fff;color:#0f172a;border-radius:16px;padding:22px 24px;max-width:340px;margin:16px;box-shadow:0 20px 60px rgba(0,0,0,.3);text-align:center"><div style="font-weight:700;font-size:17px;margin-bottom:6px">leoBerTravelex</div><div class="t"></div><button type="button" style="margin-top:16px;border:0;border-radius:10px;padding:10px 18px;font:600 15px system-ui,sans-serif;background:#4338ca;color:#fff;cursor:pointer"></button></div>';
+      d.innerHTML = '<div style="background:#fff;color:#0f172a;border-radius:16px;padding:22px 24px;max-width:340px;margin:16px;box-shadow:0 20px 60px rgba(0,0,0,.3);text-align:center"><div style="font-weight:700;font-size:17px;margin-bottom:6px">leoBerService24</div><div class="t"></div><button type="button" style="margin-top:16px;border:0;border-radius:10px;padding:10px 18px;font:600 15px system-ui,sans-serif;background:#4338ca;color:#fff;cursor:pointer"></button></div>';
       d.querySelector('.t').textContent = text; const b = d.querySelector('button'); b.textContent = knopf;
       b.onclick = () => { b.disabled = true; aktion(); };
     };
@@ -89,7 +89,7 @@
         if (!sperreDa) { rej(e); return; }
         // ein anderes Fenster hat übernommen: hier nichts mehr speichern oder senden
         sperreDa = false; S.passiv = true; clearTimeout(timer); badge();
-        hinweis('leoBerTravelex wird jetzt in einem anderen Fenster benutzt. Damit nichts doppelt gespeichert wird, ruht es hier.', 'Hier weiterarbeiten', () => { try { sessionStorage.setItem('bt-uebernehmen', '1'); } catch (_) { /* egal */ } location.reload(); });
+        hinweis('leoBerService24 wird jetzt in einem anderen Fenster benutzt. Damit nichts doppelt gespeichert wird, ruht es hier.', 'Hier weiterarbeiten', () => { try { sessionStorage.setItem('bt-uebernehmen', '1'); } catch (_) { /* egal */ } location.reload(); });
       });
     });
   }
@@ -99,7 +99,7 @@
     if (jetzt) return sperreHalten({ steal: true });
     // kurz warten: beim Neuladen gibt die alte Seite die Sperre gerade erst frei
     try { await sperreHalten({ signal: AbortSignal.timeout(2500) }); return; } catch (e) { /* belegt */ }
-    await new Promise((res) => hinweis('leoBerTravelex ist schon in einem anderen Fenster geöffnet.', 'Hier weiterarbeiten', () => { sperreHalten({ steal: true }).then(() => { hinweisWeg(); res(); }, () => { hinweisWeg(); res(); }); }));
+    await new Promise((res) => hinweis('leoBerService24 ist schon in einem anderen Fenster geöffnet.', 'Hier weiterarbeiten', () => { sperreHalten({ steal: true }).then(() => { hinweisWeg(); res(); }, () => { hinweisWeg(); res(); }); }));
   }
   const loadP = (async () => {
     try { await fensterSperre(); } catch (e) { /* ohne Sperre weiter */ }
@@ -382,7 +382,7 @@
   // nur zusammenfassen, wenn das Ergebnis dasselbe ist wie zwei Schritte nacheinander (gelöschtes Feld + neues Objekt nicht)
   const mergeOk = (t, p) => Object.entries(p).every(([k, v]) => !isObj(v) || !(k in t) || (isObj(t[k]) && mergeOk(t[k], v)));
   function queueOp(op, id, data) {
-    if (S.passiv) throw err('unavailable', 'leoBerTravelex ist in einem anderen Fenster geöffnet – dort weiterarbeiten.');
+    if (S.passiv) throw err('unavailable', 'leoBerService24 ist in einem anderen Fenster geöffnet – dort weiterarbeiten.');
     // aufeinanderfolgende Änderungen am selben Dokument zusammenfassen (spart Platz offline)
     const last = S.queue[S.queue.length - 1];
     if (last && last.id === id && op === 'update' && (last.op === 'update' || last.op === 'set' || last.op === 'create') && !last.sending && mergeOk(last.data, data)) deepMerge(last.data, clone(data));
@@ -543,7 +543,7 @@
     // ohne Netz nicht auf den Server warten (bis v2.54: bis 8 s, bevor das Fenster aufging)
     let me = null; if (S.online !== false && (navigator.onLine !== false || window.btDesktop)) { try { me = await api('GET', '/api/me', undefined, { timeout: 8000 }); } catch (e) { me = null; } }
     const st = me && me.renault && me.renault.status;
-    box.innerHTML = `<h3 style="margin:0 0 10px;font-size:17px">leoBerTravelex · Verbindung</h3>
+    box.innerHTML = `<h3 style="margin:0 0 10px;font-size:17px">leoBerService24 · Verbindung</h3>
 <p style="margin:0 0 6px">${S.online === false ? '🔴 Offline' : '🟢 Mit dem Server verbunden'}${S.lastErr && S.online === false ? ' – ' + esc(S.lastErr) : ''}</p>
 <p style="margin:0 0 6px">${S.queue.length ? S.queue.length + ' Änderung(en) warten auf das Hochladen.' : 'Alle Änderungen sind hochgeladen.'}</p>
 <p style="margin:0 0 6px">${imgN} Belegbild(er) auf diesem Gerät gespeichert (für offline).</p>

@@ -1,33 +1,17 @@
 // App-Symbole erzeugen (nur bei neuen Symbolen nötig): node scripts/symbol-bauen.js
-// Indigo-Kachel (#5b51d1 → #4338ca) mit großem weißem Koffer, darunter „Travelex“ in Handschrift (Dancing Script, OFL), hellorange.
-// Danach "iconVersion" in package.json erhöhen und npm run build.
+// Orange Kachel (#f97316 → #dc4a06). Ab 48 Pixel: Pfeil im Kreis mit „24“. Darunter (Windows-Leiste, Browser-Reiter): nur eine große „24“, sonst wäre nichts zu erkennen.
+// „24“ ist ein Umriss aus Liberation Sans Bold (SIL OFL). Danach "iconVersion" in package.json erhöhen (auch in login.html, einstellungen.html, manifest.webmanifest) und npm run build.
 const fs = require('fs'); const path = require('path');
-const { chromium } = require('playwright');
+const { chromium } = require(fs.existsSync('/opt/node22/lib/node_modules/playwright') ? '/opt/node22/lib/node_modules/playwright' : 'playwright');
 const OUT = path.join(__dirname, '..', 'public');
-const font = fs.readFileSync(path.join(__dirname, 'dancing-travelex.woff2')).toString('base64');
-const koffer = (stroke) => `<g fill="none" stroke="${stroke}" stroke-linecap="round" stroke-linejoin="round">
-  <rect x="3.5" y="7" width="17" height="12.5" rx="2.6"/><path d="M9 7V5.4A1.4 1.4 0 0 1 10.4 4h3.2A1.4 1.4 0 0 1 15 5.4V7"/>
-  <path d="M8 11.2v4.6M16 11.2v4.6"/><path d="M3.5 12.2h3M17.5 12.2h3"/></g>`;
-// Kleines Symbol (Favicon, icon.svg): nur Kachel und Koffer
-const svgKlein = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b51d1"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs>
-<rect width="64" height="64" rx="14" fill="url(#g)"/><g transform="translate(8 7) scale(2)" stroke-width="1.9">${koffer('#fff')}</g></svg>`;
-fs.writeFileSync(path.join(OUT, 'icon.svg'), svgKlein);
-// Großes App-Symbol: Koffer + „Travelex“
-const html = (size, rund) => `<!DOCTYPE html><html><head><style>
-@font-face{font-family:BTScript;src:url(data:font/woff2;base64,${font}) format('woff2');font-weight:700}
-html,body{margin:0;background:transparent}
-.k{width:${size}px;height:${size}px;border-radius:${rund ? size * 0.22 : 0}px;background:linear-gradient(135deg,#5b51d1,#4338ca);position:relative;overflow:hidden}
-svg{position:absolute;left:${size * 0.2}px;top:${size * 0.08}px;width:${size * 0.6}px;height:${size * 0.6}px}
-.t{position:absolute;left:0;right:0;top:${size * 0.6}px;text-align:center;font:700 ${size * 0.25}px BTScript;color:#fdba74;letter-spacing:-.01em}
-</style></head><body><div class="k"><svg viewBox="0 0 24 24" stroke-width="1.7">${koffer('#fff').replace('<rect x="3.5" y="7" width="17" height="12.5" rx="2.6"/>', '<rect x="3.5" y="7" width="17" height="12.5" rx="2.6"/><rect x="3.5" y="7" width="17" height="5.2" rx="2.6" fill="#fb923c" stroke="none" opacity=".95"/><rect x="3.5" y="7" width="17" height="12.5" rx="2.6"/>')}</svg><div class="t">Travelex</div></div></body></html>`;
+const RING = `<path d="M47 15.2A22.5 22.5 0 1 0 54.5 32" fill="none" stroke="#fff" stroke-width="4.6" stroke-linecap="round"/><path d="M55.5 9v13.5H42z" fill="#fff"/><path d="M20.73 40.4V38.31Q21.32 37.01 22.41 35.77Q23.5 34.53 25.15 33.19Q26.74 31.9 27.38 31.07Q28.02 30.23 28.02 29.42Q28.02 27.44 26.03 27.44Q25.07 27.44 24.56 27.97Q24.05 28.49 23.9 29.53L20.86 29.36Q21.11 27.25 22.43 26.15Q23.75 25.04 26.01 25.04Q28.46 25.04 29.77 26.16Q31.08 27.27 31.08 29.29Q31.08 30.36 30.66 31.22Q30.24 32.07 29.59 32.8Q28.93 33.52 28.13 34.16Q27.33 34.79 26.58 35.39Q25.83 36 25.21 36.61Q24.59 37.22 24.29 37.92H31.32V40.4ZM41.3 37.32V40.4H38.42V37.32H31.53V35.05L37.92 25.26H41.3V35.07H43.32V37.32ZM38.42 30.12Q38.42 29.54 38.46 28.86Q38.49 28.19 38.52 27.99Q38.24 28.59 37.51 29.73L33.99 35.07H38.42Z" fill="#fff"/>`;
+const KLEIN = `<path d="M11.35 46.5V42.5Q12.48 40.02 14.56 37.66Q16.64 35.3 19.8 32.74Q22.83 30.28 24.05 28.68Q25.27 27.08 25.27 25.54Q25.27 21.77 21.48 21.77Q19.63 21.77 18.66 22.76Q17.68 23.76 17.4 25.75L11.59 25.42Q12.09 21.4 14.6 19.29Q17.11 17.17 21.44 17.17Q26.11 17.17 28.62 19.31Q31.12 21.44 31.12 25.29Q31.12 27.33 30.32 28.97Q29.52 30.61 28.27 31.99Q27.02 33.38 25.49 34.58Q23.96 35.79 22.52 36.94Q21.09 38.09 19.91 39.26Q18.73 40.43 18.16 41.76H31.57V46.5ZM50.03 40.61V46.5H44.53V40.61H31.39V36.29L43.59 17.6H50.03V36.33H53.88V40.61ZM44.53 26.87Q44.53 25.77 44.6 24.47Q44.67 23.18 44.72 22.81Q44.18 23.96 42.79 26.14L36.08 36.33H44.53Z" fill="#fff"/>`;
+const svg = (inhalt, rund, mass = 1) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f97316"/><stop offset="1" stop-color="#dc4a06"/></linearGradient></defs><rect width="64" height="64" rx="${rund}" fill="url(#g)"/><g transform="translate(${32 - 32 * mass} ${32 - 32 * mass}) scale(${mass})">${inhalt}</g></svg>`;
+fs.writeFileSync(path.join(OUT, 'icon.svg'), svg(KLEIN, 14)); // Browser-Reiter
+const DATEIEN = [16, 24, 32].map((g) => ['icon-' + g, g, svg(KLEIN, 12)]).concat([48, 64, 192, 512].map((g) => ['icon-' + g, g, svg(RING, 14)]),
+  [['icon-voll-192', 192, svg(RING, 0, 0.8)], ['icon-voll-512', 512, svg(RING, 0, 0.8)], ['apple-touch-icon', 180, svg(RING, 0, 0.92)]]); // randvoll: iPhone/Android schneiden selbst zu
 (async () => {
   const b = await chromium.launch();
-  for (const [name, size, rund] of [['icon-512.png', 512, false], ['icon-192.png', 192, false], ['apple-touch-icon.png', 180, false], ]) {
-    const p = await b.newPage({ viewport: { width: size, height: size } });
-    await p.setContent(html(size, rund)); await p.evaluate(() => document.fonts.ready);
-    await p.waitForTimeout(100);
-    await p.locator('.k').screenshot({ path: path.join(OUT, name), omitBackground: true });
-    await p.close();
-  }
+  for (const [name, g, s] of DATEIEN) { const p = await b.newPage({ viewport: { width: g, height: g } }); await p.setContent('<style>html,body{margin:0;background:transparent}svg{display:block;width:' + g + 'px;height:' + g + 'px}</style>' + s); await p.screenshot({ path: path.join(OUT, name + '.png'), omitBackground: true }); await p.close(); }
   await b.close(); console.log('Symbole erzeugt');
 })();
