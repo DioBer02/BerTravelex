@@ -1,9 +1,9 @@
 {
   "name": "bertravelex",
-  "version": "2.72.0",
-  "iconVersion": "1",
+  "version": "2.73.0",
+  "iconVersion": "2",
   "private": true,
-  "description": "leoBerTravelex – Reisekostenabrechnung wie die Excel-Vorlage, mit Belegscanner und automatischem km-Stand (Renault), online und offline (Speicher: WebDAV, z. B. MagentaCLOUD)",
+  "description": "leoBerService24 – Reisekostenabrechnung wie die Excel-Vorlage, mit Belegscanner und automatischem km-Stand (Renault), online und offline (Speicher: WebDAV, z. B. MagentaCLOUD)",
   "main": "server.js",
   "type": "commonjs",
   "scripts": {

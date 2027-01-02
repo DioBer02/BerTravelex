@@ -1,4 +1,4 @@
-# leoBerTravelex
+# leoBerService24 (bis v2.72: leoBerTravelex)
 
 Reisekostenabrechnung wie die Excel-Vorlage – am PC und am Handy, auch offline (iPhone: „Zum Home-Bildschirm“).
 Belegscanner, Urlaub-Import und automatischer km-Stand vom Renault (05:00 = Tacho Anfang, 23:59 = Tacho Ende).

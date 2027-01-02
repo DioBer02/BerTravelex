@@ -750,7 +750,7 @@ async function probeAbruf(L, conf, tok, hinweis) {
   console.log('Einstellungen: Anmeldung bei ' + name + ' erfolgreich' + (fehler ? ' (Probe-Abruf: ' + fehler + ')' : ''));
 }
 async function rueckruf(req, res, u) {
-  const seite = (ok, text) => send(res, ok ? 200 : 400, `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>leoBerTravelex – Anmeldung</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:28px 20px;background:#f4f5f9;color:#1f2937}div{max-width:520px;margin:auto;background:#fff;border-radius:12px;padding:18px 20px;box-shadow:0 2px 10px rgba(30,41,59,.08)}a{display:inline-block;margin-top:12px;padding:9px 16px;border-radius:9px;background:#4338ca;color:#fff;text-decoration:none}</style></head><body><div><p>${ok ? '✓ ' : '✗ '}${esc(text)}</p><p style="font-size:14px;color:#475569">Dieses Fenster kann geschlossen werden – die App macht von selbst weiter.</p><a href="/">Zurück zur App</a></div></body></html>`, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Referrer-Policy': 'no-referrer' });
+  const seite = (ok, text) => send(res, ok ? 200 : 400, `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>leoBerService24 – Anmeldung</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:28px 20px;background:#f4f5f9;color:#1f2937}div{max-width:520px;margin:auto;background:#fff;border-radius:12px;padding:18px 20px;box-shadow:0 2px 10px rgba(30,41,59,.08)}a{display:inline-block;margin-top:12px;padding:9px 16px;border-radius:9px;background:#4338ca;color:#fff;text-decoration:none}</style></head><body><div><p>${ok ? '✓ ' : '✗ '}${esc(text)}</p><p style="font-size:14px;color:#475569">Dieses Fenster kann geschlossen werden – die App macht von selbst weiter.</p><a href="/">Zurück zur App</a></div></body></html>`, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Referrer-Policy': 'no-referrer' });
   const state = String(u.searchParams.get('state') || '');
   const L = [...LOGINS.values()].find((x) => x.state && x.state === state && x.status === 'wartet');
   if (!L) return seite(false, 'Diese Anmeldung ist unbekannt oder abgelaufen – bitte in den Einstellungen erneut „Im Browser anmelden“.');
@@ -773,7 +773,7 @@ async function einstApi(req, res, p, m) {
     try {
       const sp = speicherEingabe(s);
       const r = await webdavTesten({ url: sp.url, user: sp.benutzer, password: sp.passwort, dir: sp.unterordner, id: 'web' });
-      return json(res, 200, { ok: true, url: r.url, vorhanden: r.vorhanden, text: 'WebDAV-Verbindung klappt' + (r.url !== sp.url ? ' (Adresse ergänzt: ' + r.url + ')' : '') + (r.vorhanden ? ' – dort liegen schon Daten von leoBerTravelex.' : ' – der Ordner ist noch leer.') });
+      return json(res, 200, { ok: true, url: r.url, vorhanden: r.vorhanden, text: 'WebDAV-Verbindung klappt' + (r.url !== sp.url ? ' (Adresse ergänzt: ' + r.url + ')' : '') + (r.vorhanden ? ' – dort liegen schon Daten von leoBerService24.' : ' – der Ordner ist noch leer.') });
     } catch (x) { return fehler(x.message); }
   }
   if (p === '/api/einst/fahrzeugTest' && m === 'POST') {
@@ -1090,7 +1090,7 @@ async function extern(req, res, u) {
     if (!schluesselPasst(k)) {
       f.n++; if (f.n >= 10) { f.until = Date.now() + 15 * 60000; f.n = 0; } KS.fails.set(ip, f);
       if (KS.fails.size > 5000) KS.fails.clear();
-      return json(res, 401, { ok: false, code: 'schluessel', msg: 'Zugangscode ungültig oder gelöscht – in der leoBerTravelex-App unter Import/Export einen neuen erzeugen.' }, EXTERN_CORS);
+      return json(res, 401, { ok: false, code: 'schluessel', msg: 'Zugangscode ungültig oder gelöscht – in der leoBerService24-App unter Import/Export einen neuen erzeugen.' }, EXTERN_CORS);
     }
   }
   const r = await kalAntwort(u.searchParams.get('von'), u.searchParams.get('bis'), 7);

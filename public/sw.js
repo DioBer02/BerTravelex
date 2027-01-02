@@ -1,7 +1,7 @@
-/* leoBerTravelex – Service Worker: App ohne Internet starten (iPhone, Funkloch).
+/* leoBerService24 – Service Worker: App ohne Internet starten (iPhone, Funkloch).
    Seite und Brücke kommen vom Netz, wenn der Server schnell antwortet, sonst sofort aus dem Gerätespeicher.
    Daten laufen nicht hier durch: Die erledigt shim.js mit eigener Warteschlange. */
-const SHELL = 'bt-shell-v58';
+const SHELL = 'bt-shell-v59';
 // Große Dateien mit Prüfsumme im Namen (PDF-Leser pdfjs-<sha>.json, Ortsliste orte-<sha>.bin, ab v2.55; Texterkennung ocr-<sha>.bin, ab v2.70): eigener Speicher, der ein Update
 // übersteht (bis v2.54 löschte `activate` sie mit dem alten SHELL-Speicher – nach jedem Update fehlte der PDF-Leser offline)
 const DATEN = 'bt-daten';
@@ -155,7 +155,7 @@ async function datenDatei(e, key) {
 
 // Abmelden ohne Netz: verständliche Seite statt der Fehlerseite des Browsers (die App bleibt angemeldet, Daten bleiben im Gerät)
 const ABMELDEN_OFFLINE = '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-  '<title>leoBerTravelex</title></head><body style="font:16px/1.5 system-ui,-apple-system,sans-serif;display:flex;min-height:90vh;align-items:center;justify-content:center;margin:0;padding:16px;background:#f8fafc;color:#0f172a">' +
+  '<title>leoBerService24</title></head><body style="font:16px/1.5 system-ui,-apple-system,sans-serif;display:flex;min-height:90vh;align-items:center;justify-content:center;margin:0;padding:16px;background:#f8fafc;color:#0f172a">' +
   '<div style="max-width:360px;text-align:center;background:#fff;border-radius:16px;padding:22px 24px;box-shadow:0 10px 40px rgba(15,23,42,.12)"><div style="font-weight:700;font-size:18px;margin-bottom:8px">Abmelden braucht Netz</div>' +
   '<p style="margin:0 0 16px">Ohne Verbindung zum Server kann nicht abgemeldet werden. Die App bleibt angemeldet, alle Daten bleiben auf dem Gerät. Bitte später mit Netz erneut abmelden.</p>' +
   '<a href="/" style="display:inline-block;border-radius:10px;padding:10px 18px;background:#4338ca;color:#fff;text-decoration:none;font-weight:600">Zurück zur App</a></div></body></html>';
